@@ -317,7 +317,7 @@ class Tickets
         $states = $this->getStateLabels($projectId);
 
         foreach ($states as $key => $value) {
-            $statusByType[$value['statusType']][] = $key;
+            $statusByType[self::progressStatusType($key, $value)][] = $key;
         }
 
         $doneQuery = 'IN('.implode(',', $statusByType['DONE']).')';
@@ -325,17 +325,18 @@ class Tickets
         $newQuery = 'IN('.implode(',', $statusByType['NEW']).')';
         $openTodos = 'IN('.implode(',', array_merge($statusByType['NEW'], $statusByType['INPROGRESS'])).')';
 
+        // IN(NULL) matches nothing. IN(FALSE) would match status 0, the default Done.
         if ($doneQuery == 'IN()') {
-            $doneQuery = 'IN(FALSE)';
+            $doneQuery = 'IN(NULL)';
         }
         if ($inProgressQuery == 'IN()') {
-            $inProgressQuery = 'IN(FALSE)';
+            $inProgressQuery = 'IN(NULL)';
         }
         if ($newQuery == 'IN()') {
-            $newQuery = 'IN(FALSE)';
+            $newQuery = 'IN(NULL)';
         }
         if ($openTodos == 'IN()') {
-            $openTodos = 'IN(FALSE)';
+            $openTodos = 'IN(NULL)';
         }
 
         $statusByTypeQuery = [
@@ -346,6 +347,67 @@ class Tickets
         ];
 
         return $statusByTypeQuery;
+    }
+
+    /**
+     * The type a status counts as wherever open and done to-dos are told apart: its own type, but
+     * archived is done also when its type is set to New or In progress. An archived status set to
+     * "Not counted" stays NONE.
+     *
+     * @param  int|string  $statusId  The status id, -1 for archived.
+     * @param  mixed  $label  The status, from getStateLabels().
+     * @return string NEW, INPROGRESS, DONE, NONE, or '' for a status without a type.
+     */
+    public static function progressStatusType(int|string $statusId, mixed $label): string
+    {
+        $statusType = is_array($label) ? strtoupper((string) ($label['statusType'] ?? '')) : '';
+
+        return (int) $statusId === -1 && in_array($statusType, ['NEW', 'INPROGRESS'], true) ? 'DONE' : $statusType;
+    }
+
+    /**
+     * The ids of the statuses set to "Not counted" (status type NONE).
+     *
+     * To-dos in these statuses count neither as done nor in the total, everywhere progress is
+     * worked out: projects, milestones, goals and reports. The archived status is only one of them
+     * when its type is set to "Not counted"; otherwise archived to-dos count as done. A status that
+     * was removed from the project is not "Not counted": its to-dos stay in the total.
+     *
+     * @param  array<int|string, mixed>  $statusLabels  A project's statuses, from getStateLabels().
+     * @return int[]
+     */
+    public static function notCountedStatusIds(array $statusLabels): array
+    {
+        $ids = [];
+        foreach ($statusLabels as $statusId => $label) {
+            if (is_array($label) && strtoupper((string) ($label['statusType'] ?? '')) === 'NONE') {
+                $ids[] = (int) $statusId;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Leaves the to-dos in a project's "Not counted" statuses out of a query: notCountedStatusIds()
+     * for the progress totals that are worked out in the database.
+     *
+     * @param  \Illuminate\Database\Query\Builder  $query  A query on zp_tickets.
+     * @param  int|string  $projectId  The project whose statuses apply.
+     * @param  string  $statusColumn  The status column, with its table alias.
+     */
+    public function onlyCountedTickets($query, int|string $projectId, string $statusColumn = 'zp_tickets.status'): void
+    {
+        $notCounted = self::notCountedStatusIds($this->getStateLabels($projectId));
+        if ($notCounted === []) {
+            return;
+        }
+
+        // NOT IN never matches an empty status, and a to-do without one still counts.
+        $query->where(function ($counted) use ($statusColumn, $notCounted): void {
+            $counted->whereNotIn($statusColumn, $notCounted)
+                ->orWhereNull($statusColumn);
+        });
     }
 
     public function getStatusIdByName($statusLabel, $projectId): int|false
@@ -448,8 +510,8 @@ class Tickets
     }
 
     /**
-     * Base query for the compact status summary (#3703): non-milestone, non-archived tickets the
-     * session user can access, optionally limited to one project, changed since a time, and
+     * Base query for the compact status summary (#3703): non-milestone tickets, archived ones
+     * included, the session user can access, optionally limited to one project, changed since a time, and
      * without subtasks. Closed projects are skipped unless a project is given explicitly.
      *
      * @param  int|null  $projectId  One project, or null for all accessible projects.
@@ -469,8 +531,7 @@ class Tickets
 
         $this->applyProjectAccessScope($query, session('userdata.id') ?? '-1', session('userdata.clientId') ?? '-1');
 
-        $query->where('zp_tickets.type', '<>', 'milestone')
-            ->where('zp_tickets.status', '<>', -1);
+        $query->where('zp_tickets.type', '<>', 'milestone');
 
         if (! $includeSubtasks) {
             $query->where('zp_tickets.type', '<>', 'subtask');
@@ -499,7 +560,7 @@ class Tickets
      * @param  int|null  $projectId  One project, or null for all accessible projects.
      * @param  string  $modifiedAfter  UTC database datetime, or '' for no limit.
      * @param  bool  $includeSubtasks  Whether subtasks are counted.
-     * @return array<int, array{projectId: int, status: int, count: int}>
+     * @return array<int, array{projectId: int, status: int|null, count: int}> status is null for to-dos without one.
      */
     public function countTicketsByProjectAndStatus(?int $projectId, string $modifiedAfter, bool $includeSubtasks): array
     {
@@ -511,7 +572,7 @@ class Tickets
 
         return $rows->map(fn ($row) => [
             'projectId' => (int) $row->projectId,
-            'status' => (int) $row->status,
+            'status' => $row->status === null ? null : (int) $row->status,
             'count' => (int) $row->ticketCount,
         ])->all();
     }
@@ -528,7 +589,9 @@ class Tickets
      */
     public function getActiveTicketSummaries(?int $projectId, string $modifiedAfter, bool $includeSubtasks, string $statusTypes, int $limit): array
     {
-        $query = $this->statusSummaryBaseQuery($projectId, $modifiedAfter, $includeSubtasks);
+        // Archived to-dos are in the counts, as done, but never in the list.
+        $query = $this->statusSummaryBaseQuery($projectId, $modifiedAfter, $includeSubtasks)
+            ->where('zp_tickets.status', '<>', -1);
         $this->applyStatusTypeFilter($query, $projectId !== null ? [$projectId] : [], $statusTypes);
 
         $total = (int) (clone $query)->distinct()->count('zp_tickets.id');
@@ -594,9 +657,10 @@ class Tickets
         $statusKeysByProject = [];
         foreach ($projectIds as $projectId) {
             foreach ($this->getStateLabels($projectId) as $statusKey => $label) {
-                $statusType = strtoupper((string) ($label['statusType'] ?? ''));
+                $statusType = self::progressStatusType($statusKey, $label);
+                // Archived to-dos are never open, whatever type the archived status is set to.
                 $matches = in_array($statusType, $wantedTypes, true)
-                    || ($includeNotDone && $statusType !== 'DONE');
+                    || ($includeNotDone && $statusType !== 'DONE' && (int) $statusKey !== -1);
 
                 if ($matches) {
                     $statusKeysByProject[$projectId][] = (int) $statusKey;
@@ -2045,6 +2109,7 @@ class Tickets
 
         if (! is_null($projectId)) {
             $query->where('zp_tickets.projectId', $projectId);
+            $this->onlyCountedTickets($query, $projectId);
         }
 
         return $query->count();
@@ -2103,24 +2168,28 @@ class Tickets
 
     public function getEffortOfAllTickets($projectId, $averageStorySize): mixed
     {
-        $result = $this->connection->table('zp_tickets')
+        $query = $this->connection->table('zp_tickets')
             ->selectRaw('SUM(CASE WHEN zp_tickets.storypoints IS NOT NULL AND zp_tickets.storypoints <> 0 THEN zp_tickets.storypoints ELSE ? END) AS '.$this->dbHelper->wrapColumn('allEffort'), [$averageStorySize])
             ->where('zp_tickets.type', '<>', 'milestone')
-            ->where('zp_tickets.projectId', $projectId)
-            ->first();
+            ->where('zp_tickets.projectId', $projectId);
+        $this->onlyCountedTickets($query, $projectId);
+
+        $result = $query->first();
 
         return $result->allEffort ?? 0;
     }
 
     public function getAverageTodoSize($projectId): mixed
     {
-        $result = $this->connection->table('zp_tickets')
+        $query = $this->connection->table('zp_tickets')
             ->selectRaw('AVG(zp_tickets.storypoints) as '.$this->dbHelper->wrapColumn('avgSize'))
             ->where('zp_tickets.type', '<>', 'milestone')
             ->where('zp_tickets.storypoints', '<>', 0)
             ->whereNotNull('zp_tickets.storypoints')
-            ->where('zp_tickets.projectId', $projectId)
-            ->first();
+            ->where('zp_tickets.projectId', $projectId);
+        $this->onlyCountedTickets($query, $projectId);
+
+        $result = $query->first();
 
         return $result->avgSize ?? null;
     }
@@ -2132,6 +2201,7 @@ class Tickets
      *
      * The effort expression mirrors the standalone effort methods exactly: a ticket's
      * storypoints, or the project's average story size as a fallback when unset/zero.
+     * To-dos in a "Not counted" status are in none of the four numbers.
      *
      * @param  int|string  $projectId
      * @param  mixed  $averageStorySize  Fallback effort for tickets without storypoints.
@@ -2160,11 +2230,13 @@ class Tickets
             $bindings = array_merge([$averageStorySize], $doneStatuses, $doneStatuses, [$averageStorySize]);
         }
 
-        $result = $this->connection->table('zp_tickets')
+        $query = $this->connection->table('zp_tickets')
             ->selectRaw($select, $bindings)
             ->where('zp_tickets.type', '<>', 'milestone')
-            ->where('zp_tickets.projectId', $projectId)
-            ->first();
+            ->where('zp_tickets.projectId', $projectId);
+        $this->onlyCountedTickets($query, $projectId);
+
+        $result = $query->first();
 
         return [
             'allCount' => (int) ($result->allCount ?? 0),

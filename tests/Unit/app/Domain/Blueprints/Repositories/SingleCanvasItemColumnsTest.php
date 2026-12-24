@@ -36,7 +36,7 @@ final class SingleCanvasItemColumnsTest extends TestCase
 
         $repository = new BlueprintsRepository(
             $this->make(Db::class, ['getConnection' => fn () => $connection]),
-            $this->make(Tickets::class, ['getStatusListGroupedByType' => fn (): array => ['DONE' => 'IN (0)']]),
+            $this->make(Tickets::class, ['getStatusListGroupedByType' => fn (): array => ['DONE' => 'IN (0)'], 'getStateLabels' => fn (): array => []]),
             $this->make(DatabaseHelper::class, [
                 'wrapColumn' => fn (string $column): string => $connection->getQueryGrammar()->wrap($column),
                 'castAs' => fn (string $column, string $type): string => 'CAST('.$column.' AS TEXT)',
@@ -47,5 +47,36 @@ final class SingleCanvasItemColumnsTest extends TestCase
 
         $this->assertIsArray($item);
         $this->assertEquals($stored, array_intersect_key($item, $stored));
+    }
+
+    public function test_the_milestones_progress_goes_by_the_statuses_of_its_own_project(): void
+    {
+        session(['currentProject' => 1]);
+        $connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $columns = (new \ReflectionClassConstant(BlueprintsRepository::class, 'PATCHABLE_COLUMNS'))->getValue();
+        $connection->statement('CREATE TABLE zp_canvas_items (id INTEGER PRIMARY KEY, "'.implode('", "', [...$columns, 'author', 'created', 'modified', 'canvasId', 'data2', 'data3', 'data4', 'data5']).'")');
+        $connection->statement('CREATE TABLE zp_canvas (id INTEGER PRIMARY KEY, title)');
+        $connection->statement('CREATE TABLE zp_user (id INTEGER PRIMARY KEY, firstname, lastname)');
+        $connection->statement('CREATE TABLE zp_tickets (id INTEGER PRIMARY KEY, headline, editTo, status INTEGER, storypoints REAL, milestoneid INTEGER, type, projectId INTEGER)');
+        $connection->table('zp_canvas_items')->insert(['id' => 5, 'canvasId' => 2, 'milestoneId' => '10']);
+        $connection->table('zp_tickets')->insert(['id' => 10, 'type' => 'milestone', 'projectId' => 2]);
+        foreach ([[11, 0], [12, 7], [13, 7]] as [$id, $status]) {
+            $connection->table('zp_tickets')->insert(['id' => $id, 'type' => 'task', 'projectId' => 2, 'milestoneid' => 10, 'status' => $status, 'storypoints' => 1]);
+        }
+
+        // Status 7 is "Not counted" in project 1, the current one, and New in the milestone's project 2.
+        $labels = fn ($projectId): array => [0 => ['statusType' => 'DONE'], 7 => ['statusType' => (int) $projectId === 1 ? 'NONE' : 'NEW']];
+        $tickets = \Mockery::mock(Tickets::class)->makePartial();
+        $tickets->shouldReceive('getStateLabels')->andReturnUsing($labels);
+        $repository = new BlueprintsRepository(
+            $this->make(Db::class, ['getConnection' => fn () => $connection]),
+            $tickets,
+            $this->make(DatabaseHelper::class, [
+                'wrapColumn' => fn (string $column): string => $connection->getQueryGrammar()->wrap($column),
+                'castAs' => fn (string $column, string $type): string => 'CAST('.$column.' AS TEXT)',
+            ]),
+        );
+
+        $this->assertEquals(33, $repository->getSingleCanvasItem(5)['percentDone'], 'by project 1 the two open to-dos would leave the total');
     }
 }

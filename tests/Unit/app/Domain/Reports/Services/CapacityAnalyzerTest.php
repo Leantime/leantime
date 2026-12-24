@@ -55,6 +55,7 @@ final class CapacityAnalyzerTest extends TestCase
             0 => ['statusType' => 'DONE', 'name' => 'Done'],
             -1 => ['statusType' => 'DONE', 'name' => 'Archived'],
             7 => ['statusType' => 'DONE', 'name' => 'Shipped'],
+            8 => ['statusType' => 'NONE', 'name' => 'Canceled'],
         ]);
     }
 
@@ -108,14 +109,17 @@ final class CapacityAnalyzerTest extends TestCase
             // Default done + archived — excluded.
             ['id' => 2, 'status' => 0, 'planHours' => 50.0, 'storypoints' => 0],
             ['id' => 3, 'status' => -1, 'planHours' => 25.0, 'storypoints' => 0],
-            // Open work — the only demand.
+            // "Not counted" — excluded.
+            ['id' => 5, 'status' => 8, 'planHours' => 30.0, 'storypoints' => 0],
+            // Open work — the only demand, also without a status.
             ['id' => 4, 'status' => 3, 'planHours' => 10.0, 'storypoints' => 0],
+            ['id' => 6, 'status' => null, 'planHours' => 5.0, 'storypoints' => 0],
         ]);
 
         $rows = $this->analyzer->analyzeProjects([10], $this->oneWeekPeriod(), $this->summaryWithWeeklyAllocation(10, 20.0), [10 => 'P']);
 
-        $this->assertSame(1, $rows[10]['openTicketCount']);
-        $this->assertEqualsWithDelta(10.0, $rows[10]['budgetedHours'], 0.001);
+        $this->assertSame(2, $rows[10]['openTicketCount']);
+        $this->assertEqualsWithDelta(15.0, $rows[10]['budgetedHours'], 0.001);
     }
 
     public function test_trust_signal_bands_drive_reference_demand(): void

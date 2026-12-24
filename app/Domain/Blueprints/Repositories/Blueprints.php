@@ -457,7 +457,12 @@ class Blueprints extends Repository
      */
     public function getSingleCanvasItem(int $id): mixed
     {
-        $statusGroups = $this->ticketRepo->getStatusListGroupedByType(session('currentProject'));
+        // The milestone's progress goes by the statuses of its own project, which need not be the current one.
+        $milestoneId = (int) $this->connection->table('zp_canvas_items')->where('id', $id)->value('milestoneId');
+        $statusProjectId = (int) ($milestoneId > 0
+            ? $this->connection->table('zp_tickets')->where('id', $milestoneId)->value('projectId')
+            : 0) ?: (int) session('currentProject');
+        $statusGroups = $this->ticketRepo->getStatusListGroupedByType($statusProjectId);
 
         $result = $this->connection->table('zp_canvas_items')
             ->select([
@@ -507,7 +512,7 @@ class Blueprints extends Repository
                 'milestone.editTo as milestoneEditTo',
             ])
             ->selectRaw('COUNT('.$this->dbHelper->wrapColumn('progressTickets.id').') AS '.$this->dbHelper->wrapColumn('allTickets'))
-            ->selectSub(function ($query) use ($statusGroups): void {
+            ->selectSub(function ($query) use ($statusGroups, $statusProjectId): void {
                 $progressSubId = $this->dbHelper->wrapColumn('progressSub.id');
                 $progressSubStatus = $this->dbHelper->wrapColumn('progressSub.status');
                 $progressSubStorypoints = $this->dbHelper->wrapColumn('progressSub.storypoints');
@@ -531,6 +536,7 @@ class Blueprints extends Repository
                         'zp_canvas_items.milestoneId'
                     )
                     ->where('progressSub.type', '<>', 'milestone');
+                $this->ticketRepo->onlyCountedTickets($query, $statusProjectId, 'progressSub.status');
             }, 'percentDone')
             ->leftJoin('zp_canvas_items as parentKPI', 'zp_canvas_items.kpi', '=', 'parentKPI.id')
             ->leftJoin('zp_canvas as board', 'board.id', '=', 'zp_canvas_items.canvasId')
