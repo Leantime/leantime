@@ -71,8 +71,9 @@ final class TimesheetDateRange
 
     /**
      * False for an empty value, a day that doesn't exist (2026-02-30, also as 20260230T090000Z)
-     * or a time that doesn't exist (25:00, 09:61). The parser would roll those over to another
-     * day or hour instead of refusing them. 24:00:00 is allowed: ISO 8601's end of the day.
+     * or a time that doesn't exist (25:00, 9:61, 09:00:61). The parser would roll those over to
+     * another day or hour instead of refusing them. 24:00:00, ISO 8601's end of the day, is
+     * allowed.
      */
     private static function isRealDay(mixed $value): bool
     {
@@ -80,13 +81,20 @@ final class TimesheetDateRange
             return false;
         }
 
-        if (preg_match('/[T ](\d{2}):?(\d{2})(?::?(\d{2}))?/', trim($value), $time) === 1) {
-            [$hour, $minute, $second] = [(int) $time[1], (int) $time[2], (int) ($time[3] ?? 0)];
-            $endOfDay = $hour === 24 && $minute === 0 && $second === 0;
+        $value = trim($value);
 
-            return $endOfDay || ($hour < 24 && $minute < 60 && $second < 60);
+        // The time as 9:05, 09:05:00 or the compact 090500 after the T.
+        if (preg_match('/(?:^|[T\s])(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/', $value, $time) !== 1
+            && preg_match('/^\d{8}T(\d{2})(\d{2})(\d{2})?/', $value, $time) !== 1) {
+            return true;
         }
 
-        return true;
+        [$hour, $minute, $second] = [(int) $time[1], (int) $time[2], (int) ($time[3] ?? 0)];
+        if ($hour === 24 && $minute === 0 && $second === 0) {
+            return true;
+        }
+
+        // date_parse() also catches what the pattern doesn't read, like a stray digit.
+        return $hour < 24 && $minute < 60 && $second < 60 && date_parse($value)['error_count'] === 0;
     }
 }
