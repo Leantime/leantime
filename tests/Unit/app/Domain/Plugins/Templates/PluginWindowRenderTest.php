@@ -95,6 +95,7 @@ class PluginWindowRenderTest extends TestCase
                 'installedFolder' => null,
                 'hasStoredLicenseKey' => false,
                 'showsStorePictures' => true,
+                'isPluginFolderReadOnly' => false,
             ]),
             $this->make(Users::class, ['getNumberOfUsers' => $people]),
             $settings,
@@ -183,6 +184,15 @@ class PluginWindowRenderTest extends TestCase
         $this->assertStringContainsString('You have this. See it in Manage', $this->text($window));
         $this->assertSame(0, $window->query('//*[@data-plugin-price or @data-plugin-store]')->length);
         $this->assertSame(1, $window->query('//a[starts-with(@href, "'.BASE_URL.'/plugins/myapps")]')->length);
+    }
+
+    public function test_where_plugins_can_not_be_installed_there_is_no_price_and_no_way_to_buy(): void
+    {
+        $window = $this->window($this->plugin(), ['isPluginFolderReadOnly' => true]);
+
+        $this->assertStringContainsString(__('text.plugins_read_only'), $this->text($window));
+        $this->assertSame(0, $window->query('//*[@data-plugin-price or @data-plugin-store]')->length);
+        $this->assertStringNotContainsString('Already bought it?', $this->text($window));
     }
 
     public function test_a_plugin_that_does_not_fit_says_so_in_place_of_the_button(): void

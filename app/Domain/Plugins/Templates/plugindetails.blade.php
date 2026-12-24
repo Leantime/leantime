@@ -105,6 +105,9 @@
         <div class="plugin-window-buy">
             @if ($isInstalled)
                 <p>{{ __('text.plugin_you_have_it') }} <a href="{{ $manageUrl }}{{ $installsInManage ? '#plugin-'.$installedFolder : '' }}" class="plugin-window-link">{{ __('links.plugin_see_in_manage') }}</a></p>
+            @elseif ($pluginsReadOnly ?? false)
+                {{-- Nobody can install it here, so there is no price and no way to buy it. --}}
+                <p>{{ __('text.plugins_read_only') }}</p>
             @elseif ($storeReachable)
                 @if ($prices->isFree)
                     <div class="plugin-window-price">{{ __('text.plugin_price_free') }}</div>

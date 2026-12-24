@@ -74,6 +74,7 @@ class Details extends Controller
         $this->tpl->assign('people', $people);
         $this->tpl->assign('storeUrl', $storeUrl);
         $this->tpl->assign('prices', PluginPrices::fromTiers($plugin->pricingTiers, $people, $storeUrl));
+        $this->tpl->assign('pluginsReadOnly', $this->pluginService->isPluginFolderReadOnly());
         $this->tpl->assign('installedFolder', $this->pluginService->installedFolder($identifier));
         $this->tpl->assign('appVersion', $this->appSettings->appVersion);
         $this->tpl->assign('isBundle', $this->pluginService->isBundle($plugin));
