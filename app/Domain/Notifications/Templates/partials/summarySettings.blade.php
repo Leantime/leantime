@@ -89,7 +89,7 @@
             </x-global::elements.section-header>
 
             <x-global::forms.field for="reminderTaskPreset" :label="__('reminders.settings_task_preset')" :help="__('reminders.settings_task_preset_description')">
-                <x-global::forms.select name="taskPreset" id="reminderTaskPreset" class="lt-summary-preset">
+                <x-global::forms.select name="taskPreset" id="reminderTaskPreset" class="lt-summary-preset" aria-describedby="reminderTaskPreset-help">
                     @foreach ($presets as $preset)
                         <option value="{{ $preset }}" @selected($settings['taskPreset'] === $preset)>{{ __('reminders.preset_'.$preset) }}</option>
                     @endforeach

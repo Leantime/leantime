@@ -66,6 +66,10 @@ inline styles) moves with the later CSS upgrade, not here (Marcel, 2026-12-24).
 5. **Large one-off screens:** report deck, help guide, plugin window.
 6. **Plugins** (own repository), alongside 2–5.
 
+`ComponentTagsCompileTest` catches a component tag Blade can't read. Blade prints such a tag as text, so the
+control is missing. The usual cause is an attribute that holds its own kind of quote:
+`hx-vals='{"id": {{ $row['id'] }}}'`. Write `hx-vals="{{ json_encode(['id' => $row['id']]) }}"`.
+
 ## Taxonomy & naming
 
 Category-namespaced anonymous Blade components — resolves today with **no** ServiceProvider
@@ -579,10 +583,9 @@ one HTMX select end-to-end. Codeception `-g timesheet`, `-g api`, `-g ticket`, `
   variant=outline), 1 comment reply. `btn-sm`/`btn-lg`/`btn-secondary` (own CSS, ≠ Leantime's
   small/large/outline) passed through `class=` pending a design-phase scale/role mapping.
   **Left deferred (correct):** 3 comment `btn-success` role+state combos (component emits one color);
-  `partials/subtasks` quickadd (nested `__("…")` + HTMX file); dynamic-class links (calendarSettings,
-  Dashboard favoriteProject); `ticketFilter` raw `<a>` (whitespace-sensitive, intentional); custom non-`btn`
-  widget buttons (Wiki collapse/panel, calendar day-button, todoItem reset); modal `data-dismiss`/`.close`,
-  Files `.delete` icons, file-upload `picSubmit`, dropdown-toggles, `<?php echo` invite variants.
+  `partials/subtasks` quickadd (nested `__("…")` + HTMX file); `ticketFilter` raw `<a>` (whitespace-sensitive,
+  intentional); custom non-`btn` widget buttons (Wiki collapse/panel, calendar day-button, todoItem reset); modal
+  `data-dismiss`/`.close`, file-upload `picSubmit`, dropdown-toggles, `<?php echo` invite variants.
   Verified: compile + Pint clean, 0 button-tag problems, diff is tag swaps (multiline tags collapse to 1 line).
   ALSO: TimesheetCest selectors that clicked `.button` repointed to `input[type=submit]`/name (the `.button`
   class is removed by the migration) — see #3563.
