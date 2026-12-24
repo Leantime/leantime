@@ -430,7 +430,7 @@ class ImportStepsTest extends TestCase
         $this->assertSame(['The Title column is missing.'], $page['flags']);
     }
 
-    public function test_a_status_only_archived_cards_have_is_not_shown_as_a_choice(): void
+    public function test_a_status_no_row_uses_is_not_shown_as_a_choice(): void
     {
         session(['currentImportEntity' => 'tickets']);
         $applied = [
@@ -438,7 +438,7 @@ class ImportStepsTest extends TestCase
             ['column' => 'Status', 'from' => 'To Do', 'to' => 'kind:new', 'kind' => 'status', 'key' => 'Status|To Do'],
         ];
 
-        $page = $this->steps(fixChoices: ['open' => [], 'applied' => $applied], structure: ['archivedOnlyStatuses' => ['old ideas']])
+        $page = $this->steps(fixChoices: ['open' => [], 'applied' => $applied], structure: ['unusedStatuses' => ['Old ideas']])
             ->checkStep(['importUpload' => 'upload-1', 'importTable' => 'v-Title,Owner'], $this->provider(), $this->integration());
 
         $this->assertSame([true, false], array_column($page['fixChoices']['applied'], 'structural'), 'hidden on Ready and Customize; the answer is kept');

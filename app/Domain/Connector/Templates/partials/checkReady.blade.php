@@ -6,7 +6,8 @@
     $preview = $preview ?? null;
     $structure = $structure ?? [];
     $isReimport = ($importedBefore ?? []) !== [] && ($beforeChoice ?? '') === 'update';
-    $skippedFixes = array_values(array_filter($fixChoices['applied'] ?? [], fn ($fix) => ! empty($fix['skipped'])));
+    // A choice that changes nothing (only archived cards or cards in list milestones have the value) isn't listed, skipped or not.
+    $skippedFixes = array_values(array_filter($fixChoices['applied'] ?? [], fn ($fix) => ! empty($fix['skipped']) && empty($fix['structural'])));
     $matchedFixes = array_values(array_filter($fixChoices['applied'] ?? [], fn ($fix) => empty($fix['skipped']) && empty($fix['optional']) && empty($fix['structural'])));
     $more = fn (int $shown, int $all) => $all > $shown ? sprintf(__('text.import_ready_more'), number_format($all - $shown)) : '';
     $epics = (int) ($structure['epics'] ?? 0);

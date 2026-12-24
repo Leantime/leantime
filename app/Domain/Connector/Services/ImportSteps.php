@@ -233,7 +233,7 @@ class ImportSteps
             'completed' => (string) ($params['completedTasks'] ?? ''),
             'lists' => (string) ($params['importLists'] ?? ''),
         ], keepForImport: true);
-        $review['structure'] += ['lists' => [], 'listsKnown' => false, 'listChoice' => '', 'listOnlyStatuses' => []];
+        $review['structure'] += ['lists' => [], 'listsKnown' => false, 'listChoice' => '', 'unusedStatuses' => []];
         $lists = $review['structure']['lists'];
         // The lists question was asked (Leantime didn't know every list): it counts as the first.
         $listsAsked = $lists !== [] && ! $review['structure']['listsKnown'] && isset($params['importLists']);
@@ -284,13 +284,13 @@ class ImportSteps
         // Jira's Epic and Sub-task types are what the structure turns into milestones and
         // subtasks; their type translation ("Epic → Task") would only confuse "Ready" and Customize.
         $structural = array_merge($params['importEpics'] === 'milestones' ? $review['structure']['epicTypes'] : [], $review['structure']['subtaskTypes']);
-        // Lists that become milestones: their cards' status comes from the card, not the list. A
-        // status only archived cards have: they get the Archived status, whatever it says.
-        $listStatuses = [...$review['structure']['listOnlyStatuses'], ...($review['structure']['archivedOnlyStatuses'] ?? [])];
+        // A status no row gets its status from: its cards are in lists that became milestones
+        // (their status comes from the card) or archived (they get the Archived status).
+        $unusedStatuses = $review['structure']['unusedStatuses'];
         foreach ($review['fixChoices']['applied'] as &$fix) {
-            $from = mb_strtolower(trim((string) $fix['from']));
-            $fix['structural'] = (($fix['kind'] ?? '') === 'type' && in_array($from, $structural, true))
-                || (($fix['kind'] ?? '') === 'status' && in_array($from, $listStatuses, true));
+            $from = trim((string) $fix['from']);
+            $fix['structural'] = (($fix['kind'] ?? '') === 'type' && in_array(mb_strtolower($from), $structural, true))
+                || (($fix['kind'] ?? '') === 'status' && in_array($from, $unusedStatuses, true));
         }
         unset($fix);
         $view = in_array($params['checkView'] ?? '', self::CHECK_VIEWS, true) ? (string) $params['checkView'] : 'ready';

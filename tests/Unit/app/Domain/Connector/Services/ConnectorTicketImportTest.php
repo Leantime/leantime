@@ -1993,10 +1993,10 @@ class ConnectorTicketImportTest extends TestCase
             'getProjectIdByName' => fn ($all, $name) => 9,
             'isUserAssignedToProject' => fn () => true,
         ];
-        $status = function (array $labels) use ($fields, $projects): ?int {
+        $status = function (array $labels, array $row = [Connector::ARCHIVED => '1', 'Status' => '']) use ($fields, $projects): ?int {
             $calls = [];
             $connector = $this->connector($calls, ['getStatusLabels' => fn () => $labels], $projects);
-            $flags = $connector->parseValues($fields, [['Summary' => 'A', 'Project' => 'Website', 'Status' => Connector::ARCHIVED_STATUS]], 'tickets');
+            $flags = $connector->parseValues($fields, [['Summary' => 'A', 'Project' => 'Website'] + $row], 'tickets');
             $this->assertSame([], $flags, 'an archived row is no question');
 
             return $connector->reviewedValues()[0]['status'];
@@ -2007,6 +2007,8 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(-1, $status([0 => ['name' => 'Finished', 'statusType' => 'DONE'], 8 => ['name' => 'Archived', 'statusType' => 'NEW'], -1 => ['name' => 'status.archived', 'statusType' => 'DONE']]), 'by its id, not a status someone named Archived');
         // Without it (a status set the repository didn't complete): the usual done status.
         $this->assertSame(0, $status([3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']]));
+        // Only the check step archives a row: a status cell can't ask for it.
+        $this->assertNull($status([3 => ['name' => 'status.new', 'statusType' => 'NEW'], -1 => ['name' => 'status.archived', 'statusType' => 'DONE']], ['Status' => 'kind:archived']));
     }
 
     public function test_a_kind_of_status_finds_the_usual_status_on_a_translated_install(): void

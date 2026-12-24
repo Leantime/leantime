@@ -103,7 +103,7 @@ class ImportReview extends BaseService
      *     undecided: bool,
      *     listsAsk: string|null,
      *     reviewedValues: array<int|string, array<string, mixed>>,
-     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, leavingLists: int, listOnlyStatuses: array<int, string>, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string, completed: int, completedChoice: string, archived: int, archivedOnlyStatuses: array<int, string>, clearsParents: bool}
+     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, leavingLists: int, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string, completed: int, completedChoice: string, archived: int, unusedStatuses: array<int, string>, clearsParents: bool}
      * }
      */
     public function review(array $values, array $fields, string $entity, ?int $projectId, array $fixes, string $beforeChoice, array $choices = [], bool $keepForImport = false): array
@@ -204,7 +204,7 @@ class ImportReview extends BaseService
         }
         $completed = $this->completedRows($recognised, $fields, $values, $inHours, $completedChoice === 'done');
         // After the completed rows: an archived row is archived, also when it was completed.
-        [$archived, $archivedOnlyStatuses] = $this->archivedRows($recognised, $fields, $values, $inHours);
+        $archivedRows = $this->archivedRows($recognised, $fields, $values, $inHours);
         $flags = $this->connector->parseValues($parseFields, $inHours, $entity, $projectId, $keepForImport);
         $flags = is_array($flags) ? $flags : [];
         $problems = $this->connector->reviewProblems($flags);
@@ -233,8 +233,10 @@ class ImportReview extends BaseService
         $structure['sprintChoice'] = $sprintChoice;
         $structure['completed'] = $completed;
         $structure['completedChoice'] = $completedChoice;
-        $structure['archived'] = $archived;
-        $structure['archivedOnlyStatuses'] = $archivedOnlyStatuses;
+        $structure['archived'] = count($archivedRows);
+        // A card in a list that became a milestone and an archived card get their status set
+        // above: a choice for a status only they have changes nothing.
+        $structure['unusedStatuses'] = $this->unusedStatuses($fields, $values, $listStatuses + array_flip($archivedRows));
         $structure['clearsParents'] = $this->clearsParents($fields, $values);
 
         $leantimeFields = $this->integrations->getEntityFields($entity);
@@ -291,18 +293,17 @@ class ImportReview extends BaseService
     }
 
     /**
-     * The rows the tool archived (Trello's "Archived" is Yes or true): their status set to
-     * Leantime's Archived status (see Connector::ARCHIVED_STATUS), whatever their list, and a
-     * "Skip for now" on that list dropped for them. Whether an archived to-do counts as done is
-     * the project's own setting for that status. Only with a column matched to Status: without
-     * one, the rows' status isn't imported.
+     * The rows the tool archived (Trello's "Archived" is Yes or true): marked Connector::ARCHIVED,
+     * so they get Leantime's Archived status whatever their list (a status cell can't ask for
+     * it), and a "Skip for now" on that list dropped for them. Whether an archived to-do counts
+     * as done is the project's own setting for that status. Only with a column matched to
+     * Status: without one, the rows' status isn't imported.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
      * @param  array<int|string, array<string, mixed>>  $file  The rows as in the file.
-     * @param  array<int|string, array<string, mixed>>  $values  The rows with the choices applied; their status is set.
-     * @return array{0: int, 1: array<int, string>} How many rows are archived, and the statuses (lower case, as
-     *                                              in the file) only archived rows have: their choices don't apply.
+     * @param  array<int|string, array<string, mixed>>  $values  The rows with the choices applied; the archived ones are marked.
+     * @return array<int, int|string> The archived rows' indexes.
      */
     private function archivedRows(?array $preset, array $fields, array $file, array &$values): array
     {
@@ -315,22 +316,17 @@ class ImportReview extends BaseService
             }
         }
         if ($archivedColumn === null || $statusColumn === null) {
-            return [0, []];
+            return [];
         }
 
-        $archived = 0;
-        $archivedStatuses = [];
-        $openStatuses = [];
+        $archived = [];
         foreach ($values as $index => &$row) {
-            $fileStatus = mb_strtolower(trim((string) ($file[$index][$statusColumn] ?? '')));
             if (! in_array(mb_strtolower(trim((string) ($file[$index][$archivedColumn] ?? ''))), ['yes', 'true', '1'], true)) {
-                $openStatuses[$fileStatus] = true;
-
                 continue;
             }
-            $archivedStatuses[$fileStatus] = true;
-            $archived++;
-            $row[$statusColumn] = Connector::ARCHIVED_STATUS;
+            $archived[] = $index;
+            $row[Connector::ARCHIVED] = '1';
+            $row[$statusColumn] = '';
             // "Skip for now" on its list no longer applies: the status is set, also on an update.
             $skipped = array_values(array_diff(Connector::skippedColumns($row), [$statusColumn]));
             unset($row[Connector::SKIPPED], $row[Connector::SKIPPED_FROM][$statusColumn]);
@@ -343,10 +339,47 @@ class ImportReview extends BaseService
         }
         unset($row);
 
-        // Keys like "2024" turn into ints in an array: back to the file's text.
-        $archivedOnly = array_map(strval(...), array_keys(array_diff_key($archivedStatuses, $openStatuses, ['' => true])));
+        return $archived;
+    }
 
-        return [$archived, $archivedOnly];
+    /**
+     * The file's statuses (trimmed, as written: a choice is made for that exact value) that only
+     * rows whose status the review sets have, so no row gets its status from them.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
+     * @param  array<int|string, array<string, mixed>>  $file  The rows as in the file.
+     * @param  array<int|string, mixed>  $setRows  The rows whose status is set, by index.
+     * @return array<int, string>
+     */
+    private function unusedStatuses(array $fields, array $file, array $setRows): array
+    {
+        $statusColumn = null;
+        foreach ($fields as $match) {
+            if ($match['leantimeField'] === 'status') {
+                $statusColumn = $match['sourceField'];
+                break;
+            }
+        }
+        if ($statusColumn === null || $setRows === []) {
+            return [];
+        }
+
+        $set = [];
+        $used = [];
+        foreach ($file as $index => $row) {
+            $status = trim((string) ($row[$statusColumn] ?? ''));
+            if ($status === '') {
+                continue;
+            }
+            if (isset($setRows[$index])) {
+                $set[$status] = true;
+            } else {
+                $used[$status] = true;
+            }
+        }
+
+        // Keys like "2024" turn into ints in an array: back to the file's text.
+        return array_map(strval(...), array_keys(array_diff_key($set, $used)));
     }
 
     /**
@@ -419,20 +452,18 @@ class ImportReview extends BaseService
      * Besides the counts, it returns: lists (the list names), listsKnown (the preset knows every
      * name), listChoice (the choice, "statuses" when none is made and the names are known),
      * leavingLists (set by review(): updates that leave a milestone an earlier import made of
-     * their list, while they're still in it),
-     * listOnlyStatuses (list names, lower case, no other row has as its status, when lists are
-     * milestones) and listStatuses (row index => [status column, kind] of the cards in a list
-     * milestone; review() takes it out).
+     * their list, while they're still in it) and listStatuses (row index => [status column, kind]
+     * of the cards in a list milestone; review() takes it out).
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset.
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column matches.
      * @param  array<int|string, array<string, mixed>>  $values  Rows; epics and sub-tasks get their kind and links.
      * @param  string  $listChoice  What lists become: "statuses", "milestones" or "" (not chosen yet).
-     * @return array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, leavingLists: int, listOnlyStatuses: array<int, string>, listStatuses: array<int|string, array{0: string, 1: string}>}
+     * @return array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, leavingLists: int, listStatuses: array<int|string, array{0: string, 1: string}>}
      */
     private function structure(?array $preset, array $fields, array &$values, ?string $keyColumn, ?string $refColumn, string $entity, string $epicChoice, string $listChoice = ''): array
     {
-        $info = ['epics' => 0, 'epicChoice' => $epicChoice, 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'epicTypes' => [], 'subtaskTypes' => [], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'leavingLists' => 0, 'listOnlyStatuses' => [], 'listStatuses' => []];
+        $info = ['epics' => 0, 'epicChoice' => $epicChoice, 'inMilestones' => 0, 'subtasks' => 0, 'withoutParent' => 0, 'epicTypes' => [], 'subtaskTypes' => [], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'leavingLists' => 0, 'listStatuses' => []];
         $config = (array) ($preset['structure'] ?? []);
         $typeColumn = null;
         $columnOf = [];
@@ -506,8 +537,6 @@ class ImportReview extends BaseService
         $doneColumn = $find((array) ($config['done'] ?? []));
         $statusColumn = $columnOf['status'] ?? null;
         $notImported = [];
-        // A status value only cards in a list milestone have: its translation doesn't apply then.
-        $otherStatuses = [];
         // Lists an earlier import of the board made milestones: as statuses now, their cards leave them.
         $listMilestones = [];
         if (! $listsAsMilestones && $listKeys !== []) {
@@ -613,9 +642,6 @@ class ImportReview extends BaseService
             // A card in a list that becomes a milestone goes into it, done when its due date is
             // marked complete.
             $listKey = $parentOf($row);
-            if (! isset($listKeys[$listKey]) && $statusColumn !== null) {
-                $otherStatuses[] = mb_strtolower(trim((string) ($row[$statusColumn] ?? '')));
-            }
             if (isset($listMilestones[$listKey])) {
                 $row[Connector::LEFT_MILESTONE] = (string) $listMilestones[$listKey];
             }
@@ -693,7 +719,6 @@ class ImportReview extends BaseService
         foreach ($notImported as $index) {
             unset($values[$index]);
         }
-        $info['listOnlyStatuses'] = $listsAsMilestones ? array_values(array_diff($lower($info['lists']), $otherStatuses)) : [];
 
         return $info;
     }

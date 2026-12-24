@@ -130,10 +130,11 @@ class Connector
     public const NEW_STATUS_KINDS = ['new', 'inprogress', 'done'];
 
     /**
-     * The status of a row the tool archived (Trello's archived cards): Leantime's Archived status,
-     * which every project has. Whether it counts as done is the project's own setting.
+     * Set on a row the tool archived (Trello's archived cards) by the check step, never by a file
+     * (see REVIEW_KEYS): the row gets Leantime's Archived status, which every project has,
+     * whatever its status cell says. Whether it counts as done is the project's own setting.
      */
-    public const ARCHIVED_STATUS = 'kind:archived';
+    public const ARCHIVED = '__archived';
 
     /**
      * The columns whose value the person skipped on the check step for this row ("Skip for
@@ -180,7 +181,7 @@ class Connector
     public const STORED_PROJECT = '__storedProject';
 
     /** Row values only the check step sets: a column of the same name in a file is dropped. */
-    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN, self::LEFT_MILESTONE];
+    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN, self::LEFT_MILESTONE, self::ARCHIVED];
 
     /** Days a new sprint lasts when none of its to-dos has a date to go by. */
     private const SPRINT_DAYS = 14;
@@ -753,7 +754,10 @@ class Connector
             foreach ($values as $index => &$row) {
                 $cell = trim((string) ($row[$matchingStatusField] ?? ''));
                 $statusProject = $row['projectId'] ?? $row[self::STORED_PROJECT] ?? null;
-                $statusId = $this->statusIdFor($cell, $statusProject !== null ? (int) $statusProject : null);
+                $archived = ! empty($row[self::ARCHIVED]);
+                $statusId = $archived
+                    ? $this->archivedStatusId($statusProject !== null ? (int) $statusProject : null)
+                    : $this->statusIdFor($cell, $statusProject !== null ? (int) $statusProject : null);
                 unset($row[self::NEW_STATUS_CHOSEN]);
                 if (self::newStatus($cell) !== null) {
                     $row[self::NEW_STATUS_CHOSEN] = $cell;
@@ -763,7 +767,7 @@ class Connector
                 // which may not exist in a project with a custom status set). It isn't a problem,
                 // but the check step offers to choose what it means.
                 $row['status'] = $statusId;
-                if ($statusId === null && $cell !== '' && ! str_starts_with($cell, 'kind:') && self::newStatus($cell) === null) {
+                if ($statusId === null && ! $archived && $cell !== '' && ! str_starts_with($cell, 'kind:') && self::newStatus($cell) === null) {
                     $this->fixableCells[$matchingStatusField][self::UNKNOWN_STATUS][$cell][] = $this->rowNumber($index);
                 }
             }
@@ -2649,8 +2653,7 @@ class Connector
 
     /**
      * The id of a status in a project: "kind:done" (from a preset or a check-step choice) is the
-     * project's first status of that kind, ARCHIVED_STATUS its Archived status (else its done
-     * status); anything else is a status name, ignoring case.
+     * project's first status of that kind; anything else is a status name, ignoring case.
      *
      * @param  string  $value  The cell value.
      * @param  int|null  $projectId  The row's project.
@@ -2670,11 +2673,6 @@ class Connector
 
         // A project the import creates (below 0) gets Leantime's default statuses.
         $labels = $this->statusLabels($projectId);
-
-        if ($value === self::ARCHIVED_STATUS) {
-            // Every project has Leantime's protected Archived status; the done status only when it's missing.
-            return isset($labels[Tickets::ARCHIVED_STATUS]) ? Tickets::ARCHIVED_STATUS : $this->statusIdFor('kind:done', $projectId);
-        }
 
         if (str_starts_with($value, 'kind:')) {
             // The usual status of that kind (New, In Progress, Done), else the first of that kind.
@@ -2705,6 +2703,21 @@ class Connector
         }
 
         return $this->statusIdByName($value, $projectId);
+    }
+
+    /**
+     * The status of a row the tool archived (see ARCHIVED): the project's Archived status, which
+     * Leantime keeps in every project, by its id; its done status only when it's missing.
+     *
+     * @param  int|null  $projectId  The row's project.
+     */
+    private function archivedStatusId(?int $projectId): ?int
+    {
+        if ($projectId === null || $projectId === 0) {
+            return null;
+        }
+
+        return isset($this->statusLabels($projectId)[Tickets::ARCHIVED_STATUS]) ? Tickets::ARCHIVED_STATUS : $this->statusIdFor('kind:done', $projectId);
     }
 
     /**
