@@ -67,6 +67,8 @@ class RedisServiceProvider extends ServiceProvider
                 $app['config']->set('redis.options', [
                     'cluster' => 'redis',
                     'parameters' => ['timeout' => 1.0],
+                    // The default cluster (used by the queue) has no options of its own
+                    ...($tlsOptions !== [] ? ['context' => $tlsOptions] : []),
                 ]);
             } else {
                 // Sessions live in their OWN redis database. Cache and sessions previously

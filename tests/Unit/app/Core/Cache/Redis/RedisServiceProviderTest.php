@@ -29,6 +29,8 @@ class RedisServiceProviderTest extends TestCase
         foreach (['cache', 'installation', 'sessions'] as $connection) {
             $this->assertSame(self::TLS, $config->get("redis.clusters.{$connection}.options.context"));
         }
+        // The default cluster takes the options that apply to every connection
+        $this->assertSame(self::TLS, $config->get('redis.options.context'));
     }
 
     public function test_without_a_ca_file_the_connection_options_stay_as_they_are(): void
