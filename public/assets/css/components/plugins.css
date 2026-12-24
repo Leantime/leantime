@@ -27,17 +27,56 @@
     margin-top: 40px;
 }
 
-.plugin-available:first-child {
+.plugin-installed-section[hidden] + .plugin-available {
     margin-top: 0;
 }
 
-.plugin-key-how {
-    display: flex;
-    flex-wrap: wrap;
+/* "Bought a bundle?", always the first section. */
+.plugin-bundle {
+    margin-bottom: 40px;
+}
+
+.plugin-bundle[hidden],
+.plugin-bundle [hidden] {
+    display: none;
+}
+
+.plugin-bundle .lt-section-hd {
     align-items: center;
-    justify-content: space-between;
-    gap: 4px 16px;
-    margin-bottom: 8px;
+    margin-bottom: 0;
+}
+
+.plugin-bundle .lt-section-hd-actions {
+    gap: 16px;
+}
+
+/* Wide enough for "Installing 10 of 13", so the box beside it doesn't move. */
+.maincontentinner .plugin-bundle .btn {
+    flex: none;
+    width: auto;
+    min-width: 144px;
+    margin-bottom: 0;
+}
+
+/* Everything in the bundle is installed: only the result is left. */
+.plugin-bundle--done .lt-section-hd-actions,
+.plugin-bundle--done .lt-section-hd-desc {
+    display: none;
+}
+
+.plugin-bundle-done,
+.plugin-bundle .plugin-error {
+    margin-top: 6px;
+    border-radius: 4px;
+}
+
+.plugin-bundle-done:empty {
+    display: none;
+}
+
+.plugin-bundle .btn[aria-disabled="true"] {
+    cursor: default;
+    opacity: .65;
 }
 
 /* Installed rows */
@@ -133,7 +172,7 @@
     margin: 0;
 }
 
-.plugin-key-form input[name="license"] {
+.plugin-key-form input[type="text"] {
     width: 240px;
     min-width: 0;
     margin: 0;
@@ -167,6 +206,10 @@
 
 .plugin-error:empty {
     display: none;
+}
+
+.plugin-error--quiet {
+    color: var(--color-text-muted);
 }
 
 .plugin-note {
@@ -214,6 +257,21 @@
 }
 
 @media (max-width: 575px) {
+    .plugin-section-title:has(form) {
+        flex-wrap: wrap;
+    }
+
+    .plugin-section-title:has(form) > *,
+    .plugin-section-title:has(form) form {
+        flex: 1 0 100%;
+        flex-wrap: nowrap;
+    }
+
+    .plugin-section-title:has(form) > .lt-section-hd-actions {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
     .plugin-installed .plugin-action:empty {
         display: none;
     }
@@ -227,7 +285,7 @@
         width: 100%;
     }
 
-    .plugin-key-form input[name="license"] {
+    .plugin-key-form input[type="text"] {
         flex: 1 1 0;
         width: 0;
     }

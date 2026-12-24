@@ -1,28 +1,23 @@
 {{--
-    "More plugins": what can be installed. Loaded after the page, because it asks the marketplace.
+    What can be installed: "Install plugins", or "More plugins" below an "Installed" list. Loaded after the
+    page, because it asks the marketplace.
 
     $available     {@see \Leantime\Domain\Plugins\Services\PluginList::available()}
-    $hasInstalled  Whether there is an "Installed" list above it. Without one the page needs no headings.
+    $hasInstalled  Whether there is an "Installed" list above it.
     $showPictures  Whether pictures from the marketplace may load.
 --}}
 @php
     $rows = [...$available['byHand'], ...$available['store']];
 @endphp
-<div class="plugin-available">
+<div class="plugin-available" @if ($available['unreadable'] !== [] || ! $available['storeReachable']) data-plugin-warning @endif>
     @if ($rows !== [] || $available['unreadable'] !== [] || ! $available['storeReachable'])
-        @if ($hasInstalled)
-            <x-global::elements.section-header as="h2" class="plugin-available-title" :description="$available['store'] !== [] ? __('text.plugin_key_how') : null">
-                {{ __('headlines.more_plugins') }}
-                @if ($available['store'] !== [])
-                    <x-slot:actions>@include('plugins::partials.manage.whereIsMyKey')</x-slot:actions>
-                @endif
-            </x-global::elements.section-header>
-        @elseif ($available['store'] !== [])
-            <div class="plugin-key-how">
-                <span>{{ __('text.plugin_key_how') }}</span>
-                @include('plugins::partials.manage.whereIsMyKey')
-            </div>
-        @endif
+        <x-global::elements.section-header as="h2" class="plugin-section-title" :description="$available['store'] !== [] ? __('text.plugin_key_how') : null">
+            <span data-plugin-available-title data-more="{{ __('headlines.more_plugins') }}">{{ $hasInstalled ? __('headlines.more_plugins') : __('headlines.install_plugins') }}</span>
+            @if ($available['store'] !== [])
+                {{-- Only while the bundle's box, which has the tip too, isn't there: pluginsController.js shows it. --}}
+                <x-slot:actions><span data-plugin-where hidden>@include('plugins::partials.manage.whereIsMyKey')</span></x-slot:actions>
+            @endif
+        </x-global::elements.section-header>
 
         {{-- Only someone who added a plugin by hand can have something here that Leantime can't read. --}}
         @if ($available['unreadable'] !== [])

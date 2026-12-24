@@ -34,6 +34,7 @@ class Myapps extends Controller
     public function get(): Response
     {
         $this->tpl->assign('installedPlugins', $this->pluginList->installed());
+        $this->tpl->assign('canUseBundleKey', $this->pluginList->canUseBundleKey());
         $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
         $this->tpl->assign('pluginProblem', session()->pull('pluginProblem'));
 

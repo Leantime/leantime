@@ -108,6 +108,19 @@ class PluginList
     }
 
     /**
+     * Whether a bundle's key has a use: two or more plugins can be installed. It goes by what the marketplace
+     * listed last, so the page doesn't wait for it. Not known yet counts as yes: {@see available()} tells.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function canUseBundleKey(): bool
+    {
+        $listings = collect($this->plugins->knownListings())->reject(fn (MarketplacePlugin $plugin) => $this->plugins->isBundle($plugin));
+        $installed = array_map(fn (InstalledPlugin $plugin): string => Str::lower($this->plugins->marketplaceIdentifier($plugin)), $this->plugins->getAllPlugins() ?: []);
+
+        return ! $this->plugins->isPluginFolderReadOnly() && ($listings->isEmpty() || $listings->except($installed)->count() > 1);
+    }
+
+    /**
      * One plugin of the marketplace, as {@see available()} lists it, without asking the marketplace
      * again. With an emptied cache only its identifier is known, which is enough to try once more.
      */

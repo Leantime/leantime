@@ -239,13 +239,30 @@ class ManageRowsRenderTest extends TestCase
         $this->assertSame(0, $row->query('//form')->length);
     }
 
-    public function test_the_bundle_offer_shows_only_when_asked_for_and_not_with_a_problem(): void
+    public function test_the_bundles_box_never_sends_its_key_and_hides_without_a_use(): void
     {
-        $offers = fn (array $data) => $this->row('installedRow', $data + ['plugin' => $this->installed()])->query('//*[@data-plugin-use-key]')->length;
+        $box = $this->row('bundle', ['canUseBundleKey' => true]);
+        $this->assertSame('Bought a bundle?', $this->text($box, '//h2'));
+        // Without a name the browser never sends the bundle's key, with or without the script.
+        $this->assertSame(0, $box->query('//input[@name]')->length);
+        $this->assertSame('Install all', $this->text($box, '//*[@data-plugin-bundle-install]'));
+        $this->assertSame(0, $box->query('//*[@data-plugin-bundle][@hidden]')->length);
 
-        $this->assertSame(0, $offers([]));
-        $this->assertSame(1, $offers(['offerKey' => true]));
-        $this->assertSame(0, $offers(['offerKey' => true, 'problem' => $this->problem()]));
+        $this->assertSame(1, $this->row('bundle', ['canUseBundleKey' => false])->query('//*[@data-plugin-bundle][@hidden]')->length);
+    }
+
+    public function test_the_list_is_called_more_plugins_once_something_is_installed(): void
+    {
+        $listing = new MarketplacePlugin;
+        $listing->identifier = 'acme_notes';
+        $listing->name = 'Notes';
+
+        foreach (['Install plugins' => false, 'More plugins' => true] as $title => $hasInstalled) {
+            $this->assertSame($title, $this->text($this->row('available', [
+                'available' => ['byHand' => [], 'store' => [$listing], 'unreadable' => [], 'storeReachable' => true],
+                'hasInstalled' => $hasInstalled,
+            ]), '//h2'));
+        }
     }
 
     public function test_a_plugin_that_can_be_installed_has_a_key_box_and_shows_what_went_wrong(): void

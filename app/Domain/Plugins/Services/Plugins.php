@@ -337,9 +337,22 @@ class Plugins
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function knownListing(string $identifier): ?MarketplacePlugin
     {
-        $listing = (Cache::store('installation')->get('plugins.marketplacePluginsFlat', []) ?: [])[Str::lower($identifier)] ?? null;
+        $listing = $this->knownListings()[Str::lower($identifier)] ?? null;
 
         return $listing instanceof MarketplacePlugin ? clone $listing : null;
+    }
+
+    /**
+     * What the marketplace listed last, without asking it again. Empty when that isn't known.
+     *
+     * Not @api: only the plugin page needs it.
+     *
+     * @return array<string, MarketplacePlugin> By identifier in lower case.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function knownListings(): array
+    {
+        return Cache::store('installation')->get('plugins.marketplacePluginsFlat', []) ?: [];
     }
 
     /**
