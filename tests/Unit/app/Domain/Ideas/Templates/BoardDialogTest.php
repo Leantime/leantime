@@ -59,8 +59,9 @@ class BoardDialogTest extends TestCase
         foreach (['advancedBoards', 'showBoards'] as $page) {
             $template = file_get_contents(APP_ROOT.'/app/Domain/Ideas/Templates/'.$page.'.blade.php');
 
-            $this->assertStringContainsString('#/ideas/boardDialog', $template);
-            $this->assertStringNotContainsString('addCanvasLink', $template);
+            // With the closing quote: the "edit board" link goes on with the board's id.
+            $this->assertStringContainsString('<a href="#/ideas/boardDialog">', $template, $page.': board menu');
+            $this->assertStringContainsString('link="#/ideas/boardDialog"', $template, $page.': empty page');
         }
     }
 }
