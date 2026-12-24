@@ -324,7 +324,7 @@ class Presets
      * page's file name ends in an encoded space and the page's id ("Garden%20a1b2c3.md"), so a title
      * with a file name in brackets ("Update install docs (README.md)") stays as written.
      */
-    private const PAGE_LINK = '/\s*\((?:https?:\/\/(?:[\w-]+\.)*notion\.(?:so|site|com)\/[^)\s]*|[^()\s]*%20[0-9a-f]{6,}\.(?:html|md))\)/u';
+    private const PAGE_LINK = '/(?<!\s)\s*+\((?:https?:\/\/(?:[\w-]+\.)*notion\.(?:so|site|com)\/[^)\s]*|[^()\s]*%20[0-9a-f]{6,}\.(?:html|md))\)/u';
 
     /**
      * A date as Notion writes it ("July 30, 2024", "Jul 30, 2024", "July 30, 2024 1:30 PM
