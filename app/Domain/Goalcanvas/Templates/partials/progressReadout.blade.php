@@ -89,8 +89,8 @@
                                aria-label="{{ __('goalcanvas.update_current') }}"
                                data-tippy-content="{{ __('goalcanvas.update_current') }}"
                                hx-post="{{ BASE_URL }}/hx/goalcanvas/goalProgress/updateValue"
-                               hx-vals='{"itemId": {{ (int) $canvasItem['id'] }}}'
-                               hx-headers='{"X-CSRF-TOKEN": "{{ csrf_token() }}"}'
+                               hx-vals="{{ json_encode(['itemId' => (int) $canvasItem['id']]) }}"
+                               hx-headers="{{ json_encode(['X-CSRF-TOKEN' => csrf_token()]) }}"
                                hx-trigger="blur changed"
                                hx-target="#gvReadout"
                                hx-swap="outerHTML" />

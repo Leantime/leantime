@@ -75,11 +75,10 @@
                     @can('goals.edit', $canvasItem['projectId'] ?? null)
                         <x-global::forms.button icon="fa fa-close" :ariaLabel="__('links.remove') . ': ' . $ms['headline']" contentRole="ghost"
                                 hx-post="{{ BASE_URL }}/goalcanvas/editCanvasItem/{{ $id }}"
-                                hx-vals='{"removeMilestone": {{ (int) $ms['id'] }}}'
-                                hx-headers='{"X-CSRF-TOKEN": "{{ csrf_token() }}"}'
+                                hx-vals="{{ json_encode(['removeMilestone' => (int) $ms['id']]) }}"
+                                hx-headers="{{ json_encode(['X-CSRF-TOKEN' => csrf_token()]) }}"
                                 hx-target="#goalMsSection"
-                                hx-swap="outerHTML"
-                                />
+                                hx-swap="outerHTML" />
                     @else
                         <span></span>
                     @endcan

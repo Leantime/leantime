@@ -125,7 +125,7 @@
                         @if (! $isImpact)
                             {{-- Suggest affordance for Outputs/Outcomes only. Impact
                                  deliberately has none — no draft, no pre-fill. --}}
-                            <x-global::forms.button inputType="button" contentRole="link" scale="s" leadingVisual="fa fa-lightbulb"
+                            <x-global::forms.button inputType="button" contentRole="link" leadingVisual="fa fa-lightbulb"
                                 class="lm-suggest-why"
                                 data-source-title="{{ $canvasItem['description'] ?? '' }}"
                                 data-source-body="{{ $canvasItem['conclusion'] ?? '' }}">{{ $tpl->__('logicmodel.field.why_this_matters.suggest') }}</x-global::forms.button>

@@ -49,7 +49,7 @@
                     @foreach ($providers as $key => $provider)
                         <li>
                             <x-global::forms.checkbox name="types[]" :value="$key" form="searchPageForm" :checked="in_array($key, $selectedTypes, true)"
-                                onchange="document.getElementById('searchPageForm').submit()"><span class="fa-fw {{ $provider->icon() }}" aria-hidden="true"></span> {{ $provider->label() }}</x-global::forms.checkbox>
+                                onchange="document.getElementById('searchPageForm').submit()"><span class="fa-fw tw-mr-xs {{ $provider->icon() }}" aria-hidden="true"></span> {{ $provider->label() }}</x-global::forms.checkbox>
                         </li>
                     @endforeach
 

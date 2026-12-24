@@ -36,8 +36,8 @@
             <input type="hidden" name="milestoneId" value="{{ $milestone->id }}" />
             <x-global::forms.textarea name="outcomeImpact" rows="2" class="tw-w-full tw-text-sm"
                       placeholder="{{ __('input.placeholders.outcome_impact') }}">{{ $milestone->outcomeImpact }}</x-global::forms.textarea>
-            <x-global::forms.button inputType="submit" contentRole="primary" scale="s">{{ __('buttons.save') }}</x-global::forms.button>
-            <x-global::forms.button inputType="button" contentRole="tertiary" scale="s"
+            <x-global::forms.button inputType="submit" contentRole="primary">{{ __('buttons.save') }}</x-global::forms.button>
+            <x-global::forms.button inputType="button" contentRole="tertiary"
                onclick="jQuery('#milestoneOutcome-{{ $milestone->id }} .outcomeForm').hide(); jQuery('#milestoneOutcome-{{ $milestone->id }} .outcomeText').show();">{{ __('buttons.cancel') }}</x-global::forms.button>
         </form>
     @endif
