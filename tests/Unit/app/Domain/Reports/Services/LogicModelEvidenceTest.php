@@ -118,13 +118,11 @@ class LogicModelEvidenceTest extends TestCase
     {
         $evidence = $this->evidenceFor(
             outputs: [10 => ['A', $this->milestoneLinks(1)], 11 => ['B', $this->milestoneLinks(1, 4)]],
-            outcomes: [20 => ['C', $this->milestoneLinks(2)]],
         );
 
         // One lookup for the whole model. Milestone 1 is linked to two items and counts once.
-        $this->assertSame([[1, 1, 4, 2]], $this->lookups);
+        $this->assertSame([[1, 1, 4]], $this->lookups);
         $this->assertSame(['done' => 1, 'total' => 2, 'verdict' => 'inprogress'], $evidence['groups']['outputs']);
-        $this->assertSame(['done' => 1, 'total' => 1, 'verdict' => 'ontrack'], $evidence['groups']['outcomes']);
     }
 
     public function test_a_goal_without_a_program_pulls_a_group_of_done_milestones_down(): void
@@ -168,15 +166,60 @@ class LogicModelEvidenceTest extends TestCase
         $this->assertSame($expected, $service->verdictWithMilestones($fromGoals, $logicModel, $service->forLogicModel($logicModel)));
     }
 
-    public function test_an_open_milestone_in_the_other_group_keeps_the_verdict_in_progress(): void
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function stages(): array
     {
-        $logicModel = $this->logicModel([10 => ['A', $this->milestoneLinks(1)]], [20 => ['B', $this->milestoneLinks(4)]]);
-        $service = app()->make(LogicModelEvidence::class);
+        return [
+            'inputs' => ['inputs', false],
+            'activities' => ['activities', true],
+            'outputs' => ['outputs', true],
+            'outcomes' => ['outcomes', false],
+            'impact' => ['impact', false],
+        ];
+    }
 
-        $this->assertSame(
-            ['verdict' => 'inprogress', 'onTrack' => 1, 'total' => 2],
-            $service->verdictWithMilestones('unknown', $logicModel, $service->forLogicModel($logicModel))
-        );
+    /**
+     * @dataProvider stages
+     */
+    public function test_a_done_milestone_is_evidence_only_for_what_the_team_does_or_delivers(string $stage, bool $counts): void
+    {
+        $evidence = app()->make(LogicModelEvidence::class)->forLogicModel([
+            'coverageMatrix' => ['stages' => [$stage => ['items' => [['id' => 10, 'description' => 'Same words in every stage']]]]],
+            'projectLinks' => [10 => $this->milestoneLinks(1)],
+        ]);
+
+        $this->assertSame($counts, isset($evidence['milestones'][10]));
+    }
+
+    public function test_a_done_milestone_does_not_prove_an_outcome_on_the_page_or_in_the_header(): void
+    {
+        $outcome = [20 => ['Children read at grade level', $this->milestoneLinks(1)]];
+
+        $text = $this->renderDeck($this->logicModel([], $outcome));
+        $this->assertStringContainsString('Achieving · Outcomes no evidence yet', $text);
+        $this->assertStringContainsString('Children read at grade level pending', $text);
+        $this->assertStringNotContainsString('milestones done', $text);
+        $this->assertStringContainsString('VERDICT Caller verdict', $text);
+
+        // Next to a done output: only the output counts.
+        $text = $this->renderDeck($this->logicModel([10 => ['Finished output', $this->milestoneLinks(2)]], $outcome));
+        $this->assertStringContainsString('Producing · Outputs on track', $text);
+        $this->assertStringContainsString('Achieving · Outcomes no evidence yet', $text);
+        $this->assertStringContainsString('from metrics · 1 of 1 items on track', $text);
+    }
+
+    public function test_a_goal_still_gives_an_outcome_its_status(): void
+    {
+        $text = $this->renderDeck($this->logicModel(
+            outputs: [],
+            outcomes: [20 => ['Children read at grade level', [...$this->milestoneLinks(4), $this->goalLink(7)]]],
+            goals: [7 => $this->goal('status_ontrack')],
+        ));
+
+        $this->assertStringContainsString('Children read at grade level 5 so far on track', $text);
+        $this->assertStringContainsString('Achieving · Outcomes on track', $text);
     }
 
     public function test_the_header_counts_the_same_goals_as_the_rows(): void

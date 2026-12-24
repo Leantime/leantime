@@ -15,42 +15,48 @@ use Leantime\Core\Domains\BaseService;
  *
  * 1. Goals decide. When an item has a linked goal in the item's own unit, the goal gives the
  *    status, and the item's milestones are not read.
- * 2. Without such a goal, the linked milestones decide: all of them done = done, any of them done
- *    or started = in progress, none started = pending (no evidence yet). A milestone is done when
- *    its status is a done status of its project, which includes archived. It is started when its
- *    status says so or when its progress is above 0.
- * 3. A deleted milestone, or one the person may not see, says nothing.
- * 4. In a group, milestones count once one of them is started. The group is on track only when
- *    all of them are done and no goal pulls it down; otherwise it is in progress. The report's
- *    verdict follows the same rule over both groups together.
+ * 2. Milestones are evidence only for what the team does or delivers: activities and outputs. An
+ *    outcome or impact is a change in people, and finished work doesn't show that it happened. So
+ *    without a goal these stay pending (no evidence yet), also when a linked milestone is done.
+ * 3. For an activity or output without a goal that counts, the linked milestones decide: all of
+ *    them done = done, any of them done or started = in progress, none started = pending. A
+ *    milestone is done when its status is a done status of its project, which includes archived.
+ *    It is started when its status says so or when its progress is above 0.
+ * 4. A deleted milestone, or one the person may not see, says nothing.
+ * 5. In the outputs group, milestones count once one of them is started. The group is on track
+ *    only when all of them are done and no goal pulls it down; otherwise it is in progress. The
+ *    report's verdict is the worst of the goals and the outputs group.
  */
 class LogicModelEvidence extends BaseService
 {
+    /** The Logic Model stages, by key, whose items a milestone can be evidence for. */
+    private const MILESTONE_STAGES = ['activities', 'outputs'];
+
     /** Verdicts from best to worst; the worst one wins. */
     private const RANK = ['unknown' => 0, 'ontrack' => 1, 'inprogress' => 2, 'atrisk' => 3, 'off' => 4];
 
     public function __construct(private ReportEngine $reportEngine) {}
 
     /**
-     * The goals that count, for items without one the state of their milestones, and what the
-     * milestones say about the two groups the report shows.
+     * The goals that count, for activities and outputs without one the state of their milestones,
+     * and what the milestones say about the outputs group.
      *
      * @param  array<string, mixed>  $logicModel  The report's logic model (coverageMatrix, projectLinks, linkedGoals)
-     * @return array{goals: array<int, list<array<string, mixed>>>, milestones: array<int, array{state: string, done: int, total: int, percentDone: float, completedOn: ?CarbonImmutable, ids: array<int, bool>}>, groups: array<string, ?array{done: int, total: int, verdict: string}>} Goals and milestones by item id, groups by stage key
+     * @return array{goals: array<int, list<array<string, mixed>>>, milestones: array<int, array{state: string, done: int, total: int, percentDone: float, completedOn: ?CarbonImmutable, ids: array<int, bool>}>, groups: array{outputs: ?array{done: int, total: int, verdict: string}}} Goals and milestones by item id, groups by stage key
      */
     public function forLogicModel(array $logicModel): array
     {
         $goals = [];
         $milestoneIdsByItem = [];
 
-        foreach ($logicModel['coverageMatrix']['stages'] ?? [] as $stage) {
+        foreach ($logicModel['coverageMatrix']['stages'] ?? [] as $stageKey => $stage) {
             foreach ($stage['items'] ?? [] as $item) {
                 $item = (array) $item;
                 $itemId = (int) ($item['id'] ?? 0);
                 $links = $logicModel['projectLinks'][$itemId] ?? [];
 
                 $goals[$itemId] = $this->goalsInItemUnit($item, $links, $logicModel['linkedGoals'] ?? []);
-                if ($goals[$itemId] === []) {
+                if ($goals[$itemId] === [] && in_array($stageKey, self::MILESTONE_STAGES, true)) {
                     $milestoneIdsByItem[$itemId] = $this->linkedIds($links, 'milestone');
                 }
             }
@@ -66,12 +72,13 @@ class LogicModelEvidence extends BaseService
             }
         }
 
-        $groups = [];
-        foreach (['outputs', 'outcomes'] as $stage) {
-            $groups[$stage] = $this->groupMilestones($logicModel['coverageMatrix']['stages'][$stage]['items'] ?? [], $goals, $summaries);
-        }
+        $outputs = $logicModel['coverageMatrix']['stages']['outputs']['items'] ?? [];
 
-        return ['goals' => array_filter($goals), 'milestones' => $summaries, 'groups' => $groups];
+        return [
+            'goals' => array_filter($goals),
+            'milestones' => $summaries,
+            'groups' => ['outputs' => $this->groupMilestones($outputs, $goals, $summaries)],
+        ];
     }
 
     /**
@@ -84,22 +91,11 @@ class LogicModelEvidence extends BaseService
      */
     public function verdictWithMilestones(string $verdict, array $logicModel, array $evidence): ?array
     {
-        $groups = array_filter($evidence['groups']);
-        if ($groups === []) {
+        $outputs = $evidence['groups']['outputs'];
+        if ($outputs === null) {
             return null;
         }
-
-        foreach ($groups as $group) {
-            $verdict = $this->worst($verdict, $group['verdict']);
-        }
-
-        // A group with only open milestones has no word of its own, but its work isn't done either.
-        foreach (['outputs', 'outcomes'] as $stage) {
-            foreach ($logicModel['coverageMatrix']['stages'][$stage]['items'] ?? [] as $item) {
-                $state = $evidence['milestones'][(int) (((array) $item)['id'] ?? 0)]['state'] ?? 'done';
-                $verdict = $this->worst($verdict, $state === 'done' ? 'ontrack' : 'inprogress');
-            }
-        }
+        $verdict = $this->worst($verdict, $outputs['verdict']);
 
         $onTrack = 0;
         $total = 0;
@@ -231,7 +227,7 @@ class LogicModelEvidence extends BaseService
     }
 
     /**
-     * What the milestones say about one group (outputs or outcomes), or null when none of them is
+     * What the milestones say about the outputs group, or null when none of them is
      * started. Goals outside any program have no sentence of their own in the group, so one that
      * isn't on track is taken into account here.
      *

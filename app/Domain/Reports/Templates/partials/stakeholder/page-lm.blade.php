@@ -6,9 +6,9 @@
     1. Goal-as-truth. If an item has any linked goal (projectLinks entry with
        linked_entity_type='goal'), the goal record supplies BOTH current and
        target values. The item description is display label only — never
-       parsed for a number in that case. Without a goal that counts, the
-       item's linked milestones give its status. The rule is written down in
-       Reports\Services\LogicModelEvidence.
+       parsed for a number in that case. For an output without a goal that
+       counts, the linked milestones give its status; an outcome needs a goal.
+       The rule is written down in Reports\Services\LogicModelEvidence.
     2. Guard: if aggregate target <= 0 or current/target > 5, drop the ratio
        (impossible math never reaches a funder) and Log it.
     3. Templated read: max 2 lines per stage, one going-well + one exception,
@@ -103,7 +103,7 @@
         $unaligned = $logicModel['coverageMatrix']['unalignedColumns'] ?? [];
         $healthBadges = $logicModel['healthBadges'] ?? [];
         $projectLinks = $logicModel['projectLinks'] ?? [];
-        // Which goals count per item, and the state of the milestones of items without one.
+        // Which goals count per item, and the state of the milestones of activities and outputs without one.
         $evidence = $lmEvidence ?? [];
         $projectMeta = $logicModel['projectMeta'] ?? [];
 
@@ -489,7 +489,7 @@
             $scopeLabel   = $stage['key'] === 'outputs' ? __('stakeholder.lm.scope_outputs') : __('stakeholder.lm.scope_outcomes');
             $readLns      = $renderRead($rollup, $scopeLabel);
 
-            // The milestones of items without a goal get one line of their own,
+            // The milestones of outputs without a goal get one line of their own,
             // so the badge below still says what the lines say.
             $groupMilestones = $evidence['groups'][$stage['key']] ?? null;
             if ($groupMilestones !== null) {
