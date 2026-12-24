@@ -20,21 +20,11 @@
     "app/Domain/Canvas/Templates/canvasComment.blade.php": {
         "elements.section-header": 1
     },
-    "app/Domain/Canvas/Templates/showCanvasBottom.blade.php": {
-        "forms.button": 1
-    },
-    "app/Domain/Canvas/Templates/showCanvasTop.blade.php": {
-        "layout.content-box": 1
-    },
     "app/Domain/Clients/Templates/showClient.blade.php": {
         "forms.button": 1
     },
     "app/Domain/Comments/Templates/partials/reactions.blade.php": {
         "forms.button": 2
-    },
-    "app/Domain/Comments/Templates/showAll.blade.php": {
-        "elements.avatar": 2,
-        "forms.button": 1
     },
     "app/Domain/Comments/Templates/submodules/generalComment.blade.php": {
         "elements.avatar": 5
