@@ -81,7 +81,7 @@
                                 @elseif (($notif['type'] ?? '') === 'weekly_summary')
                                     <span class="notificationIcon"><i class="fa-solid fa-calendar-week" aria-hidden="true"></i></span>
                                 @else
-                                    <img src="{{ BASE_URL }}/api/users?profileImage={{ $notif['authorId'] }}"/>
+                                    <x-global::elements.avatar :user-id="$notif['authorId']" />
                                 @endif
                             </span>
                             <span class="notificationDate">
@@ -117,7 +117,7 @@
                     >
                         <a href="{{ $notif['url'] }}" data-notification-type="{{ $notif['type'] ?? '' }}" data-notification-module="{{ $notif['module'] ?? '' }}">
                             <span class="notificationProfileImage">
-                                <img src="{{ BASE_URL }}/api/users?profileImage={{ $notif['authorId'] }}"/>
+                                <x-global::elements.avatar :user-id="$notif['authorId']" />
                             </span>
                             <span class="notificationDate">
                                 {{ format($notif['datetime'])->date() }}

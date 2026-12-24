@@ -82,12 +82,7 @@
 
                 @if ($mode === 'inflight')
                     <div class="tw-flex tw-items-center tw-gap-3 tw-mt-2">
-                        <div class="progress">
-                            <div class="progress-bar progress-bar-success" role="progressbar"
-                                 aria-valuenow="{{ round($milestone->percentDone) }}" aria-valuemin="0" aria-valuemax="100"
-                                 style="width: {{ round($milestone->percentDone) }}%">
-                            </div>
-                        </div>
+                        <x-global::feedback.progress :value="$milestone->percentDone" size="sm" class="tw-flex-1" />
                         <span class="tw-text-sm tw-opacity-70 tw-whitespace-nowrap" style="font-variant-numeric: tabular-nums;">{{ round($milestone->percentDone) }}%
                             @if ($milestone->taskStats['total'] > 0)
                                 · {{ sprintf(__('text.tasks_done_of_total'), $milestone->taskStats['done'], $milestone->taskStats['total']) }}

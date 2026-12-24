@@ -11,17 +11,7 @@
 <form name="progressForm" id="progressForm" hx-sync="this:replace">
     <div class="projectSteps">
         <div class="progressWrapper">
-            <div class="progress">
-                <div
-                    id="progressChecklistBar"
-                    class="progress-bar progress-bar-success tx-transition"
-                    role="progressbar"
-                    aria-valuenow="0"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    style="width: {{ $percentDone }}%"
-                ><span class="sr-only">{{ $percentDone }}%</span></div>
-            </div>
+            <x-global::feedback.progress id="progressChecklist" :value="$percentDone" />
 
             @foreach ($progressSteps as $step)
                 <x-global::actions.dropdown variant="panel" menu-as="ul" class="step {{ $step['stepType'] }}" style="left: {{ $step['positionLeft'] }}%;">

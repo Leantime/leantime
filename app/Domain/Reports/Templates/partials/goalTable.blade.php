@@ -63,12 +63,7 @@
                     </td>
                     <td>
                         <div class="tw-flex tw-items-center tw-gap-2">
-                            <div class="progress tw-flex-1 tw-m-0" style="height: 6px;">
-                                <div class="progress-bar progress-bar-success" role="progressbar"
-                                     aria-valuenow="{{ round($goal->goalProgress) }}" aria-valuemin="0" aria-valuemax="100"
-                                     style="width: {{ round($goal->goalProgress) }}%">
-                                </div>
-                            </div>
+                            <x-global::feedback.progress :value="$goal->goalProgress" size="sm" class="tw-flex-1" />
                             <span class="tw-text-sm tw-opacity-70" style="font-variant-numeric: tabular-nums;">{{ round($goal->goalProgress) }}%</span>
                         </div>
                     </td>
