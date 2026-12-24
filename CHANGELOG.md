@@ -1,3 +1,68 @@
+# Version: 3.19.0
+
+## Highlights
+### Move to Leantime from another tool
+Importing work from the tools teams already use is now a guided, built-in flow.
+- **More tools supported:** Trello (board JSON, CSV and whole boards), Asana, ClickUp, monday.com, and Microsoft Planner and Microsoft To Do exports all import, with the project named from the file where possible (#4289, #4312, #4291, #4292, #4298, #4299, #4301, #4506).
+- **Structure comes across:** lists become statuses or milestones, sub-items and subtasks become subtasks, archived Trello cards arrive with an Archived status, and a file's statuses can be added to the project or collapsed to one (#4504, #4290, #4508).
+- **A clearer path:** a "Moving from another tool?" panel on the upload page shows each tool's export steps, every export starts on the To-Dos screen, and the match and check steps use the to-do form's own date and title names (#4300, #4505, #4503, #4507, #4318, #4241).
+
+### Redesigned account emails
+Invites, password resets and other account emails share one clearer layout: the action leads, the fine print stays small, the workspace shows on a nameplate (named by its address when it is still called Leantime), and every message ships a decoded plain-text part that passes spam filters' checks. One-time sign-in links skip SES click tracking, and expired or used reset links now explain why on the request form.
+
+### An in-app help guide
+A step-by-step guide walks people through each page, leaving out steps they have no permission for and only marking a page "seen" once it is declared. It is translated into every language, has an off switch, replaces the old pop-ups, and error messages now link to the help page for that problem (#4494, #4495, #4496, #4499, #4426).
+
+## New Features
+- **Set your work hours** - Choose your working hours in your profile (#4448)
+- **To-Do List view on phones** - Phones show the to-do List view in place of the table (#4369)
+- **Manage project statuses** - Show, hide or move one of a project's statuses, including over MCP (editStatusLabel, editStatus) (#4313)
+- **Sign out when idle** - A company setting signs people out after a period of inactivity (#4406)
+- **AI assistant permission** - A new "Use AI assistants (MCP)" permission, on for every role (#4256)
+- **Guided sign-up** - Sign-up asks one question per screen, with a live preview (#4303)
+- **Empty starter project** - The onboarding starter project now starts empty (#4272)
+- **To-dos on the calendar show their project** - On the calendar and on hover (#4276)
+- **Plain-text formatting kept over the API** - Line breaks and lists survive in project details, docs, ideas and work summaries (#4263)
+- **PostgreSQL pooler support** - New LEAN_DB_DISABLE_PREPARES config for PostgreSQL connection poolers (#4443)
+- **OAuth redirect prefixes** - Plugins can add allowed redirect URL prefixes (#4343)
+- **Named API callers** - ApiMethodCalled can say which app made the call (#4257)
+
+## MCP for AI Assistants
+- **Sprints** - Assistants can plan and read sprints (#4251)
+- **Time entries** - Assistants can fix time entries and mark them invoiced, following permissions and custom roles (#4252, #4255)
+- **Files** - Assistants can read a to-do's or project's files (#4253)
+- **Clients** - Assistants can add a client (#4254)
+- **Docs** - Assistants can edit and delete a doc (#4249)
+- **Blueprints boards** - Read boards, and create, change and delete their items, with text fields returned in a marked block (#4270, #4316, #4321)
+- **Archive instead of delete** - Assistants archive and restore to-dos, and findTasks filters by milestone and overdue while archiveTask takes several IDs (#4267, #4502)
+- **Planned hours** - Set planned hours on addTask and bulkAddTasks, and fractions on addSubtask (#4262)
+- **Confirm before deleting events** - deleteEvent asks for a confirm, like deleteTask (#4266)
+- **Marked text blocks** - Text people wrote reaches assistants in a marked block (#4258)
+- **Timesheet tools** - Find hours on plain dates, label weekly columns by date and refuse unknown work types (#4513)
+- **Milestone fields** - Milestone dates in the person's format, findTasks names milestones and creators, one milestone field name (#4514)
+- **Idea tools** - Use the column names the board actually shows (#4515)
+- **Clearer errors** - createGoal and logTime say what's missing instead of failing (#4244)
+
+## Plugins
+- **Reworked plugin pages** - A "Plugins" page with "Store" and "Manage" tabs, showing plugin names (not package names) and each plugin once (#4411, #4410, #4409)
+- **Confirm before removing** - Remove asks before it deletes a plugin (#4407)
+- **Clearer plugin messages** - Says why a plugin can't be turned on, when the store can't be reached, and gives an empty license key a quick answer (#4417, #4416, #4408)
+- **Settings link for marketplace plugins** - The Settings link now shows for marketplace plugins too (#4418)
+- **License keys in the update check** - The plugin update check sends license keys (#4310)
+- **open_basedir** - Plugin updates work with open_basedir, and say when a server can't test them (#4457)
+- **Fixes** - A plugin's page works right after it is installed and turned on, and the details window opens for a plugin with tags and works in a subfolder (#4415, #4419)
+
+## Bug Fixes
+- **Cross-database fixes** - Deleting a milestone, moving events and milestones, logging time twice a day, searching comments/files/people, and the calendar feed now work on every database; report queries quote camelCase columns (#4447, #4446, #4436, #4438, #4437, #4432)
+- **PostgreSQL** - Users stored as 'A' count as active again, and installing a plugin works (#4271, #4268)
+- **Installs** - Older installs (3.9.0–3.12.0) get the phone-notification columns, the browser setup works on PHP 8.6, a stopped install can continue or restart and says at which step it stops, and long docs and boards are stored whole instead of cut off at 64 KB (#4466, #4461, #4421, #4423, #4420, #4414)
+- **Dialogs and windows** - Dialogs get their own scripts, close completely after saving, keep closing on Escape, don't error when closed mid-load, and browsers pick up new scripts after an update that keeps the version number (#4484, #4472, #4483, #4473, #4464)
+- **To-dos and boards** - Subtasks move with a to-do to another project and stay in place after a save, new statuses land after their group, to-dos live in projects only, board lanes save their real value on drop, and to-dos without a milestone stay on a milestone board (#4367, #4471, #4297, #4273, #4354, #4382)
+- **Milestones** - Moving a milestone keeps its length and its linked to-dos, saving keeps its created date, and each milestone shows once over its real dates on the calendar (#4365, #4363, #4401, #4385)
+- **Filters** - The Filter count shows only the filters you picked and skips a view's own defaults, the Type filter drops "milestone", and filters accept
+
+---
+
 # Version: 3.18.0
 
 ## Highlights
