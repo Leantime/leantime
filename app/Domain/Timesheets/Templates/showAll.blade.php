@@ -84,8 +84,6 @@
         @can('timesheets.edit')
             leantime.timesheetsController.initEditTimeModal();
         @endcan
-
-        leantime.dateController.initDateRangePicker(".dateFrom", ".dateTo", 1)
     });
 </script>
 @endpush
@@ -142,12 +140,10 @@
                 @endif
 
                 <x-global::forms.field for="dateFrom" :label="__('label.date_from')">
-                    <input form="form" type="text" id="dateFrom" class="dateFrom" name="dateFrom" autocomplete="off"
-                    value="{{ format($dateFrom)->date() }}" size="5"/>
+                    <x-global::forms.date-picker form="form" id="dateFrom" name="dateFrom" range="from" :value="format($dateFrom)->date()" />
                 </x-global::forms.field>
                 <x-global::forms.field for="dateTo" :label="__('label.date_to')">
-                    <input form="form" type="text" id="dateTo" class="dateTo" name="dateTo" autocomplete="off"
-                    value="{{ format($dateTo)->date() }}" size="5"/>
+                    <x-global::forms.date-picker form="form" id="dateTo" name="dateTo" range="to" :value="format($dateTo)->date()" />
                 </x-global::forms.field>
                 <x-global::forms.field for="userId" :label="__('label.employee')">
                     <x-global::forms.select form="form" name="userId" id="userId" onchange="this.form.submit();">

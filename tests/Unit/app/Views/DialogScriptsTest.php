@@ -70,12 +70,6 @@ class DialogScriptsTest extends TestCase
                 'sprint' => (object) ['id' => 7, 'name' => 'Week 1', 'projectId' => 5, 'startDate' => '2026-12-01 00:00:00', 'endDate' => '2026-12-14 00:00:00'],
                 'allAssignedprojects' => [['id' => 5, 'name' => 'Spring menu', 'type' => 'project']],
             ]],
-            'new event' => ['calendar::addEvent', 'initEventDatepickers()', fn () => [
-                'values' => ['description' => '', 'dateFrom' => '', 'dateTo' => '', 'allDay' => ''],
-            ]],
-            'event' => ['calendar::editEvent', 'initEventDatepickers()', fn () => [
-                'values' => ['id' => 3, 'description' => 'Tasting', 'dateFrom' => '2026-12-01 09:00:00', 'dateTo' => '2026-12-01 10:00:00', 'allDay' => 'false'],
-            ]],
             'idea' => ['ideas::ideaDialog', 'initComplexEditor()', fn () => [
                 'canvasItem' => ['id' => '', 'box' => 'idea', 'status' => '', 'milestoneId' => '', 'description' => '', 'tags' => '', 'data' => ''],
                 'currentCanvas' => 22,
@@ -137,10 +131,10 @@ class DialogScriptsTest extends TestCase
      */
     public function test_a_dialog_gets_no_script_of_another_one(): void
     {
-        $this->render('calendar::addEvent', self::dialogs()['new event'][2]());
+        $this->render('sprints::sprintdialog', self::dialogs()['sprint'][2]());
         $html = $this->render('wiki::wikiDialog', ['wiki' => new Wiki]);
 
-        $this->assertStringNotContainsString('initEventDatepickers', $html);
+        $this->assertStringNotContainsString('initSprintDates', $html);
         $this->assertSame(1, substr_count($html, '<script'));
     }
 

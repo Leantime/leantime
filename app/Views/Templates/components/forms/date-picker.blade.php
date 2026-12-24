@@ -9,8 +9,8 @@
       id           string  Input id; generated when omitted.
       value        mixed   A date already in the user's format, or a DateTimeInterface / Carbon value
                            (formatted with the user's date format).
-      range        string  Pair two fields: 'from' or 'to'. The 'to' field can't be before 'from',
-                           and an empty 'to' takes the 'from' date.
+      range        string  Pair two fields: 'from' or 'to'. The 'to' field can't be before 'from':
+                           picking a later 'from' moves it along, and an empty 'to' takes the 'from' date.
       rangeGroup   string  Name that pairs a 'from' with its 'to' (default 'range'); give each pair
                            on a page its own name.
       width        string  Field width: 'sm' (default) | 'md' | 'lg' | 'full' | 'auto'.

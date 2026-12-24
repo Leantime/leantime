@@ -33,6 +33,39 @@ overhaul (e.g. daisyUI) becomes a one-file change instead of an N-thousand-call-
    becomes trivial *because* the component layer exists.
 5. **Old branches are API reference only**, never a merge source (see Branch Landscape).
 
+## Raw markup guard
+
+`tests/Unit/app/Views/Components/RawMarkupTest.php` fails when a core template gains hand-written markup that a
+component covers: buttons (`<button>`, `a.btn`, submit inputs), text fields, checkboxes, radios, selects, textareas,
+labels, and the classes `dropdown-menu`, `pageheader`, `maincontentinner`, `widgettitle` and `progress`, plus
+`profileImage` pictures.
+
+- `fixtures/raw-markup-baseline.json` lists what each template still had on 2026-12-24. A template that isn't listed may
+  have none. **Counts only go down:** when you convert markup, lower or remove its entry in the same PR. Never raise one.
+- Markup that has to stay raw (a library looks for it, a script clones it) says why, right before the tag. The next tag
+  is then not counted:
+  ```blade
+  {{-- raw-html: FullCalendar looks for this button --}}
+  <button class="fc-next-button btn btn-default" type="button">
+  ```
+- Rich-text editors, file and colour inputs and tables aren't counted yet: they have no component. The PR that adds one
+  adds its markup to the guard.
+- Plugins aren't checked; they live in their own repository.
+
+### What's left (2026-12-24)
+Done means: every control, table and repeated block comes from a component. Plain layout markup (`row` / `col-md-*`,
+inline styles) moves with the later CSS upgrade, not here (Marcel, 2026-12-24).
+
+1. **Core leftovers** in the baseline, on components that exist (dates → `forms.date-picker`, pictures →
+   `elements.avatar`). Settings pages move once, onto `settings.section` / `settings.row`, not in this sweep.
+2. **Missing small components:** `forms.text-editor`, `forms.inline-edit` (fields that look like text until clicked,
+   today `.secretInput`), `forms.file-upload`, `forms.color-picker`, `forms.pick-list` (tick several people or projects).
+3. **`elements.table`.**
+4. **Repeated blocks, one template each:** file list, comments, subtasks, to-do card parts, idea boards, API key and user
+   forms, milestone table and overview.
+5. **Large one-off screens:** report deck, help guide, plugin window.
+6. **Plugins** (own repository), alongside 2–5.
+
 ## Taxonomy & naming
 
 Category-namespaced anonymous Blade components — resolves today with **no** ServiceProvider
@@ -113,7 +146,7 @@ Status: ⬜ todo · 🟡 in progress · ✅ no-op done (on master) · 🎨 desig
 | section-tabs | `navigation.section-tabs` | navigation | ✅ | feature/section-tabs-component | Section tab sets plugins print into (the old jQuery-UI `.tabbedwidget` sets); keeps `ul > li > a[href=#id]` + `div#id`, `core/sectionTabs.js` makes the tablist; `label`, `remember` (hash / query:x / local:x); `.tab` sub-component (`for`, `icon`). Same underline look as `navigation.tabs`. See "Section tabs" |
 | view-tabs | `navigation.view-tabs` | navigation | ✅ | feature/page-toolbars | The bar between page header and content box: page VIEWS as link tabs on the left (server-side active), page ACTIONS on the right (`actions` slot: New, Filter, Group By, view settings, ranges). On narrow screens the actions wrap onto a second row; below 768px their menus open under the actions. Replaces the hand-rolled bars in tickets (ticketBoardTabs/timelineTabs, `tickets::portfolio-tabs`). See "Page layout" |
 | text-editor | `forms.text-editor` | forms | ⬜ | (Tiptap core) | wrap Tiptap (already HTMX-aware) |
-| date-picker | `forms.date-picker` | forms | 🟡 | — | Date field on the jQuery-UI picker (user's format + language): `name`, `id`, `value` (user-format string or DateTimeInterface), `range` from/to + `rangeGroup` (to ≥ from, empty to takes from), `width` (default sm). `core/datePickers.js` inits on render + every htmx swap and destroys on `htmx:beforeCleanupElement` (no per-page `initDatePicker` scripts). Done: new project dates. Left: ~20 raw `.dates`/`#dateFrom` inputs with page scripts (timesheets, to-do dialogs, goal dialog) — swap with each page |
+| date-picker | `forms.date-picker` | forms | 🟡 | — | Date field on the jQuery-UI picker (user's format + language): `name`, `id`, `value` (user-format string or DateTimeInterface), `range` from/to + `rangeGroup` (to ≥ from, a later from moves to along, empty to takes from), `width` (default sm). `core/datePickers.js` inits on render, on every htmx swap and in every dialog, and destroys on `htmx:beforeCleanupElement` (no per-page `initDatePicker` scripts). A time next to it is `forms.text-input type="time"`. Done: projects, calendar events, sprints, to-do details, goals, timesheets. Left: milestone dialog and project settings (wait for open work), search filter (native date field), inline-edit dates (`forms.inline-edit`) |
 
 ### P1
 | Component | Tag | Cat | Status | Notes |
@@ -141,7 +174,10 @@ Status: ⬜ todo · 🟡 in progress · ✅ no-op done (on master) · 🎨 desig
 | content-box | `layout.content-box` | layout | 🟡 | The page's content box (`.maincontentinner`), optionally split into `left` sidebar / main (default slot) / `right` sidebar. No sidebars → the plain `.maincontentinner` (same markup, so its ~120 CSS rules keep applying). Sidebars: grey `--content-sidebar-bg` (theme token), padding `--box-padding`, a divider that resizes them (drag, arrow keys ±16px, Home/End, double-click = default; `core/contentBox.js`, delegated, fires `resize` so calendars/DataTables re-measure). Props `id` (the box's HTML id; also remembers widths per user in the UI state store: `content-box_{id}_left|right`, dot-free, clamped 160–800px), `leftWidth` (260), `rightWidth` (300), `resizable`, `collapsible` (a button on each divider hides its sidebar, remembered as `content-box_{id}_left|right_collapsed` = `closed`; below the stack breakpoint collapsible sidebars don't stack, they start hidden and open over the main content, not remembered; Escape / a click outside closes), `stack` (`lg` stacks below 1200px), `mainClass`. Below 992px sidebars stack. Sidebars: To-Do list view (list | detail), My Calendar (calendars | calendar), Docs (contents | document | details, collapsible). Every core content box uses it (70 boxes; the legacy `Canvas/showCanvasTop` is unused), and so do the plugins (plugins#130) |
 | period picker | `periodpicker` | navigation | 🟡 | Choosing a period. `variant`: **`dropdown`** (default, the reports: one pill with the preset and its range, a menu of quarter presets + custom range; needs `period`, `url`, optional `hxUrl`/`target`/`hints`), **`stepper`** (`‹ Dec 7 – 13 ›`: one period back or forward; `from`, `to`, `prevUrl`, `nextUrl`; a missing URL is a limit and disables that arrow; `unit` week/month/quarter names the arrows; with `calendarUrl` the dates open the calendar), **`calendar`** (a pill with the range opening an inline calendar; picking a day goes to `calendarUrl` with `{date}` → Y-m-d; `min`/`max` grey out days outside the window). Range text: `Dec 7 – 13`, `Nov 30 – Dec 6`, `Dec 28, 2026 – Jan 3, 2027`. Where it goes: the page header's `actions` slot (right = what about it), before settings ⚙ and ⋮. Done: reports (dropdown). Next: Weekly Planner (stepper, this week and next), My Timesheets (stepper + calendar, any week) |
 | selectable | `selectable` | forms | 🟡 | Pick one (or several, `type="checkbox"`) from big tiles: `name`, `id`, `value`, `label` (names the choice for screen readers), `selected` (`'true'`), default slot = what the tile shows. The radio is visually hidden, not `display:none`: Tab reaches it, arrow keys move the choice, and the tile shows the focus ring. Wrap a set in `role="radiogroup"` with an `aria-label`. Opt-in `class="selectable--row"`: a full-width row with a check on the right; in the slot an icon or swatch, then `.selectable-title` and an optional `.selectable-desc`. Done: sign-up set-up screens (row), own account (theme, light or dark, font, colours) |
-| color-picker / select-panel / context-menu | various | ⬜ | |
+| inline-edit | `forms.inline-edit` | forms | ⬜ | A field that looks like text until it is clicked (`.secretInput`: due dates, planned hours, milestone dates) |
+| file-upload | `forms.file-upload` | forms | ⬜ | The 6 Bootstrap `fileupload` blocks and the background picker |
+| pick-list | `forms.pick-list` | forms | ⬜ | Tick several people or projects (users, API keys, project team, LDAP import) |
+| color-picker | `forms.color-picker` | forms | ⬜ | `.simpleColorPicker` fields (calendars, milestones) |
 
 ### Domain-specific
 | Component | Tag | Status | Notes |
@@ -260,11 +296,8 @@ Only visually-distinct treatments earn a variant. Verdicts:
 | ~~`form`~~ | `.form-control` | ❌ removed | overridden by forms.css element selectors |
 | ~~`legacy`~~ | `.input` | ❌ removed | no `.input` CSS rule exists anywhere |
 - ⛔ **Leave RAW — do-not-touch signals** (JS-coupled; breaking these regresses behavior):
-  - **datepickers** (jQuery-UI): `.dates .duedates .quickDueDates .dateFrom .dateTo .editFrom .editTo
-    .startDate .endDate .projectDateFrom .projectDateTo .week-picker .hasDatepicker` + ids `#deadline
-    #sprintStart #sprintEnd #event_date_* #date #startDate #endDate #timesheetdate #invoiced* #paidDate`
-    (many init via inline `<script>` in the template + an a11y pass on `.hasDatepicker`).
-  - **time**: `.timepicker`, `type="time"`, `#dueTime #timeFrom #timeTo`.
+  - **dates**: use `forms.date-picker`. Still raw: inline-edit dates (`.duedates .quickDueDates
+    .secretInput`), the week picker (`.week-picker`) and the milestone dialog.
   - **tags**: use `forms.tags` (its hidden input keeps the field's old `name`/`id`, e.g. `#wikiTagsInput`).
   - **inline-edit / async-save**: `.secretInput`, `.asyncInputUpdate` (+ `data-label` / `data-id`).
   - **color**: `.simpleColorPicker`.   **honeypot**: `.ohnohoney`.
