@@ -10,6 +10,7 @@ use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Modules\ProjectModules;
 use Leantime\Core\UI\UiState;
 use Leantime\Domain\Plugins\Services\Plugins;
+use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Setting\Services\Setting;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
@@ -44,6 +45,9 @@ use Leantime\Domain\Users\Permissions\UsersPermissions;
  *          'items' => [['title' => '…', 'text' => '…', 'check' => '…', 'target' => '.css', 'point' => '…'], …], // up to 3
  *              // 'module': a project module id (e.g. 'goalcanvas'); the step is left out, and not
  *              // counted, while that module is switched off for the current project.
+ *              // 'permission': a permission the step needs (e.g. 'tickets.create'); it is left out
+ *              // the same way for people without it. Checked in the current project, like the
+ *              // page's own buttons, or with 'anyProject' => true in any of the person's projects.
  *              // 'check': a PageChecklist key, any other key (ticks on click), or a callable
  *              // fn (int $userId, ?int $projectId): bool; or pass 'done' => bool. Items without
  *              // either are plain rows. 'target': what "Show me" points at (a selector, or a list
@@ -119,6 +123,8 @@ class HelpGuide
         ?string $pagesPath = null,
         private ?PageChecklist $checklist = null,
         private ?ProjectModules $modules = null,
+        private ?PermissionService $permissions = null,
+        private ?Projects $projects = null,
     ) {
         $this->pagesPath = $pagesPath ?? dirname(__DIR__).'/Guide';
     }
@@ -292,6 +298,10 @@ class HelpGuide
     {
         $pages = $this->pages($route, $userId);
         $page = self::pageForRoute($pages, $route);
+        $leftOut = [];
+        if ($page !== null) {
+            [$page['items'], $leftOut] = $this->allowedItems($page);
+        }
         $onMyWork = strtolower($route) === self::AUTO_OPEN_ROUTE;
 
         $storedMode = $this->uiState->get(self::STATE_MODE);
@@ -306,7 +316,8 @@ class HelpGuide
         $progress = null;
         if (! $quiet && $onMyWork) {
             try {
-                $progress = ($this->progress ?? app(OnboardingProgress::class))->forUser($userId, null, $this->canInvite());
+                $steps = array_values(array_filter(OnboardingProgress::STEPS, fn (string $step) => ! in_array('mywork.'.$step, $leftOut, true)));
+                $progress = ($this->progress ?? app(OnboardingProgress::class))->forUser($userId, null, $this->canInvite(), $steps);
             } catch (\Throwable $e) {
                 Log::error('Help guide: could not read Getting started: '.$e->getMessage());
             }
@@ -385,7 +396,7 @@ class HelpGuide
             'gettingStarted' => $gettingStarted,
             'sections' => $sections,
             // The links under the steps (the app, plugins) wait for the first to-do.
-            'rowsWait' => $gettingStartedHere && ! ($progress['steps']['todo'] ?? false),
+            'rowsWait' => $gettingStartedHere && ! ($progress['steps']['todo'] ?? true),
         ];
     }
 
@@ -756,13 +767,12 @@ class HelpGuide
      */
     private function presentProgress(array $progress): array
     {
-        $done = count(array_filter(OnboardingProgress::STEPS, fn ($key) => (bool) ($progress['steps'][$key] ?? false)));
-
         $extras = [];
         if ($progress['stage'] === 'extras') {
             $links = [
                 'app' => [self::APP_GUIDE_URL, true, 'fa-mobile-screen'],
-                'team' => [BASE_URL.'/users/showAll', false, 'fa-user-plus'],
+                // Managers may invite people, but not open User Management.
+                'team' => [$this->may(UsersPermissions::VIEW) ? BASE_URL.'/users/showAll' : '#/users/newUser', false, 'fa-user-plus'],
                 'docs' => [self::DOCS_URL, true, 'fa-book'],
             ];
             foreach (array_keys($progress['extras']) as $key) {
@@ -782,26 +792,55 @@ class HelpGuide
 
         return [
             'stage' => $progress['stage'],
-            'done' => $done,
-            'total' => count(OnboardingProgress::STEPS),
+            'done' => count(array_filter($progress['steps'])),
+            'total' => count($progress['steps']),
             'extras' => $extras,
         ];
     }
 
-    /** Whether the person can add users (owners and admins), for "Invite a teammate" and the invited path. */
-    private ?bool $canInvite = null;
-
+    /** Whether the person can add users, for "Invite a teammate" and the invited path. */
     private function canInvite(): bool
     {
-        if ($this->canInvite === null) {
-            try {
-                $this->canInvite = app(PermissionService::class)->currentUserCan(UsersPermissions::CREATE, null, true);
-            } catch (\Throwable) {
-                $this->canInvite = false;
+        return $this->may(UsersPermissions::CREATE);
+    }
+
+    /**
+     * A page's steps (up to three) without the ones the person has no permission for, and the checks
+     * of the steps left out.
+     *
+     * @param  array<string, mixed>  $page
+     * @return array{0: list<mixed>, 1: list<mixed>}
+     */
+    private function allowedItems(array $page): array
+    {
+        $allowed = [];
+        $leftOut = [];
+        foreach (array_slice((array) ($page['items'] ?? []), 0, 3) as $item) {
+            if (is_string($item['permission'] ?? null) && ! $this->may($item['permission'], ! empty($item['anyProject']))) {
+                $leftOut[] = $item['check'] ?? null;
+            } else {
+                $allowed[] = $item;
             }
         }
 
-        return $this->canInvite;
+        return [$allowed, $leftOut];
+    }
+
+    /** Whether the person has the permission: in the current project (or company-wide), or in any of their projects. */
+    private function may(string $permission, bool $inAnyProject = false): bool
+    {
+        try {
+            if (! $inAnyProject) {
+                return ($this->permissions ?? app(PermissionService::class))->currentUserCan($permission);
+            }
+            $projects = $this->projects ?? app(Projects::class);
+
+            return $projects->whereAllowed($projects->todoProjects($projects->getProjectsAssignedToUser((int) session('userdata.id'))), $permission) !== [];
+        } catch (\Throwable $e) {
+            Log::error('Help guide: could not check a permission: '.$e->getMessage());
+
+            return false;
+        }
     }
 
     /** Whether a project module is on for the project (on when it can't be read). */
