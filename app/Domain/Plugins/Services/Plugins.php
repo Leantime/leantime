@@ -1424,6 +1424,7 @@ class Plugins
             ->set('categories', is_array($data['categories'] ?? null) ? $data['categories'] : [])
             ->set('tags', self::tagList($data['tags'] ?? null))
             ->set('compatibility', is_array($data['compatibility'] ?? null) ? $data['compatibility'] : [])
+            ->set('gallery', is_array($data['gallery'] ?? null) ? $data['gallery'] : [])
             ->get();
     }
 
@@ -2810,6 +2811,21 @@ class Plugins
     public function hasStoredLicenseKey(string $identifier): bool
     {
         return trim((string) $this->findInstalledMarketplacePlugin($identifier)?->license) !== '';
+    }
+
+    /**
+     * The folder of an installed plugin, by its marketplace identifier; null when it isn't installed.
+     *
+     * Not @api: only the plugin window needs it.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function installedFolder(string $identifier): ?string
+    {
+        $isIt = fn (InstalledPlugin $plugin): bool => strcasecmp($plugin->getIdentifier(), $identifier) === 0;
+        $installed = collect($this->getAllPlugins() ?: []);
+
+        // By its own name first: a display name replaces that. The marketplace may spell it differently.
+        return ($installed->first($isIt) ?? collect($this->withDisplayNames($installed->all()))->first($isIt))?->foldername;
     }
 
     /**

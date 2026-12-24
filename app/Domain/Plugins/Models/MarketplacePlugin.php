@@ -41,6 +41,9 @@ class MarketplacePlugin implements PluginDisplayStrategy
 
     public array $reviews = [];
 
+    /** @var array<int, mixed> The marketplace's screenshots as it sent them: {@see pictures()}. */
+    public array $gallery = [];
+
     public ?string $marketplaceId = '';
 
     public array $compatibility = [];
@@ -64,6 +67,53 @@ class MarketplacePlugin implements PluginDisplayStrategy
     public function getCardDesc(): string
     {
         return $this->excerpt;
+    }
+
+    /**
+     * The marketplace's screenshots that can be shown, in its order. Texts are plain text.
+     *
+     * @return array<int, array{caption: string, alt: string, first: bool, src: string, srcset: string}>
+     */
+    public function pictures(): array
+    {
+        $text = fn (mixed $value): string => is_string($value) ? trim(html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5)) : '';
+
+        return collect($this->gallery)
+            ->map(function (mixed $picture) use ($text): ?array {
+                // A comma or space would end the address in a srcset.
+                $sizes = collect(is_array($picture) && is_array($picture['sizes'] ?? null) ? $picture['sizes'] : [])
+                    ->filter(fn (mixed $size) => is_array($size) && is_string($size['url'] ?? null) && preg_match('#^https://[^\s,"\'<>]+$#i', $size['url']) === 1 && (int) ($size['width'] ?? 0) > 0)
+                    ->sortBy(fn (array $size) => (int) $size['width'])
+                    ->values();
+
+                return $sizes->isEmpty() ? null : [
+                    'caption' => $text($picture['caption'] ?? ''),
+                    'alt' => $text($picture['alt'] ?? '') ?: $text($picture['caption'] ?? ''),
+                    'first' => ($picture['first'] ?? false) === true,
+                    'src' => (string) $sizes->last()['url'],
+                    'srcset' => $sizes->map(fn (array $size) => $size['url'].' '.(int) $size['width'].'w')->implode(', '),
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Sanitized HTML from the marketplace with only web and mail links, and only https pictures.
+     */
+    public static function onlyWebAddresses(string $sanitizedHtml): string
+    {
+        return (string) preg_replace_callback('/\s(href|src|srcset|poster|background|cite|longdesc|data-src)\s*=\s*"([^"]*)"/i', function (array $attribute): string {
+            $allowed = match (strtolower($attribute[1])) {
+                'href' => '#^(https?://|mailto:)#i',
+                // The picture itself is enough.
+                'srcset' => null,
+                default => '#^https://#i',
+            };
+
+            return $allowed !== null && preg_match($allowed, trim(html_entity_decode($attribute[2], ENT_QUOTES | ENT_HTML5))) === 1 ? $attribute[0] : '';
+        }, $sanitizedHtml);
     }
 
     public function getMetadataLinks(): array
