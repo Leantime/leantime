@@ -40,6 +40,18 @@ class PresetsTest extends TestCase
         $this->assertNull($presets->recognise(['Title', 'Status', 'Assigned To']));
     }
 
+    public function test_a_tools_export_starts_on_to_dos_and_nothing_else_does(): void
+    {
+        $presets = new Presets;
+
+        foreach ([self::JIRA, self::TRELLO_CSV, self::CLICKUP] as $headings) {
+            $this->assertSame('tickets', $presets->defaultEntity($presets->recognise($headings)), 'every tool\'s export is to-dos');
+        }
+        $this->assertNull($presets->defaultEntity($presets->recognise(['Title', 'Status', 'Assigned To'])), 'a file from no known tool: the person picks');
+        $this->assertNull($presets->defaultEntity(['id' => 'mixed', 'entities' => ['tickets', 'milestones']]), 'rows that can be more than one thing');
+        $this->assertNull($presets->defaultEntity(['id' => 'none']));
+    }
+
     public function test_jira_columns_are_suggested_each_field_once_never_the_id_nor_a_leftover(): void
     {
         $presets = new Presets;

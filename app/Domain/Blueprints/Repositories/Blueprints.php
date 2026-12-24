@@ -496,6 +496,8 @@ class Blueprints extends Repository
                 'zp_canvas_items.assignedTo',
                 'zp_canvas_items.parent',
                 'zp_canvas_items.tags',
+                'zp_canvas_items.why_this_matters',
+                'zp_canvas_items.starting_picture',
                 'board.title as boardTitle',
                 'parentKPI.description as parentKPIDescription',
                 'parentGoal.title as parentGoalDescription',
@@ -571,6 +573,7 @@ class Blueprints extends Repository
      */
     public function addCanvasItem(array $values): false|string
     {
+        // Null means empty for priority, target and current; MySQL would store '' as 0.
         $id = $this->connection->table('zp_canvas_items')->insertGetId([
             'description' => $values['description'] ?? '',
             'title' => $values['title'] ?? '',
@@ -591,16 +594,18 @@ class Blueprints extends Repository
             'endDate' => $values['endDate'] ?? '',
             'setting' => $values['setting'] ?? '',
             'metricType' => $values['metricType'] ?? '',
-            'impact' => $values['impact'] ?? '',
+            'impact' => array_key_exists('impact', $values) ? $values['impact'] : '',
             'effort' => $values['effort'] ?? '',
             'probability' => $values['probability'] ?? '',
             'action' => $values['action'] ?? '',
             'assignedTo' => $values['assignedTo'] ?? '',
             'startValue' => $values['startValue'] ?? '',
-            'currentValue' => $values['currentValue'] ?? '',
-            'endValue' => $values['endValue'] ?? '',
+            'currentValue' => array_key_exists('currentValue', $values) ? $values['currentValue'] : '',
+            'endValue' => array_key_exists('endValue', $values) ? $values['endValue'] : '',
             'parent' => $values['parent'] ?? '',
             'tags' => $values['tags'] ?? '',
+            'why_this_matters' => $values['why_this_matters'] ?? null,
+            'starting_picture' => $values['starting_picture'] ?? null,
         ]);
 
         return (string) $id;

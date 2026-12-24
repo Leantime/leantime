@@ -126,9 +126,18 @@
         <form method="post" action="{{ $provider->stepUrl('fields', (int) $integrationId) }}">
             <input type="hidden" name="providerEntities" value="default" />
 
-            {{-- Nothing is chosen until the person picks; the hint says what most files are. --}}
+            {{-- A recognised tool's export starts on what its rows are, and the hint says so; any other
+                 file starts on nothing chosen, with a hint about what most files are. --}}
+            @php
+                $suggestedEntity = $suggestedEntity ?? null;
+                $entityHelp = match (true) {
+                    $suggestedEntity !== null => sprintf(__('text.import_what_is_each_row_chosen'), $preset['name'], $leantimeEntities[$suggestedEntity]['name']),
+                    ($preset ?? null) !== null => sprintf(__('text.import_what_is_each_row_preset'), $preset['name']),
+                    default => __('text.import_what_is_each_row'),
+                };
+            @endphp
             <div class="lt-import-question">
-            <x-global::forms.field for="leantimeEntities" :label="__('label.import_what_is_each_row')" :help="($preset ?? null) !== null ? sprintf(__('text.import_what_is_each_row_preset'), $preset['name']) : __('text.import_what_is_each_row')">
+            <x-global::forms.field for="leantimeEntities" :label="__('label.import_what_is_each_row')" :help="$entityHelp">
                 <x-global::forms.select name="leantimeEntities" id="leantimeEntities" width="md" required aria-describedby="leantimeEntities-help">
                     <option value="" @if ($chosenEntity === '') selected @endif disabled>{{ __('label.import_choose') }}</option>
                     @foreach ($leantimeEntities as $key => $entity)
