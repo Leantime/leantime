@@ -694,6 +694,11 @@
             }
         }
 
+        // Every to-do has its own list. jQuery UI adds this class to a list and then measures it, so
+        // setting up one list after another made the browser lay out the whole page once per to-do.
+        // With the class on all of them first, it does so once.
+        this.addClass('ui-sortable');
+
         sortableInstance = this.sortable({
             zIndex: 99999,
             appendTo: ".maincontent",
