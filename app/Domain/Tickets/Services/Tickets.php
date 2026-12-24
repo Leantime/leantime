@@ -4996,6 +4996,21 @@ class Tickets extends BaseService
     }
 
     /**
+     * The milestone a quick-add form sends. The forms copy the list's milestone filter, which can
+     * hold several IDs ("786,12"); the to-do goes into the first, as quick add always saved it.
+     * The API itself takes one milestone ID.
+     *
+     * @param  mixed  $filter  The form's milestone value: one ID, a comma list or a list.
+     * @return string The first ID, or '' for none.
+     */
+    public static function milestoneFromQuickAddFilter(mixed $filter): string
+    {
+        $value = is_array($filter) ? implode(',', array_map('strval', $filter)) : (string) ($filter ?? '');
+
+        return trim(explode(',', $value)[0]);
+    }
+
+    /**
      * The milestone a new to-do goes into. The column is milestoneid; the API also calls the field
      * milestoneId and milestone. milestoneid wins when several are sent, as on edits.
      *

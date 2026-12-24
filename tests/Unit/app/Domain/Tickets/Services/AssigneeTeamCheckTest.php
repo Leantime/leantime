@@ -274,6 +274,23 @@ class AssigneeTeamCheckTest extends TestCase
         $this->assertCount(4, $this->adds, 'nothing more was written');
     }
 
+    /**
+     * The list and board quick-add forms copy the milestone filter, which can hold several IDs.
+     * They send the first, as quick add always saved it, so the to-do is still added.
+     */
+    public function test_quick_add_from_a_list_filtered_by_several_milestones_uses_the_first(): void
+    {
+        $this->assertSame('786', TicketsService::milestoneFromQuickAddFilter('786,12'));
+        $this->assertSame('786', TicketsService::milestoneFromQuickAddFilter(['786', '12']));
+        $this->assertSame('0', TicketsService::milestoneFromQuickAddFilter('0'));
+        $this->assertSame('', TicketsService::milestoneFromQuickAddFilter(''));
+        $this->assertSame('', TicketsService::milestoneFromQuickAddFilter(null));
+
+        $service = $this->buildService();
+        $service->quickAddTicket(['headline' => 'From the list', 'projectId' => 7, 'milestone' => TicketsService::milestoneFromQuickAddFilter('786,12')]);
+        $this->assertSame(786, $this->adds[0]['milestoneid']);
+    }
+
     public function test_a_comma_list_of_collaborators_is_saved_on_every_path(): void
     {
         $service = $this->buildService();
