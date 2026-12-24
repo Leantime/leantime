@@ -30,6 +30,16 @@ class IdeasServiceTest extends TestCase
 
     private const SESSION_USER = 5;
 
+    /** Project 9's column names: the defaults, with In Review renamed. */
+    private const STAGE_NAMES = [
+        'idea' => 'New Idea',
+        'research' => 'Discovery',
+        'prototype' => 'Delivering',
+        'validation' => 'Board review',
+        'implemented' => 'Accepted',
+        'deferred' => 'Deferred',
+    ];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -287,6 +297,7 @@ class IdeasServiceTest extends TestCase
                 return true;
             },
             'addCanvasItem' => fn () => throw new \LogicException('must not write'),
+            'getStageNames' => fn () => self::STAGE_NAMES,
         ]);
         $service = $this->makeService(ideasRepo: $repo);
 
@@ -295,12 +306,100 @@ class IdeasServiceTest extends TestCase
                 $call();
                 $this->fail('Expected the stage to be refused.');
             } catch (ValidationException $e) {
-                $this->assertStringContainsString('idea, research, prototype, validation, implemented, deferred', $e->getMessage());
+                $this->assertStringContainsString('New Idea (idea), Discovery (research), Delivering (prototype), Board review (validation), Accepted (implemented), Deferred (deferred)', $e->getMessage());
             }
         }
 
         $this->assertFalse($patched);
         $this->assertSame(['idea', 'research', 'prototype', 'validation', 'implemented', 'deferred'], $service->getStages());
+    }
+
+    /**
+     * People name the columns as their board shows them ("move it to Accepted"), and a project can
+     * rename them. Create and patch take that name as well as the key, and store the key.
+     */
+    public function test_a_stage_can_be_given_by_the_name_the_board_shows(): void
+    {
+        $patched = [];
+        $added = [];
+        $asked = [];
+        $repo = $this->ideaRepoInProject9([
+            'getStageNames' => function (int $projectId) use (&$asked): array {
+                $asked[] = $projectId;
+
+                return self::STAGE_NAMES;
+            },
+            'patchCanvasItem' => function (int $id, array $params) use (&$patched): bool {
+                $patched[] = $params['box'];
+
+                return true;
+            },
+            'addCanvasItem' => function (array $item) use (&$added): string {
+                $added[] = $item['box'];
+
+                return '41';
+            },
+        ]);
+        $service = $this->makeService(ideasRepo: $repo, projects: $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]));
+
+        $service->patchIdeaItem(5, ['box' => ' board REVIEW ']);
+        $service->patchIdeaItem(5, ['box' => 'Implemented']);
+        $service->createIdeaItem(['canvasId' => 3, 'box' => 'Discovery', 'description' => 'Taco bar', 'status' => '', 'data' => ''], 1, self::SESSION_USER);
+
+        $this->assertSame(['validation', 'implemented'], $patched, 'a renamed column by its name; a key in any case');
+        $this->assertSame(['research'], $added);
+        $this->assertSame([9, 9], $asked, 'names are read for the idea\'s own project; a key needs no lookup');
+    }
+
+    /**
+     * A key wins over a column name, so a key always means the same column. Two columns with the
+     * same name can only be told apart by key.
+     */
+    public function test_a_key_wins_and_a_shared_name_needs_the_key(): void
+    {
+        $patched = [];
+        $names = array_merge(self::STAGE_NAMES, ['deferred' => 'research', 'prototype' => 'Later', 'implemented' => 'later']);
+        $repo = $this->ideaRepoInProject9([
+            'getStageNames' => fn () => $names,
+            'patchCanvasItem' => function (int $id, array $params) use (&$patched): bool {
+                $patched[] = $params['box'];
+
+                return true;
+            },
+        ]);
+        $service = $this->makeService(ideasRepo: $repo);
+
+        $service->patchIdeaItem(5, ['box' => 'research']);
+        $this->assertSame(['research'], $patched);
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('More than one column is named Later. Use its key: prototype or implemented.');
+
+        $service->patchIdeaItem(5, ['box' => 'Later']);
+    }
+
+    public function test_ideas_carry_the_name_their_column_shows(): void
+    {
+        $repo = $this->ideaRepoInProject9([
+            'getCanvasItemsById' => fn () => [['id' => 41, 'box' => 'validation'], ['id' => 42, 'box' => '0']],
+            'getStageNames' => fn (int $projectId) => $projectId === 9 ? self::STAGE_NAMES : [],
+        ]);
+
+        $items = $this->makeService(ideasRepo: $repo)->getBoardItems(3);
+
+        $this->assertSame(['validation', 'idea'], array_column($items, 'stage'), 'older ideas stored the first column as 0');
+        $this->assertSame(['Board review', 'New Idea'], array_column($items, 'stageName'));
+        $this->assertSame(['validation', '0'], array_column($items, 'box'), 'the stored stage stays as it is');
+    }
+
+    public function test_stage_names_need_view_rights_in_the_project(): void
+    {
+        $repo = $this->make(IdeasRepository::class, ['getStageNames' => fn () => self::STAGE_NAMES]);
+
+        $this->assertSame(self::STAGE_NAMES, $this->makeService(ideasRepo: $repo)->getStageNames(9));
+
+        $this->expectException(AuthorizationException::class);
+        $this->makeService(ideasRepo: $repo, perms: $this->denyingPermissions())->getStageNames(9);
     }
 
     public function test_patch_idea_item_fails_closed_for_unknown_item(): void
