@@ -79,7 +79,7 @@
                                 hx-headers='{"X-CSRF-TOKEN": "{{ csrf_token() }}"}'
                                 hx-target="#goalMsSection"
                                 hx-swap="outerHTML"
-                                class="gv-ms-remove" />
+                                />
                     @else
                         <span></span>
                     @endcan

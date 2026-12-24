@@ -35,8 +35,8 @@
             </x-global::elements.section-header>
 
             <div class="lt-summary-when lt-summary-when--morning">
-                <label for="reminderSummaryTime">{{ __('reminders.settings_send_at') }}</label>
-                <input type="time" name="summaryTime" id="reminderSummaryTime" value="{{ $settings['summaryTime'] }}" step="60" required />
+                <x-global::forms.label for="reminderSummaryTime">{{ __('reminders.settings_send_at') }}</x-global::forms.label>
+                <x-global::forms.text-input type="time" name="summaryTime" id="reminderSummaryTime" value="{{ $settings['summaryTime'] }}" step="60" required />
             </div>
             <p class="lt-summary-status" id="reminderStatusMorning" role="status"></p>
         </section>
@@ -56,7 +56,7 @@
 
             <div class="lt-summary-weekly-fields">
                 <div class="lt-summary-when">
-                    <label for="reminderWeeklyDay">{{ __('reminders.weekly_settings_send_on') }}</label>
+                    <x-global::forms.label for="reminderWeeklyDay">{{ __('reminders.weekly_settings_send_on') }}</x-global::forms.label>
                     <x-global::forms.select name="weeklyDay" id="reminderWeeklyDay">
                         @foreach ($weekDays as $isoDay => $dayName)
                             <option value="{{ $isoDay }}" @selected($settings['weeklyDay'] === $isoDay)>{{ $dayName }}</option>
@@ -64,8 +64,8 @@
                     </x-global::forms.select>
                     {{-- Its own time only counts while the morning summary is off (ReminderSettings::weeklySendTime). --}}
                     <span class="lt-summary-weekly-own-time">
-                        <label for="reminderWeeklyTime">{{ __('reminders.weekly_settings_at') }}</label>
-                        <input type="time" name="weeklyTime" id="reminderWeeklyTime" value="{{ $settings['weeklyTime'] }}" step="60" required />
+                        <x-global::forms.label for="reminderWeeklyTime">{{ __('reminders.weekly_settings_at') }}</x-global::forms.label>
+                        <x-global::forms.text-input type="time" name="weeklyTime" id="reminderWeeklyTime" value="{{ $settings['weeklyTime'] }}" step="60" required />
                     </span>
                 </div>
                 <p class="lt-summary-note lt-summary-weekly-with-morning" id="reminderWeeklyWithMorning">@include('notifications::partials.summarySettingsWithMorning')</p>
@@ -88,15 +88,13 @@
                 {{ __('reminders.task_reminders_heading') }}
             </x-global::elements.section-header>
 
-            <div class="form-group">
-                <label for="reminderTaskPreset">{{ __('reminders.settings_task_preset') }}</label>
+            <x-global::forms.field for="reminderTaskPreset" :label="__('reminders.settings_task_preset')" :help="__('reminders.settings_task_preset_description')">
                 <x-global::forms.select name="taskPreset" id="reminderTaskPreset" class="lt-summary-preset">
                     @foreach ($presets as $preset)
                         <option value="{{ $preset }}" @selected($settings['taskPreset'] === $preset)>{{ __('reminders.preset_'.$preset) }}</option>
                     @endforeach
                 </x-global::forms.select>
-                <p class="lt-summary-note lt-summary-note--under">{{ __('reminders.settings_task_preset_description') }}</p>
-            </div>
+            </x-global::forms.field>
             <p class="lt-summary-status" id="reminderStatusReminders" role="status"></p>
         </section>
     </form>

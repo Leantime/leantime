@@ -266,11 +266,6 @@
     color:var(--primary-font-color);
 }
 
-.progressWrapper .step .dropdown-menu li input {
-    float:left;
-    margin-right:4px;
-}
-
 .progressWrapper .step li.checklistDescription {
     padding:4px;
     font-style:italic;

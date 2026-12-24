@@ -26,7 +26,7 @@
         <div class="lt-tabs lt-tabs--floating searchPage__bar">
             <form class="searchPage__termRow" role="search" action="{{ BASE_URL }}/search/show" method="get" autocomplete="off" id="searchPageForm">
                 <span class="fa-solid fa-magnifying-glass searchPage__formIcon" aria-hidden="true"></span>
-                <input
+                <x-global::forms.text-input
                     type="search"
                     name="q"
                     class="searchPage__input"
@@ -35,7 +35,7 @@
                     aria-label="{{ __('search.label') }}"
                     autofocus
                 />
-                <button type="submit" class="btn btn-primary">{{ __('buttons.search') }}</button>
+                <x-global::forms.button inputType="submit" contentRole="primary">{{ __('buttons.search') }}</x-global::forms.button>
             </form>
 
             <div class="lt-tabs-actions">
@@ -48,10 +48,8 @@
                     </x-slot:trigger>
                     @foreach ($providers as $key => $provider)
                         <li>
-                            <label>
-                                <input type="checkbox" name="types[]" value="{{ $key }}" form="searchPageForm" @checked(in_array($key, $selectedTypes, true)) onchange="document.getElementById('searchPageForm').submit()" />
-                                <span class="{{ $provider->icon() }}" aria-hidden="true"></span>{{ $provider->label() }}
-                            </label>
+                            <x-global::forms.checkbox name="types[]" :value="$key" form="searchPageForm" :checked="in_array($key, $selectedTypes, true)"
+                                onchange="document.getElementById('searchPageForm').submit()"><span class="fa-fw {{ $provider->icon() }}" aria-hidden="true"></span> {{ $provider->label() }}</x-global::forms.checkbox>
                         </li>
                     @endforeach
 
@@ -64,29 +62,25 @@
                             <span class="badge badge-primary">{{ $activeFilterCount }}</span>
                         @endif
                     </x-slot:trigger>
-                    <label class="searchPage__filter">
-                        <span class="searchPage__filterLabel">{{ __('search.filter.project') }}</span>
-                        <x-global::forms.select name="projectId" form="searchPageForm" onchange="document.getElementById('searchPageForm').submit()">
+                    <x-global::forms.field for="searchProject" :label="__('search.filter.project')">
+                        <x-global::forms.select name="projectId" id="searchProject" width="full" form="searchPageForm" onchange="document.getElementById('searchPageForm').submit()">
                             <option value="">{{ __('search.filter.all_projects') }}</option>
                             @foreach ($projects as $project)
                                 <option value="{{ $project['id'] }}" @selected($filterValues['projectId'] === $project['id'])>{{ $project['name'] }}</option>
                             @endforeach
                         </x-global::forms.select>
-                    </label>
+                    </x-global::forms.field>
 
-                    <label class="searchPage__filter">
-                        <span class="searchPage__filterLabel">{{ __('search.filter.from') }}</span>
-                        <input type="date" name="from" form="searchPageForm" value="{{ $filterValues['from'] }}" onchange="document.getElementById('searchPageForm').submit()" />
-                    </label>
+                    <x-global::forms.field for="searchFrom" :label="__('search.filter.from')">
+                        <x-global::forms.text-input type="date" name="from" id="searchFrom" width="full" form="searchPageForm" value="{{ $filterValues['from'] }}" onchange="document.getElementById('searchPageForm').submit()" />
+                    </x-global::forms.field>
 
-                    <label class="searchPage__filter">
-                        <span class="searchPage__filterLabel">{{ __('search.filter.to') }}</span>
-                        <input type="date" name="to" form="searchPageForm" value="{{ $filterValues['to'] }}" onchange="document.getElementById('searchPageForm').submit()" />
-                    </label>
+                    <x-global::forms.field for="searchTo" :label="__('search.filter.to')">
+                        <x-global::forms.text-input type="date" name="to" id="searchTo" width="full" form="searchPageForm" value="{{ $filterValues['to'] }}" onchange="document.getElementById('searchPageForm').submit()" />
+                    </x-global::forms.field>
 
                     <x-global::forms.checkbox variant="toggle" name="mine" value="1" form="searchPageForm" :checked="(bool) $filterValues['mine']"
-                                              onchange="document.getElementById('searchPageForm').submit()"
-                                              wrapperClass="searchPage__filter searchPage__filter--check">{{ __('search.filter.mine') }}</x-global::forms.checkbox>
+                                              onchange="document.getElementById('searchPageForm').submit()">{{ __('search.filter.mine') }}</x-global::forms.checkbox>
 
                     @if ($anyFilterActive)
                         <a class="searchPage__reset" href="{{ BASE_URL }}/search/show?q={{ urlencode($term) }}">{{ __('search.filter.reset') }}</a>
