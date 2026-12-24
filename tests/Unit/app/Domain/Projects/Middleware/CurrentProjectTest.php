@@ -16,7 +16,7 @@ use Unit\TestCase;
  * (modal) loads in the background and must not switch the project of the page behind it, even
  * when its link carries ?projectId= (calendar entries link to to-dos that way).
  */
-class CurrentProjectTest extends TestCase
+final class CurrentProjectTest extends TestCase
 {
     private ProjectService&MockObject $projects;
 

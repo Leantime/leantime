@@ -21,7 +21,7 @@ use Unit\TestCase;
  *
  * Runs the real plugin repository on in-memory SQLite, with the marketplace faked.
  */
-class ActivatedInstallIdTest extends TestCase
+final class ActivatedInstallIdTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

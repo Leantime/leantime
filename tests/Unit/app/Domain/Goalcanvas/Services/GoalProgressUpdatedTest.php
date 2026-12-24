@@ -14,7 +14,7 @@ use Unit\TestCase;
  * GoalProgressUpdated fires when a goal's current value changes; targetReached only when this
  * update crossed the target (in the goal's direction).
  */
-class GoalProgressUpdatedTest extends TestCase
+final class GoalProgressUpdatedTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

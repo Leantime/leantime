@@ -13,7 +13,7 @@ use Unit\TestCase;
  * - destructiveHint: true when the tool can change or remove existing data; adding is not destructive.
  * - openWorldHint: true when data leaves the workspace.
  */
-class ToolHintsTest extends TestCase
+final class ToolHintsTest extends TestCase
 {
     private const REQUIRED = ['readOnlyHint', 'destructiveHint', 'openWorldHint'];
 

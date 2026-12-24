@@ -14,7 +14,7 @@ use Unit\TestCase;
 /**
  * Choices on the check step that change every row with the same value.
  */
-class ReviewFixesTest extends TestCase
+final class ReviewFixesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

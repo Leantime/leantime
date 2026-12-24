@@ -15,7 +15,7 @@ use Unit\TestCase;
  * getBlueprintTypes, getBlueprints and getBlueprint: what an assistant reads, and the answers for
  * nothing to show and for a type that doesn't exist.
  */
-class BlueprintReadToolsTest extends TestCase
+final class BlueprintReadToolsTest extends TestCase
 {
     use Stub;
 

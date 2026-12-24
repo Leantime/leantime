@@ -48,7 +48,7 @@ namespace Unit\app\Domain\Notifications\Services {
      * above) and the handler records and answers instead of connecting, so nothing here touches
      * the network.
      */
-    class WebhookTransportTest extends TestCase
+    final class WebhookTransportTest extends TestCase
     {
         private const SECRET_ENDPOINT = 'https://hooks.example.test/hooks/secret-token?sig=secret-sig';
 

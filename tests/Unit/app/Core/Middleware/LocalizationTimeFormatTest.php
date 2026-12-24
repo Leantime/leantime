@@ -18,7 +18,7 @@ use Unit\TestCase;
  * The middleware stored the language default in the session, and Language::__ prefers the
  * session value, so every later recompute read the old default back.
  */
-class LocalizationTimeFormatTest extends TestCase
+final class LocalizationTimeFormatTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

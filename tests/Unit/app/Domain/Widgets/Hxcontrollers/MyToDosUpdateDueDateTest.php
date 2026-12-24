@@ -17,7 +17,7 @@ use Unit\TestCase;
  * swapped into the element that sent it, so it has to be empty: rendering the whole widget
  * there put a second copy of the widget inside the reset button.
  */
-class MyToDosUpdateDueDateTest extends TestCase
+final class MyToDosUpdateDueDateTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

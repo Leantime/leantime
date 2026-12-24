@@ -37,7 +37,7 @@ use Unit\TestCase;
  * collaborators are stubbed with anonymous classes so the test asserts on
  * the exact call surface.
  */
-class ResourceStructureServiceTest extends TestCase
+final class ResourceStructureServiceTest extends TestCase
 {
     protected function setUp(): void
     {

@@ -9,7 +9,7 @@ use Unit\TestCase;
  * Why a plugin can't be turned on, in words for an administrator. The marketplace's own text is
  * shown when it was written to be read, always as plain text, and only with a link to the docs.
  */
-class PluginProblemTest extends TestCase
+final class PluginProblemTest extends TestCase
 {
     public function test_too_many_users_gives_both_numbers_and_what_to_do(): void
     {

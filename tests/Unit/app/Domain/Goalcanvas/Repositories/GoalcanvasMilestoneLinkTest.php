@@ -22,7 +22,7 @@ use Unit\TestCase;
  *
  * Faked connection, no DB — the fakes model each table's terminal calls.
  */
-class GoalcanvasMilestoneLinkTest extends TestCase
+final class GoalcanvasMilestoneLinkTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

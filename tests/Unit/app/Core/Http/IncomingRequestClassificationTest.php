@@ -11,7 +11,7 @@ use Leantime\Core\Http\RequestTypes\ApiRequestType;
  * the JSON-RPC controller while the middleware treated it as an ordinary cookie-session web
  * request.
  */
-class IncomingRequestClassificationTest extends \Unit\TestCase
+final class IncomingRequestClassificationTest extends \Unit\TestCase
 {
     /**
      * Build a request the way the web server hands it to PHP (raw REQUEST_URI). Request::create()

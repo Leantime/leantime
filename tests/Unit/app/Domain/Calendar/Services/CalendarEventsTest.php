@@ -18,7 +18,7 @@ use Unit\TestCase;
  * Calendar plugins (CalDAV, Google Calendar) keep remote calendars in sync from these events,
  * so every change to an event has to fire one, and a refused change must not.
  */
-class CalendarEventsTest extends TestCase
+final class CalendarEventsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

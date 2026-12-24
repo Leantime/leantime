@@ -10,7 +10,7 @@ use Unit\TestCase;
  * The invoice-safe writes against a real (in-memory) database: each checks "not invoiced or paid
  * yet" in the same statement it writes with, so nothing done meanwhile is overwritten.
  */
-class InvoiceMarkingTest extends TestCase
+final class InvoiceMarkingTest extends TestCase
 {
     private Timesheets $timesheets;
 

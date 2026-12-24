@@ -18,7 +18,7 @@ use Unit\TestCase;
 /**
  * The reviewed import payload can be claimed by one request only.
  */
-class IntegrationsImportClaimTest extends TestCase
+final class IntegrationsImportClaimTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

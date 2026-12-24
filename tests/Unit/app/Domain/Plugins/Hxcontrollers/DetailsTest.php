@@ -18,7 +18,7 @@ use Unit\TestCase;
  * The license key in the plugin details dialog: required unless one is stored, with a line about
  * where to find it, kept in the browser after an error and never sent back by the server.
  */
-class DetailsTest extends TestCase
+final class DetailsTest extends TestCase
 {
     use Stub;
 

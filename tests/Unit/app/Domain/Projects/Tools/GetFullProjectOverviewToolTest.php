@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The overview's task counts come from each status's type, so done and in-progress to-dos are
  * counted (comparing status IDs to words counted them as 0), and every to-do counts, not 100.
  */
-class GetFullProjectOverviewToolTest extends TestCase
+final class GetFullProjectOverviewToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

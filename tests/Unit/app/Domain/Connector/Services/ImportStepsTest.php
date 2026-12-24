@@ -19,7 +19,7 @@ use Unit\TestCase;
  * The import steps refuse pages built for another upload, entity or table, and say which step
  * to start again from.
  */
-class ImportStepsTest extends TestCase
+final class ImportStepsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

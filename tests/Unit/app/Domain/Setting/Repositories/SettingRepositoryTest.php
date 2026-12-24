@@ -24,7 +24,7 @@ use Unit\TestCase;
  *
  * Faked connection and an in-memory cache — no DB, no cache store.
  */
-class SettingRepositoryTest extends TestCase
+final class SettingRepositoryTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

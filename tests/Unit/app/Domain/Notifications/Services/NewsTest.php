@@ -14,7 +14,7 @@ use Unit\TestCase;
 /**
  * The news feed is one stored copy for the whole installation; what somebody has seen is theirs.
  */
-class NewsTest extends TestCase
+final class NewsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

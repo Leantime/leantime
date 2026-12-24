@@ -13,7 +13,7 @@ use Unit\TestCase;
  * Runs against a real in-memory SQLite database whose module column compares case-insensitively,
  * like MySQL's default collation.
  */
-class StandupCommentsTest extends TestCase
+final class StandupCommentsTest extends TestCase
 {
     private SQLiteConnection $connection;
 

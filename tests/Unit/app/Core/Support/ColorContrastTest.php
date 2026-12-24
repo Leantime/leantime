@@ -5,7 +5,7 @@ namespace Unit\app\Core\Support;
 use Leantime\Core\Support\ColorContrast;
 use Unit\TestCase;
 
-class ColorContrastTest extends TestCase
+final class ColorContrastTest extends TestCase
 {
     public function test_luminance_of_black_and_white(): void
     {

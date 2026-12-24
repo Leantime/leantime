@@ -21,7 +21,7 @@ use Unit\TestCase;
  * Regression for: SQLSTATE[42703] column "itemid" does not exist, raised from the nightly
  * reports:goalValueSnapshot job on PostgreSQL installations.
  */
-class SnapshotGoalValuesQueryTest extends TestCase
+final class SnapshotGoalValuesQueryTest extends TestCase
 {
     /**
      * Builds the repository with a query builder bound to the PostgreSQL grammar. Executing a

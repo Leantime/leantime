@@ -14,7 +14,7 @@ use Unit\TestCase;
  * every client suggests the same to-dos. The clock is fixed at Sunday 2026-11-22 18:00 in Los
  * Angeles (02:00 UTC on Monday the 23rd), so days are read in the person's timezone, not UTC.
  */
-class SuggestionsTest extends TestCase
+final class SuggestionsTest extends TestCase
 {
     private const TZ = 'America/Los_Angeles';
 

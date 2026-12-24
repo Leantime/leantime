@@ -15,7 +15,7 @@ use Unit\TestCase;
  *
  * Faked connection, no DB: zp_canvas_items serves one stored goal row and records updates.
  */
-class GoalcanvasEditKeepsColumnsTest extends TestCase
+final class GoalcanvasEditKeepsColumnsTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

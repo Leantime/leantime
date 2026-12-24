@@ -17,7 +17,7 @@ use Unit\TestCase;
  * Setting::usesNewSettingsLayout(). While the settings pages move over, each page reads that one helper;
  * no page does yet, so Company settings doesn't show the switch either.
  */
-class NewSettingsLayoutSwitchTest extends TestCase
+final class NewSettingsLayoutSwitchTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

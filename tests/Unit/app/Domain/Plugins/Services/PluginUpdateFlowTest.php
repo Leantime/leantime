@@ -22,7 +22,7 @@ use Unit\TestCase;
  * new one only after it loaded, and goes back to the previous version when the check, reading
  * its composer.json, or saving it fails.
  */
-class PluginUpdateFlowTest extends TestCase
+final class PluginUpdateFlowTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

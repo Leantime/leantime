@@ -5,7 +5,7 @@ namespace Unit\app\Domain\Notifications;
 use Leantime\Domain\Notifications\Models\Notification;
 use PHPUnit\Framework\TestCase;
 
-class NotificationCategoryTest extends TestCase
+final class NotificationCategoryTest extends TestCase
 {
     /**
      * @dataProvider moduleToCategoryProvider

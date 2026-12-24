@@ -12,7 +12,7 @@ use Unit\TestCase;
  * has one button, writes the link out under the card, says what to do if you didn't ask, and
  * carries the same words in its plain-text part.
  */
-class PasswordResetEmailTest extends TestCase
+final class PasswordResetEmailTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

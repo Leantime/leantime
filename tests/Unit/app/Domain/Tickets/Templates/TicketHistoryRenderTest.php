@@ -10,7 +10,7 @@ use Unit\TestCase;
 /**
  * The History tab partial renders user-entered history values escaped.
  */
-class TicketHistoryRenderTest extends TestCase
+final class TicketHistoryRenderTest extends TestCase
 {
     protected function setUp(): void
     {

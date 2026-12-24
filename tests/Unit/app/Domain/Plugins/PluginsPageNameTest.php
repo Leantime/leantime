@@ -14,7 +14,7 @@ use Unit\TestCase;
  * The page for plugins has one name, "Plugins", in the menu, the title and the messages that point
  * to it, in every language.
  */
-class PluginsPageNameTest extends TestCase
+final class PluginsPageNameTest extends TestCase
 {
     use Stub;
 

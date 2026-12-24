@@ -10,7 +10,7 @@ use Unit\TestCase;
  * Migration 30541 removes replies orphaned before comment deletion cascaded, including legacy
  * nested replies one pass at a time, without touching intact threads.
  */
-class UpdateSql30541Test extends TestCase
+final class UpdateSql30541Test extends TestCase
 {
     private SQLiteConnection $connection;
 

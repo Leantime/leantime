@@ -15,7 +15,7 @@ use Unit\TestCase;
  *
  * Runs against a real in-memory SQLite database.
  */
-class CalendarGetAllTest extends TestCase
+final class CalendarGetAllTest extends TestCase
 {
     private Calendar $calendar;
 

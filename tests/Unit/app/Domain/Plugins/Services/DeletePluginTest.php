@@ -26,7 +26,7 @@ use Unit\TestCase;
  * Deleting a plugin runs its own clean-up, releases its license and removes its files. When the
  * clean-up fails, nothing is deleted. A plugin that is on has to be turned off first.
  */
-class DeletePluginTest extends TestCase
+final class DeletePluginTest extends TestCase
 {
     use Stub;
 

@@ -13,7 +13,7 @@ use Leantime\Domain\Reports\Models\ReportPeriod;
 use Unit\TestCase;
 
 /** Small components say what they show to screen readers, once. */
-class ScreenReaderNamesTest extends TestCase
+final class ScreenReaderNamesTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string

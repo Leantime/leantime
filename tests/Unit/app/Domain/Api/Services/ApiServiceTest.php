@@ -14,7 +14,7 @@ use Unit\TestCase;
  * refactor (project relation reconciliation, API key creation/update, image
  * response building and user filtering).
  */
-class ApiServiceTest extends TestCase
+final class ApiServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

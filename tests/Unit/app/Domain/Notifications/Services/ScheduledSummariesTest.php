@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Mondays from 08:00): the service itself knows nothing about days. The morning summary's own
  * behaviour is covered by ReminderDispatcherTest.
  */
-class ScheduledSummariesTest extends TestCase
+final class ScheduledSummariesTest extends TestCase
 {
     private WeeklyTestSummary $kind;
 

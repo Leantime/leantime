@@ -19,7 +19,7 @@ use Unit\TestCase;
  * Runs against an in-memory SQLite database. Its = compares case-sensitively like PostgreSQL; its
  * LIKE ignores case unless case_sensitive_like is on, so setUp() turns that on.
  */
-class ActiveUserStatusTest extends TestCase
+final class ActiveUserStatusTest extends TestCase
 {
     private SQLiteConnection $connection;
 

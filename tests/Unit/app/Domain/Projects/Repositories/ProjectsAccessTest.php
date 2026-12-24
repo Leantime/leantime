@@ -25,7 +25,7 @@ use Unit\TestCase;
  * non-admin non-member (case b), and the client-scope must use the intended
  * key (case c).
  */
-class ProjectsAccessTest extends TestCase
+final class ProjectsAccessTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

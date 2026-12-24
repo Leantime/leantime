@@ -20,7 +20,7 @@ use Unit\TestCase;
  * Ticket history: authorization against the ticket's own project (fail closed) and the
  * formatting of recorded raw values into display values.
  */
-class TicketHistoryServiceTest extends TestCase
+final class TicketHistoryServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

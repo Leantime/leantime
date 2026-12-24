@@ -11,7 +11,7 @@ use Unit\TestCase;
 /**
  * The MCP tool must not expose the status configuration of a project the caller cannot view.
  */
-class GetStatusLabelsToolTest extends TestCase
+final class GetStatusLabelsToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

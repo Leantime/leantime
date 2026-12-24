@@ -11,7 +11,7 @@ use Unit\TestCase;
  * Runs the real controller in Node with a stub DOM: one item form, its comment form and section.
  * Skipped when Node isn't installed.
  */
-class ItemSaveWithCommentTest extends TestCase
+final class ItemSaveWithCommentTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const { text, original, stored } = JSON.parse(process.argv[2]);

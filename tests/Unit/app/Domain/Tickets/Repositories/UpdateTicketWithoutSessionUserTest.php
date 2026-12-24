@@ -17,7 +17,7 @@ use Unit\TestCase;
  *
  * Runs against a real in-memory SQLite database.
  */
-class UpdateTicketWithoutSessionUserTest extends TestCase
+final class UpdateTicketWithoutSessionUserTest extends TestCase
 {
     private SQLiteConnection $connection;
 

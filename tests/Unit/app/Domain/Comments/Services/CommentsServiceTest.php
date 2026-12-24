@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Unit tests for the Comments service: reaction orchestration plus the project-scoped
  * authorization fences (comments are read/moderated against the host entity's REAL project).
  */
-class CommentsServiceTest extends TestCase
+final class CommentsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

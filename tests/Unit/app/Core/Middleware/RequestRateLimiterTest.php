@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
  * per-username budget), password reset and second-factor entry; plus the client IP the limiter
  * keys on must not be spoofable from the internet via X-Forwarded-For.
  */
-class RequestRateLimiterTest extends \Unit\TestCase
+final class RequestRateLimiterTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -26,7 +26,7 @@ use Unit\TestCase;
  * writes to the folder runs, whichever way it is asked for, and no license key is sent. Turning
  * plugins on and off, and changing a key, still work.
  */
-class PluginsReadOnlyTest extends TestCase
+final class PluginsReadOnlyTest extends TestCase
 {
     use Stub;
 

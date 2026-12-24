@@ -15,7 +15,7 @@ use Leantime\Domain\Auth\Services\Auth;
  * every rank check uses the level, every check by role name treats it as its base role, and it
  * never passes as admin just because its key is a big number.
  */
-class RolesTest extends \Unit\TestCase
+final class RolesTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

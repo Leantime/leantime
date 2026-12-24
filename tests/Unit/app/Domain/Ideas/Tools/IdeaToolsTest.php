@@ -16,7 +16,7 @@ use Unit\TestCase;
  * The idea tools wrap the Ideas service's @api methods: they shape the arguments and the answer,
  * and leave permission and validation to the service.
  */
-class IdeaToolsTest extends TestCase
+final class IdeaToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

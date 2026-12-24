@@ -29,7 +29,7 @@ use Unit\TestCase;
  * The queue is synchronous here, so a run's queued summaries are sent before run() returns;
  * the tests that use Queue::fake() send them later, as the queue would.
  */
-class ReminderDispatcherTest extends TestCase
+final class ReminderDispatcherTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use ReminderDatabase;

@@ -11,7 +11,7 @@ use Unit\TestCase;
  * getCalendar lists at most MAX_EVENTS events, and says so when there are more, so the assistant
  * knows it hasn't seen the whole range.
  */
-class GetCalendarToolTest extends TestCase
+final class GetCalendarToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

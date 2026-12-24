@@ -26,7 +26,7 @@ use Unit\TestCase;
  * Runs the real WebhookQueue over a faked zp_queue table and a recording job stub; the races
  * between two runs use the real repository over an in-memory SQLite zp_queue instead.
  */
-class WebhookQueueTest extends TestCase
+final class WebhookQueueTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

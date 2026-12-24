@@ -19,7 +19,7 @@ use Unit\TestCase;
 /**
  * When a plugin can't be turned on, the service knows why, and the administrators are told the same.
  */
-class EnableProblemTest extends TestCase
+final class EnableProblemTest extends TestCase
 {
     use Stub;
 

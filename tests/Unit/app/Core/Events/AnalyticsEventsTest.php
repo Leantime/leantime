@@ -45,7 +45,7 @@ use Unit\TestCase;
  * property names/types are a contract with those plugins, so this pins them, and covers the
  * namespace-wildcard subscription such a plugin uses to receive every domain event.
  */
-class AnalyticsEventsTest extends TestCase
+final class AnalyticsEventsTest extends TestCase
 {
     private array $staticSnapshot = [];
 

@@ -24,7 +24,7 @@ use Unit\TestCase;
  * - ListItem and ButtonGroup without the new props render byte for byte what they rendered before.
  * - Every selector in settings-layout.css names one of the new classes, so the stylesheet can't reach existing markup.
  */
-class SettingsLayoutInertTest extends TestCase
+final class SettingsLayoutInertTest extends TestCase
 {
     private const FIXTURES = __DIR__.'/fixtures/settings-layout-inert';
 

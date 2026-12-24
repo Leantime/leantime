@@ -20,7 +20,7 @@ use Unit\TestCase;
 /**
  * The Filter button's count shows only the filters a person picked, never the built-in defaults.
  */
-class FilterCountTest extends TestCase
+final class FilterCountTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

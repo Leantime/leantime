@@ -20,7 +20,7 @@ use Unit\TestCase;
  * are user settings: a choice for one to-do is stored only when it differs from "inherit".
  * Runs the real settings repository on SQLite.
  */
-class RemindersServiceTest extends TestCase
+final class RemindersServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use ReminderDatabase;

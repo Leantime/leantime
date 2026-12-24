@@ -14,7 +14,7 @@ use Unit\TestCase;
  * The item window saves every field it shows. A field that can be written but isn't read here
  * opens blank, and the next save stores the blank.
  */
-class SingleCanvasItemColumnsTest extends TestCase
+final class SingleCanvasItemColumnsTest extends TestCase
 {
     use Stub;
 

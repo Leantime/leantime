@@ -9,7 +9,7 @@ use Unit\TestCase;
  * update_sql_30539 seeds the default client for new projects: installs that still have client 1
  * (the one the installer creates) get it as the default, unless a default is already set.
  */
-class UpdateSql30539Test extends TestCase
+final class UpdateSql30539Test extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

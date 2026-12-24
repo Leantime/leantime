@@ -24,7 +24,7 @@ use Unit\TestCase;
  * against their board's type, all-or-nothing adds, and boards the caller can't see reading as
  * missing.
  */
-class BlueprintsWriteApiTest extends TestCase
+final class BlueprintsWriteApiTest extends TestCase
 {
     use Stub;
 

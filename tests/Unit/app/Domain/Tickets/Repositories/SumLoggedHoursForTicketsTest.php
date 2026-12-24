@@ -13,7 +13,7 @@ use Unit\TestCase;
  * (Timesheets::getLoggedHoursForTicket): only the given ids, and never rows without a workDate.
  * Runs against a faked connection — no DB.
  */
-class SumLoggedHoursForTicketsTest extends TestCase
+final class SumLoggedHoursForTicketsTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

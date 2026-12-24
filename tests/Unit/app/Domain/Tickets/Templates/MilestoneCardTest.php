@@ -16,7 +16,7 @@ use Unit\TestCase;
  * preview, no link) and the hx partial (with link, 'progress' fragment) renders the same card.
  * Also pins elements.status-dot's colorClass, which colours a dot like the project's status pills.
  */
-class MilestoneCardTest extends TestCase
+final class MilestoneCardTest extends TestCase
 {
     private Factory $factory;
 

@@ -28,7 +28,7 @@ use Unit\TestCase;
  * patch() field names are matched case-insensitively when written, so every check in patch()
  * (target project, parent, events) must see them the same way, whatever case the caller used.
  */
-class PatchFieldNamesTest extends TestCase
+final class PatchFieldNamesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

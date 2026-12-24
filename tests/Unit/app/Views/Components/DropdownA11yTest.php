@@ -17,7 +17,7 @@ use Unit\TestCase;
  * floating and keyboard menus are marked for core/menus.js, and a dialog's title is a heading with
  * an id the dialog is labelled by (core/modals.js).
  */
-class DropdownA11yTest extends TestCase
+final class DropdownA11yTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string

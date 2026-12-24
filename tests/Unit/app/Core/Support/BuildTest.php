@@ -9,7 +9,7 @@ use Unit\TestCase;
  * Build::set(): a closure configures the nested element; every other value is stored as data,
  * even a string or array that names a function or method.
  */
-class BuildTest extends TestCase
+final class BuildTest extends TestCase
 {
     public static int $calls = 0;
 

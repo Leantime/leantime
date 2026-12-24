@@ -8,7 +8,7 @@ use Unit\TestCase;
  * --color-shape-green paints shapes that say "on track" or "low priority" without a word beside
  * them (a goal's dot, a card's left edge). They need 3:1 against the surface they sit on.
  */
-class ShapeGreenContrastTest extends TestCase
+final class ShapeGreenContrastTest extends TestCase
 {
     /**
      * @return array<string, array{string, string}>

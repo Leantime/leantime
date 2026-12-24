@@ -17,7 +17,7 @@ use Unit\TestCase;
  * written, leaving the onboarding modal re-rendering forever with no way out. The flag
  * write is the invariant here; the first task is only a convenience.
  */
-class FirstTaskStepTest extends TestCase
+final class FirstTaskStepTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

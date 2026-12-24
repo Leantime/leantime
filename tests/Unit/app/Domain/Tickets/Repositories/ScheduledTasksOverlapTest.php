@@ -14,7 +14,7 @@ use Unit\TestCase;
  *
  * Runs against a real in-memory SQLite database.
  */
-class ScheduledTasksOverlapTest extends TestCase
+final class ScheduledTasksOverlapTest extends TestCase
 {
     private const USER_ID = 7;
 

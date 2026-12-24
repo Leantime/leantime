@@ -26,7 +26,7 @@ use Unit\TestCase;
  * Role ceiling on account management: holding users.create / users.edit lets a caller manage
  * accounts, but never hand out (or take over) a role above their own.
  */
-class UserRoleCeilingTest extends TestCase
+final class UserRoleCeilingTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

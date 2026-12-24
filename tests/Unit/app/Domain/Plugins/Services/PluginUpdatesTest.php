@@ -15,7 +15,7 @@ use Unit\TestCase;
  * Update discovery (newest compatible marketplace release) and the one-row-per-plugin rule for
  * installs and updates.
  */
-class PluginUpdatesTest extends TestCase
+final class PluginUpdatesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -10,7 +10,7 @@ use Unit\TestCase;
  * The browser tab title reads "<page name> · <project name> · <site name>". The page name comes
  * from the first page header on the page; the project only shows on project pages.
  */
-class PageTitleTest extends TestCase
+final class PageTitleTest extends TestCase
 {
     public function test_builds_page_project_and_site_name(): void
     {

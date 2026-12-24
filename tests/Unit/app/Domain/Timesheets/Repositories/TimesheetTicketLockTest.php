@@ -15,7 +15,7 @@ use Leantime\Domain\Timesheets\Repositories\Timesheets;
 use PDO;
 use Unit\TestCase;
 
-class TimesheetTicketLockTest extends TestCase
+final class TimesheetTicketLockTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

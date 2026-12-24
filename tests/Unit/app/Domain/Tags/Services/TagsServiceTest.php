@@ -14,7 +14,7 @@ use Unit\TestCase;
  * /api/tags REST controller (which forced session('currentProject')) was retired in
  * favour of the JSON-RPC entry point Tags.Tags.getTags.
  */
-class TagsServiceTest extends TestCase
+final class TagsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

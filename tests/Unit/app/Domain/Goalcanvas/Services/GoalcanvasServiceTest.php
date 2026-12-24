@@ -22,7 +22,7 @@ use Unit\TestCase;
  *    project via the inherited resolvers, scoped to the "goalcanvas" type, and authorizes a
  *    goals.* verb — reads soft-deny without loading, writes throw without writing).
  */
-class GoalcanvasServiceTest extends TestCase
+final class GoalcanvasServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

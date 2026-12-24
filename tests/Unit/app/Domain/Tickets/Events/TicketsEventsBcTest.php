@@ -24,7 +24,7 @@ use Leantime\Domain\Tickets\Events\TodoWidgetTasksFilter;
  * event class or call site — do NOT update the expected name unless the corresponding
  * legacy hook is being intentionally retired at the end of the migration window.
  */
-class TicketsEventsBcTest extends Unit
+final class TicketsEventsBcTest extends Unit
 {
     public function test_every_migrated_emit_site_produces_its_audited_historical_name(): void
     {

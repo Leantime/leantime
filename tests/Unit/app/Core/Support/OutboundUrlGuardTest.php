@@ -31,7 +31,7 @@ namespace Unit\app\Core\Support {
      * Hostnames are answered by a fake resolver (see the namespaced dns_get_record above), so
      * nothing here depends on live DNS or the network.
      */
-    class OutboundUrlGuardTest extends TestCase
+    final class OutboundUrlGuardTest extends TestCase
     {
         /**
          * Hostnames the fake resolver was asked about, in order.

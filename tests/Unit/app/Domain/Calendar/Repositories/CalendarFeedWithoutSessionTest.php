@@ -19,7 +19,7 @@ use Unit\TestCase;
  *
  * Runs against a real in-memory SQLite database.
  */
-class CalendarFeedWithoutSessionTest extends TestCase
+final class CalendarFeedWithoutSessionTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

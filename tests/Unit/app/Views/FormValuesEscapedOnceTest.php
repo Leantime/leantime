@@ -19,7 +19,7 @@ use Unit\TestCase;
  * Form fields hold the stored text as typed. A value escaped twice comes back from the browser
  * with one layer still on, so every save added another ("&" became "&amp;", then "&amp;amp;").
  */
-class FormValuesEscapedOnceTest extends TestCase
+final class FormValuesEscapedOnceTest extends TestCase
 {
     use Stub;
 

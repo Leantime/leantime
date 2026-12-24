@@ -18,7 +18,7 @@ use Unit\TestCase;
  * counted), milestones and project ends, planned days, the look-back (core's closed to-dos), and plugin
  * sections. Runs the real repository queries on SQLite. "Now" is Monday 2026-11-23 08:00 UTC.
  */
-class WeeklySummaryBuilderTest extends TestCase
+final class WeeklySummaryBuilderTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use ReminderDatabase;

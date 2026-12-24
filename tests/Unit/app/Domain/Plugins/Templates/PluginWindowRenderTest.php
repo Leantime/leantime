@@ -20,7 +20,7 @@ use Unit\TestCase;
  * The window about one plugin: what it shows for each kind of answer from the marketplace, and that
  * nothing the marketplace sends becomes markup or script.
  */
-class PluginWindowRenderTest extends TestCase
+final class PluginWindowRenderTest extends TestCase
 {
     use Stub;
 

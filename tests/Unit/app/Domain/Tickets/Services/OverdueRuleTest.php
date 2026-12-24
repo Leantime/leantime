@@ -23,7 +23,7 @@ use Unit\TestCase;
  * way: on the person's own day (dates are UTC in the database, local in the UI), and never for
  * a done to-do.
  */
-class OverdueRuleTest extends TestCase
+final class OverdueRuleTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

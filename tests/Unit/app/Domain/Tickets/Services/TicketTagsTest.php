@@ -31,7 +31,7 @@ use Unit\TestCase;
  * changed under a row lock in the repository (changeTicketTags), simulated here by running the
  * change against one stored value.
  */
-class TicketTagsTest extends TestCase
+final class TicketTagsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

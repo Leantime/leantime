@@ -10,7 +10,7 @@ use Unit\TestCase;
  * data (a name in an error), so it must not be able to end the JS string or the script, and
  * must not run as HTML. Notifications that are meant to carry a link still keep it.
  */
-class TemplateGrowlScriptTest extends TestCase
+final class TemplateGrowlScriptTest extends TestCase
 {
     private function growlScript(string $message, string $style = 'error'): string
     {

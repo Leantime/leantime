@@ -16,7 +16,7 @@ use Unit\TestCase;
  * The marketplace sends tags in two forms, and the vendor link on a card starts with the base URL, so
  * it works when Leantime runs in a subfolder.
  */
-class PluginLinksRenderTest extends TestCase
+final class PluginLinksRenderTest extends TestCase
 {
     use Stub;
 

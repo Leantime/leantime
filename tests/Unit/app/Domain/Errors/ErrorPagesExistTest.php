@@ -6,7 +6,7 @@ use Symfony\Component\Finder\Finder;
 use Unit\TestCase;
 
 /** Every error page a controller, service or handler names has a template. */
-class ErrorPagesExistTest extends TestCase
+final class ErrorPagesExistTest extends TestCase
 {
     public function test_every_error_page_the_app_names_has_a_template(): void
     {

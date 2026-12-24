@@ -16,7 +16,7 @@ use Unit\TestCase;
  * date()/now() write store local time in UTC columns. The user's timezone lives in the session
  * and is applied explicitly by DateTimeHelper/format().
  */
-class LocalizationTimezoneTest extends TestCase
+final class LocalizationTimezoneTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

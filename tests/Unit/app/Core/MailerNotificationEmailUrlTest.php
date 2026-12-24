@@ -9,7 +9,7 @@ use Leantime\Core\Mailer;
  * App links in notification emails pass through the `notificationEmailUrl` filter so plugins can
  * rewrite them (e.g. add campaign parameters); without listeners the URL is unchanged.
  */
-class MailerNotificationEmailUrlTest extends \Unit\TestCase
+final class MailerNotificationEmailUrlTest extends \Unit\TestCase
 {
     private array $dispatcherSnapshot = [];
 

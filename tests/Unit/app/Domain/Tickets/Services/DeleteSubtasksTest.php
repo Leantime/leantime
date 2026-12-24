@@ -33,7 +33,7 @@ use Unit\TestCase;
  * subtasks, is deleted before the To-Do itself, and nothing is deleted when the user may not
  * delete one of them or time was logged on one of them.
  */
-class DeleteSubtasksTest extends TestCase
+final class DeleteSubtasksTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

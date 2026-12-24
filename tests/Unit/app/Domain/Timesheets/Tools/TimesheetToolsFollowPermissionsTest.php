@@ -19,7 +19,7 @@ use Unit\TestCase;
  * (timesheets.manage for someone else's time), so a custom role that holds it gets the data and
  * the role's name or rank doesn't matter.
  */
-class TimesheetToolsFollowPermissionsTest extends TestCase
+final class TimesheetToolsFollowPermissionsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -11,7 +11,7 @@ use Leantime\Core\UI\ViewsServiceProvider;
  * cache a composer list without the plugin composers (it left plugin views without their data until
  * the file was deleted by hand).
  */
-class ViewsServiceProviderComposerPathsTest extends \Unit\TestCase
+final class ViewsServiceProviderComposerPathsTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

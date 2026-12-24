@@ -13,7 +13,7 @@ use Unit\TestCase;
  * Service methods called by an entry point (JSON-RPC, MCP) check their own #[RequiresPermission]:
  * the outermost call only, with the arguments it was given, and nothing outside a scope.
  */
-class GuardedServicesTest extends TestCase
+final class GuardedServicesTest extends TestCase
 {
     /** @var list<array{0: string, 1: string, 2: array<string, mixed>}> Checks the enforcer ran. */
     private array $checked = [];

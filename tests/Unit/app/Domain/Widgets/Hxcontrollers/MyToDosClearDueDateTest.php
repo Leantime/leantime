@@ -16,7 +16,7 @@ use Unit\TestCase;
  * strings are converted to null). That has to clear the due date: the button now sends only
  * this one request.
  */
-class MyToDosClearDueDateTest extends TestCase
+final class MyToDosClearDueDateTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

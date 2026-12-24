@@ -16,7 +16,7 @@ use Unit\TestCase;
 /**
  * An import sends one summary per project instead of a notification per row.
  */
-class BulkNotificationsTest extends TestCase
+final class BulkNotificationsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

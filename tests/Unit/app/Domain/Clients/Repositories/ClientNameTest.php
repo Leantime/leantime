@@ -10,7 +10,7 @@ use Unit\TestCase;
  * clientNameExists() against a real (in-memory) database: a client's name is matched ignoring
  * case and spaces around it.
  */
-class ClientNameTest extends TestCase
+final class ClientNameTest extends TestCase
 {
     private Clients $clients;
 

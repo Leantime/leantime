@@ -12,7 +12,7 @@ use Unit\TestCase;
  * containers keep only https sources, and ordinary editor markup (task lists, mentions,
  * tables, links, images) still renders unchanged.
  */
-class TemplateEscapeMinimalTest extends TestCase
+final class TemplateEscapeMinimalTest extends TestCase
 {
     private function escapeMinimal(?string $value): string
     {

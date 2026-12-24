@@ -15,7 +15,7 @@ use Leantime\Core\UI\Template;
 use Unit\TestCase;
 
 /** The All Timesheets CSV should use the displayed date even when the UTC day differs. */
-class ShowAllRenderTest extends TestCase
+final class ShowAllRenderTest extends TestCase
 {
     /** Render the table without a plugin or permissions database. */
     protected function setUp(): void

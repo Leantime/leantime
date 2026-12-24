@@ -17,7 +17,7 @@ use Unit\TestCase;
  * page, which sent logged-out calendar apps on to the login page and left no trace of the cause.
  * A stale or wrong secret is expected (calendar apps keep polling) and answers 404 without logging.
  */
-class IcalTest extends TestCase
+final class IcalTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

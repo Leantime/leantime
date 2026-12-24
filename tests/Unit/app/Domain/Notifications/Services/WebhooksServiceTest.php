@@ -62,7 +62,7 @@ namespace Unit\app\Domain\Notifications\Services {
      * logging tests that need a hostname answer DNS from a fake resolver (see
      * the namespaced dns_get_record above).
      */
-    class WebhooksServiceTest extends TestCase
+    final class WebhooksServiceTest extends TestCase
     {
         use \Codeception\Test\Feature\Stub;
 

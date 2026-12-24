@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Automatic plugin updates are off by default; when on, the daily job installs minor and patch
  * releases only. The update check asks the marketplace in one batch request when it can.
  */
-class PluginAutoUpdateTest extends TestCase
+final class PluginAutoUpdateTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

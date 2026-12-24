@@ -24,7 +24,7 @@ use Unit\TestCase;
  * security surface: the three by-projectId @api reads must stay gated against the REQUESTED
  * project, and the system/telemetry methods must never become RPC-reachable again.
  */
-class ReportsServiceTest extends TestCase
+final class ReportsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

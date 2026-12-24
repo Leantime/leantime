@@ -15,7 +15,7 @@ use Unit\TestCase;
  * flight at the same time all survive, and states saved before (the serialized submenuToggle
  * blob) still apply.
  */
-class UiStateTest extends TestCase
+final class UiStateTest extends TestCase
 {
     private Connection $db;
 

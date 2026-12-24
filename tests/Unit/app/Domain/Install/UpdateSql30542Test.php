@@ -8,7 +8,7 @@ use Unit\TestCase;
 /**
  * update_sql_30542 adds zp_plugins.activatedInstallId, empty for the plugins already installed.
  */
-class UpdateSql30542Test extends TestCase
+final class UpdateSql30542Test extends TestCase
 {
     private function installer(SqliteStandInForInstalledDatabase $connection): Install
     {

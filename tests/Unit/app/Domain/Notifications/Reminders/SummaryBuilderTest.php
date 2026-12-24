@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The morning summary for one person on one local day: what's theirs, when each preset shows a
  * to-do, routines, overdue, the cap, milestones and project ends. Runs the real queries on SQLite.
  */
-class SummaryBuilderTest extends TestCase
+final class SummaryBuilderTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use ReminderDatabase;

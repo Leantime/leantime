@@ -16,7 +16,7 @@ use Unit\TestCase;
  * The time entry tools wrap the Timesheets service's @api methods. Who may see or change an
  * entry, and that invoiced or paid entries stay as they are, is the service's job.
  */
-class TimeEntryToolsTest extends TestCase
+final class TimeEntryToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

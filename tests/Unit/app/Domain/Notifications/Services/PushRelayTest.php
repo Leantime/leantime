@@ -21,7 +21,7 @@ use Unit\TestCase;
  * enabled; authenticates with the AdvancedAuth marketplace license; honours the
  * content-free setting; chunks large fan-outs.
  */
-class PushRelayTest extends TestCase
+final class PushRelayTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

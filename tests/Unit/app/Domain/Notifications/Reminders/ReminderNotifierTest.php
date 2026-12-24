@@ -16,7 +16,7 @@ use Unit\TestCase;
  * The morning summary goes through the existing channels: the inbox always and first, email right
  * away when the person kept email on, push when they kept push on.
  */
-class ReminderNotifierTest extends TestCase
+final class ReminderNotifierTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -24,7 +24,7 @@ use Unit\TestCase;
  * switch. Nothing on the page is read from, or remembered in, the project that was open before.
  * A docs space link (?setWiki=<id>) follows the same rule.
  */
-class ShowOpenByIdTest extends TestCase
+final class ShowOpenByIdTest extends TestCase
 {
     /** The project open before. */
     private const OPEN_PROJECT = 5;

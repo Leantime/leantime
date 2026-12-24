@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The plugin page shows the names people know plugins by, not package names, and gives the
  * "unzip it" tip only when something in the plugin folder can't be read.
  */
-class PluginDisplayNamesTest extends TestCase
+final class PluginDisplayNamesTest extends TestCase
 {
     use Stub;
 

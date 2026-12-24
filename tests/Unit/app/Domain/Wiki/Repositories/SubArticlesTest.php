@@ -10,7 +10,7 @@ use Unit\TestCase;
  * hasSubArticles() against a real (in-memory) database: only docs in the same notebook count, so a
  * doc in another notebook or project that names this one as parent can't block deleting it.
  */
-class SubArticlesTest extends TestCase
+final class SubArticlesTest extends TestCase
 {
     private Wiki $wiki;
 

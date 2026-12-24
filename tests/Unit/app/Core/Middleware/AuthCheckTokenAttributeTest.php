@@ -12,7 +12,7 @@ use Leantime\Core\Middleware\AuthenticateSession;
  * AuthCheck records whether an API request was authenticated by a validated token guard or by
  * the web session guard; AuthenticateSession only exempts the former from the password check.
  */
-class AuthCheckTokenAttributeTest extends \Unit\TestCase
+final class AuthCheckTokenAttributeTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

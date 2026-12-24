@@ -9,7 +9,7 @@ use Unit\TestCase;
  * from a translation sync (the km-KH.ini multi-line entries) made parse_ini_file() return false,
  * so that language silently failed to load.
  */
-class LanguageFilesParseTest extends TestCase
+final class LanguageFilesParseTest extends TestCase
 {
     public function test_every_language_file_parses(): void
     {

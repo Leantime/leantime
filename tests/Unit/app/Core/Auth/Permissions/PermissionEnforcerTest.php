@@ -12,7 +12,7 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
  * global checks the company-wide role, projectIdParam reads the named request param, and the
  * default falls back to the session project. A method with no attribute is a complete no-op.
  */
-class PermissionEnforcerTest extends \Unit\TestCase
+final class PermissionEnforcerTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

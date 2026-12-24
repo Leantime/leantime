@@ -8,7 +8,7 @@ use Unit\TestCase;
 /**
  * "To finish" on the Done page: one entry per to-do, from its last saved row.
  */
-class ImportResultTest extends TestCase
+final class ImportResultTest extends TestCase
 {
     public function test_a_to_do_saved_twice_is_listed_once_with_its_last_row(): void
     {

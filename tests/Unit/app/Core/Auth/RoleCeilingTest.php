@@ -7,7 +7,7 @@ use Leantime\Core\Auth\RoleCeiling;
 /**
  * A user may only hand out roles at or below their own global role.
  */
-class RoleCeilingTest extends \Unit\TestCase
+final class RoleCeilingTest extends \Unit\TestCase
 {
     public function test_manager_cannot_assign_admin_or_owner(): void
     {

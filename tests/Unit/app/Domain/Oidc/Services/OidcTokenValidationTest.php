@@ -13,7 +13,7 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  * this login attempt (aud / azp / exp / nbf / iat / nonce). Provider-flagged unverified emails
  * can't log in, and TLS verification towards the provider is on unless explicitly disabled.
  */
-class OidcTokenValidationTest extends \Unit\TestCase
+final class OidcTokenValidationTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

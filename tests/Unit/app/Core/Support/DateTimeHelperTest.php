@@ -11,7 +11,7 @@ use Leantime\Core\Support\CarbonMacros;
 use Leantime\Core\Support\DateTimeHelper;
 use Unit\TestCase;
 
-class DateTimeHelperTest extends TestCase
+final class DateTimeHelperTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -21,7 +21,7 @@ use Unit\TestCase;
  * The workspace switch needs company settings rights; the scheduler warning only shows to people
  * who have them.
  */
-class ReminderSettingsControllersTest extends TestCase
+final class ReminderSettingsControllersTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
