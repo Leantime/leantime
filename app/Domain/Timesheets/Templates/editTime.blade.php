@@ -61,7 +61,9 @@ use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
 </x-global::forms.field>
 
 <x-global::forms.field id="ticketSelect" for="tickets" :label="__('label.ticket')">
-    <x-global::forms.select enhanced name="tickets" id="tickets" class="ticket-select">
+    <x-global::forms.select enhanced name="tickets" id="tickets" class="ticket-select" data-placeholder="{{ __('input.placeholders.choose_todo') }}">
+        {{-- Shown after picking another project. Saved like this, the entry keeps its to-do. --}}
+        <option value=""></option>
         {{-- General work has no to-do: without its own option the first to-do would be picked, and saving would move the entry there. --}}
         @if ($values['ticket'] == TimesheetRepository::GENERAL_WORK_TICKET_ID)
             <option value="{{ TimesheetRepository::GENERAL_WORK_TICKET_ID }}" selected="selected">{{ __('label.general') }}</option>

@@ -380,7 +380,7 @@ leantime.modals = (function () {
 
                 removePageScopedListeners();
                 closeUppyInstances('page');
-                htmx.process(newContent);
+                leantime.initLoadedContent(newContent);
 
                 // Keep tracking until jQuery's (asynchronous) ready callbacks of these scripts ran.
                 pageScriptRunDepth++;
@@ -636,7 +636,6 @@ leantime.modals = (function () {
                     describedDialog = null;
                     returnFocus();
                     closeUppyInstances('modal');
-                    releaseContent(document.querySelector('.nyroModalCont'), false);
                     // The modal content is removed after the close animation.
                     setTimeout(destroyDetachedCharts, 1000);
                     try{
@@ -727,6 +726,25 @@ leantime.modals = (function () {
         }
     }
 
+    // Dialog content is not an htmx swap, so htmx never sets it up or cleans it up. A nyroModal
+    // filter does both for every dialog, also the ones a page opens itself (jQuery.nmManual,
+    // .nyroModal()).
+    jQuery(document).ready(function () {
+        jQuery.nmFilters({
+            loadedContent: {
+                is: function () {
+                    return true;
+                },
+                afterShowCont: function (dialog) {
+                    leantime.initLoadedContent(dialog.elts.cont[0]);
+                },
+                beforeClose: function (dialog) {
+                    releaseContent(dialog.elts.cont && dialog.elts.cont[0], false);
+                }
+            }
+        });
+    });
+
     return {
         openModal:openModal,
         setCustomModalCallback:setCustomModalCallback,
@@ -738,19 +756,6 @@ leantime.modals = (function () {
 })();
 
 jQuery(document).ready(function() {
-    // Dialog content is not an htmx swap, so htmx.onLoad never sees it. A nyroModal filter runs for
-    // every dialog, also the ones a page opens itself (jQuery.nmManual, .nyroModal()).
-    jQuery.nmFilters({
-        loadedContent: {
-            is: function () {
-                return true;
-            },
-            afterShowCont: function (dialog) {
-                leantime.initLoadedContent(dialog.elts.cont[0]);
-            }
-        }
-    });
-
     leantime.modals.openModal();
 });
 

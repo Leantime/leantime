@@ -506,7 +506,8 @@ leantime.ticketsController = (function () {
 
             // Empty or not a date: the last day stays as it is.
             if (firstDay) {
-                jQuery("#sprintEnd").datepicker('setDate', firstDay.addDays(13));
+                // Without the limit of a later first day picked before, which would hold it back.
+                jQuery("#sprintEnd").datepicker('option', 'minDate', null).datepicker('setDate', firstDay.addDays(13));
             }
         });
     };
