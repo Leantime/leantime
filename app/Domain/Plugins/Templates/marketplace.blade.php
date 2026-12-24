@@ -2,9 +2,7 @@
 
 @section('content')
 
-    <x-global::layout.page-header icon="fa fa-puzzle-piece">
-        {{ __('headlines.plugins') }}
-    </x-global::layout.page-header>
+    @include('plugins::partials.pluginheader')
 
     @displayNotification()
 
@@ -13,6 +11,10 @@
         @include('plugins::partials.plugintabs',  ["currentUrl" => "marketplace"])
 
        <x-global::layout.content-box>
+
+           @if ($pluginsReadOnly)
+               <x-global::feedback.alert class="tw-mb-m">{{ __('text.plugins_read_only') }}</x-global::feedback.alert>
+           @endif
 
            <div class="tw-w-full"
                 hx-get="{{ BASE_URL }}/hx/plugins/marketplaceplugins/getlist"
