@@ -497,6 +497,23 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(1, $result->milestonesUpdated, 'the epic imported again is an updated milestone, not a new one');
     }
 
+    public function test_importing_an_epic_again_keeps_its_dates_when_the_file_only_has_a_created_date(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone')]);
+        $connector->importValues([
+            ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id'],
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Created', 'leantimeField' => 'date'],
+        ], [
+            ['projectId' => 9, 'editorId' => 1, 'Summary' => 'New checkout', 'Created' => '2026-03-01', Connector::IMPORTED_ID => '60', Connector::ROW_KIND => 'milestone'],
+        ], 'tickets');
+
+        $this->assertSame('update', $calls[0][0]);
+        $this->assertArrayNotHasKey('editFrom', $calls[0][1]);
+        $this->assertArrayNotHasKey('editTo', $calls[0][1]);
+    }
+
     public function test_a_partly_failed_import_counts_the_milestones_it_saved(): void
     {
         $this->importedItems();

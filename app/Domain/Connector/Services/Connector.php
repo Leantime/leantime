@@ -1692,14 +1692,15 @@ class Connector
     }
 
     /**
-     * Whether an epic's row has a start or end date of its own that can be read.
+     * Whether an epic's row has a start or end date of its own that can be read. The date it was
+     * created on isn't one: importing again must not replace the dates set in Leantime with it.
      *
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields
      * @param  array<string, mixed>  $row
      */
     private function hasOwnMilestoneDates(array $fields, array $row): bool
     {
-        foreach (['editFrom', 'date', 'dateToFinish', 'editTo'] as $field) {
+        foreach (['editFrom', 'dateToFinish', 'editTo'] as $field) {
             $column = $this->columnFor($fields, $field);
             $cell = $column !== '' ? trim((string) ($row[$column] ?? '')) : '';
             if ($cell === '') {
