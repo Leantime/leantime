@@ -3,6 +3,7 @@
 namespace Leantime\Domain\TwoFA\Controllers;
 
 use Leantime\Core\Controller\Controller;
+use Leantime\Core\Support\FormToken;
 use Leantime\Domain\TwoFA\Services\TwoFA as TwoFAService;
 use RobThree\Auth\TwoFactorAuthException;
 use Symfony\Component\HttpFoundation\Response;
@@ -29,7 +30,7 @@ class Edit extends Controller
     public function get(array $params): Response
     {
         $this->assignSetupData();
-        $this->generateFormTokens();
+        FormToken::ensure();
 
         return $this->tpl->display('twofa.edit');
     }
@@ -46,7 +47,7 @@ class Edit extends Controller
         $userId = (int) session('userdata.id');
 
         if (isset($_POST['disable'])) {
-            if ($this->isValidFormToken()) {
+            if (FormToken::matches($_POST)) {
                 $this->twoFAService->disable2FA($userId);
             } else {
                 $this->tpl->setNotification($this->language->__('notification.form_token_incorrect'), 'error');
@@ -68,7 +69,7 @@ class Edit extends Controller
         }
 
         $this->assignSetupData();
-        $this->generateFormTokens();
+        FormToken::ensure();
 
         return $this->tpl->display('twofa.edit');
     }
@@ -88,27 +89,5 @@ class Edit extends Controller
         if (! $setup['twoFAEnabled']) {
             $this->tpl->assign('qrData', $setup['qrData']);
         }
-    }
-
-    /**
-     * Validates the submitted CSRF form token against the session.
-     */
-    private function isValidFormToken(): bool
-    {
-        $tokenName = (string) session('formTokenName');
-        $submitted = $_POST[$tokenName] ?? null;
-
-        return $tokenName !== ''
-            && is_string($submitted)
-            && hash_equals((string) session('formTokenValue'), $submitted);
-    }
-
-    /**
-     * Generates CSRF form tokens for sensitive forms.
-     */
-    private function generateFormTokens(): void
-    {
-        session(['formTokenName' => bin2hex(random_bytes(16))]);
-        session(['formTokenValue' => bin2hex(random_bytes(16))]);
     }
 }

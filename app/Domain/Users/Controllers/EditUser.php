@@ -6,6 +6,7 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Support\FormToken;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
@@ -67,7 +68,7 @@ class EditUser extends Controller
         $values = $this->buildValuesFromUser($row);
         $projectrelation = $this->userService->getUserProjectIds($id);
 
-        $this->generateFormTokens();
+        FormToken::ensure();
 
         $this->tpl->assign('values', $values);
         $this->tpl->assign('relations', $projectrelation);
@@ -103,7 +104,7 @@ class EditUser extends Controller
         $edit = false;
 
         if (isset($_POST['save'])) {
-            if (! isset($_POST[session('formTokenName')]) || $_POST[session('formTokenName')] != session('formTokenValue')) {
+            if (! FormToken::matches($_POST)) {
                 $this->tpl->setNotification($this->language->__('notification.form_token_incorrect'), 'error');
             } else {
                 $values = $this->buildValuesFromPost($row);
@@ -123,7 +124,7 @@ class EditUser extends Controller
 
         $projectrelation = $this->userService->getUserProjectIds($id);
 
-        $this->generateFormTokens();
+        FormToken::ensure();
 
         $this->tpl->assign('values', $values);
         $this->tpl->assign('relations', $projectrelation);
@@ -232,15 +233,6 @@ class EditUser extends Controller
             ...(array_key_exists('weekly_hours', $_POST) ? ['weekly_hours' => $_POST['weekly_hours']] : []),
             ...(array_key_exists('employment_type', $_POST) ? ['employment_type' => $_POST['employment_type']] : []),
         ];
-    }
-
-    /**
-     * Generates CSRF form tokens.
-     */
-    private function generateFormTokens(): void
-    {
-        session(['formTokenName' => bin2hex(random_bytes(16))]);
-        session(['formTokenValue' => bin2hex(random_bytes(16))]);
     }
 
     /**

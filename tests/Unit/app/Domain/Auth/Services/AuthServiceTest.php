@@ -344,6 +344,46 @@ class AuthServiceTest extends TestCase
     }
 
     /**
+     * The hidden code of the account forms must not outlive a change of who is signed in, or the
+     * second factor: a code someone knew before would work after.
+     */
+    public function test_a_new_sign_in_and_a_passed_second_factor_get_a_new_form_code(): void
+    {
+        $user = [
+            'id' => 1,
+            'firstname' => 'Test',
+            'username' => 'test@leantime.io',
+            'password' => 'hash',
+            'profileId' => 0,
+            'clientId' => 0,
+            'role' => 20,
+            'settings' => '',
+            'twoFAEnabled' => false,
+            'twoFASecret' => '',
+            'createdOn' => '2026-01-01 00:00:00',
+            'modified' => '2026-01-01 00:00:00',
+        ];
+        $authRepo = $this->createMock(AuthRepository::class);
+        $authRepo->method('updateUserSession')->willReturn(true);
+        $service = $this->makeService(authRepo: $authRepo);
+
+        session()->forget('userdata');
+        session(['formTokenName' => 'planted', 'formTokenValue' => 'planted']);
+
+        $service->setUserSession($user);
+        $afterSignIn = session('formTokenValue');
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $afterSignIn);
+        $this->assertNotSame('planted', session('formTokenName'));
+
+        // The same person's session being refreshed keeps the code, so open forms keep working.
+        $service->setUserSession($user);
+        $this->assertSame($afterSignIn, session('formTokenValue'));
+
+        $service->set2FAVerified();
+        $this->assertNotSame($afterSignIn, session('formTokenValue'));
+    }
+
+    /**
      * Behind a reverse proxy REMOTE_ADDR is the proxy; the failed-login log must carry the client's
      * address from the trusted X-Forwarded-For header instead (#3779).
      */
