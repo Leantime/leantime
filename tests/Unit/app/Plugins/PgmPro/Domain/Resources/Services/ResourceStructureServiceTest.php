@@ -350,7 +350,7 @@ final class ResourceStructureServiceTest extends TestCase
         $repo = $this->createMock(ResourceStructureRepository::class);
         $repo->method('getOrCreateResourceCanvas')->willReturn($canvasId);
         $repo->method('getItemsByBox')->willReturnCallback(
-            $itemsByBoxProvider ?? fn (int $canvasId, string $box) => []
+            $itemsByBoxProvider ?? fn (int $canvasId, string $box): array => []
         );
         if ($onAddItem !== null) {
             $repo->method('addItem')->willReturnCallback($onAddItem);
@@ -373,7 +373,7 @@ final class ResourceStructureServiceTest extends TestCase
     {
         $projects = $this->createMock(ProjectService::class);
         $projects->method('getUsersAssignedToProject')->willReturnCallback(
-            fn (int $projectId) => $usersByProject[$projectId] ?? []
+            fn (int $projectId): array => $usersByProject[$projectId] ?? []
         );
 
         return $projects;

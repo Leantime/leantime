@@ -79,12 +79,12 @@ final class FileManagerReadStartTest extends TestCase
     {
         $asked = [];
         $mock = new MockHandler;
-        $mock->append(function (CommandInterface $command) use (&$asked) {
+        $mock->append(function (CommandInterface $command) use (&$asked): Result {
             $asked[] = [$command->getName(), $command['Bucket'], $command['Key'], $command['Range']];
 
             return new Result(['Body' => str_repeat('a', 1000), 'ContentRange' => 'bytes 0-999/48213', 'ContentType' => 'text/csv']);
         });
-        $mock->append(fn (CommandInterface $command) => new S3Exception('Not found', $command, ['response' => new \GuzzleHttp\Psr7\Response(404)]));
+        $mock->append(fn (CommandInterface $command): S3Exception => new S3Exception('Not found', $command, ['response' => new \GuzzleHttp\Psr7\Response(404)]));
 
         $client = new S3Client(['region' => 'us-east-1', 'version' => 'latest', 'credentials' => ['key' => 'k', 'secret' => 's'], 'handler' => $mock]);
         $flysystem = new \League\Flysystem\AwsS3V3\AwsS3V3Adapter($client, 'files-bucket', 'tenant');

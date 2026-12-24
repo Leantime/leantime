@@ -115,7 +115,7 @@ final class DeleteSubtasksTest extends TestCase
                 ->onlyMethods(['select'])
                 ->getMock();
             $connection->method('select')->willReturnCallback(
-                fn ($sql, $bindings) => array_map(fn ($id) => (object) ['id' => $id], $bindings)
+                fn ($sql, $bindings): array => array_map(fn ($id): object => (object) ['id' => $id], $bindings)
             );
         }
 
@@ -127,7 +127,7 @@ final class DeleteSubtasksTest extends TestCase
         ], [
             'getTicket' => fn ($id) => $this->make(TicketModel::class, ['id' => (int) $id, 'projectId' => 7, 'type' => 'task', 'dependingTicketId' => '']),
             'getSubtasksByParent' => fn (int $parentId) => $children[$parentId] ?? [],
-            'delticket' => function ($id) use ($connection) {
+            'delticket' => function ($id) use ($connection): bool {
                 $this->assertSame(1, $connection->transactionLevel());
                 $this->deleted[] = (int) $id;
 
@@ -139,10 +139,10 @@ final class DeleteSubtasksTest extends TestCase
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
             ticketRepository: $ticketRepository,
             timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, [
-                'hasTimeOnTicket' => fn ($id) => in_array((int) $id, $ticketsWithTimesheets, true),
+                'hasTimeOnTicket' => fn ($id): bool => in_array((int) $id, $ticketsWithTimesheets, true),
             ]),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class, ['isUserAssignedToProject' => fn () => true]),
+            projectService: $this->make(ProjectService::class, ['isUserAssignedToProject' => fn (): bool => true]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -153,8 +153,8 @@ final class DeleteSubtasksTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $key, ?int $projectId = null) => in_array($projectId, $deletableProjects, true),
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (string $key, ?int $projectId = null): bool => in_array($projectId, $deletableProjects, true),
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;
@@ -167,7 +167,7 @@ final class DeleteSubtasksTest extends TestCase
             ->onlyMethods(['select'])
             ->getMock();
         $locked = false;
-        $connection->method('select')->willReturnCallback(function ($sql, $bindings) use ($connection, &$locked) {
+        $connection->method('select')->willReturnCallback(function ($sql, $bindings) use ($connection, &$locked): array {
             $this->assertStringEndsWith('for update', $sql);
             $this->assertStringContainsString('from `zp_tickets`', $sql);
             $this->assertSame([5], $bindings);
@@ -177,7 +177,7 @@ final class DeleteSubtasksTest extends TestCase
             return [(object) ['id' => 5]];
         });
         $timesheets = $this->make(TimesheetRepository::class, [
-            'hasTimeOnTicket' => function (int $id) use (&$locked) {
+            'hasTimeOnTicket' => function (int $id) use (&$locked): bool {
                 $this->assertSame(5, $id);
                 $this->assertTrue($locked, 'The time check must run after locking the ticket.');
 
@@ -197,7 +197,7 @@ final class DeleteSubtasksTest extends TestCase
             ->setConstructorArgs([$this->createMock(PDO::class)])
             ->onlyMethods(['select'])
             ->getMock();
-        $connection->method('select')->willReturnCallback(function ($sql, $bindings) {
+        $connection->method('select')->willReturnCallback(function ($sql, $bindings): array {
             $this->assertStringEndsWith('order by `id` asc for update', $sql);
             $this->assertSame([5, 8, 6, 7], $bindings);
 
@@ -223,7 +223,7 @@ final class DeleteSubtasksTest extends TestCase
         $this->assertTrue($this->buildService()->delete(5, true));
 
         $this->assertSame([8, 6, 7, 5], $this->deleted);
-        $this->assertSame([8, 6, 7, 5], array_map(fn (TicketDeleted $event) => $event->ticketId, $this->deletedEvents));
+        $this->assertSame([8, 6, 7, 5], array_map(fn (TicketDeleted $event): int => $event->ticketId, $this->deletedEvents));
     }
 
     public function test_a_todo_without_subtasks_is_deleted_with_the_option_too(): void

@@ -51,7 +51,7 @@ final class TicketsServiceTest extends TestCase
 
         // Mock Language and bind to container
         $langMock = $this->createMock(LanguageCore::class);
-        $langMock->method('__')->willReturnCallback(function ($index) {
+        $langMock->method('__')->willReturnCallback(function (string $index): string {
             $map = [
                 'language.dateformat' => 'Y-m-d',
                 'language.timeformat' => 'H:i',
@@ -165,7 +165,7 @@ final class TicketsServiceTest extends TestCase
         $dueTwoMonthsAgo = $nowUser->subMonths(2)->setToDbTimezone()->format('Y-m-d H:i:s');
         $dueTwoMonthsOut = $nowUser->addMonths(2)->setToDbTimezone()->format('Y-m-d H:i:s');
 
-        $mk = function (mixed $editorId, ?string $due, ?string $modified) {
+        $mk = function (mixed $editorId, ?string $due, ?string $modified): \stdClass {
             $ticket = new \stdClass;
             $ticket->editorId = $editorId;
             $ticket->dateToFinish = $due;
@@ -220,7 +220,7 @@ final class TicketsServiceTest extends TestCase
      */
     public function test_get_board_summary_skips_sentinel_dates_without_throwing()
     {
-        $mk = function (?string $due, ?string $modified) {
+        $mk = function (?string $due, ?string $modified): \stdClass {
             $ticket = new \stdClass;
             $ticket->editorId = 5;
             $ticket->dateToFinish = $due;
@@ -372,7 +372,7 @@ final class TicketsServiceTest extends TestCase
     {
         $service = $this->buildServiceWithClientService(
             $this->make(ClientService::class, [
-                'get' => fn () => ['id' => 5, 'name' => 'Acme Inc'],
+                'get' => fn (): array => ['id' => 5, 'name' => 'Acme Inc'],
             ])
         );
 
@@ -386,7 +386,7 @@ final class TicketsServiceTest extends TestCase
     {
         $service = $this->buildServiceWithClientService(
             $this->make(ClientService::class, [
-                'get' => fn () => false,
+                'get' => fn (): bool => false,
             ])
         );
 
@@ -448,7 +448,7 @@ final class TicketsServiceTest extends TestCase
         // them. Capture the flag it passes.
         $captured = null;
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false) use (&$captured) {
+            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false) use (&$captured): array {
                 $captured = $excludeClosedProjects;
 
                 return [];
@@ -493,7 +493,7 @@ final class TicketsServiceTest extends TestCase
         );
 
         $service->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
         ]));
@@ -519,8 +519,8 @@ final class TicketsServiceTest extends TestCase
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'canHoldTodos' => true,
-                'isUserAssignedToProject' => fn () => true,
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn (): bool => true,
+                'notifyProjectUsers' => fn (): null => null,
             ]),
             timesheetService: $timesheetService ?? $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
@@ -572,8 +572,8 @@ final class TicketsServiceTest extends TestCase
 
         // Editor in project 9 only; ticket 5 lives in project 7 where the caller is read-only.
         $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'bulkUpdateSortIndex' => function (): void {
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, 7),
+            'bulkUpdateSortIndex' => function (): never {
                 throw new \RuntimeException('must not re-sort when denied');
             },
         ], $this->permissionsForProjects([9]));
@@ -589,8 +589,8 @@ final class TicketsServiceTest extends TestCase
 
         // Ticket 5 is editable (project 9), ticket 6 is in project 7 — a mixed batch must fail.
         $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, (int) $id === 5 ? 9 : 7),
-            'bulkUpdateSortIndex' => function (): void {
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, (int) $id === 5 ? 9 : 7),
+            'bulkUpdateSortIndex' => function (): never {
                 throw new \RuntimeException('must not re-sort a batch containing a foreign ticket');
             },
         ], $this->permissionsForProjects([9]));
@@ -605,8 +605,8 @@ final class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'readonly']]);
 
         $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'updateTicketStatus' => function (): void {
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, 7),
+            'updateTicketStatus' => function (): never {
                 throw new \RuntimeException('must not change status when denied');
             },
         ], $this->permissionsForProjects([9]));
@@ -620,8 +620,8 @@ final class TicketsServiceTest extends TestCase
 
         $checks = [];
         $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'patchTicket' => function (): void {
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, 7),
+            'patchTicket' => function (): never {
                 throw new \RuntimeException('patch must not write without edit rights');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -644,8 +644,8 @@ final class TicketsServiceTest extends TestCase
 
         $checks = [];
         $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'updateTicket' => function (): void {
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, 7),
+            'updateTicket' => function (): never {
                 throw new \RuntimeException('must not write without tickets.edit in project 7');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -661,8 +661,8 @@ final class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'manager']]);
 
         $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['type' => 'milestone']),
-            'updateTicket' => function (): void {
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, 7, ['type' => 'milestone']),
+            'updateTicket' => function (): never {
                 throw new \RuntimeException('must not write a milestone moved into project 8');
             },
         ], $this->permissionsForProjects([7]));
@@ -680,8 +680,8 @@ final class TicketsServiceTest extends TestCase
     private function buildTimerService(int $clockedTicketId, array &$punchedOut): TicketsService
     {
         $timesheetService = $this->make(TimesheetService::class, [
-            'isClocked' => fn () => ['id' => $clockedTicketId],
-            'punchOut' => function (int $ticketId) use (&$punchedOut) {
+            'isClocked' => fn (): array => ['id' => $clockedTicketId],
+            'punchOut' => function (int $ticketId) use (&$punchedOut): float {
                 $punchedOut[] = $ticketId;
 
                 return 1.5;
@@ -689,10 +689,10 @@ final class TicketsServiceTest extends TestCase
         ]);
 
         return $this->buildAuthzService([
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'patchTicket' => fn () => true,
-            'updateTicketStatus' => fn () => true,
-            'getStateLabels' => fn () => [
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, 7),
+            'patchTicket' => fn (): bool => true,
+            'updateTicketStatus' => fn (): bool => true,
+            'getStateLabels' => fn (): array => [
                 0 => ['name' => 'Done', 'statusType' => 'DONE'],
                 3 => ['name' => 'New', 'statusType' => 'NEW'],
                 4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'],
@@ -746,18 +746,18 @@ final class TicketsServiceTest extends TestCase
         $punchedOut = [];
 
         $timesheetService = $this->make(TimesheetService::class, [
-            'isClocked' => fn () => ['id' => 5],
-            'punchOut' => function (int $ticketId) use (&$punchedOut) {
+            'isClocked' => fn (): array => ['id' => 5],
+            'punchOut' => function (int $ticketId) use (&$punchedOut): float {
                 $punchedOut[] = $ticketId;
 
                 return 1.0;
             },
         ]);
         $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, 7),
             // Ticket 5 is written; ticket 6 reports false (e.g. 0 rows changed).
-            'updateTicketStatus' => fn ($id) => (int) $id === 5,
-            'getStateLabels' => fn () => [0 => ['name' => 'Done', 'statusType' => 'DONE']],
+            'updateTicketStatus' => fn ($id): bool => (int) $id === 5,
+            'getStateLabels' => fn (): array => [0 => ['name' => 'Done', 'statusType' => 'DONE']],
         ], $this->permissionsForProjects([7]), $timesheetService);
 
         $this->assertFalse($service->updateTicketStatusAndSorting(['0' => 'ticket[]=5&ticket[]=6'], null));
@@ -771,8 +771,8 @@ final class TicketsServiceTest extends TestCase
         $punchedOut = [];
 
         $timesheetService = $this->make(TimesheetService::class, [
-            'isClocked' => fn () => ['id' => 5],
-            'punchOut' => function (int $ticketId) use (&$punchedOut) {
+            'isClocked' => fn (): array => ['id' => 5],
+            'punchOut' => function (int $ticketId) use (&$punchedOut): float {
                 $punchedOut[] = $ticketId;
 
                 return 1.0;
@@ -780,10 +780,10 @@ final class TicketsServiceTest extends TestCase
         ]);
         $service = $this->buildAuthzService([
             // Ticket 5 already sits in Done; ticket 6 is the card being dragged into Done.
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['status' => (int) $id === 5 ? 0 : 4]),
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, 7, ['status' => (int) $id === 5 ? 0 : 4]),
             'makeRoomInKanbanColumn' => 0,
-            'updateTicketStatus' => fn () => true,
-            'getStateLabels' => fn () => [0 => ['name' => 'Done', 'statusType' => 'DONE'], 4 => ['name' => 'Doing', 'statusType' => 'INPROGRESS']],
+            'updateTicketStatus' => fn (): bool => true,
+            'getStateLabels' => fn (): array => [0 => ['name' => 'Done', 'statusType' => 'DONE'], 4 => ['name' => 'Doing', 'statusType' => 'INPROGRESS']],
         ], $this->permissionsForProjects([7]), $timesheetService);
 
         $this->assertTrue($service->updateTicketStatusAndSorting(['0' => 'ticket[]=5&ticket[]=6'], 'ticket_6'));
@@ -798,15 +798,15 @@ final class TicketsServiceTest extends TestCase
         $writtenStatuses = [];
         $service = $this->buildAuthzService([
             // Ticket 5 was moved to In Progress (4) elsewhere; this stale tab still shows it in New (3).
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['status' => (int) $id === 5 ? 4 : 3]),
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, 7, ['status' => (int) $id === 5 ? 4 : 3]),
             'makeRoomInKanbanColumn' => 0,
-            'updateTicketStatus' => function ($id, $status) use (&$writtenStatuses) {
+            'updateTicketStatus' => function ($id, $status) use (&$writtenStatuses): bool {
                 $writtenStatuses[(int) $id] = (int) $status;
 
                 return true;
             },
-            'getStateLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
-        ], $this->permissionsForProjects([7]), $this->make(TimesheetService::class, ['isClocked' => fn () => false]));
+            'getStateLabels' => fn (): array => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+        ], $this->permissionsForProjects([7]), $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]));
 
         // Ticket 6 is dragged to Done; the stale payload still lists ticket 5 under New.
         $this->assertTrue($service->updateTicketStatusAndSorting(['3' => 'ticket[]=5&ticket[]=7', '0' => 'ticket[]=6'], 'ticket_6'));
@@ -822,20 +822,20 @@ final class TicketsServiceTest extends TestCase
         $drops = [];
         $repoStubs = [
             // Ticket 8 already sits in Doing (4); tickets 5 and 6 start in New (3).
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['status' => (int) $id === 8 ? 4 : 3]),
-            'makeRoomInKanbanColumn' => function (...$drop) use (&$drops) {
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, 7, ['status' => (int) $id === 8 ? 4 : 3]),
+            'makeRoomInKanbanColumn' => function (...$drop) use (&$drops): int {
                 $drops[] = $drop;
 
                 return 150;
             },
-            'updateTicketStatus' => function ($id, $status, $sorting = -1) use (&$writes) {
+            'updateTicketStatus' => function ($id, $status, $sorting = -1) use (&$writes): bool {
                 $writes[(int) $id] = ['status' => (int) $status, 'sorting' => $sorting];
 
                 return true;
             },
-            'getStateLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 4 => ['name' => 'Doing', 'statusType' => 'INPROGRESS']],
+            'getStateLabels' => fn (): array => [3 => ['name' => 'New', 'statusType' => 'NEW'], 4 => ['name' => 'Doing', 'statusType' => 'INPROGRESS']],
         ];
-        $timesheets = $this->make(TimesheetService::class, ['isClocked' => fn () => false]);
+        $timesheets = $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]);
 
         // Board sorted by e.g. priority (#1536): ticket 6 is dragged from New to Doing.
         $service = $this->buildAuthzService($repoStubs, $this->permissionsForProjects([7]), $timesheets);
@@ -883,8 +883,8 @@ final class TicketsServiceTest extends TestCase
         $checks = [];
         $service = $this->buildAuthzService([
             // The real parent (id 5) lives in project 7.
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'addTicket' => function (): void {
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, 7),
+            'addTicket' => function (): never {
                 throw new \RuntimeException('must not create a subtask when denied');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -904,13 +904,13 @@ final class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'editor']]);
 
         $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => match ((int) $id) {
+            'getTicket' => fn ($id): TicketModel|false => match ((int) $id) {
                 5 => $this->ticketIn(5, 9),
                 // Ticket 77 is an unrelated task in another project.
                 77 => $this->ticketIn(77, 4, ['dependingTicketId' => 0]),
                 default => false,
             },
-            'updateTicket' => function (): void {
+            'updateTicket' => function (): never {
                 throw new \RuntimeException('must not overwrite a ticket that is not this parent\'s subtask');
             },
         ], $this->permissionsForProjects([9]));
@@ -927,13 +927,13 @@ final class TicketsServiceTest extends TestCase
 
         $updatedId = null;
         $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => match ((int) $id) {
+            'getTicket' => fn ($id): TicketModel|false => match ((int) $id) {
                 5 => $this->ticketIn(5, 9),
                 12 => $this->ticketIn(12, 9, ['dependingTicketId' => 5]),
                 default => false,
             },
-            'getStateLabels' => fn () => [3 => ['name' => 'status.new', 'statusType' => 'NEW']],
-            'updateTicket' => function ($values, $id) use (&$updatedId) {
+            'getStateLabels' => fn (): array => [3 => ['name' => 'status.new', 'statusType' => 'NEW']],
+            'updateTicket' => function ($values, $id) use (&$updatedId): bool {
                 $updatedId = $id;
 
                 return true;
@@ -977,9 +977,9 @@ final class TicketsServiceTest extends TestCase
 
         $addedValues = null;
         $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => (int) $id === 5 ? $this->ticketIn(5, 9, ['sprint' => 42]) : false,
-            'getStateLabels' => fn () => [3 => ['name' => 'status.new', 'statusType' => 'NEW']],
-            'addTicket' => function ($values) use (&$addedValues) {
+            'getTicket' => fn ($id): TicketModel|bool => (int) $id === 5 ? $this->ticketIn(5, 9, ['sprint' => 42]) : false,
+            'getStateLabels' => fn (): array => [3 => ['name' => 'status.new', 'statusType' => 'NEW']],
+            'addTicket' => function ($values) use (&$addedValues): int {
                 $addedValues = $values;
 
                 return 123;
@@ -997,13 +997,13 @@ final class TicketsServiceTest extends TestCase
 
         $updatedValues = null;
         $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => match ((int) $id) {
+            'getTicket' => fn ($id): TicketModel|false => match ((int) $id) {
                 5 => $this->ticketIn(5, 9, ['sprint' => 42]),
                 12 => $this->ticketIn(12, 9, ['dependingTicketId' => 5, 'sprint' => 7]),
                 default => false,
             },
-            'getStateLabels' => fn () => [3 => ['name' => 'status.new', 'statusType' => 'NEW']],
-            'updateTicket' => function ($values) use (&$updatedValues) {
+            'getStateLabels' => fn (): array => [3 => ['name' => 'status.new', 'statusType' => 'NEW']],
+            'updateTicket' => function ($values) use (&$updatedValues): bool {
                 $updatedValues = $values;
 
                 return true;
@@ -1019,7 +1019,7 @@ final class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentProject' => 9]);
 
         $service = $this->buildAuthzService([
-            'getAllPossibleParents' => function (): void {
+            'getAllPossibleParents' => function (): never {
                 throw new \RuntimeException('must not query a project the caller cannot view');
             },
         ], $this->permissionsForProjects([9]));
@@ -1055,7 +1055,7 @@ final class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'editor']]);
 
         $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['type' => 'milestone']),
+            'getTicket' => fn ($id): TicketModel => $this->ticketIn((int) $id, 7, ['type' => 'milestone']),
         ], $this->permissionsForProjects([9]));
 
         $this->assertFalse($service->getMilestone(5));
@@ -1069,7 +1069,7 @@ final class TicketsServiceTest extends TestCase
         // through the engine before doing any work. This was one of the RPC holes: any
         // authenticated caller could create tickets. A denying engine must make it throw.
         $this->ticketsService->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
         ]));
@@ -1089,7 +1089,7 @@ final class TicketsServiceTest extends TestCase
     public function test_enrich_grouped_tickets_with_collaborators_items_key()
     {
         $service = $this->buildServiceWithTicketRepository($this->make(TicketRepository::class, [
-            'getCollaboratorsByTicketIds' => fn ($ids) => [
+            'getCollaboratorsByTicketIds' => fn ($ids): array => [
                 10 => [100, 200],
                 11 => [300],
             ],
@@ -1124,7 +1124,7 @@ final class TicketsServiceTest extends TestCase
     public function test_enrich_grouped_tickets_with_collaborators_tickets_key()
     {
         $service = $this->buildServiceWithTicketRepository($this->make(TicketRepository::class, [
-            'getCollaboratorsByTicketIds' => fn ($ids) => [
+            'getCollaboratorsByTicketIds' => fn ($ids): array => [
                 20 => [400, 500, 600],
             ],
         ]));
@@ -1154,7 +1154,7 @@ final class TicketsServiceTest extends TestCase
     public function test_enrich_grouped_tickets_collaborator_overflow()
     {
         $service = $this->buildServiceWithTicketRepository($this->make(TicketRepository::class, [
-            'getCollaboratorsByTicketIds' => fn ($ids) => [
+            'getCollaboratorsByTicketIds' => fn ($ids): array => [
                 30 => [101, 102, 103, 104, 105],
             ],
         ]));
@@ -1184,7 +1184,7 @@ final class TicketsServiceTest extends TestCase
     {
         $captured = null;
         $service = $this->buildServiceWithTicketRepository($this->make(TicketRepository::class, [
-            'getAllMilestones' => function ($searchCriteria, $sortBy) use (&$captured) {
+            'getAllMilestones' => function ($searchCriteria, $sortBy) use (&$captured): array {
                 $captured = $searchCriteria;
 
                 return [];
@@ -1208,7 +1208,7 @@ final class TicketsServiceTest extends TestCase
     {
         $called = false;
         $service = $this->buildServiceWithTicketRepository($this->make(TicketRepository::class, [
-            'getAllMilestones' => function () use (&$called) {
+            'getAllMilestones' => function () use (&$called): array {
                 $called = true;
 
                 return [];
@@ -1233,16 +1233,16 @@ final class TicketsServiceTest extends TestCase
         $capturedTo = null;
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => fn (...$args) => [
+            'simpleTicketQuery' => fn (...$args): array => [
                 ['id' => 10, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 1],
                 ['id' => 20, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 1],
             ],
-            'getStateLabels' => fn (...$args) => [
+            'getStateLabels' => fn (...$args): array => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
                 3 => ['statusType' => 'INPROGRESS', 'name' => 'In Progress', 'class' => ''],
             ],
-            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [10, 20],
-            'getStatusChangeEvents' => function ($ids, $from, $to) use (&$capturedFrom, &$capturedTo) {
+            'getTicketIdsWithStatusChangesFor' => fn (...$args): array => [10, 20],
+            'getStatusChangeEvents' => function ($ids, $from, $to) use (&$capturedFrom, &$capturedTo): array {
                 $capturedFrom = $from;
                 $capturedTo = $to;
 
@@ -1278,7 +1278,7 @@ final class TicketsServiceTest extends TestCase
         $this->useUserTimezone('UTC');
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => fn (...$args) => [
+            'simpleTicketQuery' => fn (...$args): array => [
                 // Collaborator task, closed by a teammate: not the user's work.
                 ['id' => 10, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 7],
                 // Collaborator task, closed by the user.
@@ -1286,11 +1286,11 @@ final class TicketsServiceTest extends TestCase
                 // Assigned to the user, closed by a teammate.
                 ['id' => 30, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 1],
             ],
-            'getStateLabels' => fn (...$args) => [
+            'getStateLabels' => fn (...$args): array => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
             ],
-            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [10, 20, 30],
-            'getStatusChangeEvents' => fn (...$args) => [
+            'getTicketIdsWithStatusChangesFor' => fn (...$args): array => [10, 20, 30],
+            'getStatusChangeEvents' => fn (...$args): array => [
                 ['ticketId' => 10, 'changeValue' => 0, 'userId' => 7, 'dateModified' => '2026-07-10 12:00:00'],
                 ['ticketId' => 20, 'changeValue' => 0, 'userId' => 1, 'dateModified' => '2026-07-10 11:00:00'],
                 ['ticketId' => 30, 'changeValue' => 0, 'userId' => 7, 'dateModified' => '2026-07-10 10:00:00'],
@@ -1313,7 +1313,7 @@ final class TicketsServiceTest extends TestCase
 
         $queries = [];
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null, $ticketIds = null) use (&$queries) {
+            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null, $ticketIds = null) use (&$queries): array {
                 $queries[] = [$userId, $ticketIds];
 
                 return [
@@ -1324,11 +1324,11 @@ final class TicketsServiceTest extends TestCase
                     ['id' => 50, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 7],
                 ];
             },
-            'getStateLabels' => fn (...$args) => [
+            'getStateLabels' => fn (...$args): array => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
             ],
-            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [30, 40, 50],
-            'getStatusChangeEvents' => fn (...$args) => [
+            'getTicketIdsWithStatusChangesFor' => fn (...$args): array => [30, 40, 50],
+            'getStatusChangeEvents' => fn (...$args): array => [
                 ['ticketId' => 50, 'changeValue' => 0, 'userId' => 7, 'dateModified' => '2026-07-10 12:00:00'],
                 ['ticketId' => 40, 'changeValue' => 0, 'userId' => 1, 'dateModified' => '2026-07-10 11:00:00'],
                 ['ticketId' => 30, 'changeValue' => 0, 'userId' => 1, 'dateModified' => '2026-07-10 10:00:00'],
@@ -1352,16 +1352,16 @@ final class TicketsServiceTest extends TestCase
         $queries = [];
         $ranges = [];
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null, $ticketIds = null) use (&$queries) {
+            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null, $ticketIds = null) use (&$queries): array {
                 $queries[] = [$userId, $requestorId, $ticketIds];
 
                 return [['id' => 30, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 4]];
             },
-            'getStateLabels' => fn (...$args) => [
+            'getStateLabels' => fn (...$args): array => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
             ],
-            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [30],
-            'getStatusChangeEvents' => function ($ids, $from, $to) use (&$ranges) {
+            'getTicketIdsWithStatusChangesFor' => fn (...$args): array => [30],
+            'getStatusChangeEvents' => function ($ids, $from, $to) use (&$ranges): array {
                 $ranges[] = [$from, $to];
 
                 return [['ticketId' => 30, 'changeValue' => 0, 'userId' => 7, 'dateModified' => '2026-11-20 10:00:00']];
@@ -1393,14 +1393,14 @@ final class TicketsServiceTest extends TestCase
         $capturedTo = null;
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => fn (...$args) => [
+            'simpleTicketQuery' => fn (...$args): array => [
                 ['id' => 10, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 1],
             ],
-            'getStateLabels' => fn (...$args) => [
+            'getStateLabels' => fn (...$args): array => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
             ],
-            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [10],
-            'getStatusChangeEvents' => function ($ids, $from, $to) use (&$capturedFrom, &$capturedTo) {
+            'getTicketIdsWithStatusChangesFor' => fn (...$args): array => [10],
+            'getStatusChangeEvents' => function ($ids, $from, $to) use (&$capturedFrom, &$capturedTo): array {
                 $capturedFrom = $from;
                 $capturedTo = $to;
 
@@ -1426,14 +1426,14 @@ final class TicketsServiceTest extends TestCase
         $queried = false;
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => fn (...$args) => [
+            'simpleTicketQuery' => fn (...$args): array => [
                 ['id' => 10, 'type' => 'task', 'projectId' => 5, 'status' => 0, 'editorId' => 1],
             ],
-            'getStateLabels' => fn (...$args) => [
+            'getStateLabels' => fn (...$args): array => [
                 0 => ['statusType' => 'DONE', 'name' => 'Done', 'class' => ''],
             ],
-            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [],
-            'getStatusChangeEvents' => function () use (&$queried) {
+            'getTicketIdsWithStatusChangesFor' => fn (...$args): array => [],
+            'getStatusChangeEvents' => function () use (&$queried): array {
                 $queried = true;
 
                 return [];
@@ -1479,13 +1479,13 @@ final class TicketsServiceTest extends TestCase
         $historyUserId = 'unset';
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => fn (...$args) => [],
-            'getTicketIdsWithStatusChangesFor' => function (int $userId) use (&$historyUserId) {
+            'simpleTicketQuery' => fn (...$args): array => [],
+            'getTicketIdsWithStatusChangesFor' => function (int $userId) use (&$historyUserId): array {
                 $historyUserId = $userId;
 
                 return [];
             },
-            'getStateLabels' => fn (...$args) => [],
+            'getStateLabels' => fn (...$args): array => [],
         ]);
 
         $service = $this->buildServiceWithTicketRepository($ticketRepository);
@@ -1508,13 +1508,13 @@ final class TicketsServiceTest extends TestCase
         $historyUserId = 'unset';
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => fn (...$args) => [],
-            'getTicketIdsWithStatusChangesFor' => function (int $userId) use (&$historyUserId) {
+            'simpleTicketQuery' => fn (...$args): array => [],
+            'getTicketIdsWithStatusChangesFor' => function (int $userId) use (&$historyUserId): array {
                 $historyUserId = $userId;
 
                 return [];
             },
-            'getStateLabels' => fn (...$args) => [],
+            'getStateLabels' => fn (...$args): array => [],
         ]);
 
         $service = $this->buildServiceWithTicketRepository($ticketRepository);
@@ -1533,18 +1533,18 @@ final class TicketsServiceTest extends TestCase
     {
         $loaded = false;
         $ticketRepository = $this->make(TicketRepository::class, [
-            'simpleTicketQuery' => function () use (&$loaded) {
+            'simpleTicketQuery' => function () use (&$loaded): array {
                 $loaded = true;
 
                 return [];
             },
-            'getTicketIdsWithStatusChangesFor' => fn (...$args) => [],
-            'getStatusChangeEvents' => function () use (&$loaded) {
+            'getTicketIdsWithStatusChangesFor' => fn (...$args): array => [],
+            'getStatusChangeEvents' => function () use (&$loaded): array {
                 $loaded = true;
 
                 return [];
             },
-            'getStateLabels' => fn (...$args) => [],
+            'getStateLabels' => fn (...$args): array => [],
         ]);
 
         $service = $this->buildServiceWithTicketRepository($ticketRepository);
@@ -1608,16 +1608,16 @@ final class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1]]);
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'getTicketIdsCommentedByUser' => fn (...$args) => [10, 20, 30],
+            'getTicketIdsCommentedByUser' => fn (...$args): array => [10, 20, 30],
             // Project-scoped fetch only returns 10 + 20 (30 is outside access).
-            'getTicketsByIdsWithinProjects' => fn (...$args) => [
+            'getTicketsByIdsWithinProjects' => fn (...$args): array => [
                 ['id' => 10, 'headline' => 'A', 'editorId' => '99', 'projectId' => 5, 'projectName' => 'P'],
                 ['id' => 20, 'headline' => 'B', 'editorId' => '1', 'projectId' => 5, 'projectName' => 'P'],
             ],
         ]);
         $projectService = $this->make(ProjectService::class, [
             'canHoldTodos' => true,
-            'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5], ['id' => 7]],
+            'getProjectsUserHasAccessTo' => fn (...$args): array => [['id' => 5], ['id' => 7]],
         ]);
 
         $service = $this->buildServiceWithTicketRepoAndProjectService($ticketRepository, $projectService);
@@ -1638,12 +1638,12 @@ final class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1]]);
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'getTicketIdsCommentedByUser' => fn (...$args) => [10],
-            'getTicketsByIdsWithinProjects' => fn (...$args) => [['id' => 10, 'editorId' => '99']],
+            'getTicketIdsCommentedByUser' => fn (...$args): array => [10],
+            'getTicketsByIdsWithinProjects' => fn (...$args): array => [['id' => 10, 'editorId' => '99']],
         ]);
         $projectService = $this->make(ProjectService::class, [
             'canHoldTodos' => true,
-            'getProjectsUserHasAccessTo' => fn (...$args) => false,
+            'getProjectsUserHasAccessTo' => fn (...$args): bool => false,
         ]);
 
         $service = $this->buildServiceWithTicketRepoAndProjectService($ticketRepository, $projectService);
@@ -1657,7 +1657,7 @@ final class TicketsServiceTest extends TestCase
         $capturedUserId = 'unset';
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'getTicketIdsCommentedByUser' => function (...$args) use (&$capturedUserId) {
+            'getTicketIdsCommentedByUser' => function (...$args) use (&$capturedUserId): array {
                 $capturedUserId = $args[0] ?? null;
 
                 return [];
@@ -1665,7 +1665,7 @@ final class TicketsServiceTest extends TestCase
         ]);
         $projectService = $this->make(ProjectService::class, [
             'canHoldTodos' => true,
-            'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
+            'getProjectsUserHasAccessTo' => fn (...$args): array => [['id' => 5]],
         ]);
 
         $service = $this->buildServiceWithTicketRepoAndProjectService($ticketRepository, $projectService);
@@ -1683,7 +1683,7 @@ final class TicketsServiceTest extends TestCase
         $capturedUserId = 'unset';
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'getTicketIdsCommentedByUser' => function (...$args) use (&$capturedUserId) {
+            'getTicketIdsCommentedByUser' => function (...$args) use (&$capturedUserId): array {
                 $capturedUserId = $args[0] ?? null;
 
                 return [];
@@ -1691,7 +1691,7 @@ final class TicketsServiceTest extends TestCase
         ]);
         $projectService = $this->make(ProjectService::class, [
             'canHoldTodos' => true,
-            'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
+            'getProjectsUserHasAccessTo' => fn (...$args): array => [['id' => 5]],
         ]);
 
         $service = $this->buildServiceWithTicketRepoAndProjectService($ticketRepository, $projectService);
@@ -1709,7 +1709,7 @@ final class TicketsServiceTest extends TestCase
         $capturedTo = null;
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'getTicketIdsCommentedByUser' => function (...$args) use (&$capturedFrom, &$capturedTo) {
+            'getTicketIdsCommentedByUser' => function (...$args) use (&$capturedFrom, &$capturedTo): array {
                 $capturedFrom = $args[1] ?? null;
                 $capturedTo = $args[2] ?? null;
 
@@ -1718,7 +1718,7 @@ final class TicketsServiceTest extends TestCase
         ]);
         $projectService = $this->make(ProjectService::class, [
             'canHoldTodos' => true,
-            'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
+            'getProjectsUserHasAccessTo' => fn (...$args): array => [['id' => 5]],
         ]);
 
         $service = $this->buildServiceWithTicketRepoAndProjectService($ticketRepository, $projectService);
@@ -1736,8 +1736,8 @@ final class TicketsServiceTest extends TestCase
         $fetchCalled = false;
 
         $ticketRepository = $this->make(TicketRepository::class, [
-            'getTicketIdsCommentedByUser' => fn (...$args) => [], // nothing commented
-            'getTicketsByIdsWithinProjects' => function (...$args) use (&$fetchCalled) {
+            'getTicketIdsCommentedByUser' => fn (...$args): array => [], // nothing commented
+            'getTicketsByIdsWithinProjects' => function (...$args) use (&$fetchCalled): array {
                 $fetchCalled = true;
 
                 return [];
@@ -1745,7 +1745,7 @@ final class TicketsServiceTest extends TestCase
         ]);
         $projectService = $this->make(ProjectService::class, [
             'canHoldTodos' => true,
-            'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
+            'getProjectsUserHasAccessTo' => fn (...$args): array => [['id' => 5]],
         ]);
 
         $service = $this->buildServiceWithTicketRepoAndProjectService($ticketRepository, $projectService);
@@ -1848,7 +1848,7 @@ final class TicketsServiceTest extends TestCase
                 // getAllSubtasks() is fenced on the parent being visible to the caller.
                 'getTicket' => fn ($id) => $this->make(TicketModel::class, ['id' => (int) $id, 'projectId' => 5]),
                 'getAllSubtasks' => fn () => $subtasks,
-                'sumLoggedHoursForTickets' => function (array $ticketIds) use ($summedIds, $loggedSum) {
+                'sumLoggedHoursForTickets' => function (array $ticketIds) use ($summedIds, $loggedSum): float {
                     $summedIds->append($ticketIds);
 
                     return $ticketIds === [] ? 0.0 : $loggedSum;
@@ -1856,7 +1856,7 @@ final class TicketsServiceTest extends TestCase
             ]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class, ['isUserAssignedToProject' => fn () => true]),
+            projectService: $this->make(ProjectService::class, ['isUserAssignedToProject' => fn (): bool => true]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -1867,7 +1867,7 @@ final class TicketsServiceTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $key, ?int $projectId = null) => in_array($projectId, $viewableProjects, true),
+            'currentUserCan' => fn (string $key, ?int $projectId = null): bool => in_array($projectId, $viewableProjects, true),
         ]));
 
         return $service;

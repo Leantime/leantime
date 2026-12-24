@@ -43,8 +43,8 @@ final class SettingServiceTest extends TestCase
             $this->makeEmpty(FileManagerInterface::class),
             $ticketsRepo ?? $this->make(TicketRepository::class),
             $ideaRepo ?? $this->make(IdeaRepository::class),
-            $projectRepo ?? $this->make(ProjectRepository::class, ['getProject' => fn ($id) => ['id' => $id]]),
-            $clientRepo ?? $this->make(ClientRepository::class, ['getClient' => fn ($id) => in_array((int) $id, [1, 7], true) ? ['id' => (int) $id] : false]),
+            $projectRepo ?? $this->make(ProjectRepository::class, ['getProject' => fn ($id): array => ['id' => $id]]),
+            $clientRepo ?? $this->make(ClientRepository::class, ['getClient' => fn ($id): array|bool => in_array((int) $id, [1, 7], true) ? ['id' => (int) $id] : false]),
         );
     }
 
@@ -65,12 +65,12 @@ final class SettingServiceTest extends TestCase
         ];
         $service = $this->makeService(
             ticketsRepo: $this->make(TicketRepository::class, [
-                'saveStateLabels' => function (int $projectId, array $labels) use ($log) {
+                'saveStateLabels' => function (int $projectId, array $labels) use ($log): bool {
                     $log['saved'] = [...$log['saved'], ['projectsettings.'.$projectId.'.ticketlabels', serialize($labels)]];
 
                     return true;
                 },
-                'getStateLabels' => function ($projectId = null, bool $fresh = false) use ($log, $labels) {
+                'getStateLabels' => function ($projectId = null, bool $fresh = false) use ($log, $labels): array {
                     $log['readFor'] = [...$log['readFor'], $projectId];
                     $log['fresh'] = [...($log['fresh'] ?? []), $fresh];
 
@@ -82,11 +82,11 @@ final class SettingServiceTest extends TestCase
                     return $work();
                 },
             ]),
-            projectRepo: $this->make(ProjectRepository::class, ['getProject' => fn ($id) => $projectExists ? ['id' => $id] : false]),
+            projectRepo: $this->make(ProjectRepository::class, ['getProject' => fn ($id): array|bool => $projectExists ? ['id' => $id] : false]),
         );
         $service->setPermissionService($permissions ?? $this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return [$service, $log];
@@ -143,7 +143,7 @@ final class SettingServiceTest extends TestCase
     {
         $checked = [];
         [$service, $log] = $this->renamingService($this->make(PermissionService::class, [
-            'authorize' => function ($permission, $projectId = null) use (&$checked): void {
+            'authorize' => function ($permission, $projectId = null) use (&$checked): never {
                 $checked[] = [$permission, $projectId];
 
                 throw new AuthorizationException;
@@ -163,7 +163,7 @@ final class SettingServiceTest extends TestCase
     public function test_get_project_label_reads_ticket_state_label_name(): void
     {
         $ticketsRepo = $this->make(TicketRepository::class, [
-            'getStateLabels' => fn () => [
+            'getStateLabels' => fn (): array => [
                 3 => ['name' => 'In Progress'],
             ],
         ]);
@@ -176,7 +176,7 @@ final class SettingServiceTest extends TestCase
     public function test_get_project_label_returns_empty_for_missing_ticket_label(): void
     {
         $ticketsRepo = $this->make(TicketRepository::class, [
-            'getStateLabels' => fn () => [
+            'getStateLabels' => fn (): array => [
                 3 => ['name' => 'In Progress'],
             ],
         ]);
@@ -189,7 +189,7 @@ final class SettingServiceTest extends TestCase
     public function test_get_project_label_reads_idea_label_name(): void
     {
         $ideaRepo = $this->make(IdeaRepository::class, [
-            'getCanvasLabels' => fn () => [
+            'getCanvasLabels' => fn (): array => [
                 1 => ['name' => 'Backlog', 'class' => 'label-default'],
             ],
         ]);
@@ -331,8 +331,8 @@ final class SettingServiceTest extends TestCase
     private function saveMainDetails(array $extra, array &$saved = []): array
     {
         $settingsRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn () => false,
-            'saveSetting' => function ($key, $value) use (&$saved) {
+            'getSetting' => fn (): bool => false,
+            'saveSetting' => function ($key, $value) use (&$saved): bool {
                 $saved[$key] = $value;
 
                 return true;
@@ -404,8 +404,8 @@ final class SettingServiceTest extends TestCase
     {
         $written = [];
         $settingsRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn () => false,
-            'saveSetting' => function ($key, $value) use (&$written) {
+            'getSetting' => fn (): bool => false,
+            'saveSetting' => function ($key, $value) use (&$written): bool {
                 $written[$key] = $value;
 
                 return true;
@@ -441,7 +441,7 @@ final class SettingServiceTest extends TestCase
     public function test_company_settings_know_when_the_config_turns_the_help_guide_off(): void
     {
         $settingsRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn ($key) => $key === SettingService::SETTING_HELP_GUIDE ? '1' : false,
+            'getSetting' => fn ($key): string|bool => $key === SettingService::SETTING_HELP_GUIDE ? '1' : false,
         ]);
         $view = fn (): array => $this->makeService(settingsRepo: $settingsRepo)->getCompanySettings('')['companySettings'];
 
@@ -484,8 +484,8 @@ final class SettingServiceTest extends TestCase
     {
         $written = [];
         $settingsRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn () => false,
-            'saveSetting' => function ($key, $value) use (&$written) {
+            'getSetting' => fn (): bool => false,
+            'saveSetting' => function ($key, $value) use (&$written): bool {
                 $written[$key] = $value;
 
                 return true;
@@ -561,7 +561,7 @@ final class SettingServiceTest extends TestCase
             'getSetting' => function ($key) use (&$stored) {
                 return $stored[$key] ?? false;
             },
-            'saveSetting' => function ($key, $value) use (&$stored) {
+            'saveSetting' => function ($key, $value) use (&$stored): bool {
                 $stored[$key] = $value;
 
                 return true;
@@ -618,7 +618,7 @@ final class SettingServiceTest extends TestCase
     {
         $written = [];
         $service = $this->makeService(settingsRepo: $this->make(SettingRepository::class, [
-            'saveSetting' => function ($key, $value) use (&$written) {
+            'saveSetting' => function ($key, $value) use (&$written): bool {
                 $written[$key] = $value;
 
                 return true;

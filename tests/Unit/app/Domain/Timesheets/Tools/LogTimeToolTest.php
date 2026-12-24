@@ -23,7 +23,7 @@ final class LogTimeToolTest extends TestCase
     {
         $sent = null;
         $timesheets = $this->make(Timesheets::class, [
-            'logTime' => function (int $ticketId, array $params) use (&$sent): void {
+            'logTime' => function (int $ticketId, array $params) use (&$sent): never {
                 $sent = $params;
 
                 throw new MissingParameterException('Timesheet type is a required field');
@@ -41,7 +41,7 @@ final class LogTimeToolTest extends TestCase
     public function test_a_refused_permission_says_so(): void
     {
         $timesheets = $this->make(Timesheets::class, [
-            'logTime' => function (): void {
+            'logTime' => function (): never {
                 throw new AuthorizationException('You can\'t log time on this to-do.');
             },
         ]);
@@ -55,7 +55,7 @@ final class LogTimeToolTest extends TestCase
     public function test_an_unreadable_date_says_which_formats_work(): void
     {
         $timesheets = $this->make(Timesheets::class, [
-            'logTime' => function (): void {
+            'logTime' => function (): never {
                 throw new InvalidFormatException('The string is not a valid date time string to parse as user datetime string');
             },
         ]);
@@ -69,7 +69,7 @@ final class LogTimeToolTest extends TestCase
     public function test_a_date_that_is_no_date_says_which_formats_work(): void
     {
         $timesheets = $this->make(Timesheets::class, [
-            'logTime' => function (): void {
+            'logTime' => function (): never {
                 throw new InvalidDateException('date', '0000-00-00 00:00:00');
             },
         ]);
@@ -82,7 +82,7 @@ final class LogTimeToolTest extends TestCase
 
     public function test_a_logged_entry_reports_success(): void
     {
-        $timesheets = $this->make(Timesheets::class, ['logTime' => fn () => true]);
+        $timesheets = $this->make(Timesheets::class, ['logTime' => fn (): bool => true]);
 
         $result = (new LogTimeTool($timesheets))->handle(new Request(['ticketId' => 7, 'hours' => 2, 'date' => '2026-12-10', 'kind' => 'GENERAL_BILLABLE']));
 

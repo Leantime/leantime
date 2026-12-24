@@ -46,7 +46,7 @@ final class ReportEngineTest extends TestCase
         app()->instance(Environment::class, $environmentMock);
 
         $languageMock = $this->createMock(Language::class);
-        $languageMock->method('__')->willReturnCallback(function ($index) {
+        $languageMock->method('__')->willReturnCallback(function (string $index): string {
             $map = [
                 'language.dateformat' => 'm/d/Y',
                 'language.timeformat' => 'h:i A',

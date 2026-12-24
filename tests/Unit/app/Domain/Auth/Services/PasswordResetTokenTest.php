@@ -26,18 +26,18 @@ final class PasswordResetTokenTest extends TestCase
 
     private function trustAppUrl(?string $trustedUrl): void
     {
-        app()->instance(TrustedAppUrl::class, $this->make(TrustedAppUrl::class, ['get' => fn () => $trustedUrl]));
+        app()->instance(TrustedAppUrl::class, $this->make(TrustedAppUrl::class, ['get' => fn (): ?string => $trustedUrl]));
     }
 
     private function captureMail(array &$sentHtml): void
     {
         app()->instance(MailerCore::class, $this->make(MailerCore::class, [
-            'setContext' => fn () => null,
-            'setSubject' => fn () => null,
+            'setContext' => fn (): null => null,
+            'setSubject' => fn (): null => null,
             'setHtml' => function ($html) use (&$sentHtml): void {
                 $sentHtml[] = $html;
             },
-            'sendMail' => fn () => true,
+            'sendMail' => fn (): bool => true,
         ]));
     }
 
@@ -46,7 +46,7 @@ final class PasswordResetTokenTest extends TestCase
         return new AuthService(
             $this->make(EnvironmentCore::class),
             $this->make(SessionManager::class),
-            $this->make(LanguageCore::class, ['__' => fn (string $index) => '%s']),
+            $this->make(LanguageCore::class, ['__' => fn (string $index): string => '%s']),
             $this->make(SettingRepository::class),
             $authRepo,
             $userRepo ?? $this->make(UserRepository::class),
@@ -58,14 +58,14 @@ final class PasswordResetTokenTest extends TestCase
     {
         $storedHashes = [];
         $authRepo = $this->make(AuthRepository::class, [
-            'setPWResetLink' => function (string $username, string $resetLink) use (&$storedHashes) {
+            'setPWResetLink' => function (string $username, string $resetLink) use (&$storedHashes): bool {
                 $storedHashes[] = $resetLink;
 
                 return true;
             },
         ]);
         $userRepo = $this->make(UserRepository::class, [
-            'getUserByEmail' => fn () => ['id' => 3, 'username' => 'jane@example.com', 'pwResetCount' => 0],
+            'getUserByEmail' => fn (): array => ['id' => 3, 'username' => 'jane@example.com', 'pwResetCount' => 0],
         ]);
 
         $sentHtml = [];
@@ -100,9 +100,9 @@ final class PasswordResetTokenTest extends TestCase
         $this->captureMail($sentHtml);
         $this->trustAppUrl('https://pm.example.com');
 
-        $authRepo = $this->make(AuthRepository::class, ['setPWResetLink' => fn () => true]);
+        $authRepo = $this->make(AuthRepository::class, ['setPWResetLink' => fn (): bool => true]);
         $userRepo = $this->make(UserRepository::class, [
-            'getUserByEmail' => fn () => ['id' => 3, 'username' => 'jane@example.com', 'pwResetCount' => 0],
+            'getUserByEmail' => fn (): array => ['id' => 3, 'username' => 'jane@example.com', 'pwResetCount' => 0],
         ]);
 
         $this->assertTrue($this->makeService($authRepo, $userRepo)->generateLinkAndSendEmail('jane@example.com'));
@@ -126,7 +126,7 @@ final class PasswordResetTokenTest extends TestCase
             },
         ]);
         $userRepo = $this->make(UserRepository::class, [
-            'getUserByEmail' => fn () => ['id' => 3, 'username' => 'jane@example.com', 'pwResetCount' => 0],
+            'getUserByEmail' => fn (): array => ['id' => 3, 'username' => 'jane@example.com', 'pwResetCount' => 0],
         ]);
 
         $this->assertFalse($this->makeService($authRepo, $userRepo)->generateLinkAndSendEmail('jane@example.com'));
@@ -137,12 +137,12 @@ final class PasswordResetTokenTest extends TestCase
     {
         $lookedUp = [];
         $authRepo = $this->make(AuthRepository::class, [
-            'validateResetLink' => function (string $hash) use (&$lookedUp) {
+            'validateResetLink' => function (string $hash) use (&$lookedUp): bool {
                 $lookedUp[] = $hash;
 
                 return true;
             },
-            'changePW' => function (string $password, string $hash) use (&$lookedUp) {
+            'changePW' => function (string $password, string $hash) use (&$lookedUp): bool {
                 $lookedUp[] = $hash;
 
                 return true;

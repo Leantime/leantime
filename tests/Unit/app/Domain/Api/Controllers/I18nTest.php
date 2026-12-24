@@ -73,8 +73,8 @@ final class I18nTest extends TestCase
      */
     private function service(array $words): I18nService
     {
-        $language = $this->make(Language::class, ['ini_array' => $words, '__' => fn (string $index) => $index]);
-        $config = $this->make(Environment::class, ['get' => fn ($key, $default = null) => 'UTC']);
+        $language = $this->make(Language::class, ['ini_array' => $words, '__' => fn (string $index): string => $index]);
+        $config = $this->make(Environment::class, ['get' => fn ($key, $default = null): string => 'UTC']);
 
         return new I18nService($language, $config);
     }

@@ -15,7 +15,7 @@ class AlphaNumeric
      */
     public function alphaNumeric($removeSpaces = false)
     {
-        return function ($value) use ($removeSpaces) {
+        return function ($value) use ($removeSpaces): string {
             $cleaned = preg_replace('/[^A-Za-z0-9 ]/', '', (string) $value);
 
             if ($removeSpaces) {

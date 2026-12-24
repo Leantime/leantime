@@ -144,7 +144,7 @@ final class PresetsTest extends TestCase
         ];
 
         $choices = $presets->valueChoices($presets->all()['jira'], $fields, $rows);
-        $to = fn (string $column, string $from) => array_values(array_filter($choices, fn ($c) => $c['column'] === $column && $c['from'] === $from))[0]['to'] ?? null;
+        $to = fn (string $column, string $from) => array_values(array_filter($choices, fn (array $c): bool => $c['column'] === $column && $c['from'] === $from))[0]['to'] ?? null;
 
         $this->assertSame(['1', '3', '4', '5'], [$to('Priority', 'Blocker'), $to('Priority', 'Major'), $to('Priority', 'Minor'), $to('Priority', 'Trivial')], 'Critical, Medium, Low, Lowest');
         $this->assertSame(['story', 'story', 'task'], [$to('Issue Type', 'Improvement'), $to('Issue Type', 'New Feature'), $to('Issue Type', 'Test')]);
@@ -408,7 +408,7 @@ final class PresetsTest extends TestCase
         $presets = new Presets;
         $asana = $presets->recognise(self::ASANA, 'tickets');
         $fields = [['sourceField' => 'Name', 'leantimeField' => 'headline'], ['sourceField' => 'Projects', 'leantimeField' => 'projectName']];
-        $projects = fn (array $cells) => array_column($presets->cleaned($asana, array_map(fn (string $cell) => ['Name' => 'Task', 'Projects' => $cell], $cells), $fields), 'Projects');
+        $projects = fn (array $cells): array => array_column($presets->cleaned($asana, array_map(fn (string $cell): array => ['Name' => 'Task', 'Projects' => $cell], $cells), $fields), 'Projects');
 
         $this->assertSame(['Garden', 'Garden', 'Garden'], $projects(['Garden', 'Events, Garden', '']), 'a task in two projects and a subtask in none get the exported one');
         $this->assertSame(['Events, Garden', 'Garden, Events'], $projects(['Events, Garden', 'Garden, Events']), 'every task in the same two: as in the file, for the check step to ask');
@@ -420,7 +420,7 @@ final class PresetsTest extends TestCase
         $this->assertSame(['', ''], $projects(['', '']), 'no project in the file');
         $this->assertSame(['Design,QA', 'Design,QA'], $projects(['Design,QA', 'Events, Design,QA']), 'a shared name keeps its commas and spaces as written');
 
-        $many = implode(', ', array_map(fn (int $i) => 'p'.str_pad((string) $i, 4, '0', STR_PAD_LEFT), range(1, 1000)));
+        $many = implode(', ', array_map(fn (int $i): string => 'p'.str_pad((string) $i, 4, '0', STR_PAD_LEFT), range(1, 1000)));
         $before = memory_get_peak_usage();
         $this->assertSame([$many, $many], $projects([$many, $many]), 'a cell with too many parts stays as it is, for the check step to ask');
         $this->assertLessThan(16 * 1024 * 1024, memory_get_peak_usage() - $before, 'without building every run of its parts');

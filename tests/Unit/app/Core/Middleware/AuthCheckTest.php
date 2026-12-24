@@ -33,7 +33,7 @@ final class AuthCheckTest extends \Unit\TestCase
     private function apiRequestForUser(int $userId): IncomingRequest
     {
         $request = IncomingRequest::create('/api/jsonrpc', 'POST');
-        $request->setUserResolver(fn () => (object) ['id' => $userId]);
+        $request->setUserResolver(fn (): object => (object) ['id' => $userId]);
 
         return $request;
     }
@@ -175,7 +175,7 @@ final class AuthCheckTest extends \Unit\TestCase
 
     private function loggedInSessionGuard(): WebGuard
     {
-        return $this->make(WebGuard::class, ['check' => fn () => true]);
+        return $this->make(WebGuard::class, ['check' => fn (): bool => true]);
     }
 
     public function test_session_cookie_does_not_authenticate_a_non_xhr_api_request(): void
@@ -223,7 +223,7 @@ final class AuthCheckTest extends \Unit\TestCase
     {
         session(['userdata' => ['id' => 9, 'role' => 'editor']]);
         $limiterHits = 0;
-        $apiKeyGuard = $this->makeEmpty(Guard::class, ['check' => fn () => true]);
+        $apiKeyGuard = $this->makeEmpty(Guard::class, ['check' => fn (): bool => true]);
         $authCheck = $this->authCheckWithGuards([
             'leantime' => $this->loggedInSessionGuard(),
             'jsonRpc' => $apiKeyGuard,
@@ -261,7 +261,7 @@ final class AuthCheckTest extends \Unit\TestCase
         $authCheck = $this->authCheckWithGuards(['leantime' => $this->loggedInSessionGuard()], $limiterHits);
 
         app()->instance(\Leantime\Domain\Auth\Services\Auth::class, $this->make(\Leantime\Domain\Auth\Services\Auth::class, [
-            'getUserByToken' => fn () => false,
+            'getUserByToken' => fn (): bool => false,
         ]));
 
         $request = ApiRequest::create('/api/jsonrpc', 'POST', server: [

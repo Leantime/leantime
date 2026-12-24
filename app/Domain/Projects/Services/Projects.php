@@ -403,7 +403,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         // One read of the team serves email and personal webhooks.
         $activeMembers = array_values(array_filter(
             $this->projectRepository->getUsersAssignedToProject($notification->projectId) ?: [],
-            fn (array $member) => strtolower((string) $member['status']) === 'a'
+            fn (array $member): bool => strtolower((string) $member['status']) === 'a'
         ));
         $projectName = $this->getProjectName($notification->projectId);
 
@@ -555,7 +555,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         // Apply same two-layer filtering to in-app notification users
         $allUsersToNotify = $this->getAllUserInfoToNotify($notification->projectId);
-        $allUserIds = array_map(fn ($u) => $u['id'], $allUsersToNotify);
+        $allUserIds = array_map(fn (array $u) => $u['id'], $allUsersToNotify);
         $filteredIds = $this->filterUsersByProjectRelevance($allUserIds, $notification, $preloadedSettings);
         $filteredIds = $this->filterUsersByEventType($filteredIds, $notification->module, $preloadedSettings);
 
@@ -563,7 +563,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         $filteredIds = $this->addBypassRecipients($filteredIds, $mentionedUserIds, $notification->authorId);
         $filteredIds = $this->addBypassRecipients($filteredIds, $collaboratorIds, $notification->authorId);
 
-        $filteredUsersToNotify = array_filter($allUsersToNotify, fn ($u) => in_array($u['id'], $filteredIds));
+        $filteredUsersToNotify = array_filter($allUsersToNotify, fn (array $u): bool => in_array($u['id'], $filteredIds));
 
         /**
          * This event is fired to notify project users of important updates.
@@ -644,7 +644,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             $companyDefault = Notification::RELEVANCE_ALL;
         }
 
-        return array_values(array_filter($userIds, function (int $userId) use ($projectId, $notification, $preloadedSettings, $companyDefault) {
+        return array_values(array_filter($userIds, function (int $userId) use ($projectId, $notification, $preloadedSettings, $companyDefault): bool {
             $level = $this->getProjectRelevanceLevel($userId, $projectId, $preloadedSettings, $companyDefault);
 
             if ($level === Notification::RELEVANCE_MUTED) {
@@ -763,7 +763,7 @@ class Projects extends BaseService implements ChecksProjectAccess
     {
         return array_values(array_filter(
             $userIds,
-            fn (int $userId) => $this->isUserInvolvedInNotification($userId, $notification)
+            fn (int $userId): bool => $this->isUserInvolvedInNotification($userId, $notification)
         ));
     }
 
@@ -854,7 +854,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             }
         }
 
-        return array_values(array_filter($userIds, function (int $userId) use ($category, $preloadedSettings, $companyEnabledTypes) {
+        return array_values(array_filter($userIds, function (int $userId) use ($category, $preloadedSettings, $companyEnabledTypes): bool {
             $key = 'usersettings.'.$userId.'.notificationEventTypes';
             $setting = $preloadedSettings[$key] ?? false;
 
@@ -989,8 +989,8 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         // Only keep scalar, numeric values so non-scalars can't become bogus IDs (e.g. intval([]) === 0).
-        $scalarNumeric = array_filter($collaborators, fn ($c) => is_scalar($c) && is_numeric($c));
-        $ids = array_filter(array_map(intval(...), $scalarNumeric), fn ($id) => $id > 0);
+        $scalarNumeric = array_filter($collaborators, fn ($c): bool => is_scalar($c) && is_numeric($c));
+        $ids = array_filter(array_map(intval(...), $scalarNumeric), fn (int $id): bool => $id > 0);
 
         return array_values(array_unique($ids));
     }
@@ -1008,7 +1008,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     private function personalWebhookCandidates(array $activeMembers, Notification $notification): array
     {
-        $candidates = array_map(fn (array $member) => (int) $member['id'], $activeMembers);
+        $candidates = array_map(fn (array $member): int => (int) $member['id'], $activeMembers);
 
         $authorId = (int) $notification->authorId;
         if ($authorId > 0) {
@@ -1605,7 +1605,7 @@ class Projects extends BaseService implements ChecksProjectAccess
     {
         return array_values(array_filter(
             $projects ?: [],
-            fn ($project) => is_array($project)
+            fn ($project): bool => is_array($project)
                 && ($this->holdsTodos($project) || ($keepProjectId !== null && (int) ($project['id'] ?? 0) === $keepProjectId))
         ));
     }
@@ -1677,7 +1677,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             return false;
         }
 
-        $projectIds = array_filter(array_map(fn ($p) => (int) ($p['id'] ?? 0), $projects));
+        $projectIds = array_filter(array_map(fn ($p): int => (int) ($p['id'] ?? 0), $projects));
         if ($projectIds === []) {
             return $projects;
         }
@@ -1706,7 +1706,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
         unset($p);
 
-        usort($projects, function ($a, $b) {
+        usort($projects, function ($a, $b): int {
             $aActivity = $a['userLastActivity'] ?? null;
             $bActivity = $b['userLastActivity'] ?? null;
             if ($aActivity && $bActivity) {
@@ -2835,7 +2835,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         return array_values(array_filter(
             $projects,
-            static fn ($project) => isset($accessibleIds[(int) ($project['id'] ?? 0)])
+            static fn ($project): bool => isset($accessibleIds[(int) ($project['id'] ?? 0)])
         ));
     }
 
@@ -2969,7 +2969,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             $stepsCompleted = safe_unserialize($stepsCompleted, []);
         }
 
-        $stepsCompleted = array_map(fn ($status) => 'done', $stepsCompleted);
+        $stepsCompleted = array_map(fn ($status): string => 'done', $stepsCompleted);
 
         $halfStep = (1 / count($progressSteps)) / 2 * 100;
         $position = 0;
@@ -3022,7 +3022,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         // Set the Percentage done of the progress Bar
-        $numberDone = count(array_filter(data_get($progressSteps, '*.stepType'), fn ($status) => $status == 'complete'));
+        $numberDone = count(array_filter(data_get($progressSteps, '*.stepType'), fn ($status): bool => $status == 'complete'));
         $stepsTotal = count($progressSteps);
         $percentDone = $numberDone == $stepsTotal ? 100 : $numberDone / $stepsTotal * 100 + $halfStep;
 

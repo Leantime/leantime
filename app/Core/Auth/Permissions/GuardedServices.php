@@ -418,13 +418,13 @@ final class GuardedServices
         if ($type instanceof \ReflectionUnionType) {
             // An intersection inside a union is parenthesized (A&B)|null; on its own it isn't.
             return implode('|', array_map(
-                fn ($part) => $part instanceof \ReflectionIntersectionType ? '('.self::type($class, $part).')' : self::type($class, $part),
+                fn ($part): string => $part instanceof \ReflectionIntersectionType ? '('.self::type($class, $part).')' : self::type($class, $part),
                 $type->getTypes()
             ));
         }
 
         if ($type instanceof \ReflectionIntersectionType) {
-            return implode('&', array_map(fn ($part) => self::type($class, $part), $type->getTypes()));
+            return implode('&', array_map(fn ($part): string => self::type($class, $part), $type->getTypes()));
         }
 
         if (! $type instanceof \ReflectionNamedType) {

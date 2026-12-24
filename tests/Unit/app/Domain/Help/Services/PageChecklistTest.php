@@ -31,11 +31,11 @@ final class PageChecklistTest extends TestCase
 
         $this->db = new SQLiteConnection(new PDO('sqlite::memory:'));
         $schema = $this->db->getSchemaBuilder();
-        $schema->create('zp_settings', function (Blueprint $t) {
+        $schema->create('zp_settings', function (Blueprint $t): void {
             $t->string('key', 175)->primary();
             $t->text('value')->nullable();
         });
-        $schema->create('zp_tickets', function (Blueprint $t) {
+        $schema->create('zp_tickets', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('projectId');
             $t->string('type')->nullable();
@@ -44,30 +44,30 @@ final class PageChecklistTest extends TestCase
             $t->dateTime('date')->nullable();
             $t->dateTime('modified')->nullable();
         });
-        $schema->create('zp_canvas', function (Blueprint $t) {
+        $schema->create('zp_canvas', function (Blueprint $t): void {
             $t->increments('id');
             $t->string('type');
             $t->integer('projectId');
         });
-        $schema->create('zp_canvas_items', function (Blueprint $t) {
+        $schema->create('zp_canvas_items', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('canvasId');
             $t->string('box');
             $t->decimal('currentValue', 10, 2)->nullable();
             $t->string('milestoneId')->nullable();
         });
-        $schema->create('zp_reactions', function (Blueprint $t) {
+        $schema->create('zp_reactions', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('userId');
             $t->string('module');
             $t->string('reaction');
         });
-        $schema->create('zp_user', function (Blueprint $t) {
+        $schema->create('zp_user', function (Blueprint $t): void {
             $t->increments('id');
             $t->string('status')->nullable();
             $t->string('source')->nullable();
         });
-        $schema->create('zp_relationuserproject', function (Blueprint $t) {
+        $schema->create('zp_relationuserproject', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('userId');
             $t->integer('projectId');
@@ -202,7 +202,7 @@ final class PageChecklistTest extends TestCase
         $this->db->enableQueryLog();
         $this->done('goals.tracked');
 
-        $queries = array_values(array_filter($this->db->getQueryLog(), fn ($q) => str_contains($q['query'], 'currentValue')));
+        $queries = array_values(array_filter($this->db->getQueryLog(), fn (array $q): bool => str_contains($q['query'], 'currentValue')));
         $this->assertCount(1, $queries);
         $query = $queries[0];
         $this->assertNotContains('', $query['bindings']);
@@ -211,7 +211,7 @@ final class PageChecklistTest extends TestCase
 
     public function test_a_goal_linked_from_the_goal_dialog_counts(): void
     {
-        $this->db->getSchemaBuilder()->create('zp_entity_relationship', function (Blueprint $t) {
+        $this->db->getSchemaBuilder()->create('zp_entity_relationship', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('entityA');
             $t->string('entityAType');
@@ -279,7 +279,7 @@ final class PageChecklistTest extends TestCase
         $asked = null;
         $rows = [];
         $tickets = $this->createMock(TicketRepository::class);
-        $tickets->method('getAllBySearchCriteria')->willReturnCallback(function (array $criteria, string $sort, ?int $limit) use (&$asked, &$rows) {
+        $tickets->method('getAllBySearchCriteria')->willReturnCallback(function (array $criteria, string $sort, ?int $limit) use (&$asked, &$rows): bool|array {
             $asked = $criteria + ['limit' => $limit];
 
             return $rows;

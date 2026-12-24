@@ -109,9 +109,9 @@ class Comments extends BaseService
             $ids[] = $collaborator;
         }
 
-        $ids = array_map(intval(...), array_filter($ids, fn ($id) => is_scalar($id) && is_numeric($id)));
+        $ids = array_map(intval(...), array_filter($ids, fn ($id): bool => is_scalar($id) && is_numeric($id)));
 
-        return array_values(array_unique(array_filter($ids, fn ($id) => $id > 0)));
+        return array_values(array_unique(array_filter($ids, fn ($id): bool => $id > 0)));
     }
 
     /**
@@ -322,7 +322,7 @@ class Comments extends BaseService
         $module = $this->recordModule($module);
         $question = trim($question);
         $chosen = trim($chosen);
-        $options = array_values(array_filter(array_map(fn ($option) => is_string($option) ? trim($option) : '', $options), fn (string $option) => $option !== ''));
+        $options = array_values(array_filter(array_map(fn ($option): string => is_string($option) ? trim($option) : '', $options), fn (string $option): bool => $option !== ''));
 
         $missing = match (true) {
             $question === '' => ['question', 'Give the question that was decided.'],
@@ -334,7 +334,7 @@ class Comments extends BaseService
             throw new ValidationException([$missing[0] => [$missing[1]]], $missing[1]);
         }
 
-        $items = implode('', array_map(fn (string $option) => '<li>'.e($option).'</li>', $options));
+        $items = implode('', array_map(fn (string $option): string => '<li>'.e($option).'</li>', $options));
         $text = '<p><strong>'.e($this->language->__('label.decision_question')).'</strong> '.e($question).'</p>'
             .'<p><strong>'.e($this->language->__('label.decision_options')).'</strong></p><ul>'.$items.'</ul>'
             .'<p><strong>'.e($this->language->__('label.decision_chosen')).'</strong> '.e($chosen).'</p>'

@@ -23,7 +23,7 @@ class EncryptionServiceProvider extends \Illuminate\Encryption\EncryptionService
     protected function registerEncrypter()
     {
 
-        $this->app->singleton('encrypter', function ($app) {
+        $this->app->singleton('encrypter', function ($app): \Illuminate\Encryption\Encrypter {
 
             $configKey = $app['config']->sessionPassword;
 

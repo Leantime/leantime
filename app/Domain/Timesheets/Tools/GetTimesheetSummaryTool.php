@@ -153,7 +153,7 @@ class GetTimesheetSummaryTool extends Tool
             $groupedData[$groupKey]['hours'] += $hours;
         }
 
-        uasort($groupedData, function ($a, $b) {
+        uasort($groupedData, function ($a, $b): int {
             return $b['hours'] <=> $a['hours'];
         });
 

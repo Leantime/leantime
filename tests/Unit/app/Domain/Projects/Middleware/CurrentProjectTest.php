@@ -38,7 +38,7 @@ final class CurrentProjectTest extends TestCase
 
     private function handle(IncomingRequest $request): void
     {
-        (new CurrentProject)->handle($request, fn () => new Response('ok'));
+        (new CurrentProject)->handle($request, fn (): Response => new Response('ok'));
     }
 
     public function test_a_page_load_sets_the_current_project(): void

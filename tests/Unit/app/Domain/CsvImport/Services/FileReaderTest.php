@@ -34,7 +34,7 @@ final class FileReaderTest extends TestCase
     private function reader(int $maxCells = FileReader::MAX_CELLS, int $maxUnpackedBytes = FileReader::MAX_UNPACKED_BYTES): FileReader
     {
         $language = $this->make(Language::class, [
-            '__' => fn (string $index, string $default = '') => $index.'|%s',
+            '__' => fn (string $index, string $default = ''): string => $index.'|%s',
         ]);
 
         return new FileReader(new TableBuilder($language), $language, $maxCells, $maxUnpackedBytes);
@@ -292,7 +292,7 @@ a,b,c,d
         $this->assertSame($table->headerRowChoices, $stored->headerRowChoices, 'the choices survive between requests');
 
         // A row picked by hand far down is a choice too, so the page can show it as chosen.
-        $grid = "Title,Owner\n".implode('', array_map(fn (int $n) => "Row {$n},Ada\n", range(1, 30)));
+        $grid = "Title,Owner\n".implode('', array_map(fn (int $n): string => "Row {$n},Ada\n", range(1, 30)));
         $this->assertArrayHasKey(26, $this->reader()->read($this->file($grid), null, 26)->headerRowChoices);
     }
 
@@ -382,8 +382,8 @@ a,b,c,d
 
     public function test_excel_dates_that_are_no_dates_or_round_up_read_as_excel_shows_them(): void
     {
-        $date = fn (float $number) => ['number' => $number, 'format' => 'yyyy-mm-dd'];
-        $dateTime = fn (float $number) => ['number' => $number, 'format' => 'yyyy-mm-dd hh:mm'];
+        $date = fn (float $number): array => ['number' => $number, 'format' => 'yyyy-mm-dd'];
+        $dateTime = fn (float $number): array => ['number' => $number, 'format' => 'yyyy-mm-dd hh:mm'];
         $table = $this->reader()->read($this->xlsx(['Tasks' => [
             ['Title', 'Due', 'Start'],
             ['Day 0', $date(0), $dateTime(0.5)],
@@ -553,8 +553,8 @@ a,b,c,d
 
     public function test_the_plan_name_column_counts_toward_the_cell_limit_only_when_it_is_added(): void
     {
-        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
-        $grid = fn (string $second) => [1 => [0 => 'Plan name', 1 => 'Website'], 3 => [0 => 'Task Name', 1 => $second, 2 => 'Progress', 3 => 'Owner'], 4 => [0 => 'A', 1 => 'x', 2 => 'New', 3 => 'Ada'], 5 => [0 => 'B', 1 => 'y', 2 => 'New', 3 => 'Ben']];
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = ''): string => $index.'|%s']);
+        $grid = fn (string $second): array => [1 => [0 => 'Plan name', 1 => 'Website'], 3 => [0 => 'Task Name', 1 => $second, 2 => 'Progress', 3 => 'Owner'], 4 => [0 => 'A', 1 => 'x', 2 => 'New', 3 => 'Ada'], 5 => [0 => 'B', 1 => 'y', 2 => 'New', 3 => 'Ben']];
 
         $own = (new TableBuilder($language))->build($grid('Plan Name'), 'csv', null, 8);
         $this->assertSame(['Task Name', 'Plan Name', 'Progress', 'Owner'], $own->headers, 'its own Plan name column: 2 rows of 4 cells fit 8');
@@ -602,7 +602,7 @@ a,b,c,d
     {
         // Every stored row repeats the headings: a 6,000-character heading over 100 rows is a
         // 6 KB file but about 600 KB as stored.
-        $file = fn (int $rows) => $this->file(str_repeat('h', 6000)."\n".str_repeat("x\n", $rows));
+        $file = fn (int $rows): string => $this->file(str_repeat('h', 6000)."\n".str_repeat("x\n", $rows));
 
         $this->assertCount(20, $this->reader(maxUnpackedBytes: 200000)->read($file(20))->rows);
         $this->assertRefused($file(100), 'notification.import_file_too_large', $this->reader(maxUnpackedBytes: 200000));

@@ -296,50 +296,50 @@ final class ShowOpenByIdTest extends TestCase
         $space->projectId = self::DOC_PROJECT;
 
         $wiki = $this->createMock(WikiService::class);
-        $wiki->method('getArticleById')->willReturnCallback(function () {
+        $wiki->method('getArticleById')->willReturnCallback(function (): Article|false|string {
             if ($this->article === 'denied') {
                 throw new AuthorizationException;
             }
 
             return $this->article;
         });
-        $wiki->method('getAllProjectWikis')->willReturnCallback(function ($projectId) use ($space) {
+        $wiki->method('getAllProjectWikis')->willReturnCallback(function ($projectId) use ($space): array {
             $this->reads[] = 'spaces:'.$projectId;
 
             return [$space];
         });
-        $wiki->method('getAllWikiHeadlines')->willReturnCallback(function ($wikiId) {
+        $wiki->method('getAllWikiHeadlines')->willReturnCallback(function ($wikiId): array {
             $this->reads[] = 'headlines:'.$wikiId;
 
             return [];
         });
-        $wiki->method('getWiki')->willReturnCallback(function ($id) use ($space) {
+        $wiki->method('getWiki')->willReturnCallback(function ($id) use ($space): WikiModel|false {
             $this->reads[] = 'space:'.$id;
 
             return (int) $id === self::SPACE_ID ? $space : false;
         });
-        $wiki->method('clearWikiCache')->willReturnCallback(function () {
+        $wiki->method('clearWikiCache')->willReturnCallback(function (): void {
             session()->forget('lastArticle');
             session()->forget('currentWiki');
         });
-        $wiki->method('setCurrentWiki')->willReturnCallback(function ($id) {
+        $wiki->method('setCurrentWiki')->willReturnCallback(function ($id): bool {
             $this->reads[] = 'setCurrentSpace:'.$id;
             session(['currentWiki' => $id]);
 
             return true;
         });
-        $wiki->method('getDefaultArticleForWiki')->willReturnCallback(function ($wikiId) {
+        $wiki->method('getDefaultArticleForWiki')->willReturnCallback(function ($wikiId): Article|false|string {
             $this->reads[] = 'firstDoc:'.$wikiId;
 
             return $this->article;
         });
         // Lookups in the session's project, which fall back to its featured doc.
-        $wiki->method('getArticle')->willReturnCallback(function ($id, $projectId = null) {
+        $wiki->method('getArticle')->willReturnCallback(function (?int $id, $projectId = null): bool {
             $this->fallbacks[] = 'getArticle:'.$id;
 
             return false;
         });
-        $wiki->method('setCurrentArticle')->willReturnCallback(function ($id) {
+        $wiki->method('setCurrentArticle')->willReturnCallback(function ($id): bool {
             $this->fallbacks[] = 'setCurrentArticle:'.$id;
 
             return false;
@@ -351,7 +351,7 @@ final class ShowOpenByIdTest extends TestCase
     private function commentService(): CommentService&MockObject
     {
         $comments = $this->createMock(CommentService::class);
-        $comments->method('getComments')->willReturnCallback(function ($module, $id) {
+        $comments->method('getComments')->willReturnCallback(function ($module, $id): array {
             $this->reads[] = 'comments:'.$id;
 
             return [];
@@ -363,7 +363,7 @@ final class ShowOpenByIdTest extends TestCase
     private function ticketService(): TicketService&MockObject
     {
         $tickets = $this->createMock(TicketService::class);
-        $tickets->method('getAllMilestones')->willReturnCallback(function ($criteria) {
+        $tickets->method('getAllMilestones')->willReturnCallback(function ($criteria): array {
             $this->reads[] = 'milestones:'.$criteria['currentProject'];
 
             return [];
@@ -382,7 +382,7 @@ final class ShowOpenByIdTest extends TestCase
             ->onlyMethods(['changeCurrentSessionProject'])
             ->getMock();
 
-        $projects->method('changeCurrentSessionProject')->willReturnCallback(function ($projectId) {
+        $projects->method('changeCurrentSessionProject')->willReturnCallback(function ($projectId): bool {
             $this->switched[] = (int) $projectId;
             if ($this->switchResult === 'ok') {
                 session(['currentProject' => (int) $projectId]);
@@ -402,7 +402,7 @@ final class ShowOpenByIdTest extends TestCase
 
             return $tpl;
         });
-        $tpl->method('display')->willReturnCallback(fn (string $template, string $layout = 'app', int $responseCode = 200) => new Response($template, $responseCode));
+        $tpl->method('display')->willReturnCallback(fn (string $template, string $layout = 'app', int $responseCode = 200): Response => new Response($template, $responseCode));
 
         return $tpl;
     }

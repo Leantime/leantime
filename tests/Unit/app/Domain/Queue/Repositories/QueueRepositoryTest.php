@@ -63,7 +63,7 @@ final class QueueRepositoryTest extends TestCase
         )');
 
         $this->queueRepo = new QueueRepository(
-            $this->make(DbCore::class, ['getConnection' => fn () => $this->connection]),
+            $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]),
             $this->make(UserRepo::class),
         );
 
@@ -151,7 +151,7 @@ final class QueueRepositoryTest extends TestCase
         $this->queueRepo->addMessageToQueue(Workers::WEBHOOKS, 'Some\\Job', $message, userId: 7, projectId: 5);
         $this->queueRepo->addMessageToQueue(Workers::WEBHOOKS, 'Some\\Job', $message, userId: 7, projectId: 5);
 
-        $rows = $this->connection->table('zp_queue')->where('subject', 'Some\\Job')->get()->map(fn ($row) => (array) $row)->all();
+        $rows = $this->connection->table('zp_queue')->where('subject', 'Some\\Job')->get()->map(fn ($row): array => (array) $row)->all();
         $this->assertCount(2, $rows, 'The second message is not dropped as a duplicate of the first');
         [$first, $second] = $rows;
         $this->assertNotSame($first['msghash'], $second['msghash']);
@@ -265,8 +265,8 @@ final class QueueRepositoryTest extends TestCase
     {
         CarbonImmutable::setTestNow('2026-10-08 12:00:00');
         $queueRepo = new QueueRepository(
-            $this->make(DbCore::class, ['getConnection' => fn () => $this->connection]),
-            $this->make(UserRepo::class, ['getUser' => fn () => ['id' => 3, 'username' => 'person@example.com']]),
+            $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]),
+            $this->make(UserRepo::class, ['getUser' => fn (): array => ['id' => 3, 'username' => 'person@example.com']]),
         );
         Log::shouldReceive('error')->never();
 
@@ -280,8 +280,8 @@ final class QueueRepositoryTest extends TestCase
     {
         CarbonImmutable::setTestNow('2026-10-08 12:00:00');
         $queueRepo = new QueueRepository(
-            $this->make(DbCore::class, ['getConnection' => fn () => $this->connection]),
-            $this->make(UserRepo::class, ['getUser' => fn () => ['id' => 3, 'username' => 'person@example.com']]),
+            $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]),
+            $this->make(UserRepo::class, ['getUser' => fn (): array => ['id' => 3, 'username' => 'person@example.com']]),
         );
 
         $queueRepo->queueMessageToUsers([3], 'Body', 'Ada added you to 3 imported to-dos in '.str_repeat('Ü', 300), 5);
@@ -300,8 +300,8 @@ final class QueueRepositoryTest extends TestCase
     {
         CarbonImmutable::setTestNow('2026-10-08 12:00:00');
         $queueRepo = new QueueRepository(
-            $this->make(DbCore::class, ['getConnection' => fn () => $this->connection]),
-            $this->make(UserRepo::class, ['getUser' => fn () => ['id' => 3, 'username' => 'person@example.com']]),
+            $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]),
+            $this->make(UserRepo::class, ['getUser' => fn (): array => ['id' => 3, 'username' => 'person@example.com']]),
         );
 
         // Two imports of 12 open to-dos into the same project by the same person.
@@ -319,8 +319,8 @@ final class QueueRepositoryTest extends TestCase
     {
         CarbonImmutable::setTestNow('2026-10-08 12:00:00');
         $queueRepo = new QueueRepository(
-            $this->make(DbCore::class, ['getConnection' => fn () => $this->connection]),
-            $this->make(UserRepo::class, ['getUser' => fn () => ['id' => 3, 'username' => 'person@example.com']]),
+            $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]),
+            $this->make(UserRepo::class, ['getUser' => fn (): array => ['id' => 3, 'username' => 'person@example.com']]),
         );
 
         $queueRepo->queueMessageToUsers([3], 'Ticket #12 was updated', 'Ticket updated', 5, 'tickets', 12);
@@ -338,8 +338,8 @@ final class QueueRepositoryTest extends TestCase
     {
         CarbonImmutable::setTestNow('2026-10-08 12:00:00');
         $queueRepo = new QueueRepository(
-            $this->make(DbCore::class, ['getConnection' => fn () => $this->connection]),
-            $this->make(UserRepo::class, ['getUser' => fn () => ['id' => 3, 'username' => 'person@example.com']]),
+            $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]),
+            $this->make(UserRepo::class, ['getUser' => fn (): array => ['id' => 3, 'username' => 'person@example.com']]),
         );
 
         $summary = ['group' => 'tickets:12', 'title' => 'Pricing page', 'line' => 'Marcel moved this to Done', 'url' => 'https://app.example.com/t/12'];

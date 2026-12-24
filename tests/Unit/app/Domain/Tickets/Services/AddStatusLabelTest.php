@@ -71,7 +71,7 @@ final class AddStatusLabelTest extends TestCase
                     // What the last add saved, so adds in a row build on each other.
                     return $this->saved !== [] ? unserialize(end($this->saved)[1]) : $this->labels();
                 },
-                'saveStateLabels' => function (int $projectId, array $labels) {
+                'saveStateLabels' => function (int $projectId, array $labels): bool {
                     $this->assertTrue($this->insideLock, 'the statuses are written under the lock');
                     $this->saved[] = ['projectsettings.'.$projectId.'.ticketlabels', serialize($labels)];
 
@@ -89,7 +89,7 @@ final class AddStatusLabelTest extends TestCase
             ]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class, ['getProject' => fn ($id) => $projectExists ? ['id' => $id] : false]),
+            projectService: $this->make(ProjectService::class, ['getProject' => fn ($id): array|bool => $projectExists ? ['id' => $id] : false]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -101,8 +101,8 @@ final class AddStatusLabelTest extends TestCase
         );
 
         $service->setPermissionService($permissions ?? $this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;
@@ -131,7 +131,7 @@ final class AddStatusLabelTest extends TestCase
     {
         $order = function (): array {
             $stored = unserialize(end($this->saved)[1]);
-            uasort($stored, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+            uasort($stored, fn ($a, $b): int => $a['sortKey'] <=> $b['sortKey']);
 
             return array_column($stored, 'sortKey', 'name');
         };
@@ -158,7 +158,7 @@ final class AddStatusLabelTest extends TestCase
         $service->addStatusLabel(12, 'To Do', 'NEW');
 
         $stored = unserialize(end($this->saved)[1]);
-        uasort($stored, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+        uasort($stored, fn ($a, $b): int => $a['sortKey'] <=> $b['sortKey']);
         $this->assertSame(['To Do' => 1, 'In Progress' => 2, 'Done' => 3, 'Archived' => 4], array_column($stored, 'sortKey', 'name'), 'numbered 1 to N, as the settings screen numbers them');
     }
 
@@ -172,7 +172,7 @@ final class AddStatusLabelTest extends TestCase
         $this->service()->addStatusLabel(12, 'Review', 'INPROGRESS');
 
         $stored = unserialize(end($this->saved)[1]);
-        uasort($stored, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+        uasort($stored, fn ($a, $b): int => $a['sortKey'] <=> $b['sortKey']);
         $this->assertSame(['New' => 1, 'In Progress' => 2, 'Review' => 3, 'Done' => 4, 'Follow-up' => 5, 'Archived' => 6], array_column($stored, 'sortKey', 'name'));
     }
 
@@ -189,7 +189,7 @@ final class AddStatusLabelTest extends TestCase
         $this->service()->addStatusLabel(12, 'Backlog', 'NEW');
 
         $stored = unserialize(end($this->saved)[1]);
-        uasort($stored, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+        uasort($stored, fn ($a, $b): int => $a['sortKey'] <=> $b['sortKey']);
         $this->assertSame(['Blocked' => 1, 'New' => 2, 'Backlog' => 3, 'In Progress' => 4, 'Done' => 5], array_column($stored, 'sortKey', 'name'));
     }
 
@@ -204,7 +204,7 @@ final class AddStatusLabelTest extends TestCase
         $this->service()->addStatusLabel(12, 'Review', 'INPROGRESS');
 
         $stored = unserialize(end($this->saved)[1]);
-        uasort($stored, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+        uasort($stored, fn ($a, $b): int => $a['sortKey'] <=> $b['sortKey']);
         $this->assertSame(['New' => 1, 'In Progress' => 2, 'Review' => 3, 'Done' => 4, 'Archived' => 5], array_column($stored, 'sortKey', 'name'));
     }
 
@@ -277,7 +277,7 @@ final class AddStatusLabelTest extends TestCase
         $repo = $this->make(TicketRepository::class);
         \Illuminate\Support\Facades\Cache::put('projectsettings.12.ticketlabels', ['stale'], 60);
 
-        $result = $repo->withStatusLabelsLock(12, function () {
+        $result = $repo->withStatusLabelsLock(12, function (): string {
             $this->assertFalse(\Illuminate\Support\Facades\Cache::has('projectsettings.12.ticketlabels'), 'work reads what is stored');
             $this->assertFalse(\Illuminate\Support\Facades\Cache::lock('projectsettings.12.ticketlabels.lock', 10)->get(), 'held while the work runs');
 

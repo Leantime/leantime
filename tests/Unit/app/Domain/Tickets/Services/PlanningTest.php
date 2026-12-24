@@ -80,14 +80,14 @@ final class PlanningTest extends TestCase
 
     public function test_a_time_box_is_never_moved(): void
     {
-        $this->assertFieldError('taskId', fn () => $this->service()->planTaskForDay(12, '2026-11-24'));
+        $this->assertFieldError('taskId', fn (): array => $this->service()->planTaskForDay(12, '2026-11-24'));
         $this->assertSame([], $this->patches);
     }
 
     public function test_milestones_and_hidden_or_missing_to_dos_are_refused(): void
     {
         foreach ([30, 99, 0] as $taskId) {
-            $this->assertFieldError('taskId', fn () => $this->service()->planTaskForDay($taskId, '2026-11-24'));
+            $this->assertFieldError('taskId', fn (): array => $this->service()->planTaskForDay($taskId, '2026-11-24'));
         }
         $this->assertSame([], $this->patches);
     }
@@ -95,14 +95,14 @@ final class PlanningTest extends TestCase
     public function test_only_real_days_are_accepted(): void
     {
         foreach (['2026-02-30', 'tomorrow', '11/24/2026', ''] as $date) {
-            $this->assertFieldError('date', fn () => $this->service()->planTaskForDay(11, $date));
+            $this->assertFieldError('date', fn (): array => $this->service()->planTaskForDay(11, $date));
         }
         $this->assertSame([], $this->patches);
     }
 
     public function test_a_failed_write_is_reported(): void
     {
-        $this->assertFieldError('taskId', fn () => $this->service(patchSucceeds: false)->planTaskForDay(11, '2026-11-24'));
+        $this->assertFieldError('taskId', fn (): array => $this->service(patchSucceeds: false)->planTaskForDay(11, '2026-11-24'));
     }
 
     public function test_clearing_a_date_only_plan_empties_the_work_start(): void
@@ -120,7 +120,7 @@ final class PlanningTest extends TestCase
 
     public function test_clearing_never_removes_a_time_box(): void
     {
-        $this->assertFieldError('taskId', fn () => $this->service()->clearTaskPlan(12));
+        $this->assertFieldError('taskId', fn (): bool => $this->service()->clearTaskPlan(12));
         $this->assertSame([], $this->patches);
     }
 
@@ -144,7 +144,7 @@ final class PlanningTest extends TestCase
     {
         $this->canView = false;
 
-        $this->assertFieldError('taskId', fn () => $this->service()->getTaskPlan(12));
+        $this->assertFieldError('taskId', fn (): array => $this->service()->getTaskPlan(12));
     }
 
     public function test_writes_without_view_permission_answer_like_a_missing_to_do(): void
@@ -154,10 +154,10 @@ final class PlanningTest extends TestCase
 
         // A milestone (30) and a time box (12) must not be told apart from a missing to-do.
         foreach ([
-            fn () => $this->service()->planTaskForDay(30, '2026-11-24'),
-            fn () => $this->service()->planTaskForDay(12, '2026-11-24'),
-            fn () => $this->service()->clearTaskPlan(12),
-            fn () => $this->service()->planTaskForDay(999, '2026-11-24'),
+            fn (): array => $this->service()->planTaskForDay(30, '2026-11-24'),
+            fn (): array => $this->service()->planTaskForDay(12, '2026-11-24'),
+            fn (): bool => $this->service()->clearTaskPlan(12),
+            fn (): array => $this->service()->planTaskForDay(999, '2026-11-24'),
         ] as $call) {
             try {
                 $call();
@@ -173,8 +173,8 @@ final class PlanningTest extends TestCase
     private function service(bool $patchSucceeds = true): Planning
     {
         $tickets = $this->createMock(TicketService::class);
-        $tickets->method('getTicket')->willReturnCallback(fn ($id) => $this->tickets[(int) $id] ?? false);
-        $tickets->method('patch')->willReturnCallback(function ($id, $values) use ($patchSucceeds) {
+        $tickets->method('getTicket')->willReturnCallback(fn ($id): TicketModel|bool => $this->tickets[(int) $id] ?? false);
+        $tickets->method('patch')->willReturnCallback(function ($id, $values) use ($patchSucceeds): bool {
             $this->patches[] = [(int) $id, $values];
 
             return $patchSucceeds;
@@ -182,8 +182,8 @@ final class PlanningTest extends TestCase
 
         $planning = new Planning($tickets);
         $planning->setPermissionService($this->make(\Leantime\Core\Auth\Permissions\PermissionService::class, [
-            'currentUserCan' => fn () => $this->canView,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => $this->canView,
+            'authorize' => fn (): null => null,
         ]));
 
         return $planning;

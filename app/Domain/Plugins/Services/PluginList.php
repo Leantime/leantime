@@ -59,7 +59,7 @@ class PluginList
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function find(int $id): ?InstalledPlugin
     {
-        return collect($this->installed())->first(fn (InstalledPlugin $plugin) => (int) ($plugin->id ?? 0) === $id);
+        return collect($this->installed())->first(fn (InstalledPlugin $plugin): bool => (int) ($plugin->id ?? 0) === $id);
     }
 
     /**
@@ -80,7 +80,7 @@ class PluginList
         try {
             $listings = collect($this->plugins->getMarketplacePlugins(1))
                 ->flatMap(fn (array $category) => $category['plugins'])
-                ->reject(fn (MarketplacePlugin $plugin) => (string) $plugin->identifier === '' || $this->plugins->isBundle($plugin));
+                ->reject(fn (MarketplacePlugin $plugin): bool => (string) $plugin->identifier === '' || $this->plugins->isBundle($plugin));
         } catch (MarketplaceUnreachableException) {
             $listings = null;
         }
@@ -96,7 +96,7 @@ class PluginList
         // by hand) needs its key, so it is listed with a key box while the marketplace can be asked.
         $byHand = array_filter(
             $this->plugins->withDisplayNames($byHand),
-            fn (InstalledPlugin $plugin) => $plugin->format !== 'phar' || $listings === null || ! $listings->has($identifier($plugin))
+            fn (InstalledPlugin $plugin): bool => $plugin->format !== 'phar' || $listings === null || ! $listings->has($identifier($plugin))
         );
 
         return [

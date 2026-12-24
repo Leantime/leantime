@@ -37,7 +37,7 @@ class AuthenticationServiceProvider extends ServiceProvider
 
     protected function registerAuthenticator()
     {
-        $this->app->singleton('auth', function ($app) {
+        $this->app->singleton('auth', function ($app): \Illuminate\Auth\AuthManager {
             return new \Illuminate\Auth\AuthManager($app);
         });
 
@@ -52,7 +52,7 @@ class AuthenticationServiceProvider extends ServiceProvider
 
     protected function registerAccessGate()
     {
-        $this->app->singleton(GateContract::class, function ($app) {
+        $this->app->singleton(GateContract::class, function ($app): Gate {
             return new Gate($app, fn () => call_user_func($app['auth']->userResolver()));
         });
     }
@@ -64,7 +64,7 @@ class AuthenticationServiceProvider extends ServiceProvider
      */
     protected function registerRequirePassword()
     {
-        $this->app->bind(RequirePassword::class, function ($app) {
+        $this->app->bind(RequirePassword::class, function ($app): RequirePassword {
             return new RequirePassword(
                 $app[ResponseFactory::class],
                 $app[UrlGenerator::class],
@@ -109,20 +109,20 @@ class AuthenticationServiceProvider extends ServiceProvider
     public function boot()
     {
 
-        $this->app['auth']->provider('leantimeUsers', function ($app, array $config) {
+        $this->app['auth']->provider('leantimeUsers', function ($app, array $config): AuthUser {
             return new AuthUser(
                 $app->make(\Leantime\Domain\Auth\Services\Auth::class)
             );
         });
 
-        $this->app['auth']->extend('leantime', function ($app, $name, array $config) {
+        $this->app['auth']->extend('leantime', function ($app, $name, array $config): WebGuard {
             return new WebGuard(
                 $app['auth']->createUserProvider($config['provider']),
                 $app->make(\Leantime\Domain\Auth\Services\Auth::class)
             );
         });
 
-        $this->app['auth']->extend('jsonRpc', function ($app, $name, array $config) {
+        $this->app['auth']->extend('jsonRpc', function ($app, $name, array $config): ApiGuard {
             return new ApiGuard(
                 $app['auth']->createUserProvider($config['provider']),
                 $app->make(\Leantime\Domain\Api\Services\Api::class),

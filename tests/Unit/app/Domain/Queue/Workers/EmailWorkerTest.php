@@ -87,8 +87,8 @@ final class EmailWorkerTest extends TestCase
 
         $settings = $this->make(SettingRepository::class, [
             'getSetting' => fn ($key, $default = false) => $this->settings[$key] ?? $default,
-            'getSettingsForKeys' => fn (array $keys) => array_intersect_key($this->settings, array_flip($keys)),
-            'saveSetting' => function ($key, $value) {
+            'getSettingsForKeys' => fn (array $keys): array => array_intersect_key($this->settings, array_flip($keys)),
+            'saveSetting' => function ($key, $value): bool {
                 $this->settings[$key] = (string) $value;
 
                 return true;
@@ -100,22 +100,22 @@ final class EmailWorkerTest extends TestCase
             $this->make(LanguageCore::class, ['__' => fn ($key) => self::STRINGS[$key] ?? $key]),
             new UserLocales($settings, $this->make(Environment::class, ['defaultTimezone' => 'UTC', 'language' => 'en-US'])),
             $this->make(ProjectRepository::class, [
-                'getProject' => function ($id) {
+                'getProject' => function ($id): array|false {
                     $this->projectLookups++;
 
                     return (int) $id === 5 ? ['id' => 5, 'name' => 'Sales'] : false;
                 },
             ]),
-            $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://app.example.com']),
+            $this->make(TrustedAppUrl::class, ['forLinks' => fn (): string => 'https://app.example.com']),
         );
 
         return new EmailWorker(
             $this->make(UserRepository::class, [
-                'getUser' => fn ($id) => (int) $id === 404 ? false : ['id' => (int) $id, 'username' => 'user'.$id.'@example.com', 'firstname' => $this->firstNames[(int) $id] ?? ''],
+                'getUser' => fn ($id): bool|array => (int) $id === 404 ? false : ['id' => (int) $id, 'username' => 'user'.$id.'@example.com', 'firstname' => $this->firstNames[(int) $id] ?? ''],
             ]),
             $settings,
             $this->make(Mailer::class, [
-                'setContext' => fn () => null,
+                'setContext' => fn (): null => null,
                 'setSubject' => function ($value) use (&$subject): void {
                     $subject = (string) $value;
                 },
@@ -131,21 +131,21 @@ final class EmailWorkerTest extends TestCase
                 'setText' => function ($value) use (&$text): void {
                     $text = (string) $value;
                 },
-                'sendMail' => function (array $to) use (&$subject, &$html, &$headline, &$footer, &$text) {
+                'sendMail' => function (array $to) use (&$subject, &$html, &$headline, &$footer, &$text): bool {
                     $this->sent[] = ['to' => $to, 'subject' => $subject, 'html' => $html, 'headline' => $headline, 'footer' => $footer, 'text' => $text];
 
                     return true;
                 },
             ]),
             $this->make(QueueRepository::class, [
-                'deleteMessageInQueue' => function ($hashes) {
+                'deleteMessageInQueue' => function ($hashes): bool {
                     $this->deleted[] = is_string($hashes) ? [$hashes] : array_values($hashes);
 
                     return true;
                 },
             ]),
             $this->make(NotificationsRepository::class, [
-                'latestByEntity' => function (int $userId, array $entities) {
+                'latestByEntity' => function (int $userId, array $entities): array {
                     $this->lookups[] = compact('userId', 'entities');
 
                     return $this->latest;

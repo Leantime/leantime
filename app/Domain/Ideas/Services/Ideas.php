@@ -1120,14 +1120,14 @@ class Ideas extends BaseService
         }
 
         $names = $this->ideasRepository->getStageNames($projectId);
-        $matches = $wanted === '' ? [] : array_keys(array_filter($names, fn (string $name) => mb_strtolower(trim($name)) === $wanted));
+        $matches = $wanted === '' ? [] : array_keys(array_filter($names, fn (string $name): bool => mb_strtolower(trim($name)) === $wanted));
 
         if (count($matches) === 1) {
             return $matches[0];
         }
 
         // Column names are text a project wrote, and this message can reach an assistant.
-        $columns = implode(', ', array_map(fn (string $key, string $name) => Str::sanitizeForLLM($name, true).' ('.$key.')', array_keys($names), $names));
+        $columns = implode(', ', array_map(fn (string $key, string $name): string => Str::sanitizeForLLM($name, true).' ('.$key.')', array_keys($names), $names));
         $message = $matches === []
             ? 'Unknown idea stage. Use a column name or its key: '.$columns.'.'
             : 'More than one column is named '.Str::sanitizeForLLM(trim((string) $stage), true).'. Use its key: '.implode(' or ', $matches).'.';

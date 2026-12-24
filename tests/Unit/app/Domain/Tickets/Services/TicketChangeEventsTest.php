@@ -160,15 +160,15 @@ final class TicketChangeEventsTest extends TestCase
                 'headline' => 'T'.$id,
                 'status' => $storedStatusByTicket[(int) $id] ?? 3,
             ], $storedFields)),
-            'patchTicket' => function ($id, $values) {
+            'patchTicket' => function ($id, $values): bool {
                 $this->patched[] = [(int) $id, $values];
 
                 return true;
             },
-            'addTicket' => fn () => 42,
-            'updateTicket' => fn () => $this->updateTicketResult,
-            'updateTicketStatus' => fn () => true,
-            'getStateLabels' => fn () => $this->stateLabels,
+            'addTicket' => fn (): int => 42,
+            'updateTicket' => fn (): bool => $this->updateTicketResult,
+            'updateTicketStatus' => fn (): bool => true,
+            'getStateLabels' => fn (): array => $this->stateLabels,
         ]);
 
         $service = new TicketsService(
@@ -178,12 +178,12 @@ final class TicketChangeEventsTest extends TestCase
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'canHoldTodos' => true,
-                'isUserAssignedToProject' => fn () => true,
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn (): bool => true,
+                'notifyProjectUsers' => fn (): null => null,
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class),
-            ticketHistoryRepo: $this->make(TicketHistory::class, ['getStatusBeforeArchive' => fn () => $this->statusBeforeArchive]),
+            ticketHistoryRepo: $this->make(TicketHistory::class, ['getStatusBeforeArchive' => fn (): ?int => $this->statusBeforeArchive]),
             goalcanvasService: $this->make(Goalcanvas::class),
             dateTimeHelper: $this->make(DateTimeHelper::class, ['userNow' => fn () => CarbonImmutable::now('UTC')]),
             commentService: $this->make(CommentService::class),
@@ -191,8 +191,8 @@ final class TicketChangeEventsTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

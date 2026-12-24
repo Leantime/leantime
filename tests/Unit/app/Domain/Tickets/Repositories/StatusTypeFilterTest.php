@@ -24,7 +24,7 @@ final class StatusTypeFilterTest extends TestCase
     private function applyFilter(array $projectIds, string $statusTypes): Builder
     {
         $connection = Mockery::mock(ConnectionInterface::class);
-        $query = (new Builder($connection, new MySqlGrammar(new MySqlConnection(fn () => null)), new Processor))->from('zp_tickets');
+        $query = (new Builder($connection, new MySqlGrammar(new MySqlConnection(fn (): null => null)), new Processor))->from('zp_tickets');
 
         $labelsByProject = [
             // Project 1: default seed.

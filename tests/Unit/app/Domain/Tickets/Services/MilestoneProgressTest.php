@@ -60,7 +60,7 @@ final class MilestoneProgressTest extends TestCase
             ticketRepository: $ticketRepository,
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class, ['isUserAssignedToProject' => fn () => true]),
+            projectService: $this->make(ProjectService::class, ['isUserAssignedToProject' => fn (): bool => true]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),

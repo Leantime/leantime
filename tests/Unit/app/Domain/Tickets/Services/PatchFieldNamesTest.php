@@ -125,9 +125,9 @@ final class PatchFieldNamesTest extends TestCase
                 'status' => 3,
                 'dependingTicketId' => $storedParentByTicket[(int) $id] ?? 0,
             ]),
-            'patchTicket' => fn () => true,
-            'updateTicket' => fn () => true,
-            'getStateLabels' => fn () => [
+            'patchTicket' => fn (): bool => true,
+            'updateTicket' => fn (): bool => true,
+            'getStateLabels' => fn (): array => [
                 0 => ['name' => 'Done', 'statusType' => 'DONE'],
                 3 => ['name' => 'New', 'statusType' => 'NEW'],
             ],
@@ -140,11 +140,11 @@ final class PatchFieldNamesTest extends TestCase
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'canHoldTodos' => true,
-                'isUserAssignedToProject' => fn () => true,
-                'getProjectRole' => fn () => '',
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn (): bool => true,
+                'getProjectRole' => fn (): string => '',
+                'notifyProjectUsers' => fn (): null => null,
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
             goalcanvasService: $this->make(Goalcanvas::class),
@@ -154,7 +154,7 @@ final class PatchFieldNamesTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
+            'currentUserCan' => fn (): bool => true,
             'authorize' => function (...$arguments): void {
                 $this->authorizations[] = $arguments;
             },

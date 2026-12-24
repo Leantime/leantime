@@ -69,8 +69,8 @@ final class CalendarEventsTest extends TestCase
     public function test_editing_an_event_fires_calendar_event_updated(): void
     {
         $service = $this->service([
-            'getEvent' => fn () => ['id' => 5, 'userId' => 1],
-            'editEvent' => fn () => null,
+            'getEvent' => fn (): array => ['id' => 5, 'userId' => 1],
+            'editEvent' => fn (): null => null,
         ]);
 
         $this->assertTrue($service->editEvent(['id' => 5, 'description' => 'Standup']));
@@ -83,8 +83,8 @@ final class CalendarEventsTest extends TestCase
     public function test_editing_someone_elses_event_fires_nothing(): void
     {
         $service = $this->service([
-            'getEvent' => fn () => ['id' => 5, 'userId' => 2],
-            'editEvent' => fn () => null,
+            'getEvent' => fn (): array => ['id' => 5, 'userId' => 2],
+            'editEvent' => fn (): null => null,
         ]);
 
         $this->assertFalse($service->editEvent(['id' => 5, 'description' => 'Standup']));
@@ -94,8 +94,8 @@ final class CalendarEventsTest extends TestCase
     public function test_moving_an_event_fires_calendar_event_updated(): void
     {
         $service = $this->service([
-            'getEvent' => fn () => ['id' => 5, 'userId' => 1],
-            'patch' => fn () => true,
+            'getEvent' => fn (): array => ['id' => 5, 'userId' => 1],
+            'patch' => fn (): bool => true,
         ]);
 
         $this->assertTrue($service->patch(5, ['dateFrom' => '2026-11-09 10:00:00']));
@@ -108,8 +108,8 @@ final class CalendarEventsTest extends TestCase
     public function test_a_refused_move_fires_nothing(): void
     {
         $service = $this->service([
-            'getEvent' => fn () => ['id' => 5, 'userId' => 2],
-            'patch' => fn () => true,
+            'getEvent' => fn (): array => ['id' => 5, 'userId' => 2],
+            'patch' => fn (): bool => true,
         ]);
 
         $this->assertFalse($service->patch(5, ['dateFrom' => '2026-11-09 10:00:00']));
@@ -121,8 +121,8 @@ final class CalendarEventsTest extends TestCase
         // calendar.manage skips the owner check, and the repository's patch() reports success
         // without matching a row.
         $service = $this->service([
-            'getEvent' => fn () => false,
-            'patch' => fn () => true,
+            'getEvent' => fn (): bool => false,
+            'patch' => fn (): bool => true,
         ], canManage: true);
 
         $this->assertFalse($service->patch(5, ['dateFrom' => '2026-11-09 10:00:00']));
@@ -131,7 +131,7 @@ final class CalendarEventsTest extends TestCase
 
     public function test_deleting_an_event_fires_calendar_event_deleted(): void
     {
-        $service = $this->service(['delPersonalEvent' => fn () => 1]);
+        $service = $this->service(['delPersonalEvent' => fn (): int => 1]);
 
         $service->delEvent(5);
 
@@ -143,7 +143,7 @@ final class CalendarEventsTest extends TestCase
     public function test_deleting_someone_elses_event_fires_nothing(): void
     {
         // delPersonalEvent only deletes the session user's own rows.
-        $service = $this->service(['delPersonalEvent' => fn () => 0]);
+        $service = $this->service(['delPersonalEvent' => fn (): int => 0]);
 
         $service->delEvent(5);
 
@@ -163,8 +163,8 @@ final class CalendarEventsTest extends TestCase
             outboundHttpClient: $this->make(OutboundHttpClient::class),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => $canManage,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => $canManage,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

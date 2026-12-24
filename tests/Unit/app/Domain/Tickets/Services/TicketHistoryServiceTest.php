@@ -52,7 +52,7 @@ final class TicketHistoryServiceTest extends TestCase
 
     public function test_invalid_ticket_id_returns_false_without_lookup(): void
     {
-        $service = $this->buildService(ticket: false, rows: [], getTicket: function (): void {
+        $service = $this->buildService(ticket: false, rows: [], getTicket: function (): never {
             throw new \RuntimeException('must not look up a ticket for id 0');
         });
 
@@ -67,7 +67,7 @@ final class TicketHistoryServiceTest extends TestCase
             rows: [$this->row(1, 'headline', 'Secret')],
             allowedProjects: [9],
             checks: $checks,
-            getTicketChanges: function (): void {
+            getTicketChanges: function (): never {
                 throw new \RuntimeException('must not read history when access is denied');
             },
         );
@@ -327,7 +327,7 @@ final class TicketHistoryServiceTest extends TestCase
     ): TicketHistoryService {
         $ticketRepository = $this->make(TicketRepository::class, [
             'getTicket' => $getTicket ?? fn () => $ticket,
-            'getStateLabels' => fn ($projectId = null) => match ((int) $projectId) {
+            'getStateLabels' => fn ($projectId = null): array => match ((int) $projectId) {
                 7 => [3 => ['name' => 'New'], 4 => ['name' => 'In Progress'], 0 => ['name' => 'Done']],
                 9 => [3 => ['name' => 'Backlog (P9)'], 0 => ['name' => 'Shipped (P9)']],
                 default => [3 => ['name' => 'Foreign label'], 0 => ['name' => 'Foreign done']],
@@ -335,15 +335,15 @@ final class TicketHistoryServiceTest extends TestCase
         ]);
 
         $historyRepository = $this->make(TicketHistoryRepository::class, [
-            'getTicketChanges' => $getTicketChanges ?? fn () => $rows,
-            'getLatestChangeBefore' => $getLatestChangeBefore ?? function (): void {
+            'getTicketChanges' => $getTicketChanges ?? fn (): array => $rows,
+            'getLatestChangeBefore' => $getLatestChangeBefore ?? function (): never {
                 throw new \RuntimeException('must not look up older changes for an untruncated history');
             },
-            'getUserNames' => fn (array $ids) => array_intersect_key([42 => 'Bob Builder'], array_flip($ids)),
+            'getUserNames' => fn (array $ids): array => array_intersect_key([42 => 'Bob Builder'], array_flip($ids)),
         ]);
 
         $projectService = $this->make(ProjectService::class, [
-            'getProject' => fn (int $id) => $id === 7 ? ['id' => 7, 'name' => 'Visible project'] : false,
+            'getProject' => fn (int $id): array|bool => $id === 7 ? ['id' => 7, 'name' => 'Visible project'] : false,
         ]);
 
         $service = new TicketHistoryService(
@@ -377,7 +377,7 @@ final class TicketHistoryServiceTest extends TestCase
         ];
 
         $language = $this->createMock(LanguageCore::class);
-        $language->method('__')->willReturnCallback(fn (string $key) => $translations[$key] ?? $key);
+        $language->method('__')->willReturnCallback(fn (string $key): string => $translations[$key] ?? $key);
 
         return $language;
     }

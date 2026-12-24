@@ -154,7 +154,7 @@ class Connector
      */
     public static function skippedColumns(array $row): array
     {
-        return array_values(array_filter(explode(self::SKIPPED_SEPARATOR, (string) ($row[self::SKIPPED] ?? '')), fn (string $column) => $column !== ''));
+        return array_values(array_filter(explode(self::SKIPPED_SEPARATOR, (string) ($row[self::SKIPPED] ?? '')), fn (string $column): bool => $column !== ''));
     }
 
     /**
@@ -305,14 +305,14 @@ class Connector
      */
     public function importedParents(string $source, array $keys): array
     {
-        $keys = array_values(array_unique(array_filter(array_map(trim(...), $keys), fn (string $key) => $key !== '')));
+        $keys = array_values(array_unique(array_filter(array_map(trim(...), $keys), fn (string $key): bool => $key !== '')));
         if ($keys === []) {
             return [];
         }
 
-        $single = array_filter($this->importedItems()->itemsByKeys($source, 'Ticket', $keys), fn (array $items) => count($items) === 1);
+        $single = array_filter($this->importedItems()->itemsByKeys($source, 'Ticket', $keys), fn (array $items): bool => count($items) === 1);
         // Read for all of them at once, not one by one.
-        $stored = $single === [] ? [] : $this->ticketRepository->getTicketsTypeAndProject(array_map(fn (array $items) => (int) $items[0]['id'], array_values($single)));
+        $stored = $single === [] ? [] : $this->ticketRepository->getTicketsTypeAndProject(array_map(fn (array $items): int => (int) $items[0]['id'], array_values($single)));
 
         $parents = [];
         foreach ($single as $key => $items) {
@@ -351,7 +351,7 @@ class Connector
     public function importedBefore(string $source, array $refsByKey, array $milestoneKeys = []): array
     {
         $milestoneKeys = array_fill_keys(array_map(strval(...), $milestoneKeys), true);
-        $refsByKey = array_filter($refsByKey, fn ($ref, $key) => trim((string) $key) !== '', ARRAY_FILTER_USE_BOTH);
+        $refsByKey = array_filter($refsByKey, fn ($ref, $key): bool => trim((string) $key) !== '', ARRAY_FILTER_USE_BOTH);
         $known = $this->importedItems()->itemsByKeys($source, 'Ticket', array_map(strval(...), array_keys($refsByKey)));
 
         // What each earlier item is now, read for all of them at once: the review runs on every
@@ -459,7 +459,7 @@ class Connector
             default => [],
         };
 
-        return array_map(fn (array $item) => [
+        return array_map(fn (array $item): array => [
             'fields' => $item[0],
             'label' => isset($item[3]) ? $this->language->__($item[3]) : $this->fieldName($entity, $item[0][0]),
             'required' => $item[1],
@@ -906,7 +906,7 @@ class Connector
     private function sprintFlags(array $fields, array &$values): array
     {
         $this->newSprints = [];
-        $columns = array_values(array_map(fn (array $item) => $item['sourceField'], array_filter($fields, fn (array $item) => $item['leantimeField'] === 'sprint')));
+        $columns = array_values(array_map(fn (array $item) => $item['sourceField'], array_filter($fields, fn (array $item): bool => $item['leantimeField'] === 'sprint')));
         if ($columns === []) {
             return [];
         }
@@ -1321,7 +1321,7 @@ class Connector
         $this->rememberSheetRows($values);
 
         // One summary per project instead of a notification per row (see BulkNotifications).
-        return app()->make(BulkNotifications::class)->hold(fn () => match ($entity) {
+        return app()->make(BulkNotifications::class)->hold(fn (): ImportResult|false => match ($entity) {
             'tickets' => $this->importTickets($finalMappings, $values),
             'projects' => $this->importProjects($finalMappings, $values),
             'users' => $this->importUsers($finalMappings, $values),
@@ -1792,7 +1792,7 @@ class Connector
             $childStart = null;
             $childWorkStart = null;
             $childEnd = null;
-            $earliest = fn (?CarbonImmutable $date, ?CarbonImmutable $than) => $date !== null && ($than === null || $date->lt($than)) ? $date : $than;
+            $earliest = fn (?CarbonImmutable $date, ?CarbonImmutable $than): ?CarbonImmutable => $date !== null && ($than === null || $date->lt($than)) ? $date : $than;
             foreach ($key !== '' ? $rows : [] as $child) {
                 if ((string) ($child[self::MILESTONE_KEY] ?? '') !== $key) {
                     continue;
@@ -2152,7 +2152,7 @@ class Connector
 
             // Several columns mapped to Tags (Jira's repeated Labels) are combined.
             if (in_array($field, self::MULTI_COLUMN_FIELDS, true) && isset($values[$field])) {
-                $values[$field] = implode(',', array_filter([trim((string) $values[$field]), trim((string) $cell)], fn ($v) => $v !== ''));
+                $values[$field] = implode(',', array_filter([trim((string) $values[$field]), trim((string) $cell)], fn (string $v): bool => $v !== ''));
 
                 continue;
             }
@@ -2437,7 +2437,7 @@ class Connector
             $tags = '';
         }
 
-        $list = array_values(array_filter(array_map(trim(...), explode(',', $tags)), fn (string $tag) => $tag !== ''));
+        $list = array_values(array_filter(array_map(trim(...), explode(',', $tags)), fn (string $tag): bool => $tag !== ''));
         foreach ($fields as $field) {
             $tag = $this->language->__(self::SKIPPED_TAGS[$field]);
             if (! in_array(mb_strtolower($tag), array_map(mb_strtolower(...), $list), true)) {
@@ -3004,7 +3004,7 @@ class Connector
     private function inRowOrder(array $flags): array
     {
         $order = array_keys($flags);
-        usort($order, fn (int $a, int $b) => [$this->flagRows[$flags[$a]] ?? 0, $a] <=> [$this->flagRows[$flags[$b]] ?? 0, $b]);
+        usort($order, fn (int $a, int $b): int => [$this->flagRows[$flags[$a]] ?? 0, $a] <=> [$this->flagRows[$flags[$b]] ?? 0, $b]);
 
         return array_map(fn (int $key) => $flags[$key], $order);
     }
@@ -3077,7 +3077,7 @@ class Connector
         return [
             'cells' => $this->cellProblems,
             'fixable' => $this->fixableCells,
-            'general' => array_values(array_filter(array_unique($flags), fn (string $flag) => ! isset($this->cellMessages[$flag]))),
+            'general' => array_values(array_filter(array_unique($flags), fn (string $flag): bool => ! isset($this->cellMessages[$flag]))),
         ];
     }
 
@@ -3133,7 +3133,7 @@ class Connector
      */
     public function projectsOfItems(array $itemIds): array
     {
-        $itemIds = array_values(array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id) => $id > 0)));
+        $itemIds = array_values(array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id): bool => $id > 0)));
         if ($itemIds === []) {
             return [];
         }
@@ -3161,7 +3161,7 @@ class Connector
      */
     public function storedStatuses(array $itemIds): array
     {
-        $itemIds = array_values(array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id) => $id > 0)));
+        $itemIds = array_values(array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id): bool => $id > 0)));
         if ($itemIds === []) {
             return [];
         }

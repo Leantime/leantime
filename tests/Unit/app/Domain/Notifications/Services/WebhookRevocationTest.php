@@ -99,7 +99,7 @@ final class WebhookRevocationTest extends TestCase
         $this->connection->statement('CREATE TABLE zp_relationuserproject (userId INTEGER, projectId INTEGER, projectRole VARCHAR(255) NULL)');
         $this->connection->statement('CREATE TABLE zp_queue (msghash VARCHAR(50) NOT NULL PRIMARY KEY, channel VARCHAR(255) NULL, userId INTEGER NOT NULL, subject VARCHAR(255) NULL, message TEXT NOT NULL, thedate DATETIME NOT NULL, projectId INTEGER NOT NULL)');
 
-        $this->db = $this->make(DbCore::class, ['getConnection' => fn () => $this->connection]);
+        $this->db = $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]);
 
         $this->webSettings = $this->settingRepository();
         $this->webUsers = $this->userRepository();
@@ -221,14 +221,14 @@ final class WebhookRevocationTest extends TestCase
 
         preg_match_all('/"(zp_\w+)"/', implode("\n", $queries), $tableNames);
         $this->assertSame([], array_values(array_diff(array_unique($tableNames[1]), ['zp_settings', 'zp_queue'])), 'No user, project or access read while the request queues');
-        $this->assertLessThanOrEqual(1, count(array_filter($queries, fn (string $sql) => str_contains($sql, '"zp_settings"'))), 'One batched settings read covers every recipient');
+        $this->assertLessThanOrEqual(1, count(array_filter($queries, fn (string $sql): bool => str_contains($sql, '"zp_settings"'))), 'One batched settings read covers every recipient');
         $this->assertSame([self::RECIPIENT_ID, 8, 9], array_map(intval(...), $this->connection->table('zp_queue')->orderBy('userId')->pluck('userId')->all()), 'One row per opted-in recipient');
         $this->assertSame([], $this->posts, 'Queueing posts nothing');
     }
 
     public function test_both_rows_post_when_nothing_changes_between_them(): void
     {
-        $this->deliverTwoQueuedNotifications(fn () => null);
+        $this->deliverTwoQueuedNotifications(fn (): null => null);
 
         $this->assertSame([self::OLD_ENDPOINT, self::OLD_ENDPOINT], $this->postedUrls());
         $this->assertEqualsCanonicalizing(['first', 'second'], array_column($this->posts, 'subject'));
@@ -239,14 +239,14 @@ final class WebhookRevocationTest extends TestCase
         // Same second, recipient, project and payload: nothing but each row's own id tells them apart.
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-07-01 08:00:00', 'UTC'));
 
-        $this->deliverTwoQueuedNotifications(fn () => null, firstSubject: 'same', secondSubject: 'same');
+        $this->deliverTwoQueuedNotifications(fn (): null => null, firstSubject: 'same', secondSubject: 'same');
 
         $this->assertSame(array_fill(0, 2, ['url' => self::OLD_ENDPOINT, 'subject' => 'same']), $this->posts, 'Each row is claimed and posted on its own');
     }
 
     public function test_switching_the_webhook_off_stops_the_next_row(): void
     {
-        $this->deliverTwoQueuedNotifications(fn () => $this->webSettings->saveSetting(
+        $this->deliverTwoQueuedNotifications(fn (): bool => $this->webSettings->saveSetting(
             Webhooks::settingKey(self::RECIPIENT_ID),
             Webhooks::encodeSetting(self::OLD_ENDPOINT, false)
         ));
@@ -256,7 +256,7 @@ final class WebhookRevocationTest extends TestCase
 
     public function test_a_rotated_url_receives_the_next_row_and_the_old_one_does_not(): void
     {
-        $this->deliverTwoQueuedNotifications(fn () => $this->webSettings->saveSetting(
+        $this->deliverTwoQueuedNotifications(fn (): bool => $this->webSettings->saveSetting(
             Webhooks::settingKey(self::RECIPIENT_ID),
             Webhooks::encodeSetting(self::NEW_ENDPOINT, true)
         ));
@@ -267,14 +267,14 @@ final class WebhookRevocationTest extends TestCase
     public function test_turning_email_notifications_off_does_not_stop_the_webhook(): void
     {
         // "Receive email notifications" governs email only; the webhook has its own switch.
-        $this->deliverTwoQueuedNotifications(fn () => $this->webUsers->patchUser(self::RECIPIENT_ID, ['notifications' => 0]));
+        $this->deliverTwoQueuedNotifications(fn (): bool => $this->webUsers->patchUser(self::RECIPIENT_ID, ['notifications' => 0]));
 
         $this->assertSame([self::OLD_ENDPOINT, self::OLD_ENDPOINT], $this->postedUrls());
     }
 
     public function test_deactivating_the_account_stops_the_next_row(): void
     {
-        $this->deliverTwoQueuedNotifications(fn () => $this->webUsers->patchUser(self::RECIPIENT_ID, ['status' => 'i']));
+        $this->deliverTwoQueuedNotifications(fn (): bool => $this->webUsers->patchUser(self::RECIPIENT_ID, ['status' => 'i']));
 
         $this->assertSame([self::OLD_ENDPOINT], $this->postedUrls());
     }
@@ -299,7 +299,7 @@ final class WebhookRevocationTest extends TestCase
         $this->connection->table('zp_relationuserproject')->delete();
         $this->connection->table('zp_user')->where('id', self::RECIPIENT_ID)->update(['role' => 50]);
 
-        $this->deliverTwoQueuedNotifications(fn () => $this->webUsers->patchUser(self::RECIPIENT_ID, ['role' => 20]));
+        $this->deliverTwoQueuedNotifications(fn (): bool => $this->webUsers->patchUser(self::RECIPIENT_ID, ['role' => 20]));
 
         $this->assertSame([self::OLD_ENDPOINT], $this->postedUrls());
     }

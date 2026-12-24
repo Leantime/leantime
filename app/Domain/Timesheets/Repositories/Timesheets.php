@@ -151,7 +151,7 @@ class Timesheets extends Repository
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -165,7 +165,7 @@ class Timesheets extends Repository
             ->orderBy('id', 'desc')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getAllAccountTimesheets(?int $projectId): array|false
@@ -278,7 +278,7 @@ class Timesheets extends Repository
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -351,7 +351,7 @@ class Timesheets extends Repository
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -437,7 +437,7 @@ class Timesheets extends Repository
             ->limit(12)
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -484,7 +484,7 @@ class Timesheets extends Repository
             ->orderBy('utc')
             ->get();
 
-        $values = array_map(fn ($item) => (array) $item, $results->toArray());
+        $values = array_map(fn ($item): array => (array) $item, $results->toArray());
         $returnValues = [];
 
         if (count($values) > 0) {
@@ -574,7 +574,7 @@ class Timesheets extends Repository
             ->orderBy('utc')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -641,7 +641,7 @@ class Timesheets extends Repository
      */
     public function addTime(array $values): bool
     {
-        return $this->writeTimeOnTicket((int) $values['ticket'], fn () => $this->addTimeToLockedTicket($values));
+        return $this->writeTimeOnTicket((int) $values['ticket'], fn (): bool => $this->addTimeToLockedTicket($values));
     }
 
     /**
@@ -797,7 +797,7 @@ class Timesheets extends Repository
      */
     public function upsertTimesheetEntry(array $values): bool
     {
-        return $this->writeTimeOnTicket((int) $values['ticket'], fn () => $this->upsertTimeOnLockedTicket($values));
+        return $this->writeTimeOnTicket((int) $values['ticket'], fn (): bool => $this->upsertTimeOnLockedTicket($values));
     }
 
     /**
@@ -957,7 +957,7 @@ class Timesheets extends Repository
      */
     public function updateTime(array $values): void
     {
-        $this->writeTimeOnTicket((int) $values['ticket'], fn () => $this->updateTimeOnLockedTicket($values));
+        $this->writeTimeOnTicket((int) $values['ticket'], fn (): int => $this->updateTimeOnLockedTicket($values));
     }
 
     /**

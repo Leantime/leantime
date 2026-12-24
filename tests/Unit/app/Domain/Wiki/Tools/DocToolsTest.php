@@ -32,8 +32,8 @@ final class DocToolsTest extends TestCase
     public function test_docs_are_listed_by_notebook(): void
     {
         $wiki = $this->make(Wiki::class, [
-            'getAllProjectWikis' => fn () => [$this->notebook(3, 'Wedding')],
-            'getAllWikiHeadlines' => fn () => [$this->doc(41, 'Guest list'), $this->doc(42, 'Menu', parent: 41)],
+            'getAllProjectWikis' => fn (): array => [$this->notebook(3, 'Wedding')],
+            'getAllWikiHeadlines' => fn (): array => [$this->doc(41, 'Guest list'), $this->doc(42, 'Menu', parent: 41)],
         ]);
 
         $text = (string) (new GetDocsTool($wiki))->handle(new Request(['projectId' => 9]))->content();
@@ -46,7 +46,7 @@ final class DocToolsTest extends TestCase
     public function test_get_doc_refuses_the_featured_fallback(): void
     {
         // getArticle() returns the featured doc when the id isn't found: that's not the doc asked for.
-        $wiki = $this->make(Wiki::class, ['getArticle' => fn () => $this->doc(1, 'Welcome')]);
+        $wiki = $this->make(Wiki::class, ['getArticle' => fn (): Article => $this->doc(1, 'Welcome')]);
 
         $this->assertTrue((new GetDocTool($wiki))->handle(new Request(['projectId' => 9, 'id' => 41]))->isError());
     }
@@ -55,8 +55,8 @@ final class DocToolsTest extends TestCase
     {
         $created = null;
         $wiki = $this->make(Wiki::class, [
-            'getAllProjectWikis' => fn () => [$this->notebook(3, 'Default')],
-            'createArticle' => function (Article $article) use (&$created) {
+            'getAllProjectWikis' => fn (): array => [$this->notebook(3, 'Default')],
+            'createArticle' => function (Article $article) use (&$created): string {
                 $created = $article;
 
                 return '41';
@@ -74,7 +74,7 @@ final class DocToolsTest extends TestCase
     public function test_create_doc_refuses_a_notebook_from_another_project(): void
     {
         $wiki = $this->make(Wiki::class, [
-            'getWiki' => fn () => $this->notebookIn(3, projectId: 12),
+            'getWiki' => fn (): WikiModel => $this->notebookIn(3, projectId: 12),
             'createArticle' => fn () => $this->fail('nothing may be created in another project'),
         ]);
 
@@ -86,7 +86,7 @@ final class DocToolsTest extends TestCase
     public function test_append_passes_the_content_to_the_service(): void
     {
         $calls = [];
-        $wiki = $this->make(Wiki::class, ['appendToArticle' => function (int $id, string $content) use (&$calls) {
+        $wiki = $this->make(Wiki::class, ['appendToArticle' => function (int $id, string $content) use (&$calls): bool {
             $calls[] = [$id, $content];
 
             return true;
@@ -100,7 +100,7 @@ final class DocToolsTest extends TestCase
     public function test_edit_doc_passes_only_the_given_fields(): void
     {
         $calls = [];
-        $wiki = $this->make(Wiki::class, ['editArticle' => function (int $id, array $changes) use (&$calls) {
+        $wiki = $this->make(Wiki::class, ['editArticle' => function (int $id, array $changes) use (&$calls): bool {
             $calls[] = [$id, $changes];
 
             return $id === 41;
@@ -122,8 +122,8 @@ final class DocToolsTest extends TestCase
     {
         $refusal = new ValidationException(['id' => ['This doc has sub-docs. Move or delete them first.']], 'This doc has sub-docs. Move or delete them first.');
         $wiki = $this->make(Wiki::class, [
-            'deleteArticle' => fn () => throw $refusal,
-            'editArticle' => fn () => throw new ValidationException(['parent' => ['The parent doc has to be another doc in the same notebook.']], 'The parent doc has to be another doc in the same notebook.'),
+            'deleteArticle' => fn (): never => throw $refusal,
+            'editArticle' => fn (): never => throw new ValidationException(['parent' => ['The parent doc has to be another doc in the same notebook.']], 'The parent doc has to be another doc in the same notebook.'),
         ]);
 
         $deleted = (new DeleteDocTool($wiki))->handle(new Request(['id' => 41, 'confirm' => true]));
@@ -138,7 +138,7 @@ final class DocToolsTest extends TestCase
     public function test_delete_doc_needs_confirm_and_says_what_happened(): void
     {
         $deleted = [];
-        $wiki = $this->make(Wiki::class, ['deleteArticle' => function (int $id) use (&$deleted) {
+        $wiki = $this->make(Wiki::class, ['deleteArticle' => function (int $id) use (&$deleted): bool {
             $deleted[] = $id;
 
             return $id === 41;

@@ -228,7 +228,7 @@ class WorkHeaderCountsTest extends TestCase
         return new Tickets(
             language: $this->make(Language::class, ['__' => fn ($key) => $key]),
             ticketRepository: $this->make(TicketRepository::class, [
-                'getAllBySearchCriteria' => fn () => $todos,
+                'getAllBySearchCriteria' => fn (): array => $todos,
                 'getStateLabels' => fn ($projectId) => $this->labels()[$projectId] ?? [],
             ]),
             timesheetsRepo: $this->make(TimesheetRepository::class),

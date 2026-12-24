@@ -54,7 +54,7 @@ final class StatusLabelsFreshReadTest extends TestCase
         $connection->statement('CREATE TABLE zp_settings (key TEXT PRIMARY KEY, value TEXT)');
         $connection->statement('CREATE TABLE zp_user (id INTEGER PRIMARY KEY)');
 
-        $settings = new SettingRepository($this->make(DbCore::class, ['getConnection' => fn () => $connection]), new SettingCache);
+        $settings = new SettingRepository($this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $connection]), new SettingCache);
         $tickets = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(Tickets::class, 'connection'))->setValue($tickets, $connection);
         (new \ReflectionProperty(Tickets::class, 'settingsRepo'))->setValue($tickets, $settings);

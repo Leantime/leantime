@@ -53,14 +53,14 @@ final class PluginUpdatesTest extends TestCase
         return $this->make(Plugins::class, [
             'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, $repositoryCalls + ['getAllPlugins' => fn () => $installed]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, $repositoryCalls + ['getAllPlugins' => fn (): array => $installed]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
                 'getCompanyId' => 'instance-1',
                 // Already notified about each version, so no notification queries run.
                 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default,
-                'saveSetting' => function ($key, $value) {
+                'saveSetting' => function ($key, $value): bool {
                     $this->savedSettings[$key] = $value;
 
                     return true;
@@ -136,8 +136,8 @@ final class PluginUpdatesTest extends TestCase
     {
         $calls = ['added' => 0, 'replaced' => []];
         $plugins = $this->service([], [], [
-            'getPluginIdsByFolder' => fn () => [3, 17, 21],
-            'addPlugin' => function () use (&$calls) {
+            'getPluginIdsByFolder' => fn (): array => [3, 17, 21],
+            'addPlugin' => function () use (&$calls): string {
                 $calls['added']++;
 
                 return '99';
@@ -173,13 +173,13 @@ final class PluginUpdatesTest extends TestCase
 
         $plugins = $this->make(Plugins::class, [
             'config' => $this->make(Environment::class, ['plugins' => '']),
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->marketplacePlugin(1, 'Notes', '1.4.2')]]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn (): array => [$this->marketplacePlugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => new AppSettings,
             'compatibility' => new PluginCompatibility(new AppSettings),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
                 'getCompanyId' => 'instance-1',
                 'getSetting' => fn ($key, $default = false) => $key === 'plugins.availableUpdates' ? json_encode(['Notes' => '1.5.0']) : $default,
-                'saveSetting' => function ($key, $value) {
+                'saveSetting' => function ($key, $value): bool {
                     $this->savedSettings[$key] = $value;
 
                     return true;

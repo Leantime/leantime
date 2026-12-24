@@ -23,26 +23,26 @@ final class ImportReviewTest extends TestCase
         $parsed = [];
         $lookups = [];
         $connector = $this->make(Connector::class, [
-            'importedBefore' => function (string $source, array $refsByKey) use (&$lookups) {
+            'importedBefore' => function (string $source, array $refsByKey) use (&$lookups): array {
                 $lookups[] = [$source, $refsByKey];
 
                 return ['WEB-1' => 12];
             },
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = [$fields, $values];
 
                 return [];
             },
-            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
-            'reviewedValues' => fn () => [],
+            'reviewProblems' => fn (): array => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn (): array => [],
         ]);
         $review = new ImportReview(
             $connector,
             new Presets,
-            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
-            $this->make(ReviewTable::class, ['build' => fn () => []]),
-            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
-            $this->make(Language::class, ['__' => fn (string $key) => $key]),
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn (): array => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn (): array => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]),
+            $this->make(Language::class, ['__' => fn (string $key): string => $key]),
         );
 
         // Jira rows, as an assistant might pass them: the second one names a to-do of its own.
@@ -64,26 +64,26 @@ final class ImportReviewTest extends TestCase
         foreach (['tickets', 'milestones'] as $entity) {
             $parsed = [];
             $connector = $this->make(Connector::class, [
-                'importedBefore' => fn () => [],
-                'importedParents' => fn () => [],
-                'parseValues' => function ($fields, $values) use (&$parsed) {
+                'importedBefore' => fn (): array => [],
+                'importedParents' => fn (): array => [],
+                'parseValues' => function ($fields, $values) use (&$parsed): array {
                     $parsed = $values;
 
                     return [];
                 },
-                'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
-                'reviewedValues' => fn () => [],
-                'newSprints' => fn () => [],
-                'newProjects' => fn () => [],
+                'reviewProblems' => fn (): array => ['cells' => [], 'general' => [], 'fixable' => []],
+                'reviewedValues' => fn (): array => [],
+                'newSprints' => fn (): array => [],
+                'newProjects' => fn (): array => [],
             ]);
             // The choices are applied as on the check step.
             $review = new ImportReview(
                 $connector,
                 new Presets,
-                $this->make(ReviewFixes::class, ['choices' => fn () => ['open' => [], 'applied' => []]]),
-                $this->make(ReviewTable::class, ['build' => fn () => []]),
-                $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
-                $this->make(Language::class, ['__' => fn (string $key) => $key]),
+                $this->make(ReviewFixes::class, ['choices' => fn (): array => ['open' => [], 'applied' => []]]),
+                $this->make(ReviewTable::class, ['build' => fn (): array => []]),
+                $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]),
+                $this->make(Language::class, ['__' => fn (string $key): string => $key]),
             );
             $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
             $chosen = [ReviewFixes::fixKey('Owner', 'Zed Nobody') => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => Connector::ADD_TO_TEAM.'zed@example.com']];
@@ -100,7 +100,7 @@ final class ImportReviewTest extends TestCase
 
     public function test_a_marker_repeated_or_in_clickups_brackets_still_names_only_the_person(): void
     {
-        $row = fn (string $id, string $assignees) => ['Task ID' => $id, 'Task Name' => 'Task '.$id, 'Task Content' => 'null', 'Status' => 'to do', 'Date Created' => '1733143252375', 'Date Created Text' => '', 'Due Date' => '', 'Parent ID' => 'null', 'Assignees' => $assignees, 'List Name' => 'Garden', 'Space Name' => 'Club'];
+        $row = fn (string $id, string $assignees): array => ['Task ID' => $id, 'Task Name' => 'Task '.$id, 'Task Content' => 'null', 'Status' => 'to do', 'Date Created' => '1733143252375', 'Date Created Text' => '', 'Due Date' => '', 'Parent ID' => 'null', 'Assignees' => $assignees, 'List Name' => 'Garden', 'Space Name' => 'Club'];
         $rows = [
             $row('a1', Connector::ADD_TO_TEAM.Connector::ADD_TO_TEAM.'ben@example.com'),
             $row('a2', '['.Connector::ADD_TO_TEAM.'ben@example.com]'),
@@ -117,23 +117,23 @@ final class ImportReviewTest extends TestCase
     {
         $parsed = [];
         $connector = $this->make(Connector::class, [
-            'parseValues' => function ($fields) use (&$parsed) {
+            'parseValues' => function ($fields) use (&$parsed): array {
                 $parsed = $fields;
 
                 return [];
             },
-            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
-            'reviewedValues' => fn () => [],
-            'importedParents' => fn () => [],
-            'newSprints' => fn () => [],
+            'reviewProblems' => fn (): array => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn (): array => [],
+            'importedParents' => fn (): array => [],
+            'newSprints' => fn (): array => [],
         ]);
         $review = new ImportReview(
             $connector,
             new Presets,
-            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
-            $this->make(ReviewTable::class, ['build' => fn () => []]),
-            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
-            $this->make(Language::class, ['__' => fn (string $key) => $key]),
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn (): array => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn (): array => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]),
+            $this->make(Language::class, ['__' => fn (string $key): string => $key]),
         );
 
         $jira = ['Summary' => 'A', 'Issue Type' => 'Task', 'Status' => 'To Do', 'Priority' => 'High', 'Assignee' => '', 'Reporter' => '', 'Created' => '', 'Leantime Id' => '12'];
@@ -155,28 +155,28 @@ final class ImportReviewTest extends TestCase
     private function structureReview(array &$parsed, ?callable $apply = null): ImportReview
     {
         $connector = $this->make(Connector::class, [
-            'importedBefore' => fn () => [],
-            'importedParents' => fn (string $source, array $keys) => array_intersect_key([
+            'importedBefore' => fn (): array => [],
+            'importedParents' => fn (string $source, array $keys): array => array_intersect_key([
                 'OLD-9' => ['id' => 50, 'milestone' => false],
                 'OLD-1' => ['id' => 60, 'milestone' => true],
             ], array_flip($keys)),
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = $values;
 
                 return [];
             },
-            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
-            'reviewedValues' => fn () => [],
-            'newSprints' => fn () => [],
+            'reviewProblems' => fn (): array => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn (): array => [],
+            'newSprints' => fn (): array => [],
         ]);
 
         return new ImportReview(
             $connector,
             new Presets,
-            $this->make(ReviewFixes::class, ['apply' => $apply ?? fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
-            $this->make(ReviewTable::class, ['build' => fn () => []]),
-            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
-            $this->make(Language::class, ['__' => fn (string $key) => $key.'|%s']),
+            $this->make(ReviewFixes::class, ['apply' => $apply ?? fn ($values) => $values, 'choices' => fn (): array => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn (): array => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]),
+            $this->make(Language::class, ['__' => fn (string $key): string => $key.'|%s']),
         );
     }
 
@@ -237,7 +237,7 @@ final class ImportReviewTest extends TestCase
     public function test_archived_cards_get_the_archived_status_whatever_their_list(): void
     {
         [$rows, $fields] = $this->trelloBoard('To Do');
-        $rows = array_map(fn (array $row) => $row + ['Archived' => ''], $rows);
+        $rows = array_map(fn (array $row): array => $row + ['Archived' => ''], $rows);
         // Order seeds is archived and its due date complete; the card of an archived list has no list.
         $rows[1]['Archived'] = 'Yes';
         $rows[] = ['Card ID' => 'c-9', 'Type' => 'Card', 'Name' => 'Old poster', 'Status' => 'Old ideas', 'Parent' => '', 'Archived' => 'Yes'] + $rows[2];
@@ -264,7 +264,7 @@ final class ImportReviewTest extends TestCase
     {
         [$rows, $fields] = $this->trelloBoard('kind:archived');
         // An open card in a list named like the old marker, and a file column named like the new one.
-        $rows = array_map(fn (array $row) => $row + ['Archived' => '', Connector::ARCHIVED => '1'], $rows);
+        $rows = array_map(fn (array $row): array => $row + ['Archived' => '', Connector::ARCHIVED => '1'], $rows);
 
         foreach (['statuses', 'milestones'] as $lists) {
             $parsed = [];
@@ -280,7 +280,7 @@ final class ImportReviewTest extends TestCase
     public function test_a_status_is_unused_only_when_no_row_gets_its_status_from_it(): void
     {
         [$rows, $fields] = $this->trelloBoard('Doing');
-        $rows = array_map(fn (array $row) => $row + ['Archived' => ''], $rows);
+        $rows = array_map(fn (array $row): array => $row + ['Archived' => ''], $rows);
         // Doing's cards come from the milestone and an archived card; doing (another case) and
         // Waiting each still have an open card outside a list.
         $rows[] = ['Card ID' => 'c-7', 'Name' => 'Old flyer', 'Status' => 'Doing', 'Parent' => '', 'Archived' => 'Yes'] + $rows[2];
@@ -302,7 +302,7 @@ final class ImportReviewTest extends TestCase
         // Order seeds (complete) and Book the hall (not) are to-dos already; Water the beds is new.
         $rows[] = ['Card ID' => 'c-3', 'Name' => 'Water the beds'] + $rows[2];
         $ids = ['c-1' => '12', 'c-2' => '13'];
-        $rows = array_map(fn (array $row) => $row + ['Leantime Id' => $ids[$row['Card ID']] ?? ''], $rows);
+        $rows = array_map(fn (array $row): array => $row + ['Leantime Id' => $ids[$row['Card ID']] ?? ''], $rows);
 
         $parsed = [];
         $this->structureReview($parsed)->review($rows, [...$fields, ['sourceField' => 'Leantime Id', 'leantimeField' => 'id']], 'tickets', 9, [], '', ['lists' => 'milestones']);
@@ -316,7 +316,7 @@ final class ImportReviewTest extends TestCase
     {
         [$rows, $fields] = $this->trelloBoard();
         // "Skip for now" on the list's name, chosen while the lists were statuses; Beans' skip stays.
-        $skip = function (array $values) {
+        $skip = function (array $values): array {
             foreach ($values as &$row) {
                 if (in_array($row['Name'], ['Order seeds', 'Beans'], true)) {
                     $row[Connector::SKIPPED] = 'Status'.Connector::SKIPPED_SEPARATOR.'Board';
@@ -339,7 +339,7 @@ final class ImportReviewTest extends TestCase
     public function test_without_the_type_column_matched_the_lists_are_not_imported_as_to_dos(): void
     {
         [$rows, $fields] = $this->trelloBoard();
-        $fields = array_values(array_filter($fields, fn (array $match) => $match['leantimeField'] !== 'type'));
+        $fields = array_values(array_filter($fields, fn (array $match): bool => $match['leantimeField'] !== 'type'));
 
         $parsed = [];
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
@@ -355,7 +355,7 @@ final class ImportReviewTest extends TestCase
             $row['Work type'] = 'Task';
         }
         unset($row);
-        $fields = array_map(fn (array $match) => $match['leantimeField'] === 'type' ? ['sourceField' => 'Work type', 'leantimeField' => 'type'] : $match, $fields);
+        $fields = array_map(fn (array $match): array => $match['leantimeField'] === 'type' ? ['sourceField' => 'Work type', 'leantimeField' => 'type'] : $match, $fields);
 
         $parsed = [];
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
@@ -380,13 +380,13 @@ final class ImportReviewTest extends TestCase
     {
         [$rows, $fields] = $this->trelloBoard();
         // Rows an assistant passes, with its own heading case.
-        $rows = array_map(function (array $row) {
+        $rows = array_map(function (array $row): array {
             $row['type'] = $row['Type'];
             unset($row['Type']);
 
             return $row;
         }, $rows);
-        $fields = array_map(fn (array $match) => $match['leantimeField'] === 'type' ? ['sourceField' => 'type', 'leantimeField' => 'type'] : $match, $fields);
+        $fields = array_map(fn (array $match): array => $match['leantimeField'] === 'type' ? ['sourceField' => 'type', 'leantimeField' => 'type'] : $match, $fields);
 
         $parsed = [];
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '', ['lists' => 'milestones']);
@@ -424,7 +424,7 @@ final class ImportReviewTest extends TestCase
         $this->assertSame(0, $result['structure']['leavingLists'], 'new rows leave nothing');
 
         // Card c-1 updates to-do 12 (the file's own Id column): only it is counted.
-        $withId = array_map(fn (array $row) => $row + ['Leantime Id' => $row['Card ID'] === 'c-1' ? '12' : ''], $rows);
+        $withId = array_map(fn (array $row): array => $row + ['Leantime Id' => $row['Card ID'] === 'c-1' ? '12' : ''], $rows);
         $parsed = [];
         $result = $this->structureReview($parsed)->review($withId, [...$fields, ['sourceField' => 'Leantime Id', 'leantimeField' => 'id']], 'tickets', 9, [], '', ['lists' => 'statuses']);
         $this->assertSame(1, $result['structure']['leavingLists'], 'Ready says so');
@@ -510,28 +510,28 @@ final class ImportReviewTest extends TestCase
         $parsed = [];
         $lookups = [];
         $connector = $this->make(Connector::class, [
-            'importedBefore' => function (string $source, array $refsByKey, array $milestoneKeys = []) use (&$lookups) {
+            'importedBefore' => function (string $source, array $refsByKey, array $milestoneKeys = []) use (&$lookups): array {
                 $lookups[] = $milestoneKeys;
 
                 return in_array('WEB-1', $milestoneKeys, true) ? ['WEB-1' => 60, 'WEB-2' => 12] : ['WEB-2' => 12];
             },
-            'importedParents' => fn () => [],
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'importedParents' => fn (): array => [],
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = $values;
 
                 return [];
             },
-            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
-            'reviewedValues' => fn () => [],
-            'newSprints' => fn () => [],
+            'reviewProblems' => fn (): array => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn (): array => [],
+            'newSprints' => fn (): array => [],
         ]);
         $review = new ImportReview(
             $connector,
             new Presets,
-            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
-            $this->make(ReviewTable::class, ['build' => fn () => []]),
-            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
-            $this->make(Language::class, ['__' => fn (string $key) => $key.'|%s']),
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn (): array => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn (): array => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]),
+            $this->make(Language::class, ['__' => fn (string $key): string => $key.'|%s']),
         );
         $jira = ['Summary' => 'x', 'Status' => 'To Do', 'Priority' => 'High', 'Assignee' => '', 'Reporter' => '', 'Created' => ''];
         $rows = [
@@ -558,26 +558,26 @@ final class ImportReviewTest extends TestCase
     private function plainReview(array &$parsed, array $importedBefore = []): ImportReview
     {
         $connector = $this->make(Connector::class, [
-            'importedBefore' => fn () => $importedBefore,
-            'importedParents' => fn () => [],
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'importedBefore' => fn (): array => $importedBefore,
+            'importedParents' => fn (): array => [],
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = $values;
 
                 return [];
             },
-            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
-            'reviewedValues' => fn () => [],
-            'newSprints' => fn () => [],
-            'newProjects' => fn () => [],
+            'reviewProblems' => fn (): array => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn (): array => [],
+            'newSprints' => fn (): array => [],
+            'newProjects' => fn (): array => [],
         ]);
 
         return new ImportReview(
             $connector,
             new Presets,
-            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
-            $this->make(ReviewTable::class, ['build' => fn () => []]),
-            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
-            $this->make(Language::class, ['__' => fn (string $key) => $key.'|%s']),
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn (): array => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn (): array => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]),
+            $this->make(Language::class, ['__' => fn (string $key): string => $key.'|%s']),
         );
     }
 
@@ -661,16 +661,16 @@ final class ImportReviewTest extends TestCase
             ['Task ID' => '2', 'Name' => 'Plan party', 'Completed At' => '', 'Section/Column' => 'kind:new', Connector::SKIPPED => 'Section/Column', Connector::SKIPPED_FROM => ['Section/Column' => 'Waiting']],
         ];
         $connector = $this->make(Connector::class, [
-            'importedBefore' => fn () => [], 'importedParents' => fn () => [], 'newSprints' => fn () => [], 'newProjects' => fn () => [],
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'importedBefore' => fn (): array => [], 'importedParents' => fn (): array => [], 'newSprints' => fn (): array => [], 'newProjects' => fn (): array => [],
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = $values;
 
                 return [];
             },
-            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
-            'reviewedValues' => fn () => [],
+            'reviewProblems' => fn (): array => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn (): array => [],
         ]);
-        (new ImportReview($connector, new Presets, $this->make(ReviewFixes::class, ['apply' => fn () => $skipped, 'choices' => fn () => ['open' => [], 'applied' => []]]), $this->make(ReviewTable::class, ['build' => fn () => []]), $this->make(Integrations::class, ['getEntityFields' => fn () => []]), $this->make(Language::class, ['__' => fn (string $key) => $key])))
+        (new ImportReview($connector, new Presets, $this->make(ReviewFixes::class, ['apply' => fn () => $skipped, 'choices' => fn (): array => ['open' => [], 'applied' => []]]), $this->make(ReviewTable::class, ['build' => fn (): array => []]), $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]), $this->make(Language::class, ['__' => fn (string $key): string => $key])))
             ->review([$this->asanaRow('1', 'Fix the fence', completedAt: '2026-08-03'), $this->asanaRow('2', 'Plan party')], $fields, 'tickets', 9, [], '');
         $this->assertSame(['kind:done', 'Assignee Email', ['Assignee Email' => 'zed@example.com']], [$parsed[0]['Section/Column'], $parsed[0][Connector::SKIPPED], $parsed[0][Connector::SKIPPED_FROM]], 'other skipped columns stay skipped');
         $this->assertSame(['kind:new', 'Section/Column'], [$parsed[1]['Section/Column'], $parsed[1][Connector::SKIPPED]], 'an open row keeps its skip');
@@ -678,7 +678,7 @@ final class ImportReviewTest extends TestCase
 
     public function test_a_clickup_subtask_goes_under_the_task_its_parent_id_names(): void
     {
-        $row = fn (string $id, string $name, string $parent) => ['Task ID' => $id, 'Task Name' => $name, 'Task Content' => 'null', 'Status' => 'to do', 'Date Created' => '1733143252375', 'Date Created Text' => '', 'Due Date' => '', 'Parent ID' => $parent, 'Assignees' => '[]', 'List Name' => 'Garden', 'Space Name' => 'Club'];
+        $row = fn (string $id, string $name, string $parent): array => ['Task ID' => $id, 'Task Name' => $name, 'Task Content' => 'null', 'Status' => 'to do', 'Date Created' => '1733143252375', 'Date Created Text' => '', 'Due Date' => '', 'Parent ID' => $parent, 'Assignees' => '[]', 'List Name' => 'Garden', 'Space Name' => 'Club'];
         $rows = [$row('a1', 'Fix the fence', 'null'), $row('a2', 'Buy posts', 'a1'), $row('a3', 'Water', 'gone9')];
 
         $parsed = [];
@@ -696,25 +696,25 @@ final class ImportReviewTest extends TestCase
         $tool = ['id' => 'tool', 'name' => 'Tool', 'key' => 'ID', 'entities' => ['tickets'], 'structure' => ['parent' => ['Parent'], 'subtaskWhenParent' => true]];
         $parsed = [];
         $connector = $this->make(Connector::class, [
-            'importedBefore' => fn () => [],
-            'importedParents' => fn (string $source, array $keys) => array_intersect_key(['OLD-1' => ['id' => 70, 'milestone' => false]], array_flip($keys)),
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'importedBefore' => fn (): array => [],
+            'importedParents' => fn (string $source, array $keys): array => array_intersect_key(['OLD-1' => ['id' => 70, 'milestone' => false]], array_flip($keys)),
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = $values;
 
                 return [];
             },
-            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
-            'reviewedValues' => fn () => [],
-            'newSprints' => fn () => [],
-            'newProjects' => fn () => [],
+            'reviewProblems' => fn (): array => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn (): array => [],
+            'newSprints' => fn (): array => [],
+            'newProjects' => fn (): array => [],
         ]);
         $review = new ImportReview(
             $connector,
             $this->make(Presets::class, ['recognise' => fn () => $tool]),
-            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
-            $this->make(ReviewTable::class, ['build' => fn () => []]),
-            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
-            $this->make(Language::class, ['__' => fn (string $key) => $key]),
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn (): array => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn (): array => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]),
+            $this->make(Language::class, ['__' => fn (string $key): string => $key]),
         );
         $rows = [
             // C's parent B is listed after it, and B's parent OLD-1 is a to-do an earlier import made.
@@ -750,18 +750,18 @@ final class ImportReviewTest extends TestCase
         $fields = [['sourceField' => 'Name', 'leantimeField' => 'headline'], ['sourceField' => 'Section/Column', 'leantimeField' => 'status'], ['sourceField' => 'Completed At', 'leantimeField' => 'dateToFinish']];
         $parsed = [];
         $connector = $this->make(Connector::class, [
-            'importedBefore' => fn () => [], 'importedParents' => fn () => [], 'newSprints' => fn () => [], 'newProjects' => fn () => [],
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'importedBefore' => fn (): array => [], 'importedParents' => fn (): array => [], 'newSprints' => fn (): array => [], 'newProjects' => fn (): array => [],
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = $values;
 
                 return [];
             },
-            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
-            'reviewedValues' => fn () => [],
+            'reviewProblems' => fn (): array => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn (): array => [],
         ]);
         // "Due Date for the to-dos without one" filled in under Customize: the empty Completed At cell gets a date.
-        $fill = fn (array $values) => array_map(fn (array $row) => $row['Completed At'] === '' ? ['Completed At' => '2026-09-01'] + $row : $row, $values);
-        $review = new ImportReview($connector, new Presets, $this->make(ReviewFixes::class, ['apply' => $fill, 'choices' => fn () => ['open' => [], 'applied' => []]]), $this->make(ReviewTable::class, ['build' => fn () => []]), $this->make(Integrations::class, ['getEntityFields' => fn () => []]), $this->make(Language::class, ['__' => fn (string $key) => $key]));
+        $fill = fn (array $values): array => array_map(fn (array $row): array => $row['Completed At'] === '' ? ['Completed At' => '2026-09-01'] + $row : $row, $values);
+        $review = new ImportReview($connector, new Presets, $this->make(ReviewFixes::class, ['apply' => $fill, 'choices' => fn (): array => ['open' => [], 'applied' => []]]), $this->make(ReviewTable::class, ['build' => fn (): array => []]), $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]), $this->make(Language::class, ['__' => fn (string $key): string => $key]));
 
         $result = $review->review($rows, $fields, 'tickets', 9, [], '');
 
@@ -773,22 +773,22 @@ final class ImportReviewTest extends TestCase
     {
         $general = [];
         $connector = $this->make(Connector::class, [
-            'parseValues' => fn () => [],
+            'parseValues' => fn (): array => [],
             'reviewProblems' => function () use (&$general) {
                 return ['cells' => [], 'general' => $general, 'fixable' => []];
             },
-            'reviewedValues' => fn () => [],
-            'importedParents' => fn () => [],
-            'newSprints' => fn () => [],
-            'newProjects' => fn () => [],
+            'reviewedValues' => fn (): array => [],
+            'importedParents' => fn (): array => [],
+            'newSprints' => fn (): array => [],
+            'newProjects' => fn (): array => [],
         ]);
         $review = new ImportReview(
             $connector,
             new Presets,
-            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
-            $this->make(ReviewTable::class, ['build' => fn () => []]),
-            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
-            $this->make(Language::class, ['__' => fn (string $key) => 'text of '.$key]),
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn (): array => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn (): array => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]),
+            $this->make(Language::class, ['__' => fn (string $key): string => 'text of '.$key]),
         );
         $rows = [['Title' => 'Order seeds', 'Owner' => 'Sam Rivera']];
         $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline']];
@@ -805,29 +805,29 @@ final class ImportReviewTest extends TestCase
         $parsed = [];
         $lookups = [];
         $connector = $this->make(Connector::class, [
-            'importedBefore' => function (string $source) use (&$lookups) {
+            'importedBefore' => function (string $source) use (&$lookups): array {
                 $lookups[] = $source;
 
                 return [];
             },
-            'parseValues' => function ($fields, $values) use (&$parsed) {
+            'parseValues' => function ($fields, $values) use (&$parsed): array {
                 $parsed = [$fields, $values];
 
                 return [];
             },
-            'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
-            'reviewedValues' => fn () => [],
-            'importedParents' => fn () => [],
-            'newSprints' => fn () => [],
-            'newProjects' => fn () => [],
+            'reviewProblems' => fn (): array => ['cells' => [], 'general' => [], 'fixable' => []],
+            'reviewedValues' => fn (): array => [],
+            'importedParents' => fn (): array => [],
+            'newSprints' => fn (): array => [],
+            'newProjects' => fn (): array => [],
         ]);
         $review = new ImportReview(
             $connector,
             new Presets,
-            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn () => ['open' => [], 'applied' => []]]),
-            $this->make(ReviewTable::class, ['build' => fn () => []]),
-            $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
-            $this->make(Language::class, ['__' => fn (string $key) => $key]),
+            $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn (): array => ['open' => [], 'applied' => []]]),
+            $this->make(ReviewTable::class, ['build' => fn (): array => []]),
+            $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]),
+            $this->make(Language::class, ['__' => fn (string $key): string => $key]),
         );
         $row = ['Card ID' => '6650a1b2c3d4e5f600000001', 'Card Name' => 'Order seeds', 'Card URL' => '', 'Card Description' => '', 'Labels' => 'Spring (green), Urgent (red)', 'Members' => '', 'List Name' => 'Doing', 'Board Name' => 'Garden club'];
 
@@ -864,7 +864,7 @@ final class ImportReviewTest extends TestCase
 
     public function test_monday_subitems_without_an_item_id_go_under_their_item_by_row(): void
     {
-        $row = fn (string $sheetRow, string $name, string $parent = '') => ['Name' => $name, 'Subitems' => '', 'Person' => '', 'Status' => 'Done', 'Group' => 'Spring', 'Board' => 'Garden club', 'Parent item' => $parent, Connector::ROW_KEY => $sheetRow];
+        $row = fn (string $sheetRow, string $name, string $parent = ''): array => ['Name' => $name, 'Subitems' => '', 'Person' => '', 'Status' => 'Done', 'Group' => 'Spring', 'Board' => 'Garden club', 'Parent item' => $parent, Connector::ROW_KEY => $sheetRow];
         $rows = [$row('6', 'Fix the fence'), $row('8', 'Buy posts', 'Fix the fence'), $row('10', 'Order seeds')];
 
         $parsed = [];
@@ -877,7 +877,7 @@ final class ImportReviewTest extends TestCase
 
     public function test_a_monday_subitem_goes_under_the_nearest_item_above_with_its_name(): void
     {
-        $row = fn (string $sheetRow, string $name, string $parent = '') => ['Name' => $name, 'Subitems' => '', 'Group' => 'G', 'Board' => 'B', 'Parent item' => $parent, Connector::ROW_KEY => $sheetRow];
+        $row = fn (string $sheetRow, string $name, string $parent = ''): array => ['Name' => $name, 'Subitems' => '', 'Group' => 'G', 'Board' => 'B', 'Parent item' => $parent, Connector::ROW_KEY => $sheetRow];
         $rows = [$row('4', 'Kickoff'), $row('6', 'Book a room', 'Kickoff'), $row('9', 'Kickoff'), $row('11', 'Kickoff', 'Kickoff')];
 
         $parsed = [];
@@ -890,7 +890,7 @@ final class ImportReviewTest extends TestCase
     public function test_rows_that_share_a_sheet_row_are_not_linked_by_it(): void
     {
         // An assistant's rows, two numbered alike.
-        $row = fn (string $sheetRow, string $name, string $parent = '') => ['Name' => $name, 'Subitems' => '', 'Group' => 'G', 'Board' => 'B', 'Parent item' => $parent, Connector::ROW_KEY => $sheetRow];
+        $row = fn (string $sheetRow, string $name, string $parent = ''): array => ['Name' => $name, 'Subitems' => '', 'Group' => 'G', 'Board' => 'B', 'Parent item' => $parent, Connector::ROW_KEY => $sheetRow];
         $parsed = [];
         $this->plainReview($parsed)->review([$row('3', 'Fix the fence'), $row('3', 'Buy posts', 'Fix the fence')], [['sourceField' => 'Name', 'leantimeField' => 'headline']], 'tickets', 9, [], '');
 

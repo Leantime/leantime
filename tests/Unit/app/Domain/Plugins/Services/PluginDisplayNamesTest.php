@@ -91,7 +91,7 @@ final class PluginDisplayNamesTest extends TestCase
     {
         $folderOf = fn (string $identifier): ?string => $this->make(Plugins::class, [
             'pluginDirectory' => $this->pluginFolder,
-            'getAllPlugins' => fn () => [$this->plugin('acme/note-taker', 'NoteTaker')],
+            'getAllPlugins' => fn (): array => [$this->plugin('acme/note-taker', 'NoteTaker')],
         ])->installedFolder($identifier);
 
         $this->assertSame('NoteTaker', $folderOf('acme_note-taker'));

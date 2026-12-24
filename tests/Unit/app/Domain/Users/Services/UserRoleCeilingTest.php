@@ -55,7 +55,7 @@ final class UserRoleCeilingTest extends TestCase
         $service = $this->construct(UserService::class, [
             $this->make(UserRepository::class, $repoMethods),
             $this->make(LanguageCore::class),
-            $this->make(ProjectRepository::class, ['deleteAllProjectRelations' => fn () => true]),
+            $this->make(ProjectRepository::class, ['deleteAllProjectRelations' => fn (): bool => true]),
             $this->make(ClientRepository::class),
             $this->make(AuthService::class),
             $this->make(Files::class),
@@ -64,13 +64,13 @@ final class UserRoleCeilingTest extends TestCase
             $this->make(ThemeCore::class),
             $this->make(ProjectService::class),
         ], [
-            'sendUserInvite' => fn () => true,
+            'sendUserInvite' => fn (): bool => true,
         ]);
 
         // Capability checks answer from the caller's built-in defaults (clients.view is admin+, so a
         // manager stays in their own client); authorization itself is allowed so the ceiling is what's tested.
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $permissionKey) => in_array(
+            'currentUserCan' => fn (string $permissionKey): bool => in_array(
                 $permissionKey,
                 $grantedKeys ?? DefaultRolePermissions::grantsFor(
                     (string) session('userdata.role'),
@@ -78,7 +78,7 @@ final class UserRoleCeilingTest extends TestCase
                 ),
                 true
             ),
-            'authorize' => fn () => null,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;
@@ -117,7 +117,7 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('manager', clientId: 3);
         $stored = null;
         $service = $this->makeService([
-            'addUser' => function (array $values) use (&$stored) {
+            'addUser' => function (array $values) use (&$stored): string {
                 $stored = $values;
 
                 return '501';
@@ -143,7 +143,7 @@ final class UserRoleCeilingTest extends TestCase
     {
         $storedClientIds = [];
         $repoMethods = [
-            'addUser' => function (array $values) use (&$storedClientIds) {
+            'addUser' => function (array $values) use (&$storedClientIds): string {
                 $storedClientIds[] = $values['clientId'];
 
                 return '502';
@@ -167,7 +167,7 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $stored = null;
         $service = $this->makeService([
-            'addUser' => function (array $values) use (&$stored) {
+            'addUser' => function (array $values) use (&$stored): string {
                 $stored = $values;
 
                 return '77';
@@ -183,7 +183,7 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $stored = null;
         $service = $this->makeService([
-            'addUser' => function (array $values) use (&$stored) {
+            'addUser' => function (array $values) use (&$stored): string {
                 $stored = $values;
 
                 return '78';
@@ -214,7 +214,7 @@ final class UserRoleCeilingTest extends TestCase
     {
         $this->actAs('manager');
         $service = $this->makeService([
-            'usernameExist' => fn () => false,
+            'usernameExist' => fn (): bool => false,
             'addUser' => function (): void {
                 $this->fail('no account may be created');
             },
@@ -232,8 +232,8 @@ final class UserRoleCeilingTest extends TestCase
         $stored = [];
         $this->actAs('manager', clientId: 3);
         $service = $this->makeService([
-            'usernameExist' => fn () => false,
-            'addUser' => function (array $values) use (&$stored) {
+            'usernameExist' => fn (): bool => false,
+            'addUser' => function (array $values) use (&$stored): string {
                 $stored[] = [$values['role'], $values['clientId']];
 
                 return '503';
@@ -253,8 +253,8 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin', clientId: 3);
         $created = 0;
         $repoMethods = [
-            'usernameExist' => fn () => false,
-            'addUser' => function () use (&$created) {
+            'usernameExist' => fn (): bool => false,
+            'addUser' => function () use (&$created): string {
                 $created++;
 
                 return '504';
@@ -264,14 +264,14 @@ final class UserRoleCeilingTest extends TestCase
         // A project that doesn't exist (or can't be seen), 0, junk, or a fraction of a real id: nobody is invited.
         foreach ([[999], [0], ['abc'], [12.9], ['12.9'], ['12e0']] as $projects) {
             $service = $this->makeService($repoMethods);
-            $this->setProjects($service, fn (int $id) => $id === 12 ? ['id' => 12] : false);
+            $this->setProjects($service, fn (int $id): array|bool => $id === 12 ? ['id' => 12] : false);
             $this->assertSame('invite_project_not_found', $service->inviteUser(['user' => 'sam@example.com', 'role' => 'editor', 'projects' => $projects]));
         }
         $this->assertSame(0, $created);
 
         // The screen's "no project" choice is still fine.
         $service = $this->makeService($repoMethods);
-        $this->setProjects($service, fn () => false);
+        $this->setProjects($service, fn (): bool => false);
         $this->assertSame('success', $service->inviteUser(['user' => 'sam@example.com', 'role' => 'editor', 'projects' => ['0']]));
     }
 
@@ -279,18 +279,18 @@ final class UserRoleCeilingTest extends TestCase
     {
         $this->actAs('manager', clientId: 3);
         $service = $this->makeService([
-            'usernameExist' => fn () => false,
+            'usernameExist' => fn (): bool => false,
             'addUser' => fn () => $this->fail('no account may be created'),
         ], grantedKeys: [UsersPermissions::CREATE]);
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $key) => $key === UsersPermissions::CREATE,
+            'currentUserCan' => fn (string $key): bool => $key === UsersPermissions::CREATE,
             'authorize' => function (string $key): void {
                 if ($key !== UsersPermissions::CREATE) {
                     throw new AuthorizationException;
                 }
             },
         ]));
-        $this->setProjects($service, fn (int $id) => ['id' => $id]);
+        $this->setProjects($service, fn (int $id): array => ['id' => $id]);
 
         $this->expectException(AuthorizationException::class);
         $service->inviteUser(['user' => 'sam@example.com', 'role' => 'editor', 'projects' => [12]]);
@@ -300,8 +300,8 @@ final class UserRoleCeilingTest extends TestCase
     {
         (new \ReflectionProperty(UserService::class, 'projectService'))->setValue($service, $this->make(ProjectService::class, [
             'getProject' => $getProject,
-            'editUserProjectRelations' => fn () => true,
-            'deleteAllUserProjectRelations' => fn () => true,
+            'editUserProjectRelations' => fn (): bool => true,
+            'deleteAllUserProjectRelations' => fn (): bool => true,
         ]));
     }
 
@@ -309,7 +309,7 @@ final class UserRoleCeilingTest extends TestCase
     {
         $this->actAs('admin');
         $service = $this->makeService([
-            'getUser' => fn () => ['id' => 1, 'role' => 50],
+            'getUser' => fn (): array => ['id' => 1, 'role' => 50],
             'editUser' => function (): void {
                 $this->fail('an owner account must not be modified by an admin');
             },
@@ -324,7 +324,7 @@ final class UserRoleCeilingTest extends TestCase
     {
         $this->actAs('admin');
         $service = $this->makeService([
-            'getUser' => fn () => ['id' => self::CALLER_ID, 'role' => 40],
+            'getUser' => fn (): array => ['id' => self::CALLER_ID, 'role' => 40],
             'editUser' => function (): void {
                 $this->fail('the promotion must not be stored');
             },
@@ -348,8 +348,8 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $edited = false;
         $service = $this->makeService([
-            'getUser' => fn () => ['id' => 12, 'role' => 20],
-            'editUser' => function () use (&$edited) {
+            'getUser' => fn (): array => ['id' => 12, 'role' => 20],
+            'editUser' => function () use (&$edited): bool {
                 $edited = true;
 
                 return true;
@@ -369,8 +369,8 @@ final class UserRoleCeilingTest extends TestCase
             },
         ]);
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => false,
-            'authorize' => function (): void {
+            'currentUserCan' => fn (): bool => false,
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
         ]));
@@ -407,7 +407,7 @@ final class UserRoleCeilingTest extends TestCase
                 $this->fail('nothing may be imported');
             },
         ]));
-        $service = $this->makeService(['getUserByEmail' => fn () => false]);
+        $service = $this->makeService(['getUserByEmail' => fn (): bool => false]);
 
         $staged = [
             $this->ldapRow('boss@example.com', 50),
@@ -426,7 +426,7 @@ final class UserRoleCeilingTest extends TestCase
                 $this->fail('the owner account must not be modified');
             },
         ]));
-        $service = $this->makeService(['getUserByEmail' => fn () => ['id' => 1, 'role' => 50]]);
+        $service = $this->makeService(['getUserByEmail' => fn (): array => ['id' => 1, 'role' => 50]]);
 
         $staged = [
             $this->ldapRow('owner@example.com', 5),
@@ -447,7 +447,7 @@ final class UserRoleCeilingTest extends TestCase
         ]));
         // Like the real repository: the default lookup only finds active accounts.
         $service = $this->makeService([
-            'getUserByEmail' => fn (string $email, string $status = 'a') => $status === 'a' ? false : ['id' => 1, 'role' => 50, 'status' => ''],
+            'getUserByEmail' => fn (string $email, string $status = 'a'): bool|array => $status === 'a' ? false : ['id' => 1, 'role' => 50, 'status' => ''],
         ]);
 
         $this->expectException(AuthorizationException::class);
@@ -462,13 +462,13 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $imported = null;
         app()->instance(\Leantime\Domain\Ldap\Services\Ldap::class, $this->make(\Leantime\Domain\Ldap\Services\Ldap::class, [
-            'upsertUsers' => function (array $users) use (&$imported) {
+            'upsertUsers' => function (array $users) use (&$imported): bool {
                 $imported = $users;
 
                 return true;
             },
         ]));
-        $service = $this->makeService(['getUserByEmail' => fn () => ['id' => 8, 'role' => 20]]);
+        $service = $this->makeService(['getUserByEmail' => fn (): array => ['id' => 8, 'role' => 20]]);
 
         $service->importSelectedLdapUsers([
             $this->ldapRow('dev@example.com', 40),
@@ -484,7 +484,7 @@ final class UserRoleCeilingTest extends TestCase
             RateLimiter::clear('invites:'.BASE_URL.':user:'.self::CALLER_ID);
             $stored = [];
             $service = $this->makeService([
-                'addUser' => function (array $values) use (&$stored) {
+                'addUser' => function (array $values) use (&$stored): string {
                     $stored[] = $values['source'] ?? '';
 
                     return '9';
@@ -503,7 +503,7 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $stored = null;
         $service = $this->makeService([
-            'addUser' => function (array $values) use (&$stored) {
+            'addUser' => function (array $values) use (&$stored): string {
                 $stored = $values['source'];
 
                 return '9';
@@ -523,13 +523,13 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $imported = null;
         app()->instance(\Leantime\Domain\Ldap\Services\Ldap::class, $this->make(\Leantime\Domain\Ldap\Services\Ldap::class, [
-            'upsertUsers' => function (array $users) use (&$imported) {
+            'upsertUsers' => function (array $users) use (&$imported): bool {
                 $imported = $users;
 
                 return true;
             },
         ]));
-        $service = $this->makeService(['getUserByEmail' => fn () => false]);
+        $service = $this->makeService(['getUserByEmail' => fn (): bool => false]);
 
         $service->importSelectedLdapUsers([
             $this->ldapRow('first@example.com', 20),
@@ -545,8 +545,8 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('admin');
         $deleted = [];
         $repo = [
-            'getUser' => fn () => ['id' => 1, 'role' => 50],
-            'deleteUser' => function ($id) use (&$deleted) {
+            'getUser' => fn (): array => ['id' => 1, 'role' => 50],
+            'deleteUser' => function ($id) use (&$deleted): bool {
                 $deleted[] = $id;
 
                 return true;

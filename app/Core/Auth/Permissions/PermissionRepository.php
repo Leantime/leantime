@@ -72,7 +72,7 @@ class PermissionRepository
         return $this->db->table('zp_roles')
             ->orderBy('level')
             ->get()
-            ->map(fn ($row) => (array) $row)
+            ->map(fn ($row): array => (array) $row)
             ->all();
     }
 
@@ -227,7 +227,7 @@ class PermissionRepository
         return $this->db->table('zp_permissions')
             ->orderBy('permissionKey')
             ->get()
-            ->map(fn ($row) => (array) $row)
+            ->map(fn ($row): array => (array) $row)
             ->all();
     }
 
@@ -343,7 +343,7 @@ class PermissionRepository
                 ->pluck('id')
                 ->all();
 
-            $rows = array_map(fn ($id) => ['roleId' => $roleId, 'permissionId' => $id], $ids);
+            $rows = array_map(fn ($id): array => ['roleId' => $roleId, 'permissionId' => $id], $ids);
 
             if ($rows !== []) {
                 $this->db->table('zp_role_permissions')->insert($rows);

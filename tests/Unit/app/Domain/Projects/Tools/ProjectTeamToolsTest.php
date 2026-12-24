@@ -20,7 +20,7 @@ final class ProjectTeamToolsTest extends TestCase
 
     private function permissions(bool $allowed): PermissionService
     {
-        return $this->make(PermissionService::class, ['currentUserCan' => fn () => $allowed]);
+        return $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => $allowed]);
     }
 
     private function users(array|false $user = ['id' => 2, 'status' => 'a']): UserRepository
@@ -31,19 +31,19 @@ final class ProjectTeamToolsTest extends TestCase
     private function projects(bool $visible, bool $changed): Projects
     {
         return $this->make(Projects::class, [
-            'getProject' => fn () => $visible ? ['id' => 9] : false,
-            'addUserToProject' => fn () => $changed,
-            'removeUserFromProject' => fn () => $changed,
+            'getProject' => fn (): array|bool => $visible ? ['id' => 9] : false,
+            'addUserToProject' => fn (): bool => $changed,
+            'removeUserFromProject' => fn (): bool => $changed,
         ]);
     }
 
     public function test_both_tools_refuse_without_permission(): void
     {
         $projects = $this->make(Projects::class, [
-            'addUserToProject' => function (): void {
+            'addUserToProject' => function (): never {
                 throw new \RuntimeException('must not change the team');
             },
-            'removeUserFromProject' => function (): void {
+            'removeUserFromProject' => function (): never {
                 throw new \RuntimeException('must not change the team');
             },
         ]);
@@ -101,8 +101,8 @@ final class ProjectTeamToolsTest extends TestCase
     public function test_an_inactive_user_is_not_added(): void
     {
         $projects = $this->make(Projects::class, [
-            'getProject' => fn () => ['id' => 9],
-            'addUserToProject' => function (): void {
+            'getProject' => fn (): array => ['id' => 9],
+            'addUserToProject' => function (): never {
                 throw new \RuntimeException('must not change the team');
             },
         ]);

@@ -39,7 +39,7 @@ final class ApiServiceTest extends TestCase
     public function test_get_project_relation_ids_extracts_project_ids(): void
     {
         $projectRepo = $this->make(ProjectRepository::class, [
-            'getUserProjectRelation' => fn () => [
+            'getUserProjectRelation' => fn (): array => [
                 ['projectId' => 5],
                 ['projectId' => 9],
             ],
@@ -56,10 +56,10 @@ final class ApiServiceTest extends TestCase
         $deleteCalled = false;
 
         $userRepo = $this->make(UserRepository::class, [
-            'addUser' => fn () => '77',
+            'addUser' => fn (): string => '77',
         ]);
         $projectRepo = $this->make(ProjectRepository::class, [
-            'editUserProjectRelations' => function ($id, $projects) use (&$editCalledWith) {
+            'editUserProjectRelations' => function ($id, $projects) use (&$editCalledWith): bool {
                 $editCalledWith = [$id, $projects];
 
                 return true;
@@ -85,10 +85,10 @@ final class ApiServiceTest extends TestCase
         $deleteCalledWith = null;
 
         $userRepo = $this->make(UserRepository::class, [
-            'addUser' => fn () => '88',
+            'addUser' => fn (): string => '88',
         ]);
         $projectRepo = $this->make(ProjectRepository::class, [
-            'editUserProjectRelations' => function () use (&$editCalled) {
+            'editUserProjectRelations' => function () use (&$editCalled): bool {
                 $editCalled = true;
 
                 return true;
@@ -110,10 +110,10 @@ final class ApiServiceTest extends TestCase
         $touched = false;
 
         $userRepo = $this->make(UserRepository::class, [
-            'addUser' => fn () => '5',
+            'addUser' => fn (): string => '5',
         ]);
         $projectRepo = $this->make(ProjectRepository::class, [
-            'editUserProjectRelations' => function () use (&$touched) {
+            'editUserProjectRelations' => function () use (&$touched): bool {
                 $touched = true;
 
                 return true;
@@ -133,7 +133,7 @@ final class ApiServiceTest extends TestCase
     public function test_create_api_key_with_projects_returns_false_when_user_not_created(): void
     {
         $userRepo = $this->make(UserRepository::class, [
-            'addUser' => fn () => false,
+            'addUser' => fn (): bool => false,
         ]);
 
         $result = $this->makeService(userRepo: $userRepo)
@@ -148,21 +148,21 @@ final class ApiServiceTest extends TestCase
         $editRelationsCalledWith = null;
 
         $userRepo = $this->make(UserRepository::class, [
-            'getUser' => fn () => [
+            'getUser' => fn (): array => [
                 'firstname' => 'Old',
                 'username' => 'lt_old',
                 'status' => 'i',
                 'role' => '10',
                 'source' => 'api',
             ],
-            'editUser' => function ($values, $id) use (&$editUserCalledWith) {
+            'editUser' => function ($values, $id) use (&$editUserCalledWith): bool {
                 $editUserCalledWith = [$values, $id];
 
                 return true;
             },
         ]);
         $projectRepo = $this->make(ProjectRepository::class, [
-            'editUserProjectRelations' => function ($id, $projects) use (&$editRelationsCalledWith) {
+            'editUserProjectRelations' => function ($id, $projects) use (&$editRelationsCalledWith): bool {
                 $editRelationsCalledWith = [$id, $projects];
 
                 return true;
@@ -188,21 +188,21 @@ final class ApiServiceTest extends TestCase
         $editUserCalledWith = null;
 
         $userRepo = $this->make(UserRepository::class, [
-            'getUser' => fn () => [
+            'getUser' => fn (): array => [
                 'firstname' => 'Old',
                 'username' => 'lt_old',
                 'status' => 'i',
                 'role' => '10',
                 'source' => 'api',
             ],
-            'editUser' => function ($values) use (&$editUserCalledWith) {
+            'editUser' => function ($values) use (&$editUserCalledWith): bool {
                 $editUserCalledWith = $values;
 
                 return true;
             },
         ]);
         $projectRepo = $this->make(ProjectRepository::class, [
-            'deleteAllProjectRelations' => fn () => null,
+            'deleteAllProjectRelations' => fn (): null => null,
         ]);
 
         $this->makeService(userRepo: $userRepo, projectRepo: $projectRepo)
@@ -238,7 +238,7 @@ final class ApiServiceTest extends TestCase
     {
         session(['userdata' => ['id' => 4, 'role' => 'admin']]);
         $userRepo = $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => $id === 1
+            'getUser' => fn ($id): array => $id === 1
                 ? ['firstname' => 'Owner', 'username' => 'owner@example.com', 'status' => 'a', 'role' => '50', 'source' => '']
                 : ['firstname' => 'Key', 'username' => 'lt_key', 'status' => 'a', 'role' => '20', 'source' => 'api'],
             'editUser' => function (): void {
@@ -294,14 +294,14 @@ final class ApiServiceTest extends TestCase
         ];
         $userRepo = $this->make(UserRepository::class, [
             'getUser' => fn ($id) => $rows[$id] ?? false,
-            'deleteUser' => function ($id) use (&$deleted) {
+            'deleteUser' => function ($id) use (&$deleted): bool {
                 $deleted[] = $id;
 
                 return true;
             },
         ]);
         $projectRepo = $this->make(ProjectRepository::class, [
-            'deleteAllProjectRelations' => fn () => null,
+            'deleteAllProjectRelations' => fn (): null => null,
         ]);
         $service = $this->makeService(userRepo: $userRepo, projectRepo: $projectRepo);
 
@@ -322,7 +322,7 @@ final class ApiServiceTest extends TestCase
         session(['userdata' => ['id' => 4, 'role' => 'admin']]);
         $storedSource = null;
         $userRepo = $this->make(UserRepository::class, [
-            'addUser' => function (array $values) use (&$storedSource) {
+            'addUser' => function (array $values) use (&$storedSource): string {
                 $storedSource = $values['source'] ?? null;
 
                 return '31';

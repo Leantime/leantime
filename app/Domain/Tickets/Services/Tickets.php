@@ -517,7 +517,7 @@ class Tickets extends BaseService
         return $this->ticketRepository->withStatusLabelsLock($projectId, function () use ($projectId, $statusId, $showOnBoard, $afterStatusId, $first): array {
             $labels = $this->ticketRepository->getStateLabels($projectId, fresh: true);
 
-            foreach (array_filter([$statusId, $afterStatusId], fn ($id) => $id !== null) as $id) {
+            foreach (array_filter([$statusId, $afterStatusId], fn ($id): bool => $id !== null) as $id) {
                 if (! isset($labels[$id]) || ! is_array($labels[$id])) {
                     $field = $id === $statusId ? 'statusId' : 'afterStatusId';
                     $message = "This project has no status with ID {$id}. getStatusLabels lists its statuses.";
@@ -541,7 +541,7 @@ class Tickets extends BaseService
             }
 
             if ($afterStatusId !== null || $first) {
-                $ids = array_values(array_filter(self::boardOrder($labels), fn ($id) => $id !== $statusId));
+                $ids = array_values(array_filter(self::boardOrder($labels), fn (int $id): bool => $id !== $statusId));
                 $at = $first ? 0 : array_search($afterStatusId, $ids, true) + 1;
                 array_splice($ids, $at, 0, [$statusId]);
 
@@ -592,7 +592,7 @@ class Tickets extends BaseService
     {
         $ids = array_keys(array_diff_key($labels, [-1 => true]));
         $stored = array_flip($ids);
-        usort($ids, fn ($a, $b) => [(int) ($labels[$a]['sortKey'] ?? 0), $stored[$a]] <=> [(int) ($labels[$b]['sortKey'] ?? 0), $stored[$b]]);
+        usort($ids, fn ($a, $b): int => [(int) ($labels[$a]['sortKey'] ?? 0), $stored[$a]] <=> [(int) ($labels[$b]['sortKey'] ?? 0), $stored[$b]]);
 
         return $ids;
     }
@@ -820,7 +820,7 @@ class Tickets extends BaseService
     {
         $searchCriteria = array_filter(
             $searchCriteria,
-            fn ($value, $key) => ! array_key_exists($key, $defaults) || (string) $defaults[$key] !== (string) $value,
+            fn ($value, $key): bool => ! array_key_exists($key, $defaults) || (string) $defaults[$key] !== (string) $value,
             ARRAY_FILTER_USE_BOTH
         );
 
@@ -1852,7 +1852,7 @@ class Tickets extends BaseService
         foreach ($ticketGroups as $bucketKey => &$group) {
             if ($bucketKey === 'no-due-date') {
                 // Sort by creation date (oldest first)
-                usort($group['items'], function ($a, $b) {
+                usort($group['items'], function ($a, $b): int {
                     $dateA = $a['date'] ?? '';
                     $dateB = $b['date'] ?? '';
 
@@ -1860,7 +1860,7 @@ class Tickets extends BaseService
                 });
             } else {
                 // Sort by due date (earliest first)
-                usort($group['items'], function ($a, $b) {
+                usort($group['items'], function ($a, $b): int {
                     $dateA = $a['dateToFinish'] ?? '';
                     $dateB = $b['dateToFinish'] ?? '';
 
@@ -2411,7 +2411,7 @@ class Tickets extends BaseService
             if ($elementParentId === $parentId) {
                 $children = $this->buildTicketTree($elements, $element->id);
                 if ($children) {
-                    usort($children, function ($a, $b) {
+                    usort($children, function ($a, $b): int {
 
                         if ($a->sortIndex > 0 && $b->sortIndex > 0) {
                             return $a->sortIndex > $b->sortIndex ? 1 : -1;
@@ -2844,7 +2844,7 @@ class Tickets extends BaseService
 
         if (is_string($tags)) {
             $tags = explode(',', $tags);
-        } elseif (! is_array($tags) || array_filter($tags, fn ($tag) => ! is_string($tag)) !== []) {
+        } elseif (! is_array($tags) || array_filter($tags, fn ($tag): bool => ! is_string($tag)) !== []) {
             $message = "{$field} must be a comma-separated string or a list of strings.";
 
             throw new ValidationException([$field => [$message]], $message);
@@ -4320,8 +4320,8 @@ class Tickets extends BaseService
         $currentCollaborators = array_map(intval(...), $currentTicket->collaborators ?? []);
 
         $userIds = array_values(array_unique(array_filter(
-            array_map(fn ($userId) => $this->userIdOrFail('collaborators', $userId), $collaboratorIds),
-            fn (int $userId) => $userId > 0,
+            array_map(fn ($userId): int => $this->userIdOrFail('collaborators', $userId), $collaboratorIds),
+            fn (int $userId): bool => $userId > 0,
         )));
         foreach ($userIds as $userId) {
             if (in_array($userId, $currentCollaborators, true)) {
@@ -4813,7 +4813,7 @@ class Tickets extends BaseService
             return [];
         }
         $projectIds = array_values(array_filter(array_map(
-            fn ($p) => (int) ($p['id'] ?? 0),
+            fn ($p): int => (int) ($p['id'] ?? 0),
             $projects
         )));
         if ($projectIds === []) {
@@ -5096,7 +5096,7 @@ class Tickets extends BaseService
      */
     private static function withMilestoneFieldName(array $values): array
     {
-        $keys = array_map(fn ($key): string => strtolower((string) $key), array_keys($values));
+        $keys = array_map(fn (string $key): string => strtolower((string) $key), array_keys($values));
         if (in_array('milestoneid', $keys, true)) {
             return $values;
         }
@@ -6703,10 +6703,10 @@ class Tickets extends BaseService
         $this->authorize(TicketsPermissions::DELETE, (int) $ticket->projectId);
 
         $subtasks = $deleteSubtasks ? $this->getSubtasksDeepestFirst((int) $id) : [];
-        $ticketIds = [(int) $id, ...array_map(fn (array $subtask) => (int) $subtask['id'], $subtasks)];
+        $ticketIds = [(int) $id, ...array_map(fn (array $subtask): int => (int) $subtask['id'], $subtasks)];
         $deleted = [];
 
-        $result = $this->ticketRepository->withLockedTickets($ticketIds, function () use ($id, $ticket, $subtasks, &$deleted) {
+        $result = $this->ticketRepository->withLockedTickets($ticketIds, function () use ($id, $ticket, $subtasks, &$deleted): array|bool {
             $refusal = $this->deleteRefusal((int) $id, (int) $ticket->projectId);
             if ($refusal !== null) {
                 return ['msg' => $refusal, 'type' => 'error'];
@@ -7337,7 +7337,7 @@ class Tickets extends BaseService
         // tickets, milestones and user rosters cannot be pulled from arbitrary projects.
         $childIds = array_values(array_unique(array_filter(
             array_map(intval(...), array_filter($childIds, is_scalar(...))),
-            fn (int $id) => $id > 0 && $this->can(TicketsPermissions::VIEW, $id)
+            fn (int $id): bool => $id > 0 && $this->can(TicketsPermissions::VIEW, $id)
         )));
 
         $searchCriteria = $this->prepareTicketSearchArray($params);
@@ -7351,7 +7351,7 @@ class Tickets extends BaseService
         // project is picked, the board spans every authorized child.
         $requestedProjects = array_values(array_filter(
             array_map(intval(...), explode(',', (string) ($searchCriteria['projects'] ?? ''))),
-            static fn ($id) => $id > 0
+            static fn (int $id): bool => $id > 0
         ));
         $effectiveProjectIds = $requestedProjects !== []
             ? array_values(array_intersect($requestedProjects, $childIds))
@@ -7546,7 +7546,7 @@ class Tickets extends BaseService
                 if ($editorId > 0) {
                     $collaboratorIds = array_values(array_filter(
                         $collaboratorIds,
-                        fn ($userId) => (int) $userId !== $editorId
+                        fn ($userId): bool => (int) $userId !== $editorId
                     ));
                 }
 
@@ -7975,7 +7975,7 @@ class Tickets extends BaseService
         }
 
         // Sort groups by their order
-        uasort($tickets, function ($a, $b) {
+        uasort($tickets, function ($a, $b): int {
             return $a['order'] <=> $b['order'];
         });
 

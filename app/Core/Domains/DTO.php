@@ -15,10 +15,10 @@ abstract class DTO
     {
         $data = Arr::dot($data instanceof Response ? $data->json() : $data);
         $builder = build($this);
-        $propertyAttributes = collect((new \ReflectionClass($this))->getProperties())->mapWithKeys(function ($property) {
+        $propertyAttributes = collect((new \ReflectionClass($this))->getProperties())->mapWithKeys(function ($property): array {
             $property->setAccessible(true);
 
-            return [$property->getName() => collect($property->getAttributes())->mapWithKeys(fn ($attr) => [$attr->getName() => $attr->getArguments()])];
+            return [$property->getName() => collect($property->getAttributes())->mapWithKeys(fn ($attr): array => [$attr->getName() => $attr->getArguments()])];
         })->all();
         $propertyAttributes = Arr::dot($propertyAttributes);
 
@@ -37,7 +37,7 @@ abstract class DTO
             $placement = implode('.', array_filter([$propertyName, ...$propertyPath]));
             $attributes = array_filter(
                 $propertyAttributes,
-                fn ($key) => Str::beforeLast('.', $key) == $placement && Str::afterLast('.', $key) !== 'Map',
+                fn ($key): bool => Str::beforeLast('.', $key) == $placement && Str::afterLast('.', $key) !== 'Map',
                 ARRAY_FILTER_USE_KEY
             );
 

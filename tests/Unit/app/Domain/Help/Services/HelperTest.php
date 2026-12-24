@@ -110,12 +110,12 @@ final class HelperTest extends TestCase
         $seeded = [];
 
         app()->instance(Projects::class, $this->make(Projects::class, [
-            'createProject' => function ($values) use (&$created) {
+            'createProject' => function ($values) use (&$created): int {
                 $created[] = $values;
 
                 return 42;
             },
-            'changeCurrentSessionProject' => function ($id) use (&$current) {
+            'changeCurrentSessionProject' => function ($id) use (&$current): bool {
                 $current = $id;
 
                 return true;
@@ -139,7 +139,7 @@ final class HelperTest extends TestCase
         ]));
 
         $settings = $this->make(Setting::class, [
-            'saveSetting' => function ($key, $value) use (&$saved) {
+            'saveSetting' => function ($key, $value) use (&$saved): bool {
                 $saved[$key] = $value;
 
                 return true;

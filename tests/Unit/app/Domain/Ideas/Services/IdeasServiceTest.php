@@ -70,26 +70,26 @@ final class IdeasServiceTest extends TestCase
     private function ideaRepoInProject9(array $overrides = []): IdeasRepository
     {
         return $this->make(IdeasRepository::class, array_merge([
-            'getSingleCanvas' => fn () => [['id' => 3, 'projectId' => 9, 'title' => 'Board']],
-            'getSingleCanvasItem' => fn () => ['id' => 5, 'canvasId' => 3, 'box' => 'idea'],
+            'getSingleCanvas' => fn (): array => [['id' => 3, 'projectId' => 9, 'title' => 'Board']],
+            'getSingleCanvasItem' => fn (): array => ['id' => 5, 'canvasId' => 3, 'box' => 'idea'],
         ], $overrides));
     }
 
     private function allowingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => fn () => null,
-            'currentUserCan' => fn () => true,
+            'authorize' => fn (): null => null,
+            'currentUserCan' => fn (): bool => true,
         ]);
     }
 
     private function denyingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
-            'currentUserCan' => fn () => false,
+            'currentUserCan' => fn (): bool => false,
         ]);
     }
 
@@ -101,7 +101,7 @@ final class IdeasServiceTest extends TestCase
     {
         $stored = [];
         $repo = $this->ideaRepoInProject9([
-            'addCanvasItem' => function (array $item) use (&$stored) {
+            'addCanvasItem' => function (array $item) use (&$stored): string {
                 $stored[] = $item['data'];
 
                 return '77';
@@ -110,7 +110,7 @@ final class IdeasServiceTest extends TestCase
         $service = $this->makeService(
             ideasRepo: $repo,
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
-            projects: $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]),
+            projects: $this->make(ProjectService::class, ['notifyProjectUsers' => fn (): null => null]),
         );
 
         $service->createIdeaItem(['canvasId' => 3, 'box' => 'idea', 'description' => 'Newsletter', 'status' => '', 'data' => "Monthly.\n- short\n- useful"], 9, self::SESSION_USER);
@@ -138,7 +138,7 @@ final class IdeasServiceTest extends TestCase
     public function test_get_idea_item_normalizes_zero_box_to_idea(): void
     {
         $repo = $this->ideaRepoInProject9([
-            'getSingleCanvasItem' => fn () => ['id' => 5, 'box' => '0', 'canvasId' => 3, 'description' => 'x'],
+            'getSingleCanvasItem' => fn (): array => ['id' => 5, 'box' => '0', 'canvasId' => 3, 'description' => 'x'],
         ]);
 
         $item = $this->makeService(ideasRepo: $repo)->getIdeaItem(5);
@@ -150,7 +150,7 @@ final class IdeasServiceTest extends TestCase
     public function test_get_idea_item_keeps_non_zero_box(): void
     {
         $repo = $this->ideaRepoInProject9([
-            'getSingleCanvasItem' => fn () => ['id' => 7, 'box' => 'prototype', 'canvasId' => 3],
+            'getSingleCanvasItem' => fn (): array => ['id' => 7, 'box' => 'prototype', 'canvasId' => 3],
         ]);
 
         $this->assertSame('prototype', $this->makeService(ideasRepo: $repo)->getIdeaItem(7)['box']);
@@ -166,7 +166,7 @@ final class IdeasServiceTest extends TestCase
     {
         $addCalls = 0;
         $repo = $this->make(IdeasRepository::class, [
-            'addCanvas' => function () use (&$addCalls) {
+            'addCanvas' => function () use (&$addCalls): string {
                 $addCalls++;
 
                 return '99';
@@ -179,29 +179,29 @@ final class IdeasServiceTest extends TestCase
 
     public function test_ensure_board_exists_creates_default_when_none(): void
     {
-        $repo = $this->make(IdeasRepository::class, ['addCanvas' => fn () => '99']);
-        $language = $this->make(LanguageCore::class, ['__' => fn () => 'Board']);
+        $repo = $this->make(IdeasRepository::class, ['addCanvas' => fn (): string => '99']);
+        $language = $this->make(LanguageCore::class, ['__' => fn (): string => 'Board']);
 
         $this->assertSame(99, $this->makeService(ideasRepo: $repo, language: $language)->ensureBoardExists(1, 2, []));
     }
 
     public function test_get_all_boards_normalizes_false_to_empty_array(): void
     {
-        $repo = $this->make(IdeasRepository::class, ['getAllCanvas' => fn () => false]);
+        $repo = $this->make(IdeasRepository::class, ['getAllCanvas' => fn (): bool => false]);
 
         $this->assertSame([], $this->makeService(ideasRepo: $repo)->getAllBoards(1));
     }
 
     public function test_get_board_items_normalizes_false_to_empty_array(): void
     {
-        $repo = $this->ideaRepoInProject9(['getCanvasItemsById' => fn () => false]);
+        $repo = $this->ideaRepoInProject9(['getCanvasItemsById' => fn (): bool => false]);
 
         $this->assertSame([], $this->makeService(ideasRepo: $repo)->getBoardItems(3));
     }
 
     public function test_get_board_title_returns_empty_when_not_found(): void
     {
-        $repo = $this->make(IdeasRepository::class, ['getSingleCanvas' => fn () => false]);
+        $repo = $this->make(IdeasRepository::class, ['getSingleCanvas' => fn (): bool => false]);
 
         $this->assertSame('', $this->makeService(ideasRepo: $repo)->getBoardTitle(123));
     }
@@ -209,7 +209,7 @@ final class IdeasServiceTest extends TestCase
     public function test_get_board_title_returns_first_row_title(): void
     {
         $repo = $this->make(IdeasRepository::class, [
-            'getSingleCanvas' => fn () => [['id' => 1, 'title' => 'My Board', 'projectId' => 9]],
+            'getSingleCanvas' => fn (): array => [['id' => 1, 'title' => 'My Board', 'projectId' => 9]],
         ]);
 
         $this->assertSame('My Board', $this->makeService(ideasRepo: $repo)->getBoardTitle(1));
@@ -252,7 +252,7 @@ final class IdeasServiceTest extends TestCase
 
     public function test_patch_idea_item_allowed_with_edit(): void
     {
-        $repo = $this->ideaRepoInProject9(['patchCanvasItem' => fn () => true]);
+        $repo = $this->ideaRepoInProject9(['patchCanvasItem' => fn (): bool => true]);
 
         $this->assertTrue($this->makeService(ideasRepo: $repo)->patchIdeaItem(5, ['box' => 'implemented']));
     }
@@ -260,7 +260,7 @@ final class IdeasServiceTest extends TestCase
     public function test_a_patched_idea_keeps_line_breaks_and_lists(): void
     {
         $patched = [];
-        $repo = $this->ideaRepoInProject9(['patchCanvasItem' => function (int $id, array $params) use (&$patched) {
+        $repo = $this->ideaRepoInProject9(['patchCanvasItem' => function (int $id, array $params) use (&$patched): bool {
             $patched[] = $params;
 
             return true;
@@ -276,8 +276,8 @@ final class IdeasServiceTest extends TestCase
 
     public function test_a_board_needs_a_project_that_exists(): void
     {
-        $repo = $this->make(IdeasRepository::class, ['addCanvas' => fn () => throw new \LogicException('must not write')]);
-        $projects = $this->make(ProjectService::class, ['getProject' => fn () => false]);
+        $repo = $this->make(IdeasRepository::class, ['addCanvas' => fn (): never => throw new \LogicException('must not write')]);
+        $projects = $this->make(ProjectService::class, ['getProject' => fn (): bool => false]);
 
         $this->expectException(ValidationException::class);
         $this->makeService(ideasRepo: $repo, projects: $projects)->createBoard('Party inspiration', 999, self::SESSION_USER);
@@ -296,7 +296,7 @@ final class IdeasServiceTest extends TestCase
 
                 return true;
             },
-            'addCanvasItem' => fn () => throw new \LogicException('must not write'),
+            'addCanvasItem' => fn (): never => throw new \LogicException('must not write'),
             'getStageNames' => fn () => self::STAGE_NAMES,
         ]);
         $service = $this->makeService(ideasRepo: $repo);
@@ -340,7 +340,7 @@ final class IdeasServiceTest extends TestCase
                 return '41';
             },
         ]);
-        $service = $this->makeService(ideasRepo: $repo, projects: $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]));
+        $service = $this->makeService(ideasRepo: $repo, projects: $this->make(ProjectService::class, ['notifyProjectUsers' => fn (): null => null]));
 
         $service->patchIdeaItem(5, ['box' => ' board REVIEW ']);
         $service->patchIdeaItem(5, ['box' => 'Implemented']);
@@ -381,7 +381,7 @@ final class IdeasServiceTest extends TestCase
     public function test_ideas_carry_the_name_their_column_shows(): void
     {
         $repo = $this->ideaRepoInProject9([
-            'getCanvasItemsById' => fn () => [['id' => 41, 'box' => 'validation'], ['id' => 42, 'box' => '0']],
+            'getCanvasItemsById' => fn (): array => [['id' => 41, 'box' => 'validation'], ['id' => 42, 'box' => '0']],
             'getStageNames' => fn (int $projectId) => $projectId === 9 ? self::STAGE_NAMES : [],
         ]);
 
@@ -406,7 +406,7 @@ final class IdeasServiceTest extends TestCase
     {
         $patched = false;
         $repo = $this->make(IdeasRepository::class, [
-            'getSingleCanvasItem' => fn () => false,
+            'getSingleCanvasItem' => fn (): bool => false,
             'patchCanvasItem' => function () use (&$patched): bool {
                 $patched = true;
 
@@ -422,7 +422,7 @@ final class IdeasServiceTest extends TestCase
     {
         $edited = false;
         $repo = $this->make(IdeasRepository::class, [
-            'getSingleCanvasItem' => fn () => false,
+            'getSingleCanvasItem' => fn (): bool => false,
             'editCanvasItem' => function () use (&$edited): void {
                 $edited = true;
             },
@@ -451,16 +451,16 @@ final class IdeasServiceTest extends TestCase
         session(['currentProject' => 4]);
         $quickAdded = null;
         $tickets = $this->make(TicketService::class, [
-            'quickAddMilestone' => function (array $milestone) use (&$quickAdded) {
+            'quickAddMilestone' => function (array $milestone) use (&$quickAdded): int {
                 $quickAdded = $milestone;
 
                 return 77;
             },
         ]);
         $service = new IdeaService(
-            $this->ideaRepoInProject9(['editCanvasItem' => fn () => null]),
+            $this->ideaRepoInProject9(['editCanvasItem' => fn (): null => null]),
             $this->make(CommentRepository::class),
-            $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]),
+            $this->make(ProjectService::class, ['notifyProjectUsers' => fn (): null => null]),
             $tickets,
             $this->make(LanguageCore::class),
             $this->allModulesOn(),
@@ -477,14 +477,14 @@ final class IdeasServiceTest extends TestCase
         // A strategy or program refuses the new milestone (#4015); the person's edits still save.
         $saved = null;
         $tickets = $this->make(TicketService::class, [
-            'quickAddMilestone' => fn () => throw new ValidationException(['projectId' => ['refused']], 'refused'),
+            'quickAddMilestone' => fn (): never => throw new ValidationException(['projectId' => ['refused']], 'refused'),
         ]);
         $service = new IdeaService(
-            $this->ideaRepoInProject9(['editCanvasItem' => function ($item) use (&$saved) {
+            $this->ideaRepoInProject9(['editCanvasItem' => function ($item) use (&$saved): void {
                 $saved = $item;
             }]),
             $this->make(CommentRepository::class),
-            $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]),
+            $this->make(ProjectService::class, ['notifyProjectUsers' => fn (): null => null]),
             $tickets,
             $this->make(LanguageCore::class),
             $this->allModulesOn(),
@@ -509,7 +509,7 @@ final class IdeasServiceTest extends TestCase
                 $edited[] = $item['data'];
             }]),
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
-            projects: $this->make(ProjectService::class, ['notifyProjectUsers' => fn () => null]),
+            projects: $this->make(ProjectService::class, ['notifyProjectUsers' => fn (): null => null]),
         );
         $update = fn (string $data) => $service->updateIdeaItem(['itemId' => 5, 'box' => 'idea', 'description' => 'x', 'status' => 'idea', 'data' => $data, 'tags' => '', 'canvasId' => 3, 'milestoneId' => ''], 9, self::SESSION_USER);
 
@@ -529,10 +529,10 @@ final class IdeasServiceTest extends TestCase
         $sent = null;
         $service = $this->makeService(
             ideasRepo: $this->ideaRepoInProject9([
-                'getSingleCanvasItem' => fn () => ['id' => 5, 'canvasId' => 3, 'box' => 'idea', 'author' => 8],
+                'getSingleCanvasItem' => fn (): array => ['id' => 5, 'canvasId' => 3, 'box' => 'idea', 'author' => 8],
             ]),
-            commentsRepo: $this->make(CommentRepository::class, ['addComment' => fn () => '41']),
-            language: $this->make(LanguageCore::class, ['__' => fn ($key) => '%s '.$key]),
+            commentsRepo: $this->make(CommentRepository::class, ['addComment' => fn (): string => '41']),
+            language: $this->make(LanguageCore::class, ['__' => fn ($key): string => '%s '.$key]),
             projects: $this->make(ProjectService::class, [
                 'notifyProjectUsers' => function ($notification) use (&$sent): void {
                     $sent = $notification;
@@ -576,8 +576,8 @@ final class IdeasServiceTest extends TestCase
     {
         $updated = false;
         $repo = $this->make(IdeasRepository::class, [
-            'getSingleCanvas' => fn () => [],
-            'updateCanvas' => function () use (&$updated) {
+            'getSingleCanvas' => fn (): array => [],
+            'updateCanvas' => function () use (&$updated): int {
                 $updated = true;
 
                 return 1;
@@ -591,7 +591,7 @@ final class IdeasServiceTest extends TestCase
     public function test_delete_canvas_is_denied_and_does_not_delete(): void
     {
         $repo = $this->ideaRepoInProject9([
-            'deleteCanvas' => function (): void {
+            'deleteCanvas' => function (): never {
                 throw new \RuntimeException('delete must not run when denied');
             },
         ]);
@@ -605,7 +605,7 @@ final class IdeasServiceTest extends TestCase
     public function test_delete_canvas_item_is_denied_and_does_not_delete(): void
     {
         $repo = $this->ideaRepoInProject9([
-            'delCanvasItem' => function (): void {
+            'delCanvasItem' => function (): never {
                 throw new \RuntimeException('delete must not run when denied');
             },
         ]);
@@ -638,7 +638,7 @@ final class IdeasServiceTest extends TestCase
 
     public function test_bulk_update_status_rejects_batch_when_cannot_edit(): void
     {
-        $repo = $this->ideaRepoInProject9(['bulkUpdateIdeaStatus' => fn () => true]);
+        $repo = $this->ideaRepoInProject9(['bulkUpdateIdeaStatus' => fn (): bool => true]);
         $service = $this->makeService(ideasRepo: $repo, perms: $this->denyingPermissions());
 
         $this->assertFalse($service->bulkUpdateStatus(['done' => 'item[]=5']));
@@ -652,7 +652,7 @@ final class IdeasServiceTest extends TestCase
     {
         $deleted = null;
         $commentsRepo = $this->make(CommentRepository::class, [
-            'getComment' => fn () => ['id' => 1, 'userId' => self::SESSION_USER, 'moduleId' => 5],
+            'getComment' => fn (): array => ['id' => 1, 'userId' => self::SESSION_USER, 'moduleId' => 5],
             'deleteComment' => function ($id) use (&$deleted): bool {
                 $deleted = $id;
 
@@ -670,7 +670,7 @@ final class IdeasServiceTest extends TestCase
     public function test_remove_idea_comment_denies_non_author_without_moderation(): void
     {
         $commentsRepo = $this->make(CommentRepository::class, [
-            'getComment' => fn () => ['id' => 1, 'userId' => 7, 'moduleId' => 5],
+            'getComment' => fn (): array => ['id' => 1, 'userId' => 7, 'moduleId' => 5],
             'deleteComment' => function (): bool {
                 throw new \RuntimeException('delete must not run when moderation is denied');
             },
@@ -690,9 +690,9 @@ final class IdeasServiceTest extends TestCase
     public function test_get_idea_comments_fails_closed_for_non_idea_entity(): void
     {
         $fetched = false;
-        $repo = $this->make(IdeasRepository::class, ['getSingleCanvasItem' => fn () => false]);
+        $repo = $this->make(IdeasRepository::class, ['getSingleCanvasItem' => fn (): bool => false]);
         $commentsRepo = $this->make(CommentRepository::class, [
-            'getComments' => function () use (&$fetched) {
+            'getComments' => function () use (&$fetched): array {
                 $fetched = true;
 
                 return [];
@@ -709,8 +709,8 @@ final class IdeasServiceTest extends TestCase
     {
         $created = false;
         $repo = $this->make(IdeasRepository::class, [
-            'getSingleCanvas' => fn () => [], // canvasId is not an idea board
-            'addCanvasItem' => function () use (&$created) {
+            'getSingleCanvas' => fn (): array => [], // canvasId is not an idea board
+            'addCanvasItem' => function () use (&$created): string {
                 $created = true;
 
                 return '1';
@@ -725,9 +725,9 @@ final class IdeasServiceTest extends TestCase
     public function test_add_idea_comment_fails_closed_for_non_idea_item(): void
     {
         $added = false;
-        $repo = $this->make(IdeasRepository::class, ['getSingleCanvasItem' => fn () => false]);
+        $repo = $this->make(IdeasRepository::class, ['getSingleCanvasItem' => fn (): bool => false]);
         $commentsRepo = $this->make(CommentRepository::class, [
-            'addComment' => function () use (&$added) {
+            'addComment' => function () use (&$added): string {
                 $added = true;
 
                 return '1';
@@ -749,7 +749,7 @@ final class IdeasServiceTest extends TestCase
         $writtenAuthor = null;
         $notifiedProject = null;
         $commentsRepo = $this->make(CommentRepository::class, [
-            'addComment' => function ($values) use (&$writtenAuthor) {
+            'addComment' => function ($values) use (&$writtenAuthor): string {
                 $writtenAuthor = $values['userId'];
 
                 return '7';
@@ -771,9 +771,9 @@ final class IdeasServiceTest extends TestCase
     public function test_remove_idea_comment_fails_closed_for_non_author_non_idea_comment(): void
     {
         $deleted = false;
-        $repo = $this->make(IdeasRepository::class, ['getSingleCanvasItem' => fn () => false]);
+        $repo = $this->make(IdeasRepository::class, ['getSingleCanvasItem' => fn (): bool => false]);
         $commentsRepo = $this->make(CommentRepository::class, [
-            'getComment' => fn () => ['id' => 1, 'userId' => 7, 'moduleId' => 999],
+            'getComment' => fn (): array => ['id' => 1, 'userId' => 7, 'moduleId' => 999],
             'deleteComment' => function () use (&$deleted): bool {
                 $deleted = true;
 
@@ -820,9 +820,9 @@ final class IdeasServiceTest extends TestCase
         // Item lives in project 9 (board 3); the edit's canvasId points at board 99 in project 7.
         // The user may edit project 9 but NOT project 7 -> the relocation is denied before the write.
         $repo = $this->make(IdeasRepository::class, [
-            'getSingleCanvasItem' => fn () => ['id' => 5, 'canvasId' => 3, 'box' => 'idea'],
-            'getSingleCanvas' => fn ($id) => $id === 99 ? [['projectId' => 7]] : [['projectId' => 9]],
-            'editCanvasItem' => function (): void {
+            'getSingleCanvasItem' => fn (): array => ['id' => 5, 'canvasId' => 3, 'box' => 'idea'],
+            'getSingleCanvas' => fn ($id): array => $id === 99 ? [['projectId' => 7]] : [['projectId' => 9]],
+            'editCanvasItem' => function (): never {
                 throw new \RuntimeException('relocation must be blocked before the write');
             },
         ]);
@@ -832,7 +832,7 @@ final class IdeasServiceTest extends TestCase
                     throw new AuthorizationException;
                 }
             },
-            'currentUserCan' => fn () => true,
+            'currentUserCan' => fn (): bool => true,
         ]);
         $service = $this->makeService(ideasRepo: $repo, perms: $perms);
 
@@ -845,8 +845,8 @@ final class IdeasServiceTest extends TestCase
     {
         $edited = false;
         $repo = $this->make(IdeasRepository::class, [
-            'getSingleCanvasItem' => fn () => ['id' => 5, 'canvasId' => 3, 'box' => 'idea'],
-            'getSingleCanvas' => fn ($id) => $id === 3 ? [['projectId' => 9]] : [], // target 99 -> not an idea board
+            'getSingleCanvasItem' => fn (): array => ['id' => 5, 'canvasId' => 3, 'box' => 'idea'],
+            'getSingleCanvas' => fn ($id): array => $id === 3 ? [['projectId' => 9]] : [], // target 99 -> not an idea board
             'editCanvasItem' => function () use (&$edited): void {
                 $edited = true;
             },
@@ -868,7 +868,7 @@ final class IdeasServiceTest extends TestCase
         ]);
 
         $repo = $this->make(IdeasRepository::class, [
-            'getAllIdeas' => fn () => [
+            'getAllIdeas' => fn (): array => [
                 ['id' => 1, 'projectId' => 5, 'created' => null, 'modified' => '2026-10-17 10:00:00'],
                 ['id' => 2, 'projectId' => 6, 'created' => null, 'modified' => '2026-10-17 10:00:00'],
             ],

@@ -53,7 +53,7 @@ final class ShowCommentTest extends TestCase
             },
         ]));
         app()->instance(CommentService::class, $this->make(CommentService::class, [
-            'addComment' => function ($values, $module, $entityId, $entity) {
+            'addComment' => function ($values, $module, $entityId, $entity): int {
                 $this->comments[] = [$module, $entityId, $entity];
 
                 return 1;
@@ -83,7 +83,7 @@ final class ShowCommentTest extends TestCase
         $article->id = 42;
         $article->projectId = 9;
 
-        $this->postComment(fn (int $id) => $id === 42 ? $article : false);
+        $this->postComment(fn (int $id): Article|bool => $id === 42 ? $article : false);
 
         $this->assertCount(1, $this->comments);
         $this->assertSame(['article', 42], [$this->comments[0][0], $this->comments[0][1]]);
@@ -109,7 +109,7 @@ final class ShowCommentTest extends TestCase
         $article = new Article;
         $article->id = 42;
         $article->projectId = 9;
-        $this->postComment(fn () => $article, ['delComment' => '17']);
+        $this->postComment(fn (): Article => $article, ['delComment' => '17']);
         $this->assertSame([17], $this->deleted);
     }
 }

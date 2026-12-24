@@ -68,11 +68,11 @@ namespace Unit\app\Core\Support {
                 $this->dnsLookups[] = $hostname;
 
                 if ($type === DNS_A) {
-                    return array_map(fn (string $ip) => ['host' => $hostname, 'type' => 'A', 'ip' => $ip], $records[$hostname]['A'] ?? []);
+                    return array_map(fn (string $ip): array => ['host' => $hostname, 'type' => 'A', 'ip' => $ip], $records[$hostname]['A'] ?? []);
                 }
 
                 if ($type === DNS_AAAA) {
-                    return array_map(fn (string $ip) => ['host' => $hostname, 'type' => 'AAAA', 'ipv6' => $ip], $records[$hostname]['AAAA'] ?? []);
+                    return array_map(fn (string $ip): array => ['host' => $hostname, 'type' => 'AAAA', 'ipv6' => $ip], $records[$hostname]['AAAA'] ?? []);
                 }
 
                 return [];

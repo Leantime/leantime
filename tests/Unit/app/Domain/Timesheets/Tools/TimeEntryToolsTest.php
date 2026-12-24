@@ -34,7 +34,7 @@ final class TimeEntryToolsTest extends TestCase
     public function test_entries_show_their_ids_and_whether_they_are_invoiced(): void
     {
         $calls = [];
-        $tool = new GetTimeEntriesTool($this->make(Timesheets::class, ['getAll' => function ($dateFrom, $dateTo, $projectId = -1, $kind = 'all', $userId = null, $invEmpl = '-1', $invComp = '-1', $ticketFilter = '-1', $paid = '-1') use (&$calls) {
+        $tool = new GetTimeEntriesTool($this->make(Timesheets::class, ['getAll' => function ($dateFrom, $dateTo, $projectId = -1, $kind = 'all', $userId = null, $invEmpl = '-1', $invComp = '-1', $ticketFilter = '-1', $paid = '-1') use (&$calls): array {
             $calls[] = compact('projectId', 'userId', 'invEmpl', 'paid');
 
             return [$this->entry(7, 2.5, 0), $this->entry(8, 1, 1, 1)];
@@ -61,7 +61,7 @@ final class TimeEntryToolsTest extends TestCase
 
     public function test_everyones_entries_need_the_right_to_manage_timesheets(): void
     {
-        $tool = new GetTimeEntriesTool($this->make(Timesheets::class, ['getAll' => fn () => throw new AuthorizationException('You don\'t have permission to do this.')]));
+        $tool = new GetTimeEntriesTool($this->make(Timesheets::class, ['getAll' => fn (): never => throw new AuthorizationException('You don\'t have permission to do this.')]));
 
         $response = $tool->handle(new Request(['dateFrom' => '2026-12-01', 'dateTo' => '2026-12-31', 'everyone' => true]));
         $this->assertTrue($response->isError());
@@ -70,7 +70,7 @@ final class TimeEntryToolsTest extends TestCase
     public function test_edit_passes_only_the_given_fields_and_returns_the_services_refusal(): void
     {
         $calls = [];
-        $tool = new EditTimeEntryTool($this->make(Timesheets::class, ['patchTime' => function (int $id, array $params) use (&$calls) {
+        $tool = new EditTimeEntryTool($this->make(Timesheets::class, ['patchTime' => function (int $id, array $params) use (&$calls): bool {
             $calls[] = [$id, $params];
             if ($id === 51) {
                 throw new ValidationException(['id' => ['This time entry is invoiced or paid, so it stays as it is.']], 'This time entry is invoiced or paid, so it stays as it is.');
@@ -89,7 +89,7 @@ final class TimeEntryToolsTest extends TestCase
     public function test_delete_needs_confirm_and_keeps_invoiced_entries(): void
     {
         $calls = [];
-        $tool = new DeleteTimeEntryTool($this->make(Timesheets::class, ['deleteTime' => function (int $id, bool $keepInvoiced = false) use (&$calls) {
+        $tool = new DeleteTimeEntryTool($this->make(Timesheets::class, ['deleteTime' => function (int $id, bool $keepInvoiced = false) use (&$calls): bool {
             $calls[] = [$id, $keepInvoiced];
 
             return $id === 50;
@@ -106,7 +106,7 @@ final class TimeEntryToolsTest extends TestCase
     public function test_mark_invoiced_reports_what_happened(): void
     {
         $calls = [];
-        $tool = new MarkTimeInvoicedTool($this->make(Timesheets::class, ['markInvoiced' => function (array $ids, bool $paid = false) use (&$calls) {
+        $tool = new MarkTimeInvoicedTool($this->make(Timesheets::class, ['markInvoiced' => function (array $ids, bool $paid = false) use (&$calls): array {
             $calls[] = [$ids, $paid];
 
             return ['invoiced' => 1, 'paid' => $paid ? 2 : 0, 'alreadyInvoiced' => 1, 'unknown' => [99]];
@@ -133,7 +133,7 @@ final class TimeEntryToolsTest extends TestCase
 
         try {
             $window = [];
-            $tool = new GetTimeEntriesTool($this->make(Timesheets::class, ['getAll' => function ($dateFrom, $dateTo) use (&$window) {
+            $tool = new GetTimeEntriesTool($this->make(Timesheets::class, ['getAll' => function ($dateFrom, $dateTo) use (&$window): array {
                 $window = [$dateFrom->format('Y-m-d H:i:s e'), $dateTo->format('Y-m-d H:i:s e')];
 
                 return [];
@@ -157,7 +157,7 @@ final class TimeEntryToolsTest extends TestCase
 
     public function test_descriptions_state_facts_without_naming_tools(): void
     {
-        $service = $this->make(Timesheets::class, ['getLoggableHourTypes' => fn () => ['GENERAL_BILLABLE' => 'label.general_billable']]);
+        $service = $this->make(Timesheets::class, ['getLoggableHourTypes' => fn (): array => ['GENERAL_BILLABLE' => 'label.general_billable']]);
         foreach ([GetTimeEntriesTool::class, EditTimeEntryTool::class, DeleteTimeEntryTool::class, MarkTimeInvoicedTool::class] as $class) {
             $tool = new $class($service);
             $text = $tool->description().' '.json_encode($tool->toArray()['inputSchema']);

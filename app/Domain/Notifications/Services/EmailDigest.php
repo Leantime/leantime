@@ -294,9 +294,9 @@ class EmailDigest
         }
 
         foreach ($groups as &$group) {
-            usort($group['rows'], fn (array $a, array $b) => strcmp((string) $a['thedate'], (string) $b['thedate']));
+            usort($group['rows'], fn (array $a, array $b): int => strcmp((string) $a['thedate'], (string) $b['thedate']));
             $lastKept = null;
-            $group['rows'] = array_values(array_filter($group['rows'], function (array $row) use (&$lastKept) {
+            $group['rows'] = array_values(array_filter($group['rows'], function (array $row) use (&$lastKept): bool {
                 if ($row['summary'] === null) {
                     return true;
                 }
@@ -315,7 +315,7 @@ class EmailDigest
         }
         unset($group);
 
-        uasort($groups, fn (array $a, array $b) => strcmp($b['latest'], $a['latest']));
+        uasort($groups, fn (array $a, array $b): int => strcmp($b['latest'], $a['latest']));
 
         return array_values($groups);
     }

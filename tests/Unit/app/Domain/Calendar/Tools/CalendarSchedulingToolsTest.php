@@ -47,14 +47,14 @@ final class CalendarSchedulingToolsTest extends TestCase
             'addSubtask' => function () use (&$nextId) {
                 return $nextId++;
             },
-            'patch' => function ($id, array $values) {
+            'patch' => function ($id, array $values): bool {
                 $this->patches[] = [$id, $values['editFrom']];
 
                 return true;
             },
         ]);
 
-        $calendar = $this->calendar(fn (array $items) => [
+        $calendar = $this->calendar(fn (array $items): array => [
             'scheduled' => [
                 $items[0] + ['dateFrom' => '2026-12-12T09:00:00-08:00', 'dateTo' => '2026-12-12T10:00:00-08:00'],
                 $items[1] + ['dateFrom' => '2026-12-12T10:00:00-08:00', 'dateTo' => '2026-12-12T11:30:00-08:00'],
@@ -73,7 +73,7 @@ final class CalendarSchedulingToolsTest extends TestCase
         ]))->content();
 
         $this->assertTrue($this->planned[0]['keepOrder']);
-        $this->assertSame([[0, 60], [1, 90], [2, 120]], array_map(fn ($i) => [$i['step'], $i['duration']], $this->planned[0]['items']));
+        $this->assertSame([[0, 60], [1, 90], [2, 120]], array_map(fn (array $i): array => [$i['step'], $i['duration']], $this->planned[0]['items']));
         $this->assertSame([[100, '2026-12-12T09:00:00-08:00'], [101, '2026-12-12T10:00:00-08:00']], $this->patches);
         $this->assertStringContainsString('Not scheduled', $text);
         $this->assertStringContainsString('102', $text);
@@ -90,7 +90,7 @@ final class CalendarSchedulingToolsTest extends TestCase
                 return 100 + $created++;
             },
         ]);
-        $calendar = $this->calendar(fn () => throw new AuthorizationException);
+        $calendar = $this->calendar(fn (): never => throw new AuthorizationException);
 
         try {
             (new BreakdownTaskTool($calendar, $tickets))->handle(new Request([
@@ -111,9 +111,9 @@ final class CalendarSchedulingToolsTest extends TestCase
             'getTicket' => fn () => $this->make(TicketModel::class, ['id' => 7, 'projectId' => 12]),
             // The first step has no title, so quick add refuses it.
             'addSubtask' => fn ($parentId, $values) => $values['headline'] === '' ? throw new ValidationException(['headline' => ['Headline Missing']], 'Headline Missing') : $nextId++,
-            'patch' => fn () => true,
+            'patch' => fn (): bool => true,
         ]);
-        $calendar = $this->calendar(fn (array $items) => ['scheduled' => array_map(fn ($i) => $i + ['dateFrom' => '2026-12-12T09:00:00-08:00', 'dateTo' => '2026-12-12T09:30:00-08:00'], $items), 'unscheduled' => []]);
+        $calendar = $this->calendar(fn (array $items): array => ['scheduled' => array_map(fn ($i) => $i + ['dateFrom' => '2026-12-12T09:00:00-08:00', 'dateTo' => '2026-12-12T09:30:00-08:00'], $items), 'unscheduled' => []]);
 
         (new BreakdownTaskTool($calendar, $tickets))->handle(new Request([
             'taskId' => 7,
@@ -128,8 +128,8 @@ final class CalendarSchedulingToolsTest extends TestCase
 
     public function test_schedule_day_plans_by_priority_within_the_day(): void
     {
-        $calendar = $this->calendar(fn (array $items) => ['scheduled' => [], 'unscheduled' => $items], [
-            'addEvent' => fn () => 1,
+        $calendar = $this->calendar(fn (array $items): array => ['scheduled' => [], 'unscheduled' => $items], [
+            'addEvent' => fn (): int => 1,
         ]);
 
         $text = (string) (new ScheduleDayTool($calendar, $this->make(Tickets::class)))->handle(new Request([
@@ -172,7 +172,7 @@ final class CalendarSchedulingToolsTest extends TestCase
 
                 return $plan($items);
             },
-            'editEvent' => function (array $values) {
+            'editEvent' => function (array $values): bool {
                 $this->edits[] = $values;
 
                 return true;

@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\Help\Services;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\SQLiteConnection;
@@ -43,13 +44,13 @@ final class HelpGuideTest extends TestCase
         }
 
         $this->db = new SQLiteConnection(new PDO('sqlite::memory:'));
-        $this->db->getSchemaBuilder()->create('zp_settings', function (Blueprint $t) {
+        $this->db->getSchemaBuilder()->create('zp_settings', function (Blueprint $t): void {
             $t->string('key', 175)->primary();
             $t->text('value')->nullable();
         });
 
         foreach (['zp_reactions' => ['userId', 'module', 'reaction'], 'zp_relationuserproject' => ['userId', 'projectId']] as $table => $columns) {
-            $this->db->getSchemaBuilder()->create($table, function (Blueprint $t) use ($columns) {
+            $this->db->getSchemaBuilder()->create($table, function (Blueprint $t) use ($columns): void {
                 $t->increments('id');
                 foreach ($columns as $column) {
                     $t->string($column)->nullable();
@@ -79,12 +80,12 @@ final class HelpGuideTest extends TestCase
     {
         $steps = ['todo' => $todoDone, 'plan' => $stage === 'extras', 'timer' => $stage === 'extras'];
         $progress = $this->createMock(OnboardingProgress::class);
-        $progress->method('forUser')->willReturnCallback(fn ($id, $now, $canInvite, array $only) => $stage === null || $only === [] ? null : [
+        $progress->method('forUser')->willReturnCallback(fn (int $id, ?CarbonInterface $now, bool $canInvite, array $only): ?array => $stage === null || $only === [] ? null : [
             'stage' => $stage,
             'steps' => array_intersect_key($steps, array_flip($only)),
             'extras' => $stage === 'extras' ? ['app' => false, 'docs' => false] + ($canInvite ? ['team' => false] : []) : [],
         ]);
-        $progress->method('stepDone')->willReturnCallback(fn (string $key) => $steps[$key] ?? false);
+        $progress->method('stepDone')->willReturnCallback(fn (string $key): bool => $steps[$key] ?? false);
 
         $ui = new UiState($this->db);
         // Most tests look at the full guide; a person's mode is kept once it is set.
@@ -93,10 +94,10 @@ final class HelpGuideTest extends TestCase
         }
 
         $permissions = $this->createMock(PermissionService::class);
-        $permissions->method('currentUserCan')->willReturnCallback(fn (string $key) => ! in_array($key, $denied, true));
+        $permissions->method('currentUserCan')->willReturnCallback(fn (string $key): bool => ! in_array($key, $denied, true));
         // My Work asks for any of the person's projects.
         $projects = $this->createMock(Projects::class);
-        $projects->method('whereAllowed')->willReturnCallback(fn (array $rows, string $key) => in_array($key, $denied, true) ? [] : [['id' => 1]]);
+        $projects->method('whereAllowed')->willReturnCallback(fn (array $rows, string $key): array => in_array($key, $denied, true) ? [] : [['id' => 1]]);
 
         return new HelpGuide($ui, $progress, null, new PageChecklist($this->db, $ui, $progress), $modules, $permissions, $projects);
     }
@@ -149,7 +150,7 @@ final class HelpGuideTest extends TestCase
     private function goalsOff(): ProjectModules
     {
         $modules = $this->createMock(ProjectModules::class);
-        $modules->method('isEnabled')->willReturnCallback(fn (string $module) => $module !== 'goalcanvas');
+        $modules->method('isEnabled')->willReturnCallback(fn (string $module): bool => $module !== 'goalcanvas');
 
         return $modules;
     }
@@ -208,7 +209,7 @@ final class HelpGuideTest extends TestCase
 
     public function test_a_plugin_adds_a_page_entry_through_the_pages_filter(): void
     {
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages): array {
             $pages['weekly-planner'] = [
                 'key' => 'weekly-planner',
                 'routes' => ['myWeek.show'],
@@ -231,7 +232,7 @@ final class HelpGuideTest extends TestCase
 
     public function test_a_plugin_adds_rows_and_tabs_through_the_sections_filter(): void
     {
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.sections', fn () => [
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.sections', fn (): array => [
             ['type' => 'row', 'key' => 'leo', 'label' => 'Ask a question', 'event' => 'lt:myplugin:open'],
             ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'myplugin::partials.chatTab', 'icon' => 'leo', 'wide' => true, 'hint' => 'Answers questions about your work.'],
             ['type' => 'tab', 'key' => 'notes', 'label' => 'Notes', 'view' => 'notes::guideTab', 'icon' => 'fa-x" onclick="y'],
@@ -297,7 +298,7 @@ final class HelpGuideTest extends TestCase
 
     public function test_a_plugin_page_with_capitals_in_its_key_is_seen_once(): void
     {
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages): array {
             $pages['WeeklyPlanner'] = ['key' => 'WeeklyPlanner', 'routes' => ['myWeek.show'], 'title' => 'Weekly Planner', 'items' => []];
 
             return $pages;
@@ -356,7 +357,7 @@ final class HelpGuideTest extends TestCase
         $this->assertSame('hello', HelpGuide::viewFor('hello', ['tab-leo'], true));
 
         // The last tab is saved and comes back where there are no steps left.
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.sections', fn () => [
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.sections', fn (): array => [
             ['type' => 'tab', 'key' => 'leo', 'label' => 'Leo', 'view' => 'myplugin::partials.chatTab'],
         ]);
         $this->assertTrue($this->guide()->saveState(true, 'tab-leo'));
@@ -411,7 +412,7 @@ final class HelpGuideTest extends TestCase
     public function test_project_pages_tick_from_the_project_and_lead_with_the_first_open_item(): void
     {
         session(['currentProject' => 4]);
-        $this->db->getSchemaBuilder()->create('zp_tickets', function (Blueprint $t) {
+        $this->db->getSchemaBuilder()->create('zp_tickets', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('projectId');
             $t->string('type')->nullable();
@@ -452,7 +453,7 @@ final class HelpGuideTest extends TestCase
     {
         session(['currentProject' => 4]);
         $todoDone = false;
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) use (&$todoDone) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) use (&$todoDone): array {
             $pages['planner'] = [
                 'key' => 'planner',
                 'routes' => ['myweek.show'],
@@ -504,14 +505,14 @@ final class HelpGuideTest extends TestCase
 
     public function test_a_page_with_every_item_done_shows_no_step(): void
     {
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages): array {
             $pages['planner'] = [
                 'key' => 'planner',
                 'routes' => ['myweek.show'],
                 'title' => 'Weekly Planner',
                 'items' => [
                     ['title' => 'Plan a day', 'done' => true],
-                    ['title' => 'Plan a week', 'check' => fn (int $userId, ?int $projectId) => $userId === self::USER],
+                    ['title' => 'Plan a week', 'check' => fn (int $userId, ?int $projectId): bool => $userId === self::USER],
                 ],
             ];
 
@@ -526,7 +527,7 @@ final class HelpGuideTest extends TestCase
 
     public function test_click_ticks_save_only_keys_not_computed_from_data(): void
     {
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages): array {
             $pages['weekly-planner'] = ['key' => 'weekly-planner', 'routes' => ['myWeek.show'], 'title' => 'Weekly Planner',
                 'items' => [['title' => 'Try it', 'check' => 'planner.tried']]];
 
@@ -585,10 +586,10 @@ final class HelpGuideTest extends TestCase
 
     public function test_the_phone_app_is_a_link_under_the_steps_until_more_to_try_has_it(): void
     {
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.sections', fn () => [
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.sections', fn (): array => [
             ['type' => 'row', 'key' => 'assistant', 'label' => 'Connect your AI assistant', 'href' => '/x'],
         ]);
-        $rows = fn (?string $stage, string $route, bool $firstLogin = false) => array_column($this->guide($stage)->forPage(self::USER, $route, $firstLogin, false)['sections']['rows'], 'key');
+        $rows = fn (?string $stage, string $route, bool $firstLogin = false): array => array_column($this->guide($stage)->forPage(self::USER, $route, $firstLogin, false)['sections']['rows'], 'key');
 
         $this->assertSame(['app', 'assistant'], $rows('steps', 'dashboard.home'), 'a new account, before a plugin\'s link');
         $this->assertSame(['app', 'assistant'], $rows(null, 'dashboard.home'), 'an account from before');
@@ -601,7 +602,7 @@ final class HelpGuideTest extends TestCase
 
     public function test_getting_started_is_only_its_steps_until_the_first_to_do(): void
     {
-        $view = fn (?string $stage, bool $todoDone, string $route = 'dashboard.home') => $this->guide($stage, $todoDone)->forPage(self::USER, $route, false, false);
+        $view = fn (?string $stage, bool $todoDone, string $route = 'dashboard.home'): array => $this->guide($stage, $todoDone)->forPage(self::USER, $route, false, false);
 
         $this->assertTrue($view('steps', false)['rowsWait'], 'the app and plugin links wait');
         $this->assertFalse($view('steps', true)['rowsWait'], 'after the first to-do they show');
@@ -725,7 +726,7 @@ final class HelpGuideTest extends TestCase
             foreach ((array) ($page['items'] ?? []) as $item) {
                 $raw = $item['target'] ?? [];
                 $raw = is_array($raw) && ! isset($raw['selector']) ? $raw : [$raw];
-                $targets = array_filter($raw, fn ($t) => is_array($t) ? trim((string) ($t['selector'] ?? '')) !== '' : (is_string($t) && trim($t) !== ''));
+                $targets = array_filter($raw, fn ($t): bool => is_array($t) ? trim((string) ($t['selector'] ?? '')) !== '' : (is_string($t) && trim($t) !== ''));
                 $source = is_string($item['source'] ?? null) ? trim($item['source']) : '';
                 $this->assertTrue($targets !== [], $key.': "'.$item['title'].'" has no target');
                 if ($targets !== []) {
@@ -739,7 +740,7 @@ final class HelpGuideTest extends TestCase
     {
         $open = [['id' => 1]];
         $tickets = $this->createMock(TicketRepository::class);
-        $tickets->method('getAllBySearchCriteria')->willReturnCallback(function () use (&$open) {
+        $tickets->method('getAllBySearchCriteria')->willReturnCallback(function () use (&$open): bool|array {
             return $open;
         });
         app()->instance(TicketRepository::class, $tickets);
@@ -782,7 +783,7 @@ final class HelpGuideTest extends TestCase
         $this->assertSame(__('help.guide.todos.move_point_empty'), $todos['emptyPoint']);
 
         // One selector, as a plugin may pass it.
-        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages) {
+        EventDispatcher::add_filter_listener(HelpGuide::HOOK_CONTEXT.'.pages', function (array $pages): array {
             $pages['planner'] = ['key' => 'planner', 'routes' => ['myWeek.show'], 'title' => 'Planner', 'items' => [
                 ['title' => 'Plan', 'check' => 'planner.x', 'source' => '.a', 'target' => '.b', 'point' => 'Drag', 'empty' => ['target' => '.add', 'point' => 'Add one']],
             ]];

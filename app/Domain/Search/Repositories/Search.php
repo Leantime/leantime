@@ -620,7 +620,7 @@ class Search
      */
     private function matchExpression(array $columns): string
     {
-        $wrapped = implode(', ', array_map(fn (string $column) => $this->dbHelper->wrapColumn($column), $columns));
+        $wrapped = implode(', ', array_map(fn (string $column): string => $this->dbHelper->wrapColumn($column), $columns));
 
         return "MATCH({$wrapped}) AGAINST(? IN BOOLEAN MODE)";
     }
@@ -736,7 +736,7 @@ class Search
     {
         $rows = $builder->limit($query->limit)->offset($query->offset)->get()->all();
 
-        return array_map(fn ($row) => (array) $row, $rows);
+        return array_map(fn ($row): array => (array) $row, $rows);
     }
 
     /**

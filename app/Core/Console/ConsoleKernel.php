@@ -363,7 +363,7 @@ class ConsoleKernel extends Kernel implements ConsoleKernelContract
     {
         $paths = array_unique(Arr::wrap($paths));
 
-        $paths = array_filter($paths, function ($path) {
+        $paths = array_filter($paths, function ($path): bool {
             return is_dir($path);
         });
 

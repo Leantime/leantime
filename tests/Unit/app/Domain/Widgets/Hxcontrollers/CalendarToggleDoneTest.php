@@ -30,8 +30,8 @@ final class CalendarToggleDoneTest extends TestCase
 
         $tpl = $this->make(Template::class, [
             'getToggleState' => fn (string $name) => $currentState,
-            'emptyResponse' => fn ($code = 200) => new Response('', $code),
-            'assign' => fn () => null,
+            'emptyResponse' => fn ($code = 200): Response => new Response('', $code),
+            'assign' => fn (): null => null,
         ]);
 
         $apiService = $this->make(ApiService::class, [
@@ -41,8 +41,8 @@ final class CalendarToggleDoneTest extends TestCase
         ]);
 
         $calendarService = $this->make(CalendarService::class, [
-            'getMyExternalCalendars' => fn () => [],
-            'getCalendar' => fn () => [],
+            'getMyExternalCalendars' => fn (): array => [],
+            'getCalendar' => fn (): array => [],
         ]);
 
         $controller = (new \ReflectionClass(Calendar::class))->newInstanceWithoutConstructor();

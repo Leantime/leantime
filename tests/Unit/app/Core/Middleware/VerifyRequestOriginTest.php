@@ -44,7 +44,7 @@ final class VerifyRequestOriginTest extends TestCase
     {
         $middleware ??= $this->middleware();
 
-        $response = $middleware->handle($request, fn () => new Response('next'));
+        $response = $middleware->handle($request, fn (): Response => new Response('next'));
 
         return $response->getStatusCode() === 200 && $response->getContent() === 'next';
     }
@@ -53,7 +53,7 @@ final class VerifyRequestOriginTest extends TestCase
     {
         $request = $this->request('POST', ['Sec-Fetch-Site' => 'cross-site', 'Origin' => 'https://evil.example.net']);
 
-        $response = $this->middleware()->handle($request, fn () => new Response('next'));
+        $response = $this->middleware()->handle($request, fn (): Response => new Response('next'));
 
         $this->assertSame(403, $response->getStatusCode());
     }
@@ -192,7 +192,7 @@ final class VerifyRequestOriginTest extends TestCase
     {
         EventDispatcher::add_filter_listener(
             'leantime.core.middleware.verifyrequestorigin.isExemptPath.csrfOriginExemptPaths',
-            function (array $paths) {
+            function (array $paths): array {
                 $paths[] = 'myplugin/acs';
 
                 return $paths;

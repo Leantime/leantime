@@ -2,6 +2,7 @@
 
 namespace Leantime\Core\Cache;
 
+use Illuminate\Cache\CacheManager;
 use Illuminate\Cache\CacheServiceProvider as LaravelCacheServiceProvider;
 use Illuminate\Cache\MemcachedConnector;
 use Illuminate\Cache\RateLimiter;
@@ -17,7 +18,7 @@ class CacheServiceProvider extends LaravelCacheServiceProvider
     public function register()
     {
 
-        $this->app->singleton('cache', function ($app) {
+        $this->app->singleton('cache', function ($app): CacheManager {
 
             // Now that we know where the instance is bing called from
             // Let's add a domain level cache.
@@ -60,15 +61,15 @@ class CacheServiceProvider extends LaravelCacheServiceProvider
             return $app['cache']->driver();
         });
 
-        $this->app->singleton('cache.psr6', function ($app) {
+        $this->app->singleton('cache.psr6', function ($app): Psr16Adapter {
             return new Psr16Adapter($app['cache.store']);
         });
 
-        $this->app->singleton('memcached.connector', function () {
+        $this->app->singleton('memcached.connector', function (): MemcachedConnector {
             return new MemcachedConnector;
         });
 
-        $this->app->singleton(RateLimiter::class, function ($app) {
+        $this->app->singleton(RateLimiter::class, function ($app): RateLimiter {
             return new RateLimiter($app->make('cache')->driver(
                 $app['config']->get('cache.limiter')
             ));

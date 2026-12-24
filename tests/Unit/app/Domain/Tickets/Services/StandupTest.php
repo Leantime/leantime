@@ -200,12 +200,12 @@ final class StandupTest extends TestCase
     {
         $seen = null;
         $history = $this->make(TicketHistory::class, [
-            'getStatusChangesInProject' => function ($projectId, $from, $to) use (&$seen) {
+            'getStatusChangesInProject' => function ($projectId, $from, $to) use (&$seen): array {
                 $seen = [$from, $to];
 
                 return [];
             },
-            'getUserNames' => fn () => [],
+            'getUserNames' => fn (): array => [],
         ]);
 
         $this->service(history: $history)->getStandup(4, '2026-11-24T09:00:00', '2026-11-25T09:00:00');
@@ -355,11 +355,11 @@ final class StandupTest extends TestCase
 
                     return $test->open;
                 },
-                'getTicketsByIdsWithinProjects' => fn (array $ids) => array_values(array_intersect_key($test->ticketsById, array_flip($ids))),
+                'getTicketsByIdsWithinProjects' => fn (array $ids): array => array_values(array_intersect_key($test->ticketsById, array_flip($ids))),
             ]),
             $history ?? $this->make(TicketHistory::class, [
                 'getStatusChangesInProject' => fn () => $test->events,
-                'getUserNames' => fn (array $ids) => array_intersect_key([5 => 'Ada Lovelace', 6 => 'Ben Example'], array_flip($ids)),
+                'getUserNames' => fn (array $ids): array => array_intersect_key([5 => 'Ada Lovelace', 6 => 'Ben Example'], array_flip($ids)),
             ]),
             $this->make(CommentRepository::class, [
                 'getLatestComments' => function () use ($test) {
@@ -367,11 +367,11 @@ final class StandupTest extends TestCase
 
                     return $test->latestComments;
                 },
-                'getCommentsBetween' => function (string $module, int $projectId, string $from, string $until) use ($test) {
+                'getCommentsBetween' => function (string $module, int $projectId, string $from, string $until) use ($test): array {
                     $test->updatesPeriod = [$from, $until];
 
                     // The repository applies the period; the stub does the same.
-                    return array_values(array_filter($test->updates, fn ($u) => $u['date'] >= $from && $u['date'] <= $until));
+                    return array_values(array_filter($test->updates, fn (array $u): bool => $u['date'] >= $from && $u['date'] <= $until));
                 },
             ]),
             $this->make(TimesheetService::class, [
@@ -381,7 +381,7 @@ final class StandupTest extends TestCase
                     return $test->timeEntries;
                 },
             ]),
-            $this->make(ProjectService::class, ['getProject' => fn () => ['id' => 4, 'name' => 'Website']]),
+            $this->make(ProjectService::class, ['getProject' => fn (): array => ['id' => 4, 'name' => 'Website']]),
             $this->make(ProjectModules::class, ['isEnabled' => fn () => $test->timeModuleOn]),
         );
 

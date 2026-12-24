@@ -60,7 +60,7 @@ final class ActivatedInstallIdTest extends TestCase
 
     private function repository(): PluginRepository
     {
-        return new PluginRepository($this->make(DbCore::class, ['getConnection' => fn () => $this->database]));
+        return new PluginRepository($this->make(DbCore::class, ['getConnection' => fn (): SqliteStandInForInstalledDatabase => $this->database]));
     }
 
     private function recordedId(): ?string
@@ -98,7 +98,7 @@ final class ActivatedInstallIdTest extends TestCase
     private function marketplaceCalls(): array
     {
         return Http::recorded()
-            ->map(fn ($pair) => explode('/', (string) parse_url($pair[0]->url(), PHP_URL_PATH))[2].':'.$pair[0]->header('X-Instance-Id')[0])
+            ->map(fn ($pair): string => explode('/', (string) parse_url($pair[0]->url(), PHP_URL_PATH))[2].':'.$pair[0]->header('X-Instance-Id')[0])
             ->values()
             ->all();
     }
@@ -137,13 +137,13 @@ final class ActivatedInstallIdTest extends TestCase
     public function test_disabling_works_before_the_column_exists(): void
     {
         $this->installNotes(null);
-        $missingColumn = fn () => throw new \PDOException("Unknown column 'activatedInstallId'");
+        $missingColumn = fn (): never => throw new \PDOException("Unknown column 'activatedInstallId'");
         // SQLite reads an unknown quoted column as text, so the read is made to fail like MySQL's.
         $this->database->statement('ALTER TABLE zp_plugins DROP COLUMN "activatedInstallId"');
         $this->database->failingReads = $missingColumn;
         $repository = $this->construct(
             PluginRepository::class,
-            [$this->make(DbCore::class, ['getConnection' => fn () => $this->database])],
+            [$this->make(DbCore::class, ['getConnection' => fn (): SqliteStandInForInstalledDatabase => $this->database])],
             ['recordActivatedInstallId' => $missingColumn, 'clearActivatedInstallId' => $missingColumn],
         );
         $plugins = $this->plugins('current-id', repository: $repository);
@@ -185,7 +185,7 @@ final class ActivatedInstallIdTest extends TestCase
     public function test_a_failed_read_of_the_recorded_id_calls_nobody_instead_of_using_the_current_one(): void
     {
         $this->installNotes('id-at-activation');
-        $this->database->failingReads = fn () => throw new \PDOException('Lost connection');
+        $this->database->failingReads = fn (): never => throw new \PDOException('Lost connection');
 
         $this->assertTrue($this->plugins('current-id')->disablePlugin(3));
 

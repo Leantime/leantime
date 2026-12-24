@@ -44,7 +44,7 @@ final class ClientsServiceTest extends TestCase
             $userRepo ?? $this->make(UserRepository::class),
             $projectService ?? $this->make(ProjectService::class),
         );
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null, 'currentUserCan' => fn () => true]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null, 'currentUserCan' => fn (): bool => true]));
 
         return $service;
     }
@@ -52,8 +52,8 @@ final class ClientsServiceTest extends TestCase
     public function test_create_client_returns_new_id_for_valid_unique_client(): void
     {
         $repo = $this->make(ClientRepository::class, [
-            'clientNameExists' => fn () => false,
-            'addClient' => fn () => '42',
+            'clientNameExists' => fn (): bool => false,
+            'addClient' => fn (): string => '42',
         ]);
 
         $id = $this->makeService(clientRepo: $repo)->createClient(['name' => 'Acme']);
@@ -65,8 +65,8 @@ final class ClientsServiceTest extends TestCase
     {
         $addCalls = 0;
         $repo = $this->make(ClientRepository::class, [
-            'clientNameExists' => fn () => false,
-            'addClient' => function () use (&$addCalls) {
+            'clientNameExists' => fn (): bool => false,
+            'addClient' => function () use (&$addCalls): int {
                 $addCalls++;
 
                 return 1;
@@ -86,8 +86,8 @@ final class ClientsServiceTest extends TestCase
     {
         $addCalls = 0;
         $repo = $this->make(ClientRepository::class, [
-            'clientNameExists' => fn () => true,
-            'addClient' => function () use (&$addCalls) {
+            'clientNameExists' => fn (): bool => true,
+            'addClient' => function () use (&$addCalls): int {
                 $addCalls++;
 
                 return 1;
@@ -107,7 +107,7 @@ final class ClientsServiceTest extends TestCase
     {
         $editCalls = 0;
         $repo = $this->make(ClientRepository::class, [
-            'editClient' => function () use (&$editCalls) {
+            'editClient' => function () use (&$editCalls): bool {
                 $editCalls++;
 
                 return true;
@@ -127,7 +127,7 @@ final class ClientsServiceTest extends TestCase
     {
         $captured = null;
         $repo = $this->make(ClientRepository::class, [
-            'editClient' => function ($values, $id) use (&$captured) {
+            'editClient' => function ($values, $id) use (&$captured): bool {
                 $captured = ['values' => $values, 'id' => $id];
 
                 return true;
@@ -145,7 +145,7 @@ final class ClientsServiceTest extends TestCase
     {
         $removeCalls = 0;
         $userRepo = $this->make(UserRepository::class, [
-            'removeFromClient' => function () use (&$removeCalls) {
+            'removeFromClient' => function () use (&$removeCalls): bool {
                 $removeCalls++;
 
                 return true;
@@ -163,7 +163,7 @@ final class ClientsServiceTest extends TestCase
     {
         $removedUserId = null;
         $userRepo = $this->make(UserRepository::class, [
-            'removeFromClient' => function ($userId) use (&$removedUserId) {
+            'removeFromClient' => function ($userId) use (&$removedUserId): bool {
                 $removedUserId = $userId;
 
                 return true;
@@ -185,12 +185,12 @@ final class ClientsServiceTest extends TestCase
         $checked = [];
         $added = [];
         $repo = $this->make(ClientRepository::class, [
-            'clientNameExists' => function (string $name) use (&$checked) {
+            'clientNameExists' => function (string $name) use (&$checked): bool {
                 $checked[] = $name;
 
                 return mb_strtolower($name) === 'harbor coffee';
             },
-            'addClient' => function (array $values) use (&$added) {
+            'addClient' => function (array $values) use (&$added): string {
                 $added[] = $values;
 
                 return '7';
@@ -216,7 +216,7 @@ final class ClientsServiceTest extends TestCase
     public function test_the_older_create_method_has_the_same_checks(): void
     {
         $service = $this->makeService(clientRepo: $this->make(ClientRepository::class, [
-            'clientNameExists' => fn () => true,
+            'clientNameExists' => fn (): bool => true,
             'addClient' => fn () => $this->fail('a name in use must not be added'),
         ]));
 
@@ -231,7 +231,7 @@ final class ClientsServiceTest extends TestCase
             'addClient' => fn () => $this->fail('nothing may be added without permission'),
         ]));
         $service->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => fn () => throw new AuthorizationException,
+            'authorize' => fn (): never => throw new AuthorizationException,
         ]));
 
         $this->expectException(AuthorizationException::class);

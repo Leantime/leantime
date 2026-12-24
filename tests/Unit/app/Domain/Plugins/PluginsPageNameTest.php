@@ -47,7 +47,7 @@ final class PluginsPageNameTest extends TestCase
 
         $assigned = [];
         $controller = (new \ReflectionClass(Details::class))->newInstanceWithoutConstructor();
-        $controller->tpl = $this->make(Template::class, ['assign' => function ($name, $value) use (&$assigned) {
+        $controller->tpl = $this->make(Template::class, ['assign' => function ($name, $value) use (&$assigned): void {
             $assigned[$name] = $value;
         }]);
         (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, IncomingRequest::create('/hx/plugins/details/install', 'POST', [

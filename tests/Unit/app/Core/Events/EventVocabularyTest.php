@@ -73,7 +73,7 @@ final class EventVocabularyTest extends Unit
 
         $clientEventClasses = array_values(array_filter(
             $this->discoverEventClasses(),
-            fn (string $class) => is_subclass_of($class, EmitsClientEvent::class)
+            fn (string $class): bool => is_subclass_of($class, EmitsClientEvent::class)
         ));
 
         $this->assertContains(

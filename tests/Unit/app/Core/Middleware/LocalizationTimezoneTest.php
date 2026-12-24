@@ -39,8 +39,8 @@ final class LocalizationTimezoneTest extends TestCase
     {
         return new Localization(
             $this->make(SettingRepository::class, [
-                'getSettingsForKeys' => fn () => ['usersettings.5.timezone' => 'America/Chicago'],
-                'getSetting' => fn () => false,
+                'getSettingsForKeys' => fn (): array => ['usersettings.5.timezone' => 'America/Chicago'],
+                'getSetting' => fn (): bool => false,
             ]),
             $this->make(Environment::class, ['defaultTimezone' => 'America/Los_Angeles', 'language' => 'en-US']),
             $this->make(Language::class, ['__' => fn ($key) => $key]),
@@ -52,7 +52,7 @@ final class LocalizationTimezoneTest extends TestCase
         session()->forget('localization.cached');
         session(['userdata' => ['id' => 5]]);
 
-        $this->middleware()->handle($this->make(IncomingRequest::class), fn () => new Response('ok'));
+        $this->middleware()->handle($this->make(IncomingRequest::class), fn (): Response => new Response('ok'));
 
         $this->assertSame('America/Chicago', session('usersettings.timezone'), 'the user timezone is still loaded into the session');
         $this->assertSame('UTC', date_default_timezone_get(), 'but the process timezone is not switched');
@@ -65,12 +65,12 @@ final class LocalizationTimezoneTest extends TestCase
 
         $middleware = new Localization(
             $this->make(SettingRepository::class, [
-                'getSettingsForKeys' => fn () => ['usersettings.5.timezone' => 'Mars/Olympus', 'companysettings.language' => 'de-DE'],
+                'getSettingsForKeys' => fn (): array => ['usersettings.5.timezone' => 'Mars/Olympus', 'companysettings.language' => 'de-DE'],
             ]),
             $this->make(Environment::class, ['defaultTimezone' => 'America/Los_Angeles', 'language' => 'en-US']),
             $this->make(Language::class, ['__' => fn ($key) => $key]),
         );
-        $middleware->handle($this->make(IncomingRequest::class), fn () => new Response('ok'));
+        $middleware->handle($this->make(IncomingRequest::class), fn (): Response => new Response('ok'));
 
         $this->assertSame('America/Los_Angeles', session('usersettings.timezone'));
         $this->assertSame('de-DE', session('usersettings.language'), "no language of their own, so the company's");
@@ -81,7 +81,7 @@ final class LocalizationTimezoneTest extends TestCase
     {
         session(['localization.cached' => true, 'usersettings.timezone' => 'Asia/Tokyo']);
 
-        $this->middleware()->handle($this->make(IncomingRequest::class), fn () => new Response('ok'));
+        $this->middleware()->handle($this->make(IncomingRequest::class), fn (): Response => new Response('ok'));
 
         $this->assertSame('UTC', date_default_timezone_get());
     }

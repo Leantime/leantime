@@ -259,13 +259,13 @@ final class AuthServiceTest extends TestCase
     public function test_reset_password_success_and_error_map_to_repository(): void
     {
         $successRepo = $this->make(AuthRepository::class, [
-            'changePW' => fn () => true,
+            'changePW' => fn (): bool => true,
         ]);
         $this->assertSame('success', $this->makeService(null, null, $successRepo)
             ->resetPassword('StrongPass1!', 'StrongPass1!', 'hash'));
 
         $failRepo = $this->make(AuthRepository::class, [
-            'changePW' => fn () => false,
+            'changePW' => fn (): bool => false,
         ]);
         $this->assertSame('error', $this->makeService(null, null, $failRepo)
             ->resetPassword('StrongPass1!', 'StrongPass1!', 'hash'));
@@ -274,7 +274,7 @@ final class AuthServiceTest extends TestCase
     public function test_should_hide_login_form_when_setting_on(): void
     {
         $settingsRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn () => 'on',
+            'getSetting' => fn (): string => 'on',
         ]);
 
         $this->assertTrue($this->makeService(null, $settingsRepo)->shouldHideLoginForm());
@@ -286,7 +286,7 @@ final class AuthServiceTest extends TestCase
         $config->set('disableLoginForm', true);
 
         $settingsRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn () => false,
+            'getSetting' => fn (): bool => false,
         ]);
 
         $this->assertTrue($this->makeService($config, $settingsRepo)->shouldHideLoginForm());
@@ -323,7 +323,7 @@ final class AuthServiceTest extends TestCase
     {
         session(['localization.cached' => true, 'usersettings.timezone' => null]);
 
-        $authRepo = $this->make(AuthRepository::class, ['updateUserSession' => fn () => true]);
+        $authRepo = $this->make(AuthRepository::class, ['updateUserSession' => fn (): bool => true]);
 
         $this->makeService(authRepo: $authRepo)->setUserSession([
             'id' => 1,
@@ -362,7 +362,7 @@ final class AuthServiceTest extends TestCase
 
             \Illuminate\Support\Facades\Log::shouldReceive('info')
                 ->once()
-                ->with(\Mockery::on(fn (string $message) => str_contains($message, '[203.0.113.7]') && str_contains($message, 'someone@example.com')));
+                ->with(\Mockery::on(fn (string $message): bool => str_contains($message, '[203.0.113.7]') && str_contains($message, 'someone@example.com')));
 
             $logFailedLogin = new \ReflectionMethod(AuthService::class, 'logFailedLogin');
             $logFailedLogin->invoke($this->makeService(), 'someone@example.com');

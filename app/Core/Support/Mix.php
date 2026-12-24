@@ -47,7 +47,7 @@ class Mix
             // $this->manifest[$manifestDirectory] = Cache::store('installation')->get('manifest://' . $manifestDirectory);
 
             $this->manifest[$manifestDirectory] = array_map(
-                fn ($path) => $this->preparePath($path, $manifestDirectory),
+                fn ($path): string => $this->preparePath($path, $manifestDirectory),
                 json_decode(file_get_contents($manifestPath), true)
             );
         }

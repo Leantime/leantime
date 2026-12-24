@@ -244,7 +244,7 @@ class Dashboard extends Controller
             // Only honor an explicit board id that belongs to the CURRENT project's boards;
             // a foreign/unknown id must not become the active board (cross-project item read).
             $requestedId = (int) $params['id'];
-            $projectBoardIds = array_map(static fn ($row) => (int) $row['id'], $allCanvas);
+            $projectBoardIds = array_map(static fn (array $row): int => (int) $row['id'], $allCanvas);
             if (in_array($requestedId, $projectBoardIds, true)) {
                 $currentCanvasId = $requestedId;
                 session([$sessionKey => $currentCanvasId]);

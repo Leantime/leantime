@@ -28,25 +28,25 @@ final class InviteLinkTrustedUrlTest extends TestCase
 
         $this->sentHtml = [];
         app()->instance(MailerCore::class, $this->make(MailerCore::class, [
-            'setContext' => fn () => null,
-            'setSubject' => fn () => null,
+            'setContext' => fn (): null => null,
+            'setSubject' => fn (): null => null,
             'setHtml' => function ($html): void {
                 $this->sentHtml[] = $html;
             },
-            'sendMail' => fn () => true,
+            'sendMail' => fn (): bool => true,
         ]));
     }
 
     private function makeService(): Users
     {
         return $this->make(Users::class, [
-            'language' => $this->make(LanguageCore::class, ['__' => fn (string $index) => '%s %s %s']),
+            'language' => $this->make(LanguageCore::class, ['__' => fn (string $index): string => '%s %s %s']),
         ]);
     }
 
     public function test_invite_link_uses_the_trusted_url(): void
     {
-        app()->instance(TrustedAppUrl::class, $this->make(TrustedAppUrl::class, ['get' => fn () => 'https://pm.example.com']));
+        app()->instance(TrustedAppUrl::class, $this->make(TrustedAppUrl::class, ['get' => fn (): string => 'https://pm.example.com']));
 
         $this->assertTrue($this->makeService()->sendUserInvite('invite-code', 'new@example.com'));
 
@@ -57,7 +57,7 @@ final class InviteLinkTrustedUrlTest extends TestCase
 
     public function test_invite_is_not_sent_without_a_trusted_url(): void
     {
-        app()->instance(TrustedAppUrl::class, $this->make(TrustedAppUrl::class, ['get' => fn () => null]));
+        app()->instance(TrustedAppUrl::class, $this->make(TrustedAppUrl::class, ['get' => fn (): null => null]));
 
         $this->assertFalse($this->makeService()->sendUserInvite('invite-code', 'new@example.com'));
         $this->assertSame([], $this->sentHtml);

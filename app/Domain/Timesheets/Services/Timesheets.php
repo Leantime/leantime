@@ -1111,7 +1111,7 @@ class Timesheets extends BaseService
 
         // The repository over-fetches by 12h on both sides of the week; drop groups whose
         // entries all belong to an adjacent week so they don't render as empty rows.
-        return array_filter($timesheetGroups, fn (array $group) => $group['rowSum'] > 0);
+        return array_filter($timesheetGroups, fn (array $group): bool => $group['rowSum'] > 0);
     }
 
     /**
@@ -1625,7 +1625,7 @@ class Timesheets extends BaseService
     public function getWeeklyTimesheetsWithTicketIds(int $projectId, CarbonInterface $fromDate, int $userId = 0): array
     {
         $timesheets = $this->getWeeklyTimesheets($projectId, $fromDate, $userId);
-        $existingTicketIds = array_map(fn ($item) => $item['ticketId'], $timesheets);
+        $existingTicketIds = array_map(fn (array $item) => $item['ticketId'], $timesheets);
 
         return [
             'timesheets' => $timesheets,

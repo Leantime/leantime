@@ -43,7 +43,7 @@ final class TimesheetReadToolsTest extends TestCase
     {
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-23 15:30:00', 'America/New_York'));
         $window = [];
-        $service = $this->make(Timesheets::class, ['getLoggableHourTypes' => fn () => ['GENERAL_BILLABLE' => 'label.general_billable'], 'getAll' => function ($dateFrom, $dateTo) use (&$window) {
+        $service = $this->make(Timesheets::class, ['getLoggableHourTypes' => fn (): array => ['GENERAL_BILLABLE' => 'label.general_billable'], 'getAll' => function ($dateFrom, $dateTo) use (&$window): array {
             $window[] = [$dateFrom->format('Y-m-d H:i:s e'), $dateTo->format('Y-m-d H:i:s e')];
 
             return [['projectId' => 5, 'name' => 'Website', 'hours' => 2.5, 'workDate' => '2026-12-22 05:00:00', 'headline' => 'Call', 'description' => '', 'kind' => 'GENERAL_BILLABLE', 'firstname' => 'Ana', 'lastname' => 'Lopez', 'userId' => 1, 'ticketId' => 3]];
@@ -87,7 +87,7 @@ final class TimesheetReadToolsTest extends TestCase
     public function test_an_unreadable_date_is_refused_before_the_search(): void
     {
         $asked = false;
-        $service = $this->make(Timesheets::class, ['getAll' => function () use (&$asked) {
+        $service = $this->make(Timesheets::class, ['getAll' => function () use (&$asked): array {
             $asked = true;
 
             return [];
@@ -109,7 +109,7 @@ final class TimesheetReadToolsTest extends TestCase
     public function test_weekly_view_runs_monday_to_sunday_with_dated_columns(): void
     {
         $from = null;
-        $service = $this->make(Timesheets::class, ['getWeeklyTimesheets' => function ($projectId, $fromDate) use (&$from) {
+        $service = $this->make(Timesheets::class, ['getWeeklyTimesheets' => function ($projectId, $fromDate) use (&$from): array {
             $from = $fromDate;
 
             return [['headline' => 'Call', 'kind' => 'GENERAL_BILLABLE', 'rowSum' => 3.5, 'day1' => ['hours' => 0], 'day2' => ['hours' => 3.5], 'day3' => [], 'day4' => [], 'day5' => [], 'day6' => [], 'day7' => []]];

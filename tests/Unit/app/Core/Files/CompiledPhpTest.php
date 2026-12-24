@@ -169,7 +169,7 @@ final class CompiledPhpTest extends TestCase
     public function test_blade_writes_compiled_views_through_it(): void
     {
         $provider = new ViewsServiceProvider($this->app);
-        (fn () => $this->viewPaths = ['global' => APP_ROOT.'/app/Views/Templates'])->call($provider);
+        (fn (): array => $this->viewPaths = ['global' => APP_ROOT.'/app/Views/Templates'])->call($provider);
         $this->app->forgetInstance('blade.compiler');
         $provider->registerBladeCompiler();
 

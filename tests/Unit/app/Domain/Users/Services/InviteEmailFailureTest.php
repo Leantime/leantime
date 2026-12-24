@@ -28,8 +28,8 @@ final class InviteEmailFailureTest extends TestCase
     public function test_new_user_invite_reports_a_failed_email(): void
     {
         $service = $this->make(Users::class, [
-            'usernameExist' => fn () => false,
-            'createUserInviteWithStatus' => fn () => ['userId' => '77', 'emailSent' => false],
+            'usernameExist' => fn (): bool => false,
+            'createUserInviteWithStatus' => fn (): array => ['userId' => '77', 'emailSent' => false],
         ]);
 
         $result = $service->inviteNewUser(['user' => 'new@example.com', 'firstname' => 'New', 'lastname' => 'User', 'role' => '20'], null, false);
@@ -40,8 +40,8 @@ final class InviteEmailFailureTest extends TestCase
     public function test_new_user_invite_still_reports_success_when_the_email_left(): void
     {
         $service = $this->make(Users::class, [
-            'usernameExist' => fn () => false,
-            'createUserInviteWithStatus' => fn () => ['userId' => '77', 'emailSent' => true],
+            'usernameExist' => fn (): bool => false,
+            'createUserInviteWithStatus' => fn (): array => ['userId' => '77', 'emailSent' => true],
         ]);
 
         $this->assertSame('success', $service->inviteNewUser(['user' => 'new@example.com', 'role' => '20'], null, false));
@@ -50,7 +50,7 @@ final class InviteEmailFailureTest extends TestCase
     public function test_resend_invite_reports_a_failed_email(): void
     {
         $service = $this->make(Users::class, [
-            'sendUserInvite' => fn () => false,
+            'sendUserInvite' => fn (): bool => false,
         ]);
 
         $result = $service->resendUserInvite(91, ['username' => 'pending@example.com', 'pwReset' => 'existing-code']);

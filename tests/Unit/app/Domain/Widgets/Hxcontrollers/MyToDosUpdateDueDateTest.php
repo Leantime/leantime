@@ -31,7 +31,7 @@ final class MyToDosUpdateDueDateTest extends TestCase
         $request = IncomingRequest::create('/widgets/myToDos/updateDueDate', 'POST', $post);
 
         $tpl = $this->make(Template::class, [
-            'emptyResponse' => fn ($code = 200) => new Response('', $code),
+            'emptyResponse' => fn ($code = 200): Response => new Response('', $code),
             'setNotification' => function ($message, $type) use ($notes): void {
                 $notes->append([$message, $type]);
             },
@@ -45,7 +45,7 @@ final class MyToDosUpdateDueDateTest extends TestCase
             },
         ]);
 
-        $language = $this->make(Language::class, ['__' => fn (string $key) => $key]);
+        $language = $this->make(Language::class, ['__' => fn (string $key): string => $key]);
 
         $controller = (new \ReflectionClass(MyToDos::class))->newInstanceWithoutConstructor();
         foreach (['incomingRequest' => $request, 'tpl' => $tpl, 'language' => $language] as $property => $value) {

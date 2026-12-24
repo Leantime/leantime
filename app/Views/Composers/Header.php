@@ -172,7 +172,7 @@ class Header extends Composer
     {
         $escaped = preg_replace_callback(
             '/[^A-Za-z0-9\/:._\-~?&=%#+,@!$*]/u',
-            fn (array $match) => '\\'.dechex((int) mb_ord($match[0], 'UTF-8')).' ',
+            fn (array $match): string => '\\'.dechex((int) mb_ord($match[0], 'UTF-8')).' ',
             $value
         );
 

@@ -48,7 +48,7 @@ class Results extends HtmxController
             'from' => (string) ($params['from'] ?? ''),
             'to' => (string) ($params['to'] ?? ''),
             'mine' => (string) ($params['mine'] ?? ''),
-        ], fn (string $value) => $value !== '');
+        ], fn (string $value): bool => $value !== '');
 
         // One row beyond the page tells us whether a next page exists, independent of how a
         // provider fills its slots (exact-id hits, blueprint boards, de-duplication).

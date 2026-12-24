@@ -178,16 +178,16 @@ class ImportReview extends BaseService
         }
         // Only an update can leave a list milestone (and only while it's still in it, see
         // Connector::LEFT_MILESTONE): a new row is counted for nothing.
-        $idColumns = array_column(array_filter($fields, fn (array $match) => $match['leantimeField'] === 'id'), 'sourceField');
-        $structure['leavingLists'] = count(array_filter($values, fn (array $row) => isset($row[Connector::LEFT_MILESTONE])
-            && array_filter($idColumns, fn (string $column) => trim((string) ($row[$column] ?? '')) !== '') !== []));
+        $idColumns = array_column(array_filter($fields, fn (array $match): bool => $match['leantimeField'] === 'id'), 'sourceField');
+        $structure['leavingLists'] = count(array_filter($values, fn (array $row): bool => isset($row[Connector::LEFT_MILESTONE])
+            && array_filter($idColumns, fn (string $column): bool => trim((string) ($row[$column] ?? '')) !== '') !== []));
         $this->connector->withChoices(['newSprints' => $sprintChoice]);
 
         // The key goes along as a field of its own, so the import remembers it with each to-do and
         // links epics and sub-tasks by it. Also when the file's own Id column is matched: that
         // says which to-do a row updates, the key still says which epic or parent it belongs to.
         $parseFields = $fields;
-        $idColumns = array_column(array_filter($fields, fn (array $match) => $match['leantimeField'] === 'id'), 'sourceField');
+        $idColumns = array_column(array_filter($fields, fn (array $match): bool => $match['leantimeField'] === 'id'), 'sourceField');
         if ($keyColumn !== null && ! in_array($keyColumn, $idColumns, true)) {
             $parseFields[] = ['sourceField' => $keyColumn, 'leantimeField' => Connector::SOURCE_KEY.':'.Presets::source($recognised)];
             if ($refColumn !== null) {
@@ -201,7 +201,7 @@ class ImportReview extends BaseService
         $inHours = $this->presets->withoutLabelColours($recognised, $this->presets->inHours($recognised, $this->reviewFixes->apply($values, $fixes, $fields), $fields), $fields);
         foreach ($listStatuses as $index => [$column, $status]) {
             // Only a new to-do starts as new: an update without a status keeps the one set in Leantime.
-            $isUpdate = array_filter($idColumns, fn (string $idColumn) => trim((string) ($inHours[$index][$idColumn] ?? '')) !== '') !== [];
+            $isUpdate = array_filter($idColumns, fn (string $idColumn): bool => trim((string) ($inHours[$index][$idColumn] ?? '')) !== '') !== [];
             $inHours[$index][$column] = $isUpdate && $status === 'kind:new' ? '' : $status;
             // The card's status comes from the card now: a "Skip for now" on its list's name
             // (given while the lists were statuses) no longer applies.
@@ -288,7 +288,7 @@ class ImportReview extends BaseService
      */
     private function clearsParents(array $fields, array $values): bool
     {
-        $idColumns = array_column(array_filter($fields, fn (array $match) => $match['leantimeField'] === 'id'), 'sourceField');
+        $idColumns = array_column(array_filter($fields, fn (array $match): bool => $match['leantimeField'] === 'id'), 'sourceField');
         foreach ($values as $row) {
             if (($row[Connector::ROW_KIND] ?? '') !== 'todo') {
                 continue;
@@ -491,7 +491,7 @@ class ImportReview extends BaseService
         // without a key is linked by its sheet row within this import (Connector::ROW_LINK), never
         // remembered. Only when every row has a sheet row of its own (rows an assistant passes
         // may not).
-        $sheetRows = array_map(fn (array $row) => (string) ($row[Connector::ROW_KEY] ?? ''), $values);
+        $sheetRows = array_map(fn (array $row): string => (string) ($row[Connector::ROW_KEY] ?? ''), $values);
         $rowLinks = $subtaskWhenParent && ! in_array('', $sheetRows, true) && count(array_unique($sheetRows)) === count($sheetRows);
         if ($entity !== 'tickets' || $config === [] || ($keyColumn === null && ! $rowLinks) || ($typeColumn === null && ! $subtaskWhenParent)) {
             // Without the structure, a board's lists are no rows of their own: they'd come in as to-dos.
@@ -524,13 +524,13 @@ class ImportReview extends BaseService
         $parentIdColumn = $find((array) ($config['parentId'] ?? []));
         // Asana's Parent task holds the parent's name: found by the title of a row in the file.
         $parentNameColumn = $titleColumn !== null ? $find((array) ($config['parentName'] ?? [])) : null;
-        $lower = fn (array $list) => array_map(fn ($value) => mb_strtolower(trim((string) $value)), $list);
+        $lower = fn (array $list): array => array_map(fn ($value): string => mb_strtolower(trim((string) $value)), $list);
         $epicTypes = $lower((array) ($config['epics'] ?? []));
         $subtaskTypes = $lower((array) ($config['subtasks'] ?? []));
         // The types the structure handles, so the check step doesn't also list them as type translations.
         $info['epicTypes'] = $epicTypes;
         $info['subtaskTypes'] = $subtaskTypes;
-        $typeOf = fn (array $row) => $typeColumn !== null ? mb_strtolower(trim((string) ($row[$typeColumn] ?? ''))) : '';
+        $typeOf = fn (array $row): string => $typeColumn !== null ? mb_strtolower(trim((string) ($row[$typeColumn] ?? ''))) : '';
 
         // A board's lists, and what they become. They're found by the board's own Type column,
         // whichever column the person matched to Type.
@@ -591,7 +591,7 @@ class ImportReview extends BaseService
                 $keys = $keysOfTitle[$parentName] ?? [];
                 if ($parentAbove) {
                     $own = $placeOf[$keyOf($row)] ?? PHP_INT_MAX;
-                    $above = array_filter($keys, fn (string $candidate) => ($placeOf[$candidate] ?? PHP_INT_MAX) < $own);
+                    $above = array_filter($keys, fn (string $candidate): bool => ($placeOf[$candidate] ?? PHP_INT_MAX) < $own);
                     $key = $above !== [] ? (string) end($above) : '';
                 } else {
                     $key = count($keys) === 1 ? $keys[0] : '';
@@ -742,7 +742,7 @@ class ImportReview extends BaseService
      */
     private function withoutListRows(?array $preset, array &$values): void
     {
-        $values = array_filter($values, fn (array $row) => ! $this->isListRow($preset, $row));
+        $values = array_filter($values, fn (array $row): bool => ! $this->isListRow($preset, $row));
     }
 
     /**
@@ -755,8 +755,8 @@ class ImportReview extends BaseService
      */
     private function isListRow(?array $preset, array $row): bool
     {
-        $listTypes = array_map(fn ($type) => mb_strtolower(trim((string) $type)), (array) ($preset['structure']['lists'] ?? []));
-        $typeHeading = array_key_first(array_filter((array) ($preset['columns'] ?? []), fn ($field) => $field === 'type'));
+        $listTypes = array_map(fn ($type): string => mb_strtolower(trim((string) $type)), (array) ($preset['structure']['lists'] ?? []));
+        $typeHeading = array_key_first(array_filter((array) ($preset['columns'] ?? []), fn ($field): bool => $field === 'type'));
         if ($listTypes === [] || $typeHeading === null) {
             return false;
         }
@@ -903,7 +903,7 @@ class ImportReview extends BaseService
             if (! is_array($row)) {
                 throw $this->invalid('rows', 'Row '.($index + 1).' is not an object of column heading => value.');
             }
-            $values[] = array_map(fn ($value) => is_scalar($value) ? (string) $value : '', $row) + [Connector::ROW_KEY => (string) ($index + 2)];
+            $values[] = array_map(fn ($value): string => is_scalar($value) ? (string) $value : '', $row) + [Connector::ROW_KEY => (string) ($index + 2)];
         }
 
         return $values;

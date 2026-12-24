@@ -169,7 +169,7 @@ class UiState
      */
     private function storedName(string $name): string
     {
-        $encoded = preg_replace_callback('/[^a-z0-9_-]/', fn ($m) => '~'.bin2hex($m[0]), $name);
+        $encoded = preg_replace_callback('/[^a-z0-9_-]/', fn ($m): string => '~'.bin2hex($m[0]), $name);
 
         // Longest prefix for a realistic user id ("usersetting.9999999999.ui.").
         $room = self::MAX_KEY_LENGTH - 26;

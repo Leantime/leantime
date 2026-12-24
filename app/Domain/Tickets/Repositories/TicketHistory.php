@@ -77,7 +77,7 @@ class TicketHistory
             ->limit($limit)
             ->get();
 
-        $rows = array_map(fn ($item) => (array) $item, $results->toArray());
+        $rows = array_map(fn ($item): array => (array) $item, $results->toArray());
 
         return array_reverse($rows);
     }
@@ -177,7 +177,7 @@ class TicketHistory
             ->orderBy('zp_tickethistory.id', 'desc')
             ->get();
 
-        return array_map(fn ($row) => [
+        return array_map(fn ($row): array => [
             'ticketId' => (int) $row->ticketId,
             'changeValue' => (string) $row->changeValue,
             'dateModified' => (string) $row->dateModified,

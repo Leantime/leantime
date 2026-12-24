@@ -90,7 +90,7 @@ class Audit
             ->orderBy('date', 'desc')
             ->limit($limit)
             ->get()
-            ->map(fn ($item) => (array) $item)
+            ->map(fn ($item): array => (array) $item)
             ->toArray();
     }
 

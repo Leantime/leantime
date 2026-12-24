@@ -200,7 +200,7 @@ class Manage extends HtmxController
     /** A plugin folder that isn't installed yet. */
     private function byHand(string $folder): ?InstalledPlugin
     {
-        return collect($this->pluginList->available()['byHand'])->first(fn (InstalledPlugin $plugin) => $plugin->foldername === $folder);
+        return collect($this->pluginList->available()['byHand'])->first(fn (InstalledPlugin $plugin): bool => $plugin->foldername === $folder);
     }
 
     /**

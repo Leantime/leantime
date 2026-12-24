@@ -19,7 +19,7 @@ final class GetClientsToolTest extends TestCase
 
     public function test_lists_the_clients_with_their_ids(): void
     {
-        $clients = $this->make(Clients::class, ['getAll' => fn () => [
+        $clients = $this->make(Clients::class, ['getAll' => fn (): array => [
             ['id' => 1, 'name' => 'Acme', 'internet' => 'acme.test', 'numberOfProjects' => 4],
             ['id' => 7, 'name' => 'Riverside Bakery', 'internet' => '', 'numberOfProjects' => 0],
         ]]);
@@ -34,7 +34,7 @@ final class GetClientsToolTest extends TestCase
 
     public function test_says_so_when_there_are_no_clients(): void
     {
-        $clients = $this->make(Clients::class, ['getAll' => fn () => []]);
+        $clients = $this->make(Clients::class, ['getAll' => fn (): array => []]);
 
         $this->assertSame('There are no clients yet.', (string) (new GetClientsTool($clients))->handle(new Request([]))->content());
     }
@@ -54,7 +54,7 @@ final class GetClientsToolTest extends TestCase
      */
     public function test_a_long_list_is_cut_and_says_so(): void
     {
-        $clients = $this->make(Clients::class, ['getAll' => fn () => array_map(fn (int $i) => ['id' => $i, 'name' => "Client {$i}"], range(1, GetClientsTool::MAX_CLIENTS + 5))]);
+        $clients = $this->make(Clients::class, ['getAll' => fn (): array => array_map(fn (int $i): array => ['id' => $i, 'name' => "Client {$i}"], range(1, GetClientsTool::MAX_CLIENTS + 5))]);
 
         $text = (string) (new GetClientsTool($clients))->handle(new Request([]))->content();
 
