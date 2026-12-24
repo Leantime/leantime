@@ -403,6 +403,13 @@ kanban drag/drop, `colorTicketBoxes()` and `.nyroModalCont .ticketDropdown` CSS 
 | `value`, `label`, `colorClass`, `color`, `image` | current selection + visual |
 | `textColor` | text on `color`. Empty (default): picked per hex fill by `Core\Support\ColorContrast::labelTextColor` — `grey-text-color` (dark) on light fills, `dark-grey-text-color` (white) on dark ones, whichever contrasts more; non-hex fills keep the CSS text colour |
 | `header`, `align` (end → `pull-right`), `canvasType`, `name` (form mode → hidden input) | |
+| `sharedMenu` | a name: chips with this name share one printed menu, for pages with hundreds of rows (the to-do table). Rules below |
+
+**Shared menus** (`shared-menu="status-12"`): the first chip with a name puts its choices in the `chip-menus` stack; the
+others print an empty menu that `core/chips.js` fills just before it opens. Two rules, or the menus stay empty or wrong:
+- The page prints `@stack('chip-menus')` once, **after** the rows and inside the content that a refresh replaces.
+- One name = exactly the same choices. Choices that differ per project need the project in the name (`status-{projectId}`);
+  a chip that leaves a choice out (a milestone's own) gets no name.
 
 `.option`: `value` (**raw key only** — retires all 5 grammars), `label`, `colorClass`, `color`, `textColor` (same rule; sent as `data-text-color` so a pick recolours the chip's text too), `image`. Admin
 free-text status classes are validated `^[A-Za-z0-9_-]+$` at render (fallback `label-default`).
