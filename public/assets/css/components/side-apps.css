@@ -232,3 +232,9 @@ body:has(.lt-sideapp-panel:not([hidden])) {
     padding: 4px 10px;
     border-radius: var(--element-radius);
 }
+
+/* A to-do dragged onto the panel is wider than the room next to the pointer: without this the page
+   gets a horizontal scroll bar during the drag. */
+body:has(.draggable-todo.ui-sortable-helper) {
+    overflow-x: hidden;
+}
