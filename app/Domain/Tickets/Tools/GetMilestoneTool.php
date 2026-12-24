@@ -49,7 +49,7 @@ class GetMilestoneTool extends Tool
      */
     public function description(): string
     {
-        return 'Gets one milestone by its ID: name, status, start and end, progress, owner and description. Start, end and due are calendar days (YYYY-MM-DD) in the person\'s timezone, or "no date".';
+        return 'Gets one milestone by its ID: name, status, start and end, progress, owner and description. Start and end are days, written in the person\'s date format and timezone, or "no date".';
     }
 
     /**
@@ -82,10 +82,10 @@ class GetMilestoneTool extends Tool
 
         $ticket = $ticket instanceof TicketModel ? $ticket : new TicketModel((array) $ticket);
 
-        // Start, end and due are days on the person's calendar: the stored UTC times become the
+        // Start and end are days on the person's calendar: the stored UTC times become the
         // person's day, like to-do dates, so an end of "Jan 29" doesn't read as Jan 30.
         $timezone = dtHelper()->userNow()->getTimezone();
-        $day = fn (mixed $stored): string => DueDate::day(is_string($stored) ? $stored : null, $timezone)?->toDateString() ?? 'no date';
+        $day = fn (mixed $stored): string => DueDate::day(is_string($stored) ? $stored : null, $timezone)?->formatDateForUser() ?? 'no date';
         $owner = trim(($ticket->editorFirstname ?? '').' '.($ticket->editorLastname ?? ''));
         $status = (new TicketFormatter($ticket, statusLabels: $this->ticketsService->getStatusLabels((int) $ticket->projectId)))->statusText();
 
@@ -96,7 +96,6 @@ class GetMilestoneTool extends Tool
             'status' => $status,
             'start' => $day($ticket->editFrom),
             'end' => $day($ticket->editTo),
-            'due' => $day($ticket->dateToFinish),
             'progress' => (int) round($this->ticketsService->getMilestoneProgress((int) $ticket->id)).'%',
             'owner' => $owner === '' ? 'nobody' : Str::sanitizeForLLM($owner, true).' (ID: '.$ticket->editorId.')',
             'description' => PeopleText::wrap(strip_tags((string) ($ticket->description ?? ''))),

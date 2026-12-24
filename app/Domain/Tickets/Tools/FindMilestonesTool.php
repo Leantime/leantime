@@ -46,7 +46,7 @@ class FindMilestonesTool extends Tool
      */
     public function description(): string
     {
-        return 'Gets the milestones of a project, each with its ID, dates, colour and progress. Use the ID to link a milestone to a goal (linkGoalToMilestone) or a to-do. Start and end are calendar days (YYYY-MM-DD) in the person\'s timezone, or "no date".';
+        return 'Gets the milestones of a project, each with its ID, dates, colour and progress. Use the ID to link a milestone to a goal (linkGoalToMilestone) or a to-do. Start and end are days, written in the person\'s date format and timezone, or "no date".';
     }
 
     /**
@@ -84,7 +84,7 @@ class FindMilestonesTool extends Tool
         // Days on the person's calendar, like to-do dates: an end stored as "2027-01-30 07:59:59"
         // UTC is January 29 in Los Angeles.
         $timezone = dtHelper()->userNow()->getTimezone();
-        $day = fn (mixed $stored): string => DueDate::day(is_string($stored) ? $stored : null, $timezone)?->toDateString() ?? 'no date';
+        $day = fn (mixed $stored): string => DueDate::day(is_string($stored) ? $stored : null, $timezone)?->formatDateForUser() ?? 'no date';
 
         foreach ($milestones as $milestone) {
             $progress = (int) round($this->ticketsService->getMilestoneProgress($milestone->id));

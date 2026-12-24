@@ -2820,7 +2820,8 @@ class Tickets extends BaseService
      *                         - sprint (int)             : The sprint associated with the ticket.
      *                         - editFrom (string)        : Start time for the edit period. In user date format or ISO8601
      *                         - editTo (string)          : End time for the edit period. In user date format or ISO8601
-     *                         - milestone (int)          : The ID of the associated milestone.
+     *                         - milestone (int)          : The ID of the associated milestone (milestoneId and
+     *                         milestoneid are read too).
      *                         - tags (string|string[])   : Comma-separated tags, or a list of tags.
      *                         - priority (int)           : The priority of the ticket.
      *                         - storypoints (float)      : The effort of the ticket.
@@ -2872,7 +2873,10 @@ class Tickets extends BaseService
             'tags' => $tags,
             'editFrom' => $params['editFrom'] ?? '',
             'editTo' => $params['editTo'] ?? '',
-            'milestoneid' => isset($params['milestone']) ? (int) $params['milestone'] : '',
+            // The milestone field goes by milestone, milestoneId and milestoneid across the API.
+            'milestoneid' => isset($params['milestone']) || isset($params['milestoneId']) || isset($params['milestoneid'])
+                ? (int) ($params['milestone'] ?? $params['milestoneId'] ?? $params['milestoneid'])
+                : '',
             'dependingTicketId' => isset($params['dependingTicketId']) ? (int) $params['dependingTicketId'] : '',
             'sortIndex' => $params['sortIndex'] ?? '',
             'collaborators' => $params['collaborators'] ?? [],

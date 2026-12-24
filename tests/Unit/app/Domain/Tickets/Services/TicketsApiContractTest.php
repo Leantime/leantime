@@ -1092,6 +1092,9 @@ class TicketsApiContractTest extends TestCase
 
         $service->addTicket(['headline' => 'A', 'projectId' => 9, 'milestone' => 786]);
         $service->addTicket(['headline' => 'B', 'projectId' => 9, 'milestoneId' => 12]);
-        $this->assertSame([786, 12], $added);
+        $service->quickAddTicket(['headline' => 'C', 'projectId' => 9, 'milestoneId' => 5]);
+        $service->quickAddTicket(['headline' => 'D', 'projectId' => 9, 'milestone' => null, 'milestoneid' => 6]);
+        $service->quickAddTicket(['headline' => 'E', 'projectId' => 9]);
+        $this->assertSame([786, 12, 5, 6, ''], $added);
     }
 }

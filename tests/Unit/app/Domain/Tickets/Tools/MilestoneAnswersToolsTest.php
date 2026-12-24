@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Tickets\Tools;
 
 use Carbon\CarbonImmutable;
 use Laravel\Mcp\Request;
+use Leantime\Core\Support\CarbonMacros;
 use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
 use Leantime\Domain\Tickets\Services\Tickets;
@@ -13,8 +14,8 @@ use Leantime\Domain\Tickets\Tools\GetMilestoneTool;
 use Unit\TestCase;
 
 /**
- * What assistants read about milestones: days on the person's calendar (an end stored as
- * 2027-01-30 07:59:59 UTC is January 29 in Los Angeles), the status by name, progress in whole
+ * What assistants read about milestones: days on the person's calendar in their date format (an
+ * end stored as 2027-01-30 07:59:59 UTC is 01/29/2027 for a profile in Los Angeles using m/d/Y), the status by name, progress in whole
  * percents, and in findTasks the milestone's name and the to-do's creator.
  */
 class MilestoneAnswersToolsTest extends TestCase
@@ -25,7 +26,9 @@ class MilestoneAnswersToolsTest extends TestCase
     {
         parent::setUp();
 
-        session(['usersettings.timezone' => 'America/Los_Angeles']);
+        // A profile in Los Angeles that writes dates as m/d/Y.
+        CarbonImmutable::mixin(new CarbonMacros('America/Los_Angeles', 'en-US', 'm/d/Y', 'h:i A'));
+        session(['usersettings.timezone' => 'America/Los_Angeles', 'usersettings.date_format' => 'm/d/Y']);
         app()->forgetInstance(DateTimeHelper::class);
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-23 10:00:00', 'America/Los_Angeles'));
     }
@@ -33,18 +36,19 @@ class MilestoneAnswersToolsTest extends TestCase
     protected function tearDown(): void
     {
         CarbonImmutable::setTestNow();
-        session()->forget('usersettings.timezone');
+        CarbonImmutable::mixin(new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'));
+        session()->forget(['usersettings.timezone', 'usersettings.date_format']);
         app()->forgetInstance(DateTimeHelper::class);
 
         parent::tearDown();
     }
 
-    /** The stored milestone: Jan 4 to Jan 29 for someone in Los Angeles, no due date. */
-    private function milestone(): TicketModel
+    /** The stored milestone: Jan 4 to Jan 29 for someone in Los Angeles; a legacy zero start where asked. */
+    private function milestone(string $editFrom = '2027-01-04 08:00:00'): TicketModel
     {
         return new TicketModel([
             'id' => 786, 'headline' => 'Pilot launch', 'type' => 'milestone', 'status' => 4, 'projectId' => 13,
-            'editFrom' => '2027-01-04 08:00:00', 'editTo' => '2027-01-30 07:59:59', 'dateToFinish' => '0000-00-00 00:00:00',
+            'editFrom' => $editFrom, 'editTo' => '2027-01-30 07:59:59', 'dateToFinish' => '',
             'editorId' => 7, 'editorFirstname' => 'Ana', 'editorLastname' => 'Lee', 'tags' => '#bb1b25', 'description' => '<p>First cohort</p>',
         ]);
     }
@@ -64,22 +68,31 @@ class MilestoneAnswersToolsTest extends TestCase
         $text = (string) (new GetMilestoneTool($this->tickets()))->handle(new Request(['id' => 786]))->content();
 
         $this->assertStringContainsString('Pilot launch', $text);
-        $this->assertStringContainsString('2027-01-04', $text);
-        $this->assertStringContainsString('2027-01-29', $text, 'the end is the person\'s day');
-        $this->assertStringNotContainsString('2027-01-30', $text);
-        $this->assertStringContainsString('no date', $text, 'no due date, not 0000-00-00');
-        $this->assertStringNotContainsString('0000-00-00', $text);
+        $this->assertStringContainsString('01/04/2027', $text);
+        $this->assertStringContainsString('01/29/2027', $text, 'the end is the person\'s day, in their format');
+        $this->assertStringNotContainsString('01/30/2027', $text);
+        $this->assertStringNotContainsString('2027-01', $text, 'no UTC or ISO strings');
         $this->assertStringContainsString('In Progress (ID: 4)', $text);
         $this->assertStringContainsString('31%', $text);
         $this->assertStringContainsString('Ana Lee (ID: 7)', $text);
+    }
+
+    public function test_a_milestone_without_a_start_says_no_date(): void
+    {
+        $tickets = $this->tickets(['getTicket' => fn () => $this->milestone('0000-00-00 00:00:00')]);
+        $text = (string) (new GetMilestoneTool($tickets))->handle(new Request(['id' => 786]))->content();
+
+        $this->assertStringContainsString('no date', $text);
+        $this->assertStringNotContainsString('0000-00-00', $text);
+        $this->assertStringNotContainsString('-0001', $text);
     }
 
     public function test_find_milestones_gives_days_and_whole_percents(): void
     {
         $text = (string) (new FindMilestonesTool($this->tickets()))->handle(new Request(['projectId' => 13]))->content();
 
-        $this->assertStringContainsString("Start Date: 2027-01-04\n", $text);
-        $this->assertStringContainsString("End Date: 2027-01-29\n", $text);
+        $this->assertStringContainsString("Start Date: 01/04/2027\n", $text);
+        $this->assertStringContainsString("End Date: 01/29/2027\n", $text);
         $this->assertStringContainsString('Progress: 31% completed', $text);
     }
 
