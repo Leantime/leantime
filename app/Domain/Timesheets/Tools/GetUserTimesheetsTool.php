@@ -31,10 +31,10 @@ class GetUserTimesheetsTool extends Tool
     {
         return [
             'dateFrom' => $schema->string()
-                ->description('First day, YYYY-MM-DD (from the start of that day, your time), or an ISO 8601 datetime.')
+                ->description('First day, YYYY-MM-DD or in your date format (from the start of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'dateTo' => $schema->string()
-                ->description('Last day, YYYY-MM-DD (to the end of that day, your time), or an ISO 8601 datetime.')
+                ->description('Last day, YYYY-MM-DD or in your date format (to the end of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'projectId' => $schema->integer()
                 ->description('Project ID to filter by (optional).'),

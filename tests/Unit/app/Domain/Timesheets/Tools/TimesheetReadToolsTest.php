@@ -63,6 +63,11 @@ class TimesheetReadToolsTest extends TestCase
         $whole = ['2026-12-22 05:00:00 UTC', '2026-12-24 04:59:59 UTC'];
         $this->assertSame([$whole, $whole, $whole], $window, 'from the start of Dec 22 to the end of Dec 23 in New York');
 
+        // A plain date in the person's own date format (m/d/Y here) is a whole day too.
+        $window = [];
+        $tools[0]->handle(new Request(['dateFrom' => '12/22/2026', 'dateTo' => '12/23/2026']));
+        $this->assertSame([$whole], $window, 'the profile date format');
+
         // A datetime is used as given.
         $window = [];
         $tools[0]->handle(new Request(['dateFrom' => '2026-12-22T09:00:00-05:00', 'dateTo' => '2026-12-22T17:00:00-05:00']));
@@ -87,28 +92,27 @@ class TimesheetReadToolsTest extends TestCase
     }
 
     /**
-     * The service's day1 is the first day of the person's week, Sunday in some regions. The
-     * headings used to be Mon to Sun whatever the week, so Tuesday's hours read as Wednesday's.
+     * The week runs Monday to Sunday, as My Timesheets shows it, and each column is headed with
+     * its date. The tool used to start the week on the language's first day (Sunday in US
+     * English) under fixed Mon..Sun headings, so Tuesday's hours read as Wednesday's.
      */
-    public function test_weekly_columns_are_headed_with_the_weeks_own_dates(): void
+    public function test_weekly_view_runs_monday_to_sunday_with_dated_columns(): void
     {
         $from = null;
         $service = $this->make(Timesheets::class, ['getWeeklyTimesheets' => function ($projectId, $fromDate) use (&$from) {
             $from = $fromDate;
 
-            return [['headline' => 'Call', 'kind' => 'GENERAL_BILLABLE', 'rowSum' => 3.5, 'day1' => ['hours' => 0], 'day2' => ['hours' => 0], 'day3' => ['hours' => 3.5], 'day4' => [], 'day5' => [], 'day6' => [], 'day7' => []]];
+            return [['headline' => 'Call', 'kind' => 'GENERAL_BILLABLE', 'rowSum' => 3.5, 'day1' => ['hours' => 0], 'day2' => ['hours' => 3.5], 'day3' => [], 'day4' => [], 'day5' => [], 'day6' => [], 'day7' => []]];
         }]);
+        $tool = new GetWeeklyTimesheetsTool($service);
 
-        $text = (string) (new GetWeeklyTimesheetsTool($service))->handle(new Request(['weekStart' => '2026-12-22']))->content();
+        $text = (string) $tool->handle(new Request(['weekStart' => '2026-12-22']))->content();
 
-        $headings = [];
-        for ($i = 0; $i < 7; $i++) {
-            $day = $from->addDays($i);
-            $headings[] = $day->format('D').' '.$day->format('m/d/Y');
-        }
-        $this->assertStringContainsString('| Task | Type | '.implode(' | ', $headings).' | Total |', $text);
-        $this->assertContains('Tue 12/22/2026', $headings, 'the asked day is in the week, under its own name');
-        $this->assertStringContainsString('| Call | GENERAL_BILLABLE | - | - | 3.5 |', $text, 'day3 sits under the third heading');
-        $this->assertSame(CarbonImmutable::parse('2026-12-22', 'America/New_York')->startOfWeek()->format('Y-m-d'), $from->format('Y-m-d'), 'the week the service reads starts on the first heading');
+        $this->assertSame('2026-12-21 00:00:00', $from->format('Y-m-d H:i:s'), 'the week starts on Monday Dec 21');
+        $this->assertStringContainsString('| Task | Type | Mon 12/21/2026 | Tue 12/22/2026 | Wed 12/23/2026 | Thu 12/24/2026 | Fri 12/25/2026 | Sat 12/26/2026 | Sun 12/27/2026 | Total |', $text);
+        $this->assertStringContainsString('| Call | GENERAL_BILLABLE | - | 3.5 |', $text, 'Tuesday\'s hours under Tue');
+
+        $tool->handle(new Request(['weekStart' => '12/27/2026']));
+        $this->assertSame('2026-12-21', $from->format('Y-m-d'), 'a Sunday in the profile date format belongs to the week before');
     }
 }

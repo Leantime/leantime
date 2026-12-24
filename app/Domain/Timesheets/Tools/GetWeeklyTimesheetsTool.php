@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Timesheets\Tools;
 
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -31,7 +32,7 @@ class GetWeeklyTimesheetsTool extends Tool
     {
         return [
             'weekStart' => $schema->string()
-                ->description('A day in the week, YYYY-MM-DD. The week starts on the first day of the week where you are (Sunday or Monday).')
+                ->description('A day in the week, YYYY-MM-DD or in your date format. The week runs Monday to Sunday, as on My Timesheets.')
                 ->required(),
             'projectId' => $schema->integer()
                 ->description('Project ID to filter by (optional).'),
@@ -68,7 +69,8 @@ class GetWeeklyTimesheetsTool extends Tool
         // time needs timesheets.manage: the service checks it, so custom roles apply.
         $userId = (int) ($arguments['userId'] ?? 0) ?: $currentUserId;
 
-        $fromDate = dtHelper()->parseUserDateTime($arguments['weekStart'])->startOfWeek();
+        // Monday to Sunday, as My Timesheets shows the week (not the language's first day).
+        $fromDate = dtHelper()->parseUserDateTime($arguments['weekStart'], 'start')->startOfWeek(CarbonInterface::MONDAY);
         $projectId = ($arguments['projectId'] ?? null);
         $targetUserId = $userId;
 
@@ -90,8 +92,7 @@ class GetWeeklyTimesheetsTool extends Tool
         $response = "## Weekly Timesheet\n";
         $response .= 'Week of '.$fromDate->formatDateForUser().' to '.$weekEnd->formatDateForUser()."\n\n";
 
-        // The service's day1 is the first day of the week where the person is (Sunday or Monday),
-        // so the headings come from the week's own dates.
+        // The headings come from the week's own dates, so each column says which day it is.
         $headings = [];
         for ($i = 0; $i < 7; $i++) {
             $day = $fromDate->addDays($i);
