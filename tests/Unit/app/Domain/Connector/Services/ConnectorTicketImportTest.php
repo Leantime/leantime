@@ -497,6 +497,23 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(1, $result->milestonesUpdated, 'the epic imported again is an updated milestone, not a new one');
     }
 
+    public function test_importing_an_epic_again_keeps_its_dates_when_the_file_only_has_a_created_date(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone')]);
+        $connector->importValues([
+            ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id'],
+            ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Created', 'leantimeField' => 'date'],
+        ], [
+            ['projectId' => 9, 'editorId' => 1, 'Summary' => 'New checkout', 'Created' => '2026-03-01', Connector::IMPORTED_ID => '60', Connector::ROW_KIND => 'milestone'],
+        ], 'tickets');
+
+        $this->assertSame('update', $calls[0][0]);
+        $this->assertArrayNotHasKey('editFrom', $calls[0][1]);
+        $this->assertArrayNotHasKey('editTo', $calls[0][1]);
+    }
+
     public function test_a_partly_failed_import_counts_the_milestones_it_saved(): void
     {
         $this->importedItems();
@@ -2869,6 +2886,38 @@ class ConnectorTicketImportTest extends TestCase
         $milestone = $calls[0][1];
         $this->assertSame('milestone', $milestone['type']);
         $this->assertSame(['11/02/2026', '12/10/2026'], [$milestone['editFrom'], $milestone['editTo']], 'from its earliest to-do\'s start to its latest due date, not one day');
+    }
+
+    public function test_a_milestone_without_any_due_date_gets_no_end_and_no_start_from_creation_dates(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, ['addTicket' => function ($values) use (&$calls) {
+            $calls[] = ['add', $values];
+
+            return 100 + count($calls);
+        }]);
+        $fields = [
+            ['sourceField' => 'Name', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Card ID', 'leantimeField' => Connector::SOURCE_KEY.':trello'],
+            ['sourceField' => 'Created', 'leantimeField' => 'date'],
+            ['sourceField' => 'Start date', 'leantimeField' => 'editFrom'],
+            ['sourceField' => 'Due date', 'leantimeField' => 'dateToFinish'],
+        ];
+        $base = ['projectId' => 9, 'editorId' => 1, 'Created' => '', 'Start date' => '', 'Due date' => ''];
+
+        $connector->importValues($fields, [
+            // A list whose cards have no due date: one was only created, one has a planned start.
+            ['Name' => 'Summer care', 'Card ID' => 'l-1', Connector::ROW_KIND => 'milestone'] + $base,
+            ['Name' => 'Water', 'Card ID' => 'c-1', 'Created' => '2026-03-11', Connector::MILESTONE_KEY => 'l-1'] + $base,
+            // A list with only created cards.
+            ['Name' => 'Autumn', 'Card ID' => 'l-2', Connector::ROW_KIND => 'milestone'] + $base,
+            ['Name' => 'Rake', 'Card ID' => 'c-2', 'Created' => '2026-03-12', Connector::MILESTONE_KEY => 'l-2'] + $base,
+            ['Name' => 'Mulch', 'Card ID' => 'c-3', 'Created' => '2026-03-12', 'Start date' => '2026-06-01', Connector::MILESTONE_KEY => 'l-1'] + $base,
+        ], 'tickets');
+
+        $byHeadline = array_column(array_column($calls, 1), null, 'headline');
+        $this->assertSame([dtHelper()->parseUserDateTime('2026-06-01')->formatDateForUser(), ''], [$byHeadline['Summer care']['editFrom'], $byHeadline['Summer care']['editTo']], 'a planned start, no end: not due before the import');
+        $this->assertSame(['', ''], [$byHeadline['Autumn']['editFrom'], $byHeadline['Autumn']['editTo']], 'creation dates alone date nothing');
     }
 
     public function test_milestones_and_parents_in_another_project_are_not_linked(): void

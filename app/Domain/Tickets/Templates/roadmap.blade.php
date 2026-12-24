@@ -95,11 +95,15 @@
                     $dependencyList[] = $mlst->milestoneid;
                 }
 
+                $startDate = dtHelper()->isValidDateString($mlst->editFrom) ? $mlst->editFrom : dtHelper()->userNow()->addDays(2)->format('Y-m-d');
+                // Without an end: the day after tomorrow, but never before its start (a bar can't run backwards).
+                $endDate = dtHelper()->isValidDateString($mlst->editTo) ? $mlst->editTo : max(dtHelper()->userNow()->addDays(2)->format('Y-m-d'), substr((string) $startDate, 0, 10));
+
                 echo "{
                             id :'".$mlst->id."',
                             name :".json_encode($headline, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP).",
-                            start :'".(dtHelper()->isValidDateString($mlst->editFrom) ? $mlst->editFrom : dtHelper()->userNow()->addDays(2)->format('Y-m-d'))."',
-                            end :'".(dtHelper()->isValidDateString($mlst->editTo) ? $mlst->editTo : dtHelper()->userNow()->addDays(2)->format('Y-m-d'))."',
+                            start :'".$startDate."',
+                            end :'".$endDate."',
                             progress :'".format($mlst->percentDone)->decimal()."',
                             dependencies :'".implode(',', $dependencyList)."',
                             custom_class :'',

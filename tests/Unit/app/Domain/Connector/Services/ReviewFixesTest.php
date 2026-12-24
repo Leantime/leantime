@@ -290,6 +290,22 @@ class ReviewFixesTest extends TestCase
         $this->assertSame(1, $userCalls, 'the people are loaded once, not again for each project');
     }
 
+    public function test_rows_that_become_milestones_are_counted_as_milestones(): void
+    {
+        $fields = [['sourceField' => 'Board', 'leantimeField' => 'projectName']];
+        // A board's list that becomes a milestone, and two cards.
+        $raw = [
+            ['Board' => 'Herb garden', Connector::ROW_KIND => 'milestone'],
+            ['Board' => 'Herb garden', Connector::ROW_KIND => 'todo'],
+            ['Board' => 'Herb garden'],
+        ];
+        $fixable = ['Board' => ['notification.import_row_unknown_project' => ['Herb garden' => [2, 3, 4]]]];
+
+        $open = $this->fixes()->choices('tickets', $fields, $raw, $fixable, [], ['projectName' => ['name' => 'Project']])['open'];
+
+        $this->assertSame([3, 1], [$open[0]['rows'], $open[0]['milestones']], '2 to-dos and 1 milestone, not 3 to-dos');
+    }
+
     public function test_an_effort_leantime_has_no_size_for_is_a_choice_of_sizes(): void
     {
         $fields = [['sourceField' => 'Story Points', 'leantimeField' => 'storypoints']];
@@ -397,6 +413,7 @@ class ReviewFixesTest extends TestCase
 
         $notAllowed = $this->fixes(false)->choices('tickets', $fields, $rows, $fixable, [], []);
         $this->assertSame(['kind:new', 'kind:inprogress', 'kind:done'], array_keys($notAllowed['open'][0]['options']), 'only people who may edit projects are offered it');
+        $this->assertSame(['status.new', 'status.in_progress', 'status.done'], array_values($notAllowed['open'][0]['options']), 'named as Leantime names the usual statuses, as the to-dos show them');
 
         // Chosen: it reads as the new status, and Customize can switch it.
         $key = ReviewFixes::fixKey('List', 'Waiting on council');
