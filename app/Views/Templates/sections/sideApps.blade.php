@@ -30,15 +30,20 @@
 
         <header class="lt-sideapp-header">
             <h2 class="lt-sideapp-title" id="lt-sideapp-title">{{ ! empty($openSideApp) ? __($openSideApp->title) : '' }}</h2>
-            <x-global::forms.button
-                tag="a"
-                contentRole="link"
-                class="lt-sideapp-link"
-                icon="fa-solid fa-arrow-up-right-from-square"
-                :ariaLabel="__('label.open_full_page')"
-                :link="! empty($openSideApp?->href) ? BASE_URL.$openSideApp->href : null"
-                :hidden="empty($openSideApp?->href)"
-            />
+            @foreach ($sideApps as $sideApp)
+                @if (! empty($sideApp->href))
+                    <x-global::forms.button
+                        tag="a"
+                        contentRole="link"
+                        class="lt-sideapp-link"
+                        icon="fa-solid fa-arrow-up-right-from-square"
+                        :ariaLabel="__('label.open_full_page')"
+                        :link="BASE_URL.$sideApp->href"
+                        :data-sideapp-link="$sideApp->id"
+                        :hidden="$openSideApp?->id !== $sideApp->id"
+                    />
+                @endif
+            @endforeach
             <x-global::forms.button contentRole="link" class="lt-sideapp-close" icon="fa-solid fa-xmark" :ariaLabel="__('buttons.close')" />
         </header>
 
@@ -65,7 +70,6 @@
                 data-title="{{ __($sideApp->title) }}"
                 data-url="{{ rtrim(BASE_URL, '/') }}/hx/{{ trim($sideApp->endpoint, '/') }}"
                 data-trigger="{{ implode(', ', array_merge(['load'], $refreshEvents)) }}"
-                data-href="{{ ! empty($sideApp->href) ? BASE_URL.$sideApp->href : '' }}"
                 aria-pressed="{{ $openSideApp?->id === $sideApp->id ? 'true' : 'false' }}"
                 aria-controls="lt-sideapp-panel"
                 aria-label="{{ __($sideApp->title) }}"

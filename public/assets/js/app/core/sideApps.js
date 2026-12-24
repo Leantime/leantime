@@ -89,14 +89,9 @@ leantime.sideApps = (function () {
     var show = function (button) {
         panel.querySelector('.lt-sideapp-title').textContent = button.getAttribute('data-title');
 
-        var link = panel.querySelector('.lt-sideapp-link');
-        var href = button.getAttribute('data-href');
-        link.hidden = !href;
-        if (href) {
-            link.setAttribute('href', href);
-        } else {
-            link.removeAttribute('href');
-        }
+        panel.querySelectorAll('.lt-sideapp-link').forEach(function (link) {
+            link.hidden = link.getAttribute('data-sideapp-link') !== button.getAttribute('data-sideapp');
+        });
 
         panel.hidden = false;
         panel.setAttribute('data-open', button.getAttribute('data-sideapp'));
