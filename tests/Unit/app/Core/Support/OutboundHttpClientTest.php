@@ -92,7 +92,7 @@ namespace Unit\app\Core\Support {
 
             $handler = new class($responses, $record) extends CurlHandler
             {
-                public function __construct(private array $responses, private \Closure $record) {}
+                public function __construct(private array $responses, private readonly \Closure $record) {}
 
                 public function __invoke(RequestInterface $request, array $options): PromiseInterface
                 {

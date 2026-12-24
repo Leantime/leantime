@@ -22,7 +22,7 @@ class PermissionRegistry
     /** @var array<string, Permission>|null */
     private ?array $catalog = null;
 
-    public function __construct(private Container $container) {}
+    public function __construct(private readonly Container $container) {}
 
     /**
      * The full catalog keyed by permission key (e.g. 'tickets.create' => Permission).

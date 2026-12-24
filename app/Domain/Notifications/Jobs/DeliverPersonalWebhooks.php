@@ -24,7 +24,7 @@ use Leantime\Domain\Notifications\Services\Webhooks;
 class DeliverPersonalWebhooks
 {
     public function __construct(
-        private Webhooks $webhookService,
+        private readonly Webhooks $webhookService,
     ) {}
 
     /**

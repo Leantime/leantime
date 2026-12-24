@@ -21,7 +21,7 @@ use Psr\Http\Message\ResponseInterface;
  */
 class Messengers
 {
-    private OutboundHttpClient $httpClient;
+    private readonly OutboundHttpClient $httpClient;
 
     private SettingRepository $settingsRepo;
 

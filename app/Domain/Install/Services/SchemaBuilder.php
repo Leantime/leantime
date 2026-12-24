@@ -23,7 +23,7 @@ use Leantime\Core\Configuration\AppSettings;
 class SchemaBuilder
 {
     public function __construct(
-        private AppSettings $appSettings
+        private readonly AppSettings $appSettings
     ) {}
 
     /**

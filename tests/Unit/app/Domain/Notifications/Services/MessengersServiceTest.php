@@ -239,7 +239,7 @@ final class MessengersServiceTest extends TestCase
         $handlerCalls = new \ArrayObject;
         $handler = new class($handlerCalls) extends CurlHandler
         {
-            public function __construct(private \ArrayObject $calls) {}
+            public function __construct(private readonly \ArrayObject $calls) {}
 
             public function __invoke($request, array $options): never
             {

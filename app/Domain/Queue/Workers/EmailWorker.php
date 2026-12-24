@@ -47,10 +47,10 @@ class EmailWorker
     public function __construct(
         private Users $userRepo,
         private Setting $settingsRepo,
-        private Mailer $mailer,
-        private Queue $queue,
-        private NotificationsRepository $notifications,
-        private EmailDigest $digest,
+        private readonly Mailer $mailer,
+        private readonly Queue $queue,
+        private readonly NotificationsRepository $notifications,
+        private readonly EmailDigest $digest,
     ) {}
 
     /**

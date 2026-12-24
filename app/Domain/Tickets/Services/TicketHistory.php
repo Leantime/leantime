@@ -43,7 +43,7 @@ class TicketHistory extends BaseService
      * @param  LanguageCore  $language  The language service
      */
     public function __construct(
-        private TicketHistoryRepository $ticketHistoryRepo,
+        private readonly TicketHistoryRepository $ticketHistoryRepo,
         private TicketRepository $ticketRepository,
         private ProjectService $projectService,
         private LanguageCore $language,

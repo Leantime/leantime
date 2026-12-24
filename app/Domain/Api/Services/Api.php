@@ -30,13 +30,13 @@ class Api
 {
     use DispatchesEvents;
 
-    private ApiRepository $apiRepository;
+    private readonly ApiRepository $apiRepository;
 
     private UserRepository $userRepo;
 
-    private ProjectRepository $projectRepo;
+    private readonly ProjectRepository $projectRepo;
 
-    private MenuRepository $menuRepo;
+    private readonly MenuRepository $menuRepo;
 
     /**
      * @api

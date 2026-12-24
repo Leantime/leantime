@@ -21,9 +21,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class FileManager implements FileManagerInterface
 {
-    private FilesystemManager $filesystemManager;
+    private readonly FilesystemManager $filesystemManager;
 
-    private Environment $config;
+    private readonly Environment $config;
 
     /**
      * Constructor

@@ -23,7 +23,7 @@ class MarkTimeInvoicedTool extends Tool
     private const MAX_ENTRIES = 500;
 
     public function __construct(
-        private Timesheets $timesheetsService,
+        private readonly Timesheets $timesheetsService,
     ) {}
 
     /**

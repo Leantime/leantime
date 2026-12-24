@@ -80,9 +80,9 @@ class Push
 
     private const ANDROID_CHANNEL_QUIET = 'leantime-quiet';
 
-    private Client $httpClient;
+    private readonly Client $httpClient;
 
-    private PushRelay $relay;
+    private readonly PushRelay $relay;
 
     public function __construct(Client $httpClient, PushRelay $relay)
     {

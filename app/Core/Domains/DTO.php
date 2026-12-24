@@ -11,7 +11,7 @@ abstract class DTO
     /**
      * @param  Response|array  $data  The data to map to the DTO
      **/
-    public function __construct(private Response|array $data)
+    public function __construct(private readonly Response|array $data)
     {
         $data = Arr::dot($data instanceof Response ? $data->json() : $data);
         $builder = build($this);

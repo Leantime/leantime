@@ -45,19 +45,19 @@ class Setting extends BaseService
      */
     public const SETTING_NEW_SETTINGS_LAYOUT = 'companysettings.ui.newSettingsLayout';
 
-    private FileManagerInterface $fileManager;
+    private readonly FileManagerInterface $fileManager;
 
-    private TicketRepository $ticketsRepo;
+    private readonly TicketRepository $ticketsRepo;
 
-    private IdeaRepository $ideaRepo;
+    private readonly IdeaRepository $ideaRepo;
 
     public function __construct(
         public SettingRepository $settingsRepo,
         FileManagerInterface $fileManager,
         TicketRepository $ticketsRepo,
         IdeaRepository $ideaRepo,
-        private ProjectRepository $projectRepo,
-        private ClientRepository $clientRepo,
+        private readonly ProjectRepository $projectRepo,
+        private readonly ClientRepository $clientRepo,
     ) {
         $this->fileManager = $fileManager;
         $this->ticketsRepo = $ticketsRepo;

@@ -27,7 +27,7 @@ class RemoveUserFromProjectTool extends Tool
     public function __construct(
         private Projects $projectService,
         private PermissionService $permissionService,
-        private ?UserRepository $users = null,
+        private readonly ?UserRepository $users = null,
     ) {}
 
     /**

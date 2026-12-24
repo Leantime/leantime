@@ -21,7 +21,7 @@ use Leantime\Domain\Tickets\Support\TicketFormatter;
 class GetTaskTool extends Tool
 {
     public function __construct(
-        private Tickets $ticketsService,
+        private readonly Tickets $ticketsService,
     ) {}
 
     /**

@@ -22,7 +22,7 @@ use Leantime\Domain\Blueprints\Services\Blueprints;
 class AddBlueprintItemsTool extends Tool
 {
     public function __construct(
-        private Blueprints $blueprints,
+        private readonly Blueprints $blueprints,
     ) {}
 
     /**

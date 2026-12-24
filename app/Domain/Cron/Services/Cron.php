@@ -18,7 +18,7 @@ class Cron
     /** Bound in the container while a page visit, not a scheduler, runs the jobs. */
     public const STARTED_BY_PAGE = 'cron.startedByPage';
 
-    private Environment $environment;
+    private readonly Environment $environment;
 
     public function __construct(Environment $environment)
     {

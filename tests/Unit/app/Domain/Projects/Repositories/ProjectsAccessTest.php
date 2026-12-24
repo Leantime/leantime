@@ -91,7 +91,7 @@ final class ProjectsAccessTest extends TestCase
         {
             public ?\Closure $accessClosure = null;
 
-            private object $test;
+            private readonly object $test;
 
             public function __construct(object $test)
             {

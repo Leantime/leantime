@@ -151,7 +151,7 @@ namespace Unit\app\Domain\Notifications\Services {
 
             $recordingCurlHandler = new class($outcomes, $record) extends CurlHandler
             {
-                public function __construct(private array $outcomes, private \Closure $record) {}
+                public function __construct(private array $outcomes, private readonly \Closure $record) {}
 
                 public function __invoke(RequestInterface $request, array $options): PromiseInterface
                 {

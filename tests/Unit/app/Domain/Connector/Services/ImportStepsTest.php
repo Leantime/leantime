@@ -477,7 +477,7 @@ final class ImportStepsTest extends TestCase
  */
 class FakeImportProvider
 {
-    public function __construct(private bool $currentUpload, private ?ImportTable $table) {}
+    public function __construct(private readonly bool $currentUpload, private readonly ?ImportTable $table) {}
 
     public function isCurrentUpload(int $integrationId): bool
     {

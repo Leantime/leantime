@@ -59,7 +59,7 @@ class OidcConfig
     private ?array $resolved = null;
 
     public function __construct(
-        private Environment $config,
+        private readonly Environment $config,
     ) {}
 
     /**

@@ -14,11 +14,11 @@ class Menu
 
     private ProjectService $projectService;
 
-    private Users $userService;
+    private readonly Users $userService;
 
-    private Setting $settingSvc;
+    private readonly Setting $settingSvc;
 
-    private MenuRepository $menuRepo;
+    private readonly MenuRepository $menuRepo;
 
     public function __construct(
         ProjectService $projectService,

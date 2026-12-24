@@ -62,9 +62,9 @@ class CsvImport extends Provider implements ProviderIntegration
     public const MATCHING_FORM_OTHER_FIELDS = 10;
 
     public function __construct(
-        private Integrations $integrationService,
-        private FileReader $fileReader,
-        private ImportFiles $importFiles,
+        private readonly Integrations $integrationService,
+        private readonly FileReader $fileReader,
+        private readonly ImportFiles $importFiles,
     ) {
 
         $this->id = 'csv_importer';

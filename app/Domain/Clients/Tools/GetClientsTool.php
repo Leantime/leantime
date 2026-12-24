@@ -25,7 +25,7 @@ class GetClientsTool extends Tool
     public const MAX_CLIENTS = 200;
 
     public function __construct(
-        private Clients $clientService,
+        private readonly Clients $clientService,
     ) {}
 
     /**

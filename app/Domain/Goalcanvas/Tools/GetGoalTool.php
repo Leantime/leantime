@@ -21,7 +21,7 @@ use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 class GetGoalTool extends Tool
 {
     public function __construct(
-        private Goalcanvas $goalcanvasService,
+        private readonly Goalcanvas $goalcanvasService,
     ) {}
 
     /**

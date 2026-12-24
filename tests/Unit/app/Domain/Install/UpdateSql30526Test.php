@@ -47,7 +47,7 @@ final class UpdateSql30526Test extends TestCase
                 {
                     private array $whereInIds = [];
 
-                    public function __construct(private \ArrayObject $pluckQueue, private array &$deleted) {}
+                    public function __construct(private readonly \ArrayObject $pluckQueue, private array &$deleted) {}
 
                     public function join(...$a): static
                     {

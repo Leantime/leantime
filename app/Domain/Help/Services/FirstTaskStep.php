@@ -15,7 +15,7 @@ class FirstTaskStep implements OnboardingSteps
 
     public function __construct(
         private Setting $settingsRepo,
-        private Tickets $ticketService
+        private readonly Tickets $ticketService
     ) {}
 
     /**

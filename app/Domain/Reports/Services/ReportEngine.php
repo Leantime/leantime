@@ -31,10 +31,10 @@ class ReportEngine extends BaseService
     private const STALE_AFTER_DAYS = 30;
 
     public function __construct(
-        private ReportEngineRepository $reportEngineRepository,
+        private readonly ReportEngineRepository $reportEngineRepository,
         private TicketRepository $ticketRepository,
         private ProjectService $projectService,
-        private GoalcanvasService $goalService,
+        private readonly GoalcanvasService $goalService,
         private ProjectModules $projectModules,
     ) {}
 

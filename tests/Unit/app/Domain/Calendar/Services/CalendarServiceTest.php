@@ -574,7 +574,7 @@ final class CalendarServiceTest extends TestCase
         $handlerCalls = new \ArrayObject;
         $handler = new class($handlerCalls) extends \GuzzleHttp\Handler\CurlHandler
         {
-            public function __construct(private \ArrayObject $calls) {}
+            public function __construct(private readonly \ArrayObject $calls) {}
 
             public function __invoke($request, array $options): never
             {

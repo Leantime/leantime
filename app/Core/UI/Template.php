@@ -74,18 +74,18 @@ class Template
         public IncomingRequest $incomingRequest,
 
         /** @var Environment */
-        private Environment $config,
+        private readonly Environment $config,
 
         /** @var AppSettings */
-        private AppSettings $settings,
+        private readonly AppSettings $settings,
 
         /** @var AuthService */
-        private AuthService $login,
+        private readonly AuthService $login,
 
         /** @var Roles */
-        private Roles $roles,
+        private readonly Roles $roles,
 
-        private Filesystem $files,
+        private readonly Filesystem $files,
 
     ) {
 

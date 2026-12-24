@@ -25,9 +25,9 @@ class Dashboard extends BaseService
      * @param  ReactionService  $reactionsService  Reaction business logic
      */
     public function __construct(
-        private CommentService $commentService,
-        private CommentRepository $commentRepository,
-        private ReactionService $reactionsService,
+        private readonly CommentService $commentService,
+        private readonly CommentRepository $commentRepository,
+        private readonly ReactionService $reactionsService,
     ) {}
 
     /**

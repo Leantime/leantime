@@ -14,8 +14,8 @@ class InviteTeamStep implements OnboardingSteps
 
     public function __construct(
         private Projects $projectService,
-        private Users $userService,
-        private Template $tplService
+        private readonly Users $userService,
+        private readonly Template $tplService
     ) {}
 
     public function getTitle(): string

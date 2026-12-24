@@ -71,9 +71,9 @@ class ReviewFixes
     private ?array $seeingAllProjects = null;
 
     public function __construct(
-        private Users $userService,
+        private readonly Users $userService,
         private Projects $projectService,
-        private Tickets $ticketService,
+        private readonly Tickets $ticketService,
         private Language $language,
         private ?PermissionService $permissions = null,
     ) {}

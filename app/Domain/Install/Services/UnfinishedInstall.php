@@ -35,7 +35,7 @@ class UnfinishedInstall
 
     public function __construct(
         private DatabaseManager $db,
-        private SchemaBuilder $schemaBuilder,
+        private readonly SchemaBuilder $schemaBuilder,
     ) {}
 
     /**

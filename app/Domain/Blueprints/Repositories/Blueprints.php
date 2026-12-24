@@ -42,7 +42,7 @@ class Blueprints extends Repository
 
     protected DatabaseHelper $dbHelper;
 
-    private Tickets $ticketRepo;
+    private readonly Tickets $ticketRepo;
 
     /**
      * @param  DbCore  $db  Database connection

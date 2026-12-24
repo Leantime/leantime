@@ -62,11 +62,11 @@ class Timesheets extends BaseService
     /** The fields patchTime() changes. */
     public const PATCHABLE_TIME_FIELDS = ['hours', 'date', 'kind', 'description'];
 
-    private TimesheetRepository $timesheetsRepo;
+    private readonly TimesheetRepository $timesheetsRepo;
 
     private Users $userRepo;
 
-    private TicketRepository $ticketRepo;
+    private readonly TicketRepository $ticketRepo;
 
     /**
      * The placeholder date returned from the database when no date has been set.

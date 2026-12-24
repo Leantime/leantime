@@ -14,7 +14,7 @@ use Leantime\Core\UI\SideApps\SideAppRegistry;
 class Registration
 {
     // Plugin Id: folder name of the plugin
-    private string $pluginId;
+    private readonly string $pluginId;
 
     private bool $distFolderRegistered = false;
 

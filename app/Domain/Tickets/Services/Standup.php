@@ -52,10 +52,10 @@ class Standup extends BaseService
 
     public function __construct(
         private TicketRepository $ticketRepository,
-        private TicketHistory $ticketHistory,
-        private CommentRepository $comments,
-        private TimesheetService $timesheets,
-        private ProjectService $projects,
+        private readonly TicketHistory $ticketHistory,
+        private readonly CommentRepository $comments,
+        private readonly TimesheetService $timesheets,
+        private readonly ProjectService $projects,
         private ProjectModules $projectModules,
     ) {}
 

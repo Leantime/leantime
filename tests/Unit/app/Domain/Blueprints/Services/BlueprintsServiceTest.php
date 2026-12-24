@@ -1006,7 +1006,7 @@ XML;
         ]);
         $registry = new class($blueprint) extends TemplateRegistry
         {
-            public function __construct(private CanvasTemplate $bp) {}
+            public function __construct(private readonly CanvasTemplate $bp) {}
 
             public function get(string $slug): ?CanvasTemplate
             {

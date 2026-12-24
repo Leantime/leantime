@@ -19,9 +19,9 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Notifications
 {
-    private NotificationRepository $notificationsRepo;
+    private readonly NotificationRepository $notificationsRepo;
 
-    private UserRepository $userRepository;
+    private readonly UserRepository $userRepository;
 
     private LanguageCore $language;
 

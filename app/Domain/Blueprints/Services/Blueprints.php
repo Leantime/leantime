@@ -47,13 +47,13 @@ class Blueprints extends BaseService
     /** Most items addBlueprintItems() takes in one call. */
     public const MAX_ITEMS_PER_CALL = 50;
 
-    private BlueprintsRepository $blueprintsRepo;
+    private readonly BlueprintsRepository $blueprintsRepo;
 
-    private TemplateRegistry $templateRegistry;
+    private readonly TemplateRegistry $templateRegistry;
 
     private LanguageCore $language;
 
-    private ContentTemplateRegistry $contentTemplates;
+    private readonly ContentTemplateRegistry $contentTemplates;
 
     /**
      * @param  BlueprintsRepository  $blueprintsRepo  Blueprints repository

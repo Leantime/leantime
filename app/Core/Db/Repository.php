@@ -32,9 +32,9 @@ abstract class Repository
         {
             private ?PDOStatement $stmn = null;
 
-            private array $args;
+            private readonly array $args;
 
-            private Repository $caller_class;
+            private readonly Repository $caller_class;
 
             /**
              * @var \Closure|mixed|object|null

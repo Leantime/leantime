@@ -24,13 +24,13 @@ use Leantime\Core\Language;
  */
 class DateTimeHelper extends CarbonImmutable
 {
-    private string $userTimezone;
+    private readonly string $userTimezone;
 
-    private string $userLanguage;
+    private readonly string $userLanguage;
 
-    private string $userDateFormat;
+    private readonly string $userDateFormat;
 
-    private string $userTimeFormat;
+    private readonly string $userTimeFormat;
 
     private readonly string $dbTimezone;
 

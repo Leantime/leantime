@@ -38,12 +38,12 @@ class WeeklySummaryDispatcher implements ScheduledSummary
     private array $recorded = [];
 
     public function __construct(
-        private ReminderRepository $reminders,
-        private ReminderSettings $settings,
-        private WeeklySummaryBuilder $weeklyBuilder,
-        private SummaryBuilder $morningBuilder,
-        private ReminderNotifier $notifier,
-        private ScheduledSummaries $summaries,
+        private readonly ReminderRepository $reminders,
+        private readonly ReminderSettings $settings,
+        private readonly WeeklySummaryBuilder $weeklyBuilder,
+        private readonly SummaryBuilder $morningBuilder,
+        private readonly ReminderNotifier $notifier,
+        private readonly ScheduledSummaries $summaries,
     ) {}
 
     /**

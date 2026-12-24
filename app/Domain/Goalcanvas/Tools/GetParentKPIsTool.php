@@ -22,7 +22,7 @@ use Leantime\Domain\Projects\Services\Projects;
 class GetParentKPIsTool extends Tool
 {
     public function __construct(
-        private Goalcanvas $goalcanvasService,
+        private readonly Goalcanvas $goalcanvasService,
         private Projects $projectService,
     ) {}
 

@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class Upload
 {
-    public function __construct(private FileService $fileService) {}
+    public function __construct(private readonly FileService $fileService) {}
 
     /**
      * POST — store an uploaded file against a module/moduleId (both from the query string;

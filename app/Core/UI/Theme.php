@@ -100,15 +100,15 @@ class Theme
      */
     public const CUSTOM_JS = 'custom';
 
-    private Environment $config;
+    private readonly Environment $config;
 
     private Setting $settingsRepo;
 
     private Language $language;
 
-    private AppSettings $appSettings;
+    private readonly AppSettings $appSettings;
 
-    private FileManager $fileManager;
+    private readonly FileManager $fileManager;
 
     private array|false $iniData;
 

@@ -93,11 +93,11 @@ class Menu
         /** @var LanguageCore */
         private LanguageCore $language,
         /** @var EnvironmentCore */
-        private EnvironmentCore $config,
+        private readonly EnvironmentCore $config,
         /** @var TicketService */
-        private TicketService $ticketsService,
+        private readonly TicketService $ticketsService,
         private ProjectModules $projectModules,
-        private PermissionService $permissions,
+        private readonly PermissionService $permissions,
     ) {}
 
     /**

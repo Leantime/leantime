@@ -26,7 +26,7 @@ class ShowBoards
      */
     public function __construct(
         private Template $tpl,
-        private BlueprintsService $blueprintsService,
+        private readonly BlueprintsService $blueprintsService,
     ) {}
 
     /**

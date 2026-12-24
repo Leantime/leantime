@@ -83,11 +83,11 @@ final class UpdateSql30524Test extends TestCase
         return new class($table, $canvasGoals, $liveMilestones, $canvasProjects, $existingEdges, $capture)
         {
             public function __construct(
-                private string $table,
-                private array $canvasGoals,
-                private array $liveMilestones,
-                private array $canvasProjects,
-                private array $existingEdges,
+                private readonly string $table,
+                private readonly array $canvasGoals,
+                private readonly array $liveMilestones,
+                private readonly array $canvasProjects,
+                private readonly array $existingEdges,
                 private $capture
             ) {}
 
