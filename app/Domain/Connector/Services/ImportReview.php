@@ -119,9 +119,16 @@ class ImportReview extends BaseService
 
         // Only the step below says which to-do a row updates: a column of that name from a file
         // or from rows an assistant passed is dropped.
+        // Likewise only a choice on this step adds someone to a project team: a cell that already
+        // holds the marker reads as the person it names, who is then checked like anyone else.
         foreach ($values as &$row) {
             foreach (Connector::REVIEW_KEYS as $reviewKey) {
                 unset($row[$reviewKey]);
+            }
+            foreach ($row as $column => $cell) {
+                if (is_string($cell) && str_starts_with(ltrim($cell), Connector::ADD_TO_TEAM)) {
+                    $row[$column] = trim(substr(ltrim($cell), strlen(Connector::ADD_TO_TEAM)));
+                }
             }
         }
         unset($row);

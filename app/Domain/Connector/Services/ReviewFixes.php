@@ -64,6 +64,9 @@ class ReviewFixes
     /** @var array<int, array<string, true>> Email addresses of the people each project's to-dos can be assigned to. */
     private array $assignable = [];
 
+    /** @var array<string, true>|null The people whose role sees all projects (see seeingAllProjects()). */
+    private ?array $seeingAllProjects = null;
+
     public function __construct(
         private Users $userService,
         private Projects $projectService,
@@ -266,8 +269,7 @@ class ReviewFixes
     public function choices(string $entity, array $fields, array $rawValues, array $fixable, array $applied, array $leantimeFields, array $reviewedValues = []): array
     {
         $open = [];
-        // The projects of each choice's rows: a person question offers their team.
-        $projectsOf = [];
+        // Each row's project: a person question offers the team of its rows' projects.
         $projectOfRow = [];
         foreach ($rawValues as $index => $row) {
             $projectOfRow[(int) ($row[Connector::ROW_KEY] ?? ((int) $index + 2))] = (int) ($reviewedValues[$index]['projectId'] ?? $reviewedValues[$index][Connector::STORED_PROJECT] ?? 0);
@@ -306,7 +308,6 @@ class ReviewFixes
                             $open[$key]['options'] += $this->newStatusOptions($from);
                         }
                         $open[$key]['rows']++;
-                        $projectsOf[$key][$projectOfRow[$rowNumber] ?? 0] = true;
                     }
                 }
             }
@@ -326,19 +327,25 @@ class ReviewFixes
                 if ($empty > 0 && ! isset($open[$key]) && ! isset($applied[$key])) {
                     // Filling empty cells is optional: the rows import without it (Customize offers it).
                     $open[$key] = ['optional' => true] + $this->choice($key, $column, '', $kind, $empty, $leantimeFields[$field]['name'] ?? $column);
-                    foreach ($rawValues as $index => $row) {
-                        if (trim((string) ($row[$column] ?? '')) === '' && ($idColumn === '' || trim((string) ($row[$idColumn] ?? '')) === '')) {
-                            $projectsOf[$key][$projectOfRow[(int) ($row[Connector::ROW_KEY] ?? ((int) $index + 2))] ?? 0] = true;
-                        }
-                    }
                 }
             }
         }
 
         // People: the team of the rows' projects first, then the others, whom the import adds
-        // to the team, only for someone who may; for anyone else, only the team.
+        // to the team, only for someone who may; for anyone else, only the team. The projects
+        // are those of every row the answer changes (apply() changes each cell with the file's
+        // value, not only the flagged ones), so the answer fits all of them.
+        $idColumn = (string) array_search('id', $fieldOf, true);
+        $projectsOf = [];
         foreach ($open as $key => $choice) {
             if ($choice['kind'] === 'person') {
+                foreach ($rawValues as $index => $row) {
+                    if (! array_key_exists($choice['column'], $row) || trim((string) $row[$choice['column']]) !== $choice['from']
+                        || ($choice['from'] === '' && $idColumn !== '' && trim((string) ($row[$idColumn] ?? '')) !== '')) {
+                        continue;
+                    }
+                    $projectsOf[$key][$projectOfRow[(int) ($row[Connector::ROW_KEY] ?? ((int) $index + 2))] ?? 0] = true;
+                }
                 [$open[$key]['options'], $leftOut] = $this->personOptions(array_keys($projectsOf[$key] ?? []), $choice['from']);
                 $open[$key]['teamOnly'] = $leftOut;
             }
@@ -553,14 +560,26 @@ class ReviewFixes
         foreach ($this->projectService->getUsersWithAccessToProject($projectId) as $user) {
             $usernames[(string) ($user['username'] ?? '')] = true;
         }
-        foreach ((array) $this->userService->getAll(true) as $user) {
-            if (Roles::seesAllProjects($user['role'] ?? null)) {
-                $usernames[(string) ($user['username'] ?? '')] = true;
-            }
-        }
+        $usernames += $this->seeingAllProjects();
         unset($usernames['']);
 
         return $this->assignable[$projectId] = $usernames;
+    }
+
+    /**
+     * The email addresses of the people whose role sees all projects, read once per review with
+     * the people's list (options('person')): they can be assigned to-dos in every project.
+     *
+     * @return array<string, true>
+     */
+    private function seeingAllProjects(): array
+    {
+        if ($this->seeingAllProjects === null) {
+            // Read with the people's list, which loads everyone once.
+            $this->options('person');
+        }
+
+        return $this->seeingAllProjects ?? [];
     }
 
     /**
@@ -655,8 +674,13 @@ class ReviewFixes
         $options = [];
         switch ($kind) {
             case 'person':
-                // The email address finds the person again when the rows are reviewed.
+                // The email address finds the person again when the rows are reviewed. The same
+                // list says whose role sees all projects (see seeingAllProjects()).
+                $this->seeingAllProjects = [];
                 foreach ((array) $this->userService->getAll(true) as $user) {
+                    if (! empty($user['username']) && Roles::seesAllProjects($user['role'] ?? null)) {
+                        $this->seeingAllProjects[(string) $user['username']] = true;
+                    }
                     if (! empty($user['username'])) {
                         $name = trim(($user['firstname'] ?? '').' '.($user['lastname'] ?? ''));
                         // Without a name, the email address, so no option is blank.

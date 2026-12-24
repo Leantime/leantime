@@ -59,6 +59,45 @@ class ImportReviewTest extends TestCase
         $this->assertContains(['sourceField' => 'Issue id', 'leantimeField' => Connector::SOURCE_REF.':jira'], $fields);
     }
 
+    public function test_only_a_choice_on_the_check_step_adds_someone_to_a_project_team(): void
+    {
+        foreach (['tickets', 'milestones'] as $entity) {
+            $parsed = [];
+            $connector = $this->make(Connector::class, [
+                'importedBefore' => fn () => [],
+                'importedParents' => fn () => [],
+                'parseValues' => function ($fields, $values) use (&$parsed) {
+                    $parsed = $values;
+
+                    return [];
+                },
+                'reviewProblems' => fn () => ['cells' => [], 'general' => [], 'fixable' => []],
+                'reviewedValues' => fn () => [],
+                'newSprints' => fn () => [],
+                'newProjects' => fn () => [],
+            ]);
+            // The choices are applied as on the check step.
+            $review = new ImportReview(
+                $connector,
+                new Presets,
+                $this->make(ReviewFixes::class, ['choices' => fn () => ['open' => [], 'applied' => []]]),
+                $this->make(ReviewTable::class, ['build' => fn () => []]),
+                $this->make(Integrations::class, ['getEntityFields' => fn () => []]),
+                $this->make(Language::class, ['__' => fn (string $key) => $key]),
+            );
+            $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
+            $chosen = [ReviewFixes::fixKey('Owner', 'Zed Nobody') => ['column' => 'Owner', 'from' => 'Zed Nobody', 'to' => Connector::ADD_TO_TEAM.'zed@example.com']];
+
+            $review->review([
+                ['Title' => 'Order seeds', 'Owner' => ' '.Connector::ADD_TO_TEAM.'ben@example.com'],
+                ['Title' => 'Plan beds', 'Owner' => 'Zed Nobody'],
+            ], $fields, $entity, 9, $chosen, '');
+
+            $this->assertSame('ben@example.com', $parsed[0]['Owner'], $entity.': a cell with the marker names the person, checked like anyone else');
+            $this->assertSame(Connector::ADD_TO_TEAM.'zed@example.com', $parsed[1]['Owner'], $entity.': the choice still adds them');
+        }
+    }
+
     public function test_with_the_files_own_id_matched_the_key_still_goes_along_for_links_and_re_imports(): void
     {
         $parsed = [];

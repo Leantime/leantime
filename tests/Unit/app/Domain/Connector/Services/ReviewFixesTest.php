@@ -248,6 +248,48 @@ class ReviewFixesTest extends TestCase
         $this->assertSame('Zed Nobody (joins the team)', $applied['toLabel']);
     }
 
+    public function test_a_person_question_offers_who_fits_every_row_the_answer_changes(): void
+    {
+        $userCalls = 0;
+        $fixes = new ReviewFixes(
+            $this->make(Users::class, ['getAll' => function () use (&$userCalls) {
+                $userCalls++;
+
+                return [
+                    ['id' => 2, 'firstname' => 'Ben', 'lastname' => 'Ortiz', 'username' => 'ben@example.com', 'role' => 20],
+                    ['id' => 5, 'firstname' => 'Amy', 'lastname' => 'Lin', 'username' => 'amy@example.com', 'role' => 20],
+                    ['id' => 7, 'firstname' => 'Ada', 'lastname' => 'Park', 'username' => 'ada@example.com', 'role' => 50],
+                ];
+            }]),
+            // Ben is on project A (9) only, Amy on project B (11) only; Ada is an admin.
+            $this->make(Projects::class, ['getUsersWithAccessToProject' => fn (int $projectId) => match ($projectId) {
+                9 => [['username' => 'ben@example.com']],
+                11 => [['username' => 'amy@example.com']],
+                default => [],
+            }]),
+            $this->make(Tickets::class),
+            $this->make(Language::class, ['__' => fn (string $key) => match ($key) {
+                'label.import_fix_value' => '"%1$s" in %2$s',
+                'label.import_person_add_to_team' => '%s (joins the team)',
+                default => $key,
+            }]),
+            $this->make(PermissionService::class, ['currentUserCan' => fn () => true]),
+        );
+        $fields = [['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
+        // Ben's row in A is fine; only his row in B is flagged, but the answer changes both.
+        $raw = [['Owner' => 'Ben Ortiz'], ['Owner' => 'Ben Ortiz']];
+        $fixable = ['Owner' => ['notification.import_row_assignee_not_on_team' => ['Ben Ortiz' => [3]]]];
+
+        $open = $fixes->choices('tickets', $fields, $raw, $fixable, [], ['editorId' => ['name' => 'Assigned To']], [['projectId' => 9], ['projectId' => 11]])['open'][0];
+
+        $this->assertSame([
+            'ada@example.com' => 'Ada Park',
+            Connector::ADD_TO_TEAM.'ben@example.com' => 'Ben Ortiz (joins the team)',
+            Connector::ADD_TO_TEAM.'amy@example.com' => 'Amy Lin (joins the team)',
+        ], $open['options'], 'only the admin fits both rows as they are; Amy joins the team like Ben');
+        $this->assertSame(1, $userCalls, 'the people are loaded once, not again for each project');
+    }
+
     public function test_an_effort_leantime_has_no_size_for_is_a_choice_of_sizes(): void
     {
         $fields = [['sourceField' => 'Story Points', 'leantimeField' => 'storypoints']];
