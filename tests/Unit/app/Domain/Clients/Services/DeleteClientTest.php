@@ -189,6 +189,21 @@ class DeleteClientTest extends TestCase
         $this->assertSame([60], $this->membershipProjectIds());
     }
 
+    public function test_only_projects_with_todos_or_milestones_block_the_deletion(): void
+    {
+        $clientService = $this->makeClientService();
+        $this->assertSame([], $clientService->getProjectsBlockingDeletion(5));
+
+        $this->connection->table('zp_tickets')->insert([
+            ['projectId' => 51, 'type' => 'task'],
+            ['projectId' => 51, 'type' => 'milestone'],
+            ['projectId' => 60, 'type' => 'task'],
+        ]);
+
+        $this->assertSame([['id' => 51, 'name' => 'Acme app']], $clientService->getProjectsBlockingDeletion(5));
+        $this->assertFalse($clientService->delete(5));
+    }
+
     public function test_a_client_without_projects_is_deleted_without_touching_other_projects(): void
     {
         $this->connection->table('zp_clients')->insert(['id' => 7, 'name' => 'Empty client']);
