@@ -56,8 +56,8 @@
 
                                 @if ($file['userId'] == session('userdata.id') || can('files.delete'))
                                     <li>
-                                        <form method="post" action="{{ BASE_URL }}/files/browse{{ $openedAsPopup ? '?modalPopUp=true' : '' }}" id="deleteFile-{{ $file['id'] }}" class="deleteFile" data-lt-permitted>@csrf</form>
-                                        <a href="javascript:void(0);" class="delete" data-lt-permitted data-post-form="deleteFile-{{ $file['id'] }}" data-post-field="delFile" data-post-value="{{ $file['id'] }}" data-post-confirm="{{ __('text.confirm_delete') }}"><i class="fa fa-trash"></i> {!! __('links.delete') !!}</a>
+                                        <form method="post" action="{{ BASE_URL }}/files/browse{{ $openedAsPopup ? '?modalPopUp=true' : '' }}" id="deleteBrowsedFile-{{ $file['id'] }}" class="deleteFile" data-lt-permitted>@csrf</form>
+                                        <a href="javascript:void(0);" class="delete" data-lt-permitted data-post-form="deleteBrowsedFile-{{ $file['id'] }}" data-post-field="delFile" data-post-value="{{ $file['id'] }}" data-post-confirm="{{ __('text.confirm_delete') }}"><i class="fa fa-trash"></i> {!! __('links.delete') !!}</a>
                                     </li>
                                 @endif
 
@@ -232,7 +232,7 @@
                                     '<li class="nav-header">{!! __("subtitles.file") !!}</li>' +
                                     '<li><a target="_blank" href="{{ BASE_URL }}/files/get?module='+ response.module +'&encName='+ response.encName +'&ext='+ response.extension +'&realName='+ response.realName +'">{!! str_replace("'", '"', __("links.download")) !!}</a></li>'+
                                     {{-- The uploader may always delete the file they just added (Files::deleteFile). --}}
-                                    '<li><form method="post" action="{{ BASE_URL }}/files/browse{{ $openedAsPopup ? '?modalPopUp=true' : '' }}" id="deleteFile-'+ response.fileId +'" class="deleteFile" data-lt-permitted><input type="hidden" name="_token" value="'+ jQuery('meta[name=csrf-token]').attr('content') +'" /></form><a href="javascript:void(0);" class="delete" data-lt-permitted data-post-form="deleteFile-'+ response.fileId +'" data-post-field="delFile" data-post-value="'+ response.fileId +'" data-post-confirm="{{ __("text.confirm_delete") }}"><i class="fa fa-trash"></i> {!! str_replace("'", '"', __("links.delete")) !!}</a></li>'+
+                                    '<li><form method="post" action="{{ BASE_URL }}/files/browse{{ $openedAsPopup ? '?modalPopUp=true' : '' }}" id="deleteBrowsedFile-'+ response.fileId +'" class="deleteFile" data-lt-permitted><input type="hidden" name="_token" value="'+ jQuery('meta[name=csrf-token]').attr('content') +'" /></form><a href="javascript:void(0);" class="delete" data-lt-permitted data-post-form="deleteBrowsedFile-'+ response.fileId +'" data-post-field="delFile" data-post-value="'+ response.fileId +'" data-post-confirm="{{ __("text.confirm_delete") }}"><i class="fa fa-trash"></i> {!! str_replace("'", '"', __("links.delete")) !!}</a></li>'+
                                 '</ul>'+
                             '</div>'+
                             '<a class="imageLink" href="{{ BASE_URL }}/files/get?module='+ response.module +'&encName='+ response.encName +'&ext='+ response.extension +'&realName='+ response.realName +'">'+

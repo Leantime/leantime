@@ -47,8 +47,8 @@
 
                                     @if ($file['userId'] == session('userdata.id') || can('files.delete'))
                                         <li>
-                                            <form method="post" action="{{ BASE_URL }}/files/showAll" id="deleteFile-{{ $file['id'] }}" class="deleteFile" data-lt-permitted>@csrf</form>
-                                            <a href="javascript:void(0);" class="delete" data-lt-permitted data-post-form="deleteFile-{{ $file['id'] }}" data-post-field="delFile" data-post-value="{{ $file['id'] }}" data-post-confirm="{{ __('text.confirm_delete') }}"><i class="fa fa-trash"></i> {!! __('links.delete') !!}</a>
+                                            <form method="post" action="{{ BASE_URL }}/files/showAll" id="deleteListedFile-{{ $file['id'] }}" class="deleteFile" data-lt-permitted>@csrf</form>
+                                            <a href="javascript:void(0);" class="delete" data-lt-permitted data-post-form="deleteListedFile-{{ $file['id'] }}" data-post-field="delFile" data-post-value="{{ $file['id'] }}" data-post-confirm="{{ __('text.confirm_delete') }}"><i class="fa fa-trash"></i> {!! __('links.delete') !!}</a>
                                         </li>
                                     @endif
 
