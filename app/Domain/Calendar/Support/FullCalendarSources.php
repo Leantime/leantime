@@ -9,7 +9,6 @@ class FullCalendarSources
 {
     /**
      * Leantime's entries as one source, followed by one source per subscribed external calendar.
-     * Calendars a plugin manages bring their own events and are left out, as on the full calendar.
      *
      * @param  array<int, array<string, mixed>>  $calendarEntries  As returned by Calendar::getCalendar().
      * @param  array<int, array<string, mixed>>  $externalCalendars  As returned by Calendar::getMyExternalCalendars().
@@ -20,10 +19,6 @@ class FullCalendarSources
         $sources = [['events' => array_map(self::event(...), array_values($calendarEntries))]];
 
         foreach ($externalCalendars as $externalCalendar) {
-            if (! empty($externalCalendar['managedByPlugin'])) {
-                continue;
-            }
-
             $sources[] = [
                 'url' => BASE_URL.'/calendar/externalCal/'.(int) $externalCalendar['id'],
                 'format' => 'ics',
@@ -55,6 +50,7 @@ class FullCalendarSources
             // What calendarController.js saves when the entry is moved (spelled as there).
             'enitityType' => $isCalendarEvent ? 'event' : 'ticket',
             'enitityId' => (int) $entry['id'],
+            'dateContext' => (string) ($entry['dateContext'] ?? ''),
             // Shown with the title on hover.
             'projectName' => $isCalendarEvent ? '' : (string) ($entry['projectName'] ?? ''),
             // The hash router opens the dialog on top of whatever page is showing.

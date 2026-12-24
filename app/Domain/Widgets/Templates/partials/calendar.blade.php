@@ -93,6 +93,7 @@
                     allDay: false,
                 @endif
                 enitityId: {{ $event['id'] }},
+                dateContext: '{{ $event['dateContext'] ?? '' }}',
                 @if (isset($event['eventType']) && $event['eventType'] == 'calendar')
                     url: '#/calendar/editEvent/{{ $event['id'] }}',
                     backgroundColor: '{{ $event['backgroundColor'] ?? "var(--accent2)" }}',

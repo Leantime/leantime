@@ -18,7 +18,8 @@ leantime.calendarController = (function () {
      * @returns {{editFrom: string, timeFrom: string, editTo: string, timeTo: string}}
      */
     /**
-     * Removes every other copy of the same to-do or event, keeping keptEvent.
+     * Removes every other copy of the same entry, keeping keptEvent. A to-do can have two entries,
+     * its due date and its planned time (dateContext); they are not copies of each other.
      *
      * FullCalendar's getEvents() returns new EventApi wrappers on each call, so comparing them with
      * keptEvent by identity never matched and the kept event removed itself too: a to-do dropped on
@@ -26,9 +27,9 @@ leantime.calendarController = (function () {
      * a unique marker instead and recognised by that.
      *
      * @param {Object} calendar  FullCalendar Calendar
-     * @param {Object} keptEvent FullCalendar EventApi to keep (enitityType and enitityId say what it is)
+     * @param {Object} keptEvent FullCalendar EventApi to keep (enitityType, enitityId and dateContext say what it is)
      */
-    var removeStaleTicketCopies = function (calendar, keptEvent) {
+    var removeStaleCopies = function (calendar, keptEvent) {
         var entry = keptEvent.extendedProps;
         var keepMarker = 'keep-' + Date.now() + '-' + Math.random().toString(36).slice(2);
 
@@ -37,6 +38,7 @@ leantime.calendarController = (function () {
         calendar.getEvents().forEach(function (otherEvent) {
             if (otherEvent.extendedProps.keepMarker !== keepMarker
                 && otherEvent.extendedProps.enitityType == entry.enitityType
+                && otherEvent.extendedProps.dateContext == entry.dateContext
                 && String(otherEvent.extendedProps.enitityId) === String(entry.enitityId)) {
                 otherEvent.remove();
             }
@@ -85,16 +87,36 @@ leantime.calendarController = (function () {
         }));
     };
 
+    // Dates of a moved or resized personal event, in UTC as they are stored. FullCalendar gives an
+    // all-day entry no time (it starts at midnight in the calendar's timezone), and no end after a
+    // move between the hours and the all-day row: then it lasts that day, or one hour.
+    var buildEventValues = function (fcEvent, timeZone) {
+        var start = luxon.DateTime.fromISO(fcEvent.startStr, { zone: timeZone });
+        var end = fcEvent.endStr
+            ? luxon.DateTime.fromISO(fcEvent.endStr, { zone: timeZone })
+            : (fcEvent.allDay ? start : start.plus({ hours: 1 }));
+        var forDb = function (date) {
+            return date.toUTC().toFormat('yyyy-MM-dd HH:mm:ss');
+        };
+
+        return { dateFrom: forDb(start), dateTo: forDb(end), allDay: fcEvent.allDay ? 'true' : 'false' };
+    };
+
     // eventDrop and eventResize of the calendars on My Work and in the side panel.
     var onEntryMoved = function (info) {
         var entry = info.event.extendedProps;
-        if (entry.enitityType == "ticket") {
-            saveTicketDates(info, entry.enitityId);
-        } else if (entry.enitityType == "event") {
+        if (entry.enitityType == "event") {
             saveOrRevert(info, leantime.rpc('Calendar.Calendar.patch', {
                 id: entry.enitityId,
-                params: { dateFrom: info.event.startStr, dateTo: info.event.endStr }
+                params: buildEventValues(info.event, leantime.i18n.__("usersettings.timezone"))
             }));
+        } else if (entry.dateContext == "due") {
+            saveOrRevert(info, leantime.rpc('Tickets.Tickets.patchTicket', {
+                id: entry.enitityId,
+                values: { dateToFinish: info.event.startStr }
+            }));
+        } else if (entry.enitityType == "ticket") {
+            saveTicketDates(info, entry.enitityId);
         }
     };
 
@@ -104,9 +126,10 @@ leantime.calendarController = (function () {
     var onTodoDropped = function (info) {
         info.event.setExtendedProp('enitityType', 'ticket');
         info.event.setExtendedProp('enitityId', info.event.id);
+        info.event.setExtendedProp('dateContext', 'edit');
         saveTicketDates(info, info.event.id).then(function (saved) {
             if (saved) {
-                removeStaleTicketCopies(info.view.calendar, info.event);
+                removeStaleCopies(info.view.calendar, info.event);
             }
         });
     };
@@ -115,13 +138,17 @@ leantime.calendarController = (function () {
     // the other.
     var pageCalendars = [];
 
+    var addPageCalendar = function (calendar) {
+        pageCalendars.push(calendar);
+    };
+
     var showInOtherCalendars = function (info) {
         pageCalendars = pageCalendars.filter(function (calendar) {
             return calendar.el.isConnected;
         });
         pageCalendars.forEach(function (calendar) {
             if (calendar !== info.view.calendar) {
-                removeStaleTicketCopies(calendar, calendar.addEvent(info.event.toPlainObject()));
+                removeStaleCopies(calendar, calendar.addEvent(info.event.toPlainObject()));
             }
         });
     };
@@ -441,6 +468,37 @@ leantime.calendarController = (function () {
 
     }
 
+    // eventDidMount of the calendars on My Work and in the side panel.
+    var onEntryShown = function (info) {
+        if (info.isDraggable === false) {
+            jQuery(info.el).addClass("locked");
+        }
+
+        // Month view line-clamps long titles visually; title attribute lets sighted
+        // mouse users read the full text on hover (harmless in other views too).
+        setEventHoverTitle(info);
+
+        // A meeting link opens the meeting.
+        var location = info.event.extendedProps.location;
+        if (location && location.indexOf("http") === 0) {
+            jQuery(info.el).attr("href", location);
+            jQuery(info.el).attr("target", "_blank");
+        }
+    };
+
+    // For a calendar people plan their day in (My Work, the side panel): entries can be moved and
+    // resized, to-dos dropped on it. Not `editable: true`: with that, FullCalendar also lets an
+    // entry be dragged from one calendar on the page into another.
+    var planningOptions = {
+        eventStartEditable: true,
+        eventDurationEditable: true,
+        droppable: true,
+        eventDrop: onEntryMoved,
+        eventResize: onEntryMoved,
+        eventReceive: onTodoDropped,
+        eventDidMount: onEntryShown
+    };
+
     var initWidgetCalendar = function (element, initialView) {
 
         let calendarEl = document.querySelector(element);
@@ -452,7 +510,6 @@ leantime.calendarController = (function () {
             height: 'calc(100% - 65px)',
             stickyHeaderDates: true,
             initialView: initialView,
-            eventStartEditable: true,
             dayHeaderFormat: userDateFormat,
             eventTimeFormat: userTimeFormat,
             slotLabelFormat: userTimeFormat,
@@ -491,10 +548,8 @@ leantime.calendarController = (function () {
                     listDaySideFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "luxon"),
                 }
             },
-            droppable: true,
+            ...planningOptions,
             eventSources: eventSources,
-
-            editable: true,
             headerToolbar: false,
             nowIndicator: true,
             bootstrapFontAwesome: {
@@ -503,35 +558,10 @@ leantime.calendarController = (function () {
                 next: 'fa-chevron-right',
                 prevYear: 'fa-angle-double-left',
                 nextYear: 'fa-angle-double-right'
-            },
-            eventDrop: onEntryMoved,
-            eventResize: onEntryMoved,
-            eventReceive: onTodoDropped,
-            eventDragStart: function (event) {
-
-            },
-            eventDidMount: function (info) {
-
-                if (info.isDraggable === false) {
-                    jQuery(info.el).addClass("locked");
-                }
-
-                // Month view line-clamps long titles visually; title attribute lets sighted
-                // mouse users read the full text on hover (harmless in other views too).
-                setEventHoverTitle(info);
-
-                if (info.event.extendedProps.location != null
-                    && info.event.extendedProps.location != ""
-                    && info.event.extendedProps.location.indexOf("http") == 0
-                ) {
-                    //jQuery(info.el).prepend("<div class='pull-right'><a href='"+info.event.extendedProps.location+"'>Join Call</a></div>")
-                    jQuery(info.el).attr("href", info.event.extendedProps.location);
-                    jQuery(info.el).attr("target", "_blank");
-                }
             }
         });
 
-        pageCalendars.push(calendar);
+        addPageCalendar(calendar);
 
         jQuery(document).ready(function () {
             makeTodosDraggable();
@@ -681,46 +711,37 @@ leantime.calendarController = (function () {
         }
     };
 
-    // The calendar in the side-app panel (Hxcontrollers/SideApp). One instance: the panel body is
-    // re-rendered on refresh, so the previous calendar is destroyed first.
+    // The calendar in the side-app panel (Hxcontrollers/SideApp), and the day it was left on: the
+    // panel body is re-rendered, e.g. after saving a to-do, and the calendar stays on that day.
     var sideAppCalendar = null;
+    var sideAppDay = null;
 
     // One day: to-dos can be dropped on it, entries moved and resized, a click opens their dialog.
     // Its data comes from the element (data-event-sources), not from page globals, so it can sit
     // next to the dashboard's calendar widget.
     var initSideAppCalendar = function (calendarEl) {
 
-        // A re-render (e.g. after saving a to-do) stays on the day that was showing.
-        var shownDate = sideAppCalendar ? sideAppCalendar.getDate() : null;
-        if (sideAppCalendar) {
-            sideAppCalendar.destroy();
-        }
-
+        var timeZone = leantime.i18n.__("usersettings.timezone");
         var userTimeFormat = leantime.dateHelper.getFormatFromSettings("timeformat", "luxon");
 
         sideAppCalendar = new FullCalendar.Calendar(calendarEl, {
-            timeZone: leantime.i18n.__("usersettings.timezone"),
+            timeZone: timeZone,
             locale: leantime.i18n.__("language.code"),
             height: '100%',
             initialView: 'timeGridDay',
-            initialDate: shownDate || undefined,
+            initialDate: sideAppDay || undefined,
             headerToolbar: { left: 'prev,next today', center: '', right: '' },
             buttonText: { today: leantime.i18n.__("buttons.today") },
             dayHeaderFormat: { weekday: 'long', month: 'short', day: 'numeric' },
             eventTimeFormat: userTimeFormat,
             slotLabelFormat: userTimeFormat,
             nowIndicator: true,
-            scrollTime: Math.max(0, new Date().getHours() - 1) + ':00:00',
-            editable: true,
-            droppable: true,
-            eventSources: JSON.parse(calendarEl.getAttribute('data-event-sources')),
-            eventDrop: onEntryMoved,
-            eventResize: onEntryMoved,
-            eventReceive: onTodoDropped,
-            eventDidMount: setEventHoverTitle
+            scrollTime: Math.max(0, luxon.DateTime.now().setZone(timeZone).hour - 1) + ':00:00',
+            ...planningOptions,
+            eventSources: JSON.parse(calendarEl.getAttribute('data-event-sources'))
         });
 
-        pageCalendars.push(sideAppCalendar);
+        addPageCalendar(sideAppCalendar);
         makeTodosDraggable();
         sideAppCalendar.render();
     };
@@ -735,12 +756,24 @@ leantime.calendarController = (function () {
                 makeTodosDraggable();
             }
         });
+
+        // Also sent when the panel is closed or shows another app (modals.js, releaseContent).
+        document.addEventListener('htmx:beforeCleanupElement', function (event) {
+            if (sideAppCalendar && event.target.contains(sideAppCalendar.el)) {
+                sideAppDay = sideAppCalendar.getDate();
+                sideAppCalendar.destroy();
+                sideAppCalendar = null;
+            }
+        });
     }
 
     // Make public what you want to have public, everything else is private
     return {
         buildTicketDateValues: buildTicketDateValues,
-        removeStaleTicketCopies: removeStaleTicketCopies,
+        buildEventValues: buildEventValues,
+        planningOptions: planningOptions,
+        addPageCalendar: addPageCalendar,
+        removeStaleCopies: removeStaleCopies,
         initCalendar:initCalendar,
         initEventDatepickers:initEventDatepickers,
         initExportModal:initExportModal,

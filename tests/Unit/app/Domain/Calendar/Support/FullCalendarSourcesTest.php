@@ -14,7 +14,7 @@ class FullCalendarSourcesTest extends TestCase
     {
         [$leantime] = FullCalendarSources::from([
             ['id' => 5, 'eventType' => 'calendar', 'title' => 'Dentist', 'dateFrom' => '2026-12-24 09:00:00', 'dateTo' => '2026-12-24 10:00:00', 'allDay' => false],
-            ['id' => 9, 'eventType' => 'ticket', 'title' => 'Order supplies', 'dateFrom' => '2026-12-24 11:00:00', 'projectId' => 3, 'projectName' => 'Food Pantry', 'allDay' => true, 'backgroundColor' => '#123456'],
+            ['id' => 9, 'eventType' => 'ticket', 'dateContext' => 'due', 'title' => 'Order supplies', 'dateFrom' => '2026-12-24 11:00:00', 'projectId' => 3, 'projectName' => 'Food Pantry', 'allDay' => true, 'backgroundColor' => '#123456'],
         ], []);
 
         [$event, $todo] = $leantime['events'];
@@ -26,18 +26,17 @@ class FullCalendarSourcesTest extends TestCase
         $this->assertSame(3600 * 1000, $event['end'] - $event['start']);
 
         $this->assertSame('#/tickets/showTicket/9?projectId=3', $todo['url']);
-        $this->assertSame(['ticket', 9], [$todo['enitityType'], $todo['enitityId']]);
+        $this->assertSame(['ticket', 9, 'due'], [$todo['enitityType'], $todo['enitityId'], $todo['dateContext']]);
         $this->assertSame('Food Pantry', $todo['projectName']);
         $this->assertTrue($todo['allDay']);
         $this->assertSame('#123456', $todo['borderColor']);
         $this->assertArrayNotHasKey('end', $todo);
     }
 
-    public function test_subscribed_calendars_are_sources_unless_a_plugin_brings_their_events(): void
+    public function test_subscribed_calendars_are_read_only_sources(): void
     {
         $sources = FullCalendarSources::from([], [
             ['id' => 7, 'colorClass' => '#ff0000'],
-            ['id' => 8, 'colorClass' => '#00ff00', 'managedByPlugin' => true],
         ]);
 
         $this->assertCount(2, $sources);

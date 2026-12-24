@@ -26,15 +26,37 @@ class SideAppTest extends TestCase
 
     public function test_it_shows_the_signed_in_users_entries(): void
     {
+        $this->assertSame(['Dentist', 'Finished to-do'], $this->shownTitles(hideDoneToggle: false));
+    }
+
+    public function test_done_todos_are_left_out_when_the_dashboard_calendar_hides_them(): void
+    {
+        $this->assertSame(['Dentist'], $this->shownTitles(hideDoneToggle: 'hide'));
+    }
+
+    /**
+     * Renders the app for user 7, who has one event and one done to-do.
+     *
+     * @return array<int, string>
+     */
+    private function shownTitles(string|false $hideDoneToggle): array
+    {
         session(['userdata' => ['id' => 7]]);
-        $assigned = [];
-        $tpl = $this->make(Template::class, ['assign' => function ($name, $value) use (&$assigned): void {
-            $assigned[$name] = $value;
-        }]);
+        $eventSources = [];
+        $tpl = $this->make(Template::class, [
+            'getToggleState' => $hideDoneToggle,
+            'assign' => function ($name, $value) use (&$eventSources): void {
+                $eventSources = $value;
+            },
+        ]);
+        $event = ['id' => 5, 'eventType' => 'calendar', 'title' => 'Dentist', 'dateFrom' => '2026-12-24 09:00:00'];
+        $doneTodo = ['id' => 9, 'eventType' => 'ticket', 'title' => 'Finished to-do', 'dateFrom' => '2026-12-24 11:00:00'];
         $calendar = $this->make(Calendar::class, [
-            'getCalendar' => fn (int $userId) => $userId === 7
-                ? [['id' => 5, 'eventType' => 'calendar', 'title' => 'Dentist', 'dateFrom' => '2026-12-24 09:00:00']]
-                : [],
+            'getCalendar' => fn (int $userId, $from = null, $until = null, bool $includeDoneTickets = true) => match (true) {
+                $userId !== 7 => [],
+                $includeDoneTickets => [$event, $doneTodo],
+                default => [$event],
+            },
             'getMyExternalCalendars' => [],
         ]);
 
@@ -43,6 +65,6 @@ class SideAppTest extends TestCase
         $controller->init($calendar);
         $controller->get();
 
-        $this->assertSame(['Dentist'], array_column($assigned['eventSources'][0]['events'], 'title'));
+        return array_column($eventSources[0]['events'], 'title');
     }
 }
