@@ -23,6 +23,7 @@ use Leantime\Domain\Calendar\Repositories\Calendar as CalendarRepository;
 use Leantime\Domain\Setting\Repositories\Setting;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Leantime\Domain\Tickets\Support\WorkStart;
+use Leantime\Domain\Users\Services\Users;
 use Ramsey\Uuid\Uuid;
 use Spatie\IcalendarGenerator\Components\Calendar as IcalCalendar;
 use Spatie\IcalendarGenerator\Components\Event as IcalEvent;
@@ -884,16 +885,22 @@ class Calendar extends BaseService
      * most MAX_PLAN_DAYS (60) days: a later $until is moved back to 60 days after $from. An item
      * longer than the working day is reported as unscheduled straight away.
      *
+     * Days and working hours are on the user's own clock (their timezone setting), daylight saving
+     * included. Working hours left out come from the user's profile (My Profile, work hours). Without
+     * profile hours, or with hours that run past midnight, the planner uses 09:00 to 18:00. The
+     * result's 'workday' says which hours were used and where they came from.
+     *
      * @param  array<int, mixed>  $items  Arrays, each with 'duration' in minutes (default 30) and, without
      *                                    $keepOrder, an optional 'priority' (higher first, default 3).
      *                                    Other keys are passed through.
      * @param  CarbonImmutable|string  $from  Earliest start, user timezone ISO 8601. Its time counts: 14:00 starts at 14:00.
-     * @param  CarbonImmutable|string|null  $until  Last day to use. Defaults to 7 days after $from; at most 60 days after it.
+     * @param  CarbonImmutable|string|null  $until  Last day to use (its date counts, not its time). Defaults to 7 days after $from; at most 60 days after it.
      * @param  bool  $keepOrder  Keep the items in the given order (see above).
-     * @param  string  $workdayStart  Start of working hours, HH:MM (24-hour).
-     * @param  string  $workdayEnd  End of working hours, HH:MM (24-hour), after $workdayStart.
-     * @return array{scheduled: array<int, array<string, mixed>>, unscheduled: array<int, array<string, mixed>>}
-     *                                                                                                           Scheduled items gain 'dateFrom' and 'dateTo' (ISO 8601, in $from's timezone).
+     * @param  string|null  $workdayStart  Start of working hours, HH:MM (24-hour). Null or '': from the profile.
+     * @param  string|null  $workdayEnd  End of working hours, HH:MM (24-hour), after $workdayStart. Null or '': from the profile.
+     * @return array{scheduled: array<int, array<string, mixed>>, unscheduled: array<int, array<string, mixed>>, workday: array{start: string, end: string, note: string}}
+     *                                                                                                                                                                     Scheduled items gain 'dateFrom' and 'dateTo' (ISO 8601, in $from's timezone).
+     *                                                                                                                                                                     'workday' holds the hours used and a sentence saying where they came from.
      *
      * @throws ValidationException When a duration isn't a whole number of minutes, or the working hours aren't HH:MM with the end after the start.
      *
@@ -905,14 +912,26 @@ class Calendar extends BaseService
         CarbonImmutable|string $from,
         CarbonImmutable|string|null $until = null,
         bool $keepOrder = false,
-        string $workdayStart = '09:00',
-        string $workdayEnd = '18:00',
+        ?string $workdayStart = null,
+        ?string $workdayEnd = null,
     ): array {
         $from = is_string($from) ? dtHelper()->parseUserDateTime($from) : $from;
         $until = is_string($until) && $until !== '' ? dtHelper()->parseUserDateTime($until) : ($until instanceof CarbonImmutable ? $until : $from->addDays(7));
+
+        // Plan on the person's own clock, so each day's working hours follow it across a daylight
+        // saving change (an ISO 8601 date carries a fixed offset). Times come back in $from's timezone.
+        $outputTimezone = $from->getTimezone();
+        $planTimezone = session('usersettings.timezone') ?: $outputTimezone;
+        $from = $from->setTimezone($planTimezone);
+        // $until names the last day, whatever its time or offset: that whole day on the person's clock.
+        $until = CarbonImmutable::parse($until->format('Y-m-d'), $planTimezone)->endOfDay();
         // Each day costs two calendar reads, so the window is capped.
         $until = min($until, $from->addDays(self::MAX_PLAN_DAYS));
+        $iso = fn (CarbonImmutable $time): string => $time->setTimezone($outputTimezone)->toIso8601String();
 
+        $workday = $this->workdayHours($workdayStart, $workdayEnd);
+        $workdayStart = $workday['start'];
+        $workdayEnd = $workday['end'];
         $workdayMinutes = $this->workdayMinutes($workdayStart, $workdayEnd);
 
         $pending = array_values($items);
@@ -955,8 +974,10 @@ class Calendar extends BaseService
 
             if ($keepOrder) {
                 // A step longer than a whole working day can never be placed, and the steps after
-                // it must not go ahead of it: stop here and report them all.
-                if ((int) ($pending[0]['duration'] ?? 30) * 60 > $workEnd->getTimestamp() - $workStart->getTimestamp()) {
+                // it must not go ahead of it: stop here and report them all. The working day is
+                // measured on the clock, so a day shortened by a daylight saving change doesn't
+                // stop a step that fits on the days after it.
+                if ((int) ($pending[0]['duration'] ?? 30) > $workdayMinutes) {
                     break;
                 }
 
@@ -978,7 +999,7 @@ class Calendar extends BaseService
 
                     $cursor = $placed->addMinutes($minutes);
                     // The planned times win over any dateFrom/dateTo the item came with.
-                    $scheduled[] = ['dateFrom' => $placed->toIso8601String(), 'dateTo' => $cursor->toIso8601String()] + array_shift($pending);
+                    $scheduled[] = ['dateFrom' => $iso($placed), 'dateTo' => $iso($cursor)] + array_shift($pending);
                 }
 
                 continue;
@@ -992,7 +1013,7 @@ class Calendar extends BaseService
                 foreach ($slots as $key => $slot) {
                     if ($slot['end']->getTimestamp() - $slot['start']->getTimestamp() >= $minutes * 60) {
                         $end = $slot['start']->addMinutes($minutes);
-                        $scheduled[] = ['dateFrom' => $slot['start']->toIso8601String(), 'dateTo' => $end->toIso8601String()] + $item;
+                        $scheduled[] = ['dateFrom' => $iso($slot['start']), 'dateTo' => $iso($end)] + $item;
                         $slots[$key]['start'] = $end;
 
                         // Leftovers under 15 minutes aren't worth offering.
@@ -1012,7 +1033,67 @@ class Calendar extends BaseService
             $pending = $left;
         }
 
-        return ['scheduled' => $scheduled, 'unscheduled' => array_merge($pending, $tooLong)];
+        return ['scheduled' => $scheduled, 'unscheduled' => array_merge($pending, $tooLong), 'workday' => $workday];
+    }
+
+    /**
+     * The working hours to plan in: the ones given, and for any left out the user's profile hours.
+     * Without profile hours, or with profile hours that end on the next day (a night shift), that
+     * part is 09:00 to 18:00: a plan stays within one day. 'note' says which hours were used and
+     * where they came from, for the person.
+     *
+     * @return array{start: string, end: string, note: string}
+     */
+    private function workdayHours(?string $start, ?string $end): array
+    {
+        $start = $start === '' ? null : $start;
+        $end = $end === '' ? null : $end;
+
+        if ($start !== null && $end !== null) {
+            return ['start' => $start, 'end' => $end, 'note' => "Working hours used: {$start} to {$end}."];
+        }
+
+        $profile = $this->profileWorkday();
+        $used = ['start' => $start ?? $profile['start'], 'end' => $end ?? $profile['end']];
+        $hours = "{$used['start']} to {$used['end']}";
+
+        $note = match (true) {
+            $start !== null || $end !== null => $profile['source'] === 'profile'
+                ? "Working hours used: {$hours}. The one not given is from the person's profile."
+                : "Working hours used: {$hours}. The one not given is the default.",
+            $profile['source'] === 'profile' => "Working hours used: {$hours}, from the person's profile.",
+            $profile['source'] === 'overnight' => "Working hours used: {$hours}. The person's profile hours, {$profile['profileHours']}, run past midnight, and a plan stays within one day.",
+            default => "Working hours used: {$hours}. The person has no work hours in their profile.",
+        };
+
+        return $used + ['note' => $note];
+    }
+
+    /**
+     * The user's work hours from their profile as HH:MM, or 09:00 to 18:00 when there are none or
+     * they run past midnight. 'source' is profile, none or overnight; 'profileHours' names the
+     * profile's hours when they run past midnight.
+     *
+     * @return array{start: string, end: string, source: string, profileHours: string}
+     */
+    private function profileWorkday(): array
+    {
+        $default = ['start' => '09:00', 'end' => '18:00', 'source' => 'none', 'profileHours' => ''];
+        $hours = app()->make(Users::class)->getMyWorkHours();
+
+        if ($hours === null) {
+            return $default;
+        }
+
+        [$startHour, $endHour] = [$hours['workStart'], $hours['workEnd']];
+        $start = sprintf('%02d:00', $startHour);
+        $end = sprintf('%02d:00', $endHour);
+
+        if ($endHour < $startHour) {
+            return ['source' => 'overnight', 'profileHours' => "{$start} to {$end}"] + $default;
+        }
+
+        return ['start' => $start, 'end' => $end, 'source' => 'profile', 'profileHours' => ''];
     }
 
     /**

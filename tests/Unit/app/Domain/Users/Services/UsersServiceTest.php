@@ -973,6 +973,25 @@ class UsersServiceTest extends TestCase
         $this->assertArrayNotHasKey('usersettings.1.daySchedule', $saved);
     }
 
+    public function test_my_work_hours_are_the_checked_profile_hours_or_null(): void
+    {
+        $saved = [];
+        foreach ([
+            [['workStart' => '10', 'workEnd' => '18'], ['workStart' => 10, 'workEnd' => 18]],
+            [['workStart' => '22', 'workEnd' => '6'], ['workStart' => 22, 'workEnd' => 6]],
+            [null, null],
+            // What the old sign-up stored when nothing was picked.
+            [['wakeup' => '', 'workStart' => '0', 'lunch' => '0', 'workEnd' => '0', 'bed' => ''], null],
+            [['workStart' => '8', 'workEnd' => '24'], null],
+            [['workStart' => true, 'workEnd' => '17'], null],
+        ] as [$stored, $expected]) {
+            $this->assertSame($expected, $this->localeService($stored, $saved)->getMyWorkHours(), json_encode($stored));
+        }
+
+        session(['userdata.id' => 0]);
+        $this->assertNull($this->localeService(['workStart' => '10', 'workEnd' => '18'], $saved)->getMyWorkHours(), 'no user, no hours');
+    }
+
     public function test_the_profile_shows_the_stored_work_hours_or_the_sign_up_defaults(): void
     {
         $saved = [];

@@ -12,13 +12,15 @@ use Leantime\Domain\Calendar\Repositories\Calendar as CalendarRepository;
 use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Setting\Repositories\Setting;
 use Leantime\Domain\Tickets\Services\Tickets;
+use Leantime\Domain\Users\Services\Users;
 use Unit\TestCase;
 
 /**
  * Calendar::planInFreeTime() fits items into the person's free working time. breakdownTask
  * (in order) and scheduleDay (by priority) both use it.
  *
- * The person is in Los Angeles (UTC-8 in December). Working hours are 09:00 to 18:00.
+ * The person is in Los Angeles (UTC-8 in December). They have no work hours in their profile, so
+ * working hours are 09:00 to 18:00 unless a test sets profile hours.
  */
 class PlanInFreeTimeTest extends TestCase
 {
@@ -35,6 +37,9 @@ class PlanInFreeTimeTest extends TestCase
     /** Calendar reads so far: one per day the planner looks at. */
     private int $calendarReads = 0;
 
+    /** @var array{workStart: int, workEnd: int}|null The person's profile work hours, as Users::getMyWorkHours() gives them. */
+    private ?array $workHours = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -46,11 +51,15 @@ class PlanInFreeTimeTest extends TestCase
             'getOpenUserTicketsThisWeekAndLater' => fn () => [],
             'getScheduledTasks' => fn () => ['totalTasks' => $this->scheduledTasks, 'doneTasks' => []],
         ]));
+        app()->instance(Users::class, $this->make(Users::class, [
+            'getMyWorkHours' => fn () => $this->workHours,
+        ]));
     }
 
     protected function tearDown(): void
     {
         app()->forgetInstance(DateTimeHelper::class);
+        app()->forgetInstance(Users::class);
 
         parent::tearDown();
     }
@@ -185,6 +194,102 @@ class PlanInFreeTimeTest extends TestCase
         }
 
         $this->assertSame(0, $this->calendarReads);
+    }
+
+    public function test_left_out_working_hours_come_from_the_profile(): void
+    {
+        $this->workHours = ['workStart' => 7, 'workEnd' => 11];
+
+        $plan = $this->service()->planInFreeTime($this->steps([60, 180, 30]), self::DAY.'T00:00:00-08:00', keepOrder: true);
+
+        $this->assertSame([
+            [1, '07:00', '08:00'],
+            [2, '08:00', '11:00'],
+            [3, '07:00', '07:30'],
+        ], $this->times($plan['scheduled']), 'the day runs 07:00 to 11:00; the last step moves to the next day');
+        $this->assertSame(['start' => '07:00', 'end' => '11:00', 'note' => "Working hours used: 07:00 to 11:00, from the person's profile."], $plan['workday']);
+    }
+
+    public function test_hours_given_win_over_the_profile_and_one_left_out_comes_from_it(): void
+    {
+        $this->workHours = ['workStart' => 7, 'workEnd' => 11];
+
+        $given = $this->service()->planInFreeTime($this->steps([60]), self::DAY.'T00:00:00-08:00', null, false, '13:00', '15:00');
+        $this->assertSame([[1, '13:00', '14:00']], $this->times($given['scheduled']));
+        $this->assertSame('Working hours used: 13:00 to 15:00.', $given['workday']['note']);
+
+        $mixed = $this->service()->planInFreeTime($this->steps([60]), self::DAY.'T00:00:00-08:00', null, false, '', '10:00');
+        $this->assertSame([[1, '07:00', '08:00']], $this->times($mixed['scheduled']));
+        $this->assertSame("Working hours used: 07:00 to 10:00. The one not given is from the person's profile.", $mixed['workday']['note']);
+    }
+
+    /**
+     * Los Angeles moves its clocks forward on 14 March 2027. The given -08:00 offset stays on the
+     * times returned, but the working day follows the person's clock: 07:00 on the 14th is 06:00
+     * at -08:00.
+     */
+    public function test_working_hours_follow_the_persons_clock_across_daylight_saving(): void
+    {
+        $this->workHours = ['workStart' => 7, 'workEnd' => 15];
+
+        $plan = $this->service()->planInFreeTime($this->steps([480, 60]), '2027-03-13T00:00:00-08:00', keepOrder: true);
+
+        $this->assertSame(['2027-03-13T07:00:00-08:00', '2027-03-14T06:00:00-08:00'], array_column($plan['scheduled'], 'dateFrom'));
+        $this->assertSame('2027-03-14T07:00:00-08:00', $plan['scheduled'][1]['dateTo']);
+    }
+
+    /**
+     * scheduleDay plans one day: the end of 14 March at -08:00 is 00:59 on the 15th on the
+     * person's clock once it has moved forward. The 15th isn't used: what doesn't fit is reported.
+     */
+    public function test_the_last_day_is_the_date_given_on_the_persons_clock(): void
+    {
+        $this->workHours = ['workStart' => 7, 'workEnd' => 15];
+
+        $plan = $this->service()->planInFreeTime(
+            [['id' => 1, 'duration' => 480], ['id' => 2, 'duration' => 60]],
+            '2027-03-14T00:00:00-08:00',
+            '2027-03-14T23:59:59-08:00'
+        );
+
+        $this->assertSame([1], array_column($plan['scheduled'], 'id'));
+        $this->assertSame([2], array_column($plan['unscheduled'], 'id'));
+        $this->assertSame(1, $this->calendarReads, 'only the 14th is read');
+    }
+
+    /**
+     * On 14 March 2027 Los Angeles skips 02:00 to 03:00, so 01:00 to 09:00 holds 7 hours. An
+     * 8-hour step waits for the next day instead of stopping the sequence; the step after it follows
+     * on the day after that.
+     */
+    public function test_a_step_that_fills_the_working_day_skips_a_day_shortened_by_daylight_saving(): void
+    {
+        $plan = $this->service()->planInFreeTime($this->steps([480, 30]), '2027-03-14T00:00:00-08:00', '2027-03-16T00:00:00-07:00', true, '01:00', '09:00');
+
+        // 01:00 on the person's clock, given back at -08:00.
+        $this->assertSame(['2027-03-15T00:00:00-08:00', '2027-03-16T00:00:00-08:00'], array_column($plan['scheduled'], 'dateFrom'));
+        $this->assertSame([], $plan['unscheduled']);
+    }
+
+    public function test_profile_hours_past_midnight_plan_in_09_to_18_and_say_so(): void
+    {
+        $this->workHours = ['workStart' => 22, 'workEnd' => 6];
+
+        $plan = $this->service()->planInFreeTime($this->steps([60]), self::DAY.'T00:00:00-08:00', keepOrder: true);
+
+        $this->assertSame([[1, '09:00', '10:00']], $this->times($plan['scheduled']));
+        $this->assertSame(
+            "Working hours used: 09:00 to 18:00. The person's profile hours, 22:00 to 06:00, run past midnight, and a plan stays within one day.",
+            $plan['workday']['note']
+        );
+    }
+
+    public function test_without_profile_hours_the_day_is_09_to_18(): void
+    {
+        $plan = $this->service()->planInFreeTime($this->steps([30]), self::DAY.'T00:00:00-08:00', keepOrder: true);
+
+        $this->assertSame([[1, '09:00', '09:30']], $this->times($plan['scheduled']));
+        $this->assertSame('Working hours used: 09:00 to 18:00. The person has no work hours in their profile.', $plan['workday']['note']);
     }
 
     public function test_the_planned_times_replace_any_the_item_came_with(): void

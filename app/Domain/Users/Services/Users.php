@@ -1069,6 +1069,33 @@ class Users extends BaseService
     }
 
     /**
+     * The authenticated user's work hours from their profile, checked: whole hours 0-23 that
+     * differ. The end may be before the start (night shifts). Null when none are set or they
+     * can't be read, which includes 0 to 0, what the old sign-up stored when nothing was picked.
+     * The calendar planner reads it; the hours are in the user's timezone.
+     *
+     * Self-scoped: always the session user.
+     *
+     * @return array{workStart: int, workEnd: int}|null
+     */
+    public function getMyWorkHours(): ?array
+    {
+        $userId = (int) session('userdata.id');
+        if ($userId === 0) {
+            return null;
+        }
+
+        $daySchedule = $this->getStoredDaySchedule($userId);
+        try {
+            $workHours = $this->validateWorkHours($daySchedule['workStart'] ?? null, $daySchedule['workEnd'] ?? null);
+        } catch (ValidationException) {
+            return null;
+        }
+
+        return ['workStart' => (int) $workHours['workStart'], 'workEnd' => (int) $workHours['workEnd']];
+    }
+
+    /**
      * The authenticated user's work-day schedule (workStart / lunch / workEnd
      * hours) plus their timezone. A lean, self-scoped read for clients that
      * only need the schedule — e.g. the mobile app seeds reminder times and the
