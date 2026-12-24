@@ -95,6 +95,11 @@
         </ul>
     </x-global::elements.card>
 
+    @if ($kind === 'person' && collect($choices)->contains(fn ($choice) => ! empty($choice['teamOnly'])))
+        {{-- People who aren't on the project's team are left out for someone who can't add them. --}}
+        <p class="lt-import-hint">{{ __('text.import_question_person_team_only') }}</p>
+    @endif
+
     @if ($canSkip)
         <p class="lt-import-hint">{{ __('text.import_question_skip_'.$kind.($one ? '_one' : '')) }}</p>
     @endif

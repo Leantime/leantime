@@ -180,8 +180,19 @@ class Connector
      */
     public const STORED_PROJECT = '__storedProject';
 
+    /**
+     * Starts an Assigned To cell the person chose on the check step for someone who isn't on the
+     * row's project team yet, followed by their email address: the import adds them to the team
+     * (Projects::addUserToProject()) before it saves the row. Only for people who may edit
+     * projects company-wide, as that method requires; for anyone else the row stays a question.
+     */
+    public const ADD_TO_TEAM = '__addToTeam:';
+
+    /** Set on a row whose assignee the import adds to the project team first (see ADD_TO_TEAM). */
+    public const JOINS_TEAM = '__joinsTeam';
+
     /** Row values only the check step sets: a column of the same name in a file is dropped. */
-    public const REVIEW_KEYS = [self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN, self::LEFT_MILESTONE, self::ARCHIVED];
+    public const REVIEW_KEYS = [self::JOINS_TEAM, self::IMPORTED_ID, self::ROW_KIND, self::MILESTONE_KEY, self::MILESTONE_ID, self::PARENT_KEY, self::PARENT_ID, self::SPRINT_ID, self::NEW_SPRINT, self::NEW_PROJECT_NAME, self::SKIPPED, self::SKIPPED_FROM, self::STORED_PROJECT, self::NEW_STATUS_CHOSEN, self::LEFT_MILESTONE, self::ARCHIVED];
 
     /** Days a new sprint lasts when none of its to-dos has a date to go by. */
     private const SPRINT_DAYS = 14;
@@ -531,6 +542,9 @@ class Connector
         'DONE' => ['status.done', 'Done'],
     ];
 
+    /** Whether the person importing may add people to project teams (see canAddToTeams()). */
+    private ?bool $canAddToTeams = null;
+
     /** @var array<int, array<int|string, mixed>> Status labels by project id. */
     private array $statusLabelsByProject = [];
 
@@ -815,6 +829,10 @@ class Connector
 
             // Once per person and project: a file repeats them on many rows.
             if ($onTeam[$editorId.':'.$projectId] ??= $this->projectService->isUserAssignedToProject($editorId, $projectId)) {
+                continue;
+            }
+            // Chosen to join the team: the import adds them first, if the person importing may.
+            if (! empty($teamRow[self::JOINS_TEAM]) && $this->canAddToTeams()) {
                 continue;
             }
 
@@ -1333,6 +1351,7 @@ class Connector
 
         // Projects the person chose to create, their new statuses, then sprints, before the rows that go into them.
         $finalValues = $this->createNewProjects($finalValues, $result);
+        $this->addChosenPeopleToTeams($finalValues);
         $finalValues = $this->createNewStatuses($finalValues, $result);
         $sprintIds = $this->createNewSprints($fields, $finalValues, $result);
 
@@ -2029,6 +2048,7 @@ class Connector
         $result = new ImportResult;
         $items = [];
         $finalValues = $this->createNewProjects($finalValues, $result);
+        $this->addChosenPeopleToTeams($finalValues);
 
         foreach ($finalValues as $index => $row) {
             $skippedFields = $this->skippedFields($finalMappings, $row);
@@ -3265,7 +3285,7 @@ class Connector
      * Sets each row's assignee from the column matched to it: an email address or a person's
      * full name. A new row with an empty cell is left unassigned; an update row with an empty
      * cell, or without the column, keeps its assignee. Without the column, new rows are
-     * assigned to the person importing.
+     * assigned to the person importing. A cell chosen as ADD_TO_TEAM marks the row JOINS_TEAM.
      *
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
      * @param  array<int, array<string, mixed>>  $values  Rows; editorId is set on them.
@@ -3280,8 +3300,13 @@ class Connector
         foreach ($values as $index => &$row) {
             // The cell is read first: the column itself may be called editorId.
             $person = $column !== '' ? trim((string) ($row[$column] ?? '')) : '';
-            unset($row['editorId']);
+            unset($row['editorId'], $row[self::JOINS_TEAM]);
             $isUpdate = $this->isUpdateRow($row, $idColumn);
+            // Chosen on the check step for someone the import adds to the project team first.
+            $joinsTeam = str_starts_with($person, self::ADD_TO_TEAM);
+            if ($joinsTeam) {
+                $person = trim(substr($person, strlen(self::ADD_TO_TEAM)));
+            }
 
             if ($column === '') {
                 if (! $isUpdate) {
@@ -3308,6 +3333,9 @@ class Connector
             $found = $this->findPerson($person);
             if (is_int($found)) {
                 $row['editorId'] = $found;
+                if ($joinsTeam) {
+                    $row[self::JOINS_TEAM] = true;
+                }
             } else {
                 $flags[] = $this->cellFlag($column, $found, $this->rowNumber($index), $person);
             }
@@ -3563,6 +3591,45 @@ class Connector
         }
 
         return $kept;
+    }
+
+    /**
+     * Adds the people chosen to join a project team (JOINS_TEAM) to the team of their row's
+     * project, once per person and project, through Projects::addUserToProject(). Only when the
+     * person importing may edit projects company-wide, the permission that method declares (it
+     * isn't enforced on calls inside the app, so it's checked here). Someone who can't be added
+     * stays off the team, and the save of their row is refused as before.
+     *
+     * @param  array<int|string, array<string, mixed>>  $values  Rows with their projects created.
+     */
+    private function addChosenPeopleToTeams(array $values): void
+    {
+        $added = [];
+        foreach ($values as $row) {
+            $editorId = (int) ($row['editorId'] ?? 0);
+            $projectId = $this->projectOf($row);
+            if (empty($row[self::JOINS_TEAM]) || $editorId <= 0 || $projectId <= 0 || isset($added[$editorId.':'.$projectId])) {
+                continue;
+            }
+            $added[$editorId.':'.$projectId] = true;
+            if (! $this->canAddToTeams()) {
+                return;
+            }
+            try {
+                $this->projectService->addUserToProject($editorId, $projectId);
+            } catch (\Exception $e) {
+                Log::error($e);
+            }
+        }
+    }
+
+    /**
+     * Whether the person importing may add people to project teams: company-wide projects.edit,
+     * as Projects::addUserToProject() requires.
+     */
+    private function canAddToTeams(): bool
+    {
+        return $this->canAddToTeams ??= app()->make(PermissionService::class)->currentUserCan(ProjectsPermissions::EDIT, null, true);
     }
 
     /**
