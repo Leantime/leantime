@@ -114,5 +114,19 @@ class TimesheetReadToolsTest extends TestCase
 
         $tool->handle(new Request(['weekStart' => '12/27/2026']));
         $this->assertSame('2026-12-21', $from->format('Y-m-d'), 'a Sunday in the profile date format belongs to the week before');
+
+        // A datetime with an offset is moved into the person's timezone first: midnight UTC on
+        // Tuesday is Monday evening in New York, still the week of Monday Dec 21.
+        $text = (string) $tool->handle(new Request(['weekStart' => '2026-12-22T00:00:00Z']))->content();
+        $this->assertSame('2026-12-21 00:00:00 America/New_York', $from->format('Y-m-d H:i:s e'));
+        $this->assertStringContainsString('| Task | Type | Mon 12/21/2026 |', $text);
+
+        // A day that can't be read, or doesn't exist, is refused before the search.
+        foreach (['next week', '2026-02-30', null] as $bad) {
+            $from = null;
+            $response = $tool->handle(new Request(['weekStart' => $bad]));
+            $this->assertTrue($response->isError(), (string) json_encode($bad));
+            $this->assertNull($from);
+        }
     }
 }

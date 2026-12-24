@@ -39,7 +39,7 @@ class LogTimeTool extends Tool
                 ->description('Number of hours to log.')
                 ->required(),
             'date' => $schema->string()
-                ->description('Date for the time entry in ISO8601 format.')
+                ->description('The day the time was worked, YYYY-MM-DD or in your date format, or an ISO 8601 datetime.')
                 ->required(),
             'kind' => $schema->string()
                 ->enum(array_keys($this->timesheetsService->getLoggableHourTypes()))

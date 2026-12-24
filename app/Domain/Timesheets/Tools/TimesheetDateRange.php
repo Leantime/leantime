@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Timesheets\Tools;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Carbon\Exceptions\InvalidArgumentException as UnreadableDate;
 use Carbon\Exceptions\InvalidFormatException;
 
@@ -25,6 +26,29 @@ final class TimesheetDateRange
     {
         try {
             return [self::parse($dateFrom, false), self::parse($dateTo, true)];
+        } catch (UnreadableDate) {
+            return null;
+        }
+    }
+
+    /**
+     * The Monday that starts the week a day falls in, at the start of that day in the person's
+     * timezone (as My Timesheets shows the week). A plain date is read in their timezone; a
+     * datetime with an offset is moved into it first, so 2026-12-22T00:00:00Z for a New York
+     * user is still the week of Monday Dec 21.
+     *
+     * @return CarbonImmutable|null Null when the day can't be read.
+     */
+    public static function weekOf(mixed $day): ?CarbonImmutable
+    {
+        try {
+            if (! is_string($day) || trim($day) === '' || dtHelper()->isImpossibleDay($day)) {
+                throw new InvalidFormatException('Not a date');
+            }
+
+            return dtHelper()->parseUserDateTime(trim($day), 'start')
+                ->setToUserTimezone()
+                ->startOfWeek(CarbonInterface::MONDAY);
         } catch (UnreadableDate) {
             return null;
         }

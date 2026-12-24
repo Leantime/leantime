@@ -1453,4 +1453,25 @@ class TimesheetsServiceTest extends TestCase
         $this->assertTrue($service->logTime($general, ['date' => '2026-12-22', 'hours' => 1, 'kind' => 'DEVELOPMENT']));
         $this->assertSame(['DEVELOPMENT'], $saved);
     }
+
+    /** upsertTime (the timesheet grid, and JSON-RPC) checks the type of work the same way. */
+    public function test_upsert_time_refuses_an_unknown_type_of_work(): void
+    {
+        $saved = false;
+        $repo = $this->make(TimesheetRepository::class, [
+            'upsertTimesheetEntry' => function () use (&$saved): bool {
+                $saved = true;
+
+                return true;
+            },
+        ]);
+        $service = $this->makeService(timesheetsRepo: $repo, userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]));
+
+        $this->expectException(ValidationException::class);
+        try {
+            $service->upsertTime(TimesheetRepository::GENERAL_WORK_TICKET_ID, ['date' => '2026-12-22', 'hours' => 1, 'kind' => 'Design']);
+        } finally {
+            $this->assertFalse($saved, 'nothing is saved');
+        }
+    }
 }

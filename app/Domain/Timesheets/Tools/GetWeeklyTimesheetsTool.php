@@ -2,7 +2,6 @@
 
 namespace Leantime\Domain\Timesheets\Tools;
 
-use Carbon\CarbonInterface;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -70,7 +69,10 @@ class GetWeeklyTimesheetsTool extends Tool
         $userId = (int) ($arguments['userId'] ?? 0) ?: $currentUserId;
 
         // Monday to Sunday, as My Timesheets shows the week (not the language's first day).
-        $fromDate = dtHelper()->parseUserDateTime($arguments['weekStart'], 'start')->startOfWeek(CarbonInterface::MONDAY);
+        $fromDate = TimesheetDateRange::weekOf($arguments['weekStart'] ?? null);
+        if ($fromDate === null) {
+            return Response::error('Give weekStart as a day in the week, YYYY-MM-DD or in the person\'s date format.');
+        }
         $projectId = ($arguments['projectId'] ?? null);
         $targetUserId = $userId;
 
