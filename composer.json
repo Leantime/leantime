@@ -95,7 +95,6 @@
         "php-http/guzzle7-adapter": "^1.1",
         "symfony/cache": "^7.2",
         "symfony/yaml": "^7.2",
-        "inspector-apm/neuron-ai": "1.12.8",
         "johngrogg/ics-parser": "^3",
         "sabre/dav": "^4.7",
         "hkulekci/qdrant": "^0.5.8",
@@ -104,6 +103,7 @@
         "laravel/mcp": "^1.0",
         "composer/semver": "^3.4",
         "laravel/passport": "~13.7.6",
+        "neuron-core/neuron-ai": "^4.1",
         "shuchkin/simplexlsx": "^1.1"
     },
     "require-dev": {
