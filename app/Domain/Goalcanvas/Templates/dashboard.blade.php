@@ -217,36 +217,7 @@ foreach ($allCanvas as $canvasRow) {
     @endif
 </x-global::layout.content-box>
 
-
-
-{{--
- * showCanvasBottom.blade.php template - Bottom part of the main canvas page
- *
- * Required variables:
- * - goal      Name of current canvas
---}}
-
-@if (count($allCanvas) > 0)
-    {{--  --}}
-@else
-    <br><br>
-    <div class='center'>
-        <div class='svgContainer'>
-            {!! file_get_contents(ROOT . "/dist/images/svg/undraw_design_data_khdb.svg") !!}
-        </div>
-        <h3>{{ __("headlines.goal.analysis") }}</h3>
-        <br>{!! __("text.goal.helper_content") !!}
-
-        @can('goals.create')
-            <br><br>
-            <a href='javascript:void(0)' class='addCanvasLink btn btn-primary'>
-                {{ __("links.icon.create_new_board") }}
-            </a>
-        @endcan
-    </div>
-@endif
-
-@if (!empty($disclaimer) && count($allCanvas) > 0)
+@if (!empty($disclaimer))
     <small class="align-center">{{ $disclaimer }}</small>
 @endif
 
