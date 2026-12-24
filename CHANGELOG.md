@@ -4,7 +4,7 @@
 ### Move in from the tool you use now
 Drop an export into Leantime and it recognises the tool, matches the columns and tells you which menu to use for the export.
 - **Trello:** the board's JSON or CSV export. The board becomes its project, its lists become statuses or milestones, and archived cards come in archived (#4289, #4312, #4291, #4504).
-- **Asana, ClickUp, monday.com and Notion:** with subtasks, groups and completed work (#4292, #4298, #4299, #4304).
+- **Asana, ClickUp, monday.com and Notion:** with subtasks and completed work. monday.com's groups aren't imported (#4292, #4298, #4299, #4304).
 - **Microsoft Planner and To Do:** with tags saved the way Leantime searches them (#4301).
 - **Less to fix by hand:** add a file's statuses to the project or use one status for all, add the file's people to the project's team, and name a new project after the board or plan it came from (#4290, #4507, #4508).
 
@@ -12,7 +12,7 @@ Drop an export into Leantime and it recognises the tool, matches the columns and
 A button in the bottom-right corner opens a small card: what the page is for, a few steps you can tick off, and "Show me" to point at the right spot. It offers only what you have permission to do, replaces the pop-ups on first login, and is available in every Leantime language. Admins can turn it off for everyone (#4494, #4495, #4496, #4499, #4453, #4454, #4455, #4456).
 
 ### Faster on big workspaces
-- **To-Do board:** opens with the first cards of each column and loads the rest as you scroll (#4479).
+- **To-Do board:** opens with the first cards of each column and loads the rest as you scroll, or with "Show more" on a board grouped by milestone, priority or person (#4479).
 - **My To-Dos and the My Work header:** load in parts, with far fewer database queries (#4275, #4477).
 - **All Timesheets:** opens quickly for a whole year of time (#4482).
 
