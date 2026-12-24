@@ -1447,6 +1447,12 @@ class Connector
                 }
             }
 
+            // The Milestone field takes a milestone's Id. A name there ("Release 1") can't be saved; the
+            // row is imported without a milestone instead of being refused by the ticket service.
+            if (isset($ticket['milestoneid']) && ! ctype_digit((string) $ticket['milestoneid'])) {
+                unset($ticket['milestoneid']);
+            }
+
             // Where it belongs: the milestone of its epic, the to-do a subtask is part of, its sprint.
             unset($ticket['sprint']);
             if (isset($row[self::SPRINT_ID])) {
