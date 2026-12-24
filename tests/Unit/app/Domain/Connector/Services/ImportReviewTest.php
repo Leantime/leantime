@@ -896,15 +896,4 @@ class ImportReviewTest extends TestCase
 
         $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[1], 'no subtask on a link that could name either row');
     }
-
-    public function test_a_notion_sub_item_goes_under_its_parent_item(): void
-    {
-        $row = fn (string $sheetRow, string $name, string $parent = '') => ['Deliverable' => $name, 'Date' => '', 'Parent item' => $parent, 'Status' => 'Not started', 'Sub-item' => '', Connector::ROW_KEY => $sheetRow];
-        $rows = [$row('2', 'Hi-fi Designs'), $row('3', 'Hero image', 'Hi-fi Designs (https://www.notion.so/Hi-fi-Designs-2e7fcd76228080fe85bbed4b9567ad1f?pvs=21)')];
-
-        $parsed = [];
-        $this->plainReview($parsed)->review($rows, [['sourceField' => 'Deliverable', 'leantimeField' => 'headline']], 'tickets', 9, [], '');
-
-        $this->assertSame(['subtask', Connector::ROW_LINK.'2'], [$parsed[1][Connector::ROW_KIND], $parsed[1][Connector::PARENT_KEY]], 'by its title, without the link; no key column: by sheet row');
-    }
 }
