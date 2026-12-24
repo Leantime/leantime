@@ -460,6 +460,69 @@ class TicketsApiContractTest extends TestCase
         $this->assertSame('INPROGRESS,NOT_DONE', $criteria['statusType']);
     }
 
+    /**
+     * overdue uses the app's rule (DueDate::isOverdue): due before the start of the person's
+     * today, in UTC, and not done.
+     */
+    public function test_get_all_overdue_is_due_before_the_start_of_the_persons_day(): void
+    {
+        $criteria = null;
+        $service = $this->service([
+            'getAllBySearchCriteria' => function ($searchCriteria) use (&$criteria) {
+                $criteria = $searchCriteria;
+
+                return [];
+            },
+        ]);
+
+        session(['usersettings.timezone' => 'America/Los_Angeles']);
+        app()->forgetInstance(DateTimeHelper::class);
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-23 10:00:00', 'America/Los_Angeles'));
+
+        try {
+            $service->getAll(['overdue' => true]);
+            $this->assertSame('2026-12-23 08:00:00', $criteria['dueBefore'], 'midnight in Los Angeles, as UTC');
+            $this->assertSame('NOT_DONE', $criteria['statusType'], 'a done to-do is never overdue');
+            $this->assertArrayNotHasKey('overdue', $criteria);
+
+            $service->getAll(['overdue' => 'true', 'statusType' => 'INPROGRESS', 'dueBefore' => '2026-12-01T00:00:00Z']);
+            $this->assertSame('2026-12-01 00:00:00', $criteria['dueBefore'], 'an earlier dueBefore wins');
+            $this->assertSame('INPROGRESS', $criteria['statusType']);
+
+            $service->getAll(['overdue' => true, 'dueBefore' => '2027-01-11T00:00:00Z']);
+            $this->assertSame('2026-12-23 08:00:00', $criteria['dueBefore'], 'a later dueBefore can\'t widen overdue');
+
+            $service->getAll(['overdue' => false, 'dueBefore' => '2027-01-11T12:00:00-05:00']);
+            $this->assertSame('2027-01-11 17:00:00', $criteria['dueBefore'], 'dueBefore alone is converted to UTC');
+            $this->assertArrayNotHasKey('statusType', $criteria);
+        } finally {
+            CarbonImmutable::setTestNow();
+            session(['usersettings.timezone' => 'UTC']);
+            app()->forgetInstance(DateTimeHelper::class);
+        }
+    }
+
+    public function test_get_all_refuses_overdue_with_done_and_unreadable_values(): void
+    {
+        $service = $this->service(['getAllBySearchCriteria' => fn () => []]);
+
+        foreach ([
+            ['overdue' => true, 'statusType' => 'DONE'],
+            ['overdue' => true, 'status' => 'all', 'statusType' => 'new,done'],
+            ['overdue' => 'sometimes'],
+            ['dueBefore' => 'next-ish'],
+            ['dueBefore' => '2026-02-30T00:00:00Z'],
+            ['dueBefore' => '2026-12-23T25:00:00Z'],
+        ] as $criteria) {
+            try {
+                $service->getAll($criteria);
+                $this->fail('refused: '.json_encode($criteria));
+            } catch (ValidationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function test_get_all_rejects_an_unparseable_modified_after(): void
     {
         $service = $this->service(['getAllBySearchCriteria' => fn () => []]);

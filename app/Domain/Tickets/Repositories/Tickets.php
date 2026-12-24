@@ -1014,6 +1014,14 @@ class Tickets
             $query->whereRaw($lastChangedSql.' <= ?', [(string) $searchCriteria['modifiedBefore']]);
         }
 
+        // Due before a UTC time. To-dos without a due date (NULL or the legacy "no date" values
+        // '0000-00-00 …' and '1969-12-31 …') never match.
+        if (isset($searchCriteria['dueBefore']) && $searchCriteria['dueBefore'] !== '') {
+            $query->whereNotNull('zp_tickets.dateToFinish')
+                ->where('zp_tickets.dateToFinish', '>=', '1970-01-01 00:00:00')
+                ->where('zp_tickets.dateToFinish', '<', (string) $searchCriteria['dueBefore']);
+        }
+
         if (isset($searchCriteria['type']) && $searchCriteria['type'] != '') {
             $types = array_map(strtolower(...), explode(',', $searchCriteria['type']));
             $query->whereIn($this->connection->raw('LOWER(zp_tickets.type)'), $types);
