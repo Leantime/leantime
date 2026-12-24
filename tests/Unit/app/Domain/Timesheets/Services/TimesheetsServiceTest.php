@@ -1459,6 +1459,7 @@ class TimesheetsServiceTest extends TestCase
     {
         $saved = false;
         $repo = $this->make(TimesheetRepository::class, [
+            'hasTimeOfKind' => fn () => false,
             'upsertTimesheetEntry' => function () use (&$saved): bool {
                 $saved = true;
 
@@ -1473,5 +1474,26 @@ class TimesheetsServiceTest extends TestCase
         } finally {
             $this->assertFalse($saved, 'nothing is saved');
         }
+    }
+
+    /**
+     * Entries stored with an unknown type before it was refused stay editable: the week grid
+     * sends the type of every row back, so refusing it would fail each save of that week.
+     */
+    public function test_upsert_time_keeps_the_unknown_type_an_entry_already_has(): void
+    {
+        $saved = [];
+        $repo = $this->make(TimesheetRepository::class, [
+            'hasTimeOfKind' => fn (int $userId, int $ticketId, string $kind) => $kind === 'Design',
+            'upsertTimesheetEntry' => function (array $values) use (&$saved): bool {
+                $saved[] = [$values['kind'], $values['hours']];
+
+                return false;
+            },
+        ]);
+        $service = $this->makeService(timesheetsRepo: $repo, userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]));
+
+        $this->assertTrue($service->upsertTime(TimesheetRepository::GENERAL_WORK_TICKET_ID, ['date' => '2026-12-22', 'hours' => 2, 'kind' => 'Design']));
+        $this->assertSame([['Design', 2]], $saved);
     }
 }

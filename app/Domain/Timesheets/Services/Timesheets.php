@@ -350,7 +350,13 @@ class Timesheets extends BaseService
             throw new MissingParameterException('Timesheet type is a required field');
         }
 
-        $this->refuseUnknownKind($params['kind']);
+        // An entry that already has an unknown type (older API and assistant calls could store one)
+        // stays editable: the week grid sends every row's own type back.
+        $isStoredKind = is_string($params['kind']) && ! array_key_exists($params['kind'], $this->timesheetsRepo->kind)
+            && $this->timesheetsRepo->hasTimeOfKind((int) $values['userId'], (int) $ticketId, $params['kind']);
+        if (! $isStoredKind) {
+            $this->refuseUnknownKind($params['kind']);
+        }
 
         if (! empty($params['dateString'])) {
             $values['date'] = dtHelper()->parseUserDateTime($params['dateString'], 'start')->formatDateTimeForDb();
