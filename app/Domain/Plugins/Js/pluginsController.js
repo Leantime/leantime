@@ -9,7 +9,7 @@ leantime.pluginsController = (function () {
      * moves the focus with the row, and moves a plugin up under "Installed" once nothing is running.
      *
      * "Bought a bundle?" puts one key in the empty boxes, and its button sends every filled box through
-     * that same queue. "Turn on all" presses "Turn on" in the rows that ask. Keys are only ever in the boxes and the variables below: they aren't stored, and
+     * that same queue. "Turn on all" presses "Turn on" in the rows that were installed here. Keys are only ever in the boxes and the variables below: they aren't stored, and
      * the server never sends one back.
      */
     var bundleKey = '';
@@ -191,7 +191,7 @@ leantime.pluginsController = (function () {
     };
 
     var isInstalled = function (row) {
-        return row.hasAttribute('data-plugin-installed') || row.querySelector('.plugin-installed') !== null;
+        return row.querySelector('.plugin-installed') !== null;
     };
 
     // Up under "Installed", where a reload would show them too. Only when nothing runs, so rows don't
@@ -269,15 +269,16 @@ leantime.pluginsController = (function () {
         }
     };
 
-    /* "Turn on all": the plugins that ask "Turn it on now?", without the ones with a note about other people. */
+    /* "Turn on all": what was installed since the page was opened. Not a plugin someone turned off before,
+       and not one with a note about what changes for other people. */
 
     var part = function (name) {
         return document.querySelector('[data-plugin-turn-on-' + name + ']');
     };
 
-    var askingRows = function (hasNote) {
-        return Array.prototype.filter.call(document.querySelectorAll('[data-plugin-installed-section] [data-plugin-installed]'), function (row) {
-            return (row.querySelector('[data-plugin-note]') !== null) === hasNote;
+    var rowsToTurnOn = function () {
+        return Array.prototype.filter.call(document.querySelectorAll('[data-plugin-installed-section] [data-plugin-installed]:not([data-plugin-note])'), function (row) {
+            return row.querySelector('[data-plugin-turn-on]') !== null;
         });
     };
 
@@ -288,15 +289,11 @@ leantime.pluginsController = (function () {
         }
 
         var isRunning = turning.left.length > 0;
-        button.hidden = !isRunning && (askingRows(false).length < 2 || run.left.length > 0);
+        button.hidden = !isRunning && (rowsToTurnOn().length < 2 || run.left.length > 0);
         button.setAttribute('aria-disabled', isRunning ? 'true' : 'false');
         button.textContent = isRunning
             ? button.getAttribute('data-running').replace('%1$s', turning.total - turning.left.length + 1).replace('%2$s', turning.total)
             : button.getAttribute('data-label');
-
-        var alone = part('alone');
-        var names = button.hidden && turning.total === 0 ? [] : askingRows(true).map(nameOf);
-        alone.textContent = names.length === 0 ? '' : alone.getAttribute('data-text').replace('%s', names.join(', '));
     };
 
     // The next plugin starts when the row of the one before is back with that plugin loaded, so one that
@@ -309,14 +306,9 @@ leantime.pluginsController = (function () {
             showTurnOnAll();
             button.click();
         } else if (turning.left.length > 0) {
-            // Answered by hand in the meantime: "Not now" isn't a failure.
-            if (row === null || row.querySelector('.plugin-state--on') === null) {
-                turning.total--;
-                turning.left.shift();
-                turnOnNext();
-            } else {
-                turnedOn();
-            }
+            // Turned on or deleted by hand in the meantime.
+            turning.total -= row === null ? 1 : 0;
+            turnedOn();
         } else {
             endTurningOn();
         }
@@ -670,7 +662,7 @@ leantime.pluginsController = (function () {
 
     document.addEventListener('click', function (event) {
         if (event.target.closest('[data-plugin-turn-on-all]') && turning.left.length === 0) {
-            var ids = askingRows(false).map(function (row) {
+            var ids = rowsToTurnOn().map(function (row) {
                 return row.id;
             });
             turning = { total: ids.length, left: ids, failed: [], tries: 0, stop: '' };

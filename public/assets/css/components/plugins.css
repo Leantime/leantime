@@ -94,18 +94,13 @@
     opacity: .65;
 }
 
-.plugin-turn-on-all {
+.plugin-turn-on-done {
     margin: -6px 0 8px;
-}
-
-.plugin-turn-on-all > [role="status"] {
     border-radius: 4px;
 }
 
-.plugin-turn-on-alone:not(:empty) {
-    margin-top: 6px;
-    color: var(--color-text-muted);
-    font-size: var(--font-size-s);
+.plugin-turn-on-done:empty {
+    display: none;
 }
 
 /* Installed rows */
@@ -239,27 +234,6 @@
 
 .plugin-error--quiet {
     color: var(--color-text-muted);
-}
-
-.plugin-note {
-    margin-top: 2px;
-}
-
-.plugin-question,
-.plugin-question-answers {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 10px;
-}
-
-.plugin-question-answers {
-    gap: 4px;
-}
-
-.plugin-question-text {
-    border-radius: 4px;
-    font-weight: var(--font-weight-semibold);
 }
 
 /* From tablets up, "On" and the buttons line up as columns. */

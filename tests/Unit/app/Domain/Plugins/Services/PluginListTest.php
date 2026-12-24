@@ -198,9 +198,12 @@ class PluginListTest extends TestCase
 
     public function test_only_plugins_that_change_things_for_others_have_a_note(): void
     {
-        $list = $this->pluginList();
+        $notes = fn (bool $enabled) => array_map(fn ($plugin) => $plugin->turnOnNote, $this->pluginList(installed: [
+            $this->installedPlugin('CalDAV', 'CalDAV', 'leantime_calDAV', enabled: $enabled),
+            $this->installedPlugin('Notes', 'Notes', 'leantime_notes', enabled: $enabled),
+        ])->installed());
 
-        $this->assertSame(__('text.plugin_turn_on_opens_calendar'), $list->turnOnNote($this->installedPlugin('CalDAV', 'CalDAV', 'leantime_calDAV')));
-        $this->assertNull($list->turnOnNote($this->installedPlugin('Notes', 'Notes', 'leantime_notes')));
+        $this->assertSame([__('text.plugin_turn_on_opens_calendar'), null], $notes(false));
+        $this->assertSame([null, null], $notes(true), 'it is on already');
     }
 }

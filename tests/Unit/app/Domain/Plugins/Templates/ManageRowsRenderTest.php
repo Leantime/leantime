@@ -265,14 +265,24 @@ class ManageRowsRenderTest extends TestCase
         }
     }
 
-    public function test_turn_on_all_can_tell_which_plugins_change_something_for_other_people(): void
+    public function test_a_plugin_that_was_just_installed_looks_like_any_other_that_is_off(): void
     {
-        $question = fn (?string $note) => $this->row('questionRow', ['plugin' => $this->installed(['enabled' => false]), 'installedAs' => 'acme_notes', 'note' => $note]);
+        $row = fn (array $plugin, array $data = []) => $this->row('installedRow', ['plugin' => $this->installed($plugin + ['enabled' => false])] + $data);
+        $isNew = ['installedAs' => 'acme_notes'];
 
-        $this->assertSame(0, $question(null)->query('//*[@data-plugin-note]')->length);
-        $this->assertSame('Others can do more.', $this->text($question('Others can do more.'), '//*[@data-plugin-note]'));
-        // "Turn on all" presses this button, so it does what the row's own "Turn on" does.
-        $this->assertSame(BASE_URL.'/hx/plugins/manage/enable', $question(null)->query('//button[@data-plugin-turn-on]')->item(0)->getAttribute('hx-post'));
+        foreach ([[], $isNew] as $data) {
+            $this->assertSame(['Turn on'], $this->buttons($row([], $data)));
+            // The button says it; the words are for screen readers.
+            $this->assertStringContainsString('sr-only', $row([], $data)->query('//*[contains(@class, "plugin-state")]')->item(0)->getAttribute('class'));
+        }
+        $this->assertStringNotContainsString('sr-only', $row(['availableUpdate' => '1.6.0'])->query('//*[contains(@class, "plugin-state")]')->item(0)->getAttribute('class'));
+
+        // "Turn on all" goes by these: installed on this page, and without a note about other people.
+        $this->assertSame(1, $row([], $isNew)->query('//li[@data-plugin-installed][not(@data-plugin-note)]//button[@data-plugin-turn-on]')->length);
+        $this->assertSame(0, $row([])->query('//li[@data-plugin-installed]|//button[@data-plugin-turn-on]')->length);
+        $note = $row(['turnOnNote' => 'Others can do more.'], $isNew);
+        $this->assertSame(1, $note->query('//li[@data-plugin-note]')->length);
+        $this->assertSame('Others can do more.', $this->text($note, '//*[contains(@class, "lt-accordion-subtitle")]'));
     }
 
     public function test_a_plugin_that_can_be_installed_has_a_key_box_and_shows_what_went_wrong(): void
