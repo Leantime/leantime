@@ -32,8 +32,8 @@ class FormToken
             return;
         }
 
-        $sessionToken = session()->token();
-        if (! is_string($sessionToken) || $sessionToken === '') {
+        $sessionToken = (string) session()->token();
+        if ($sessionToken === '') {
             self::renew();
 
             return;
