@@ -280,7 +280,7 @@ class FormValuesEscapedOnceTest extends TestCase
             'languageList' => [], 'clients' => null, 'idleTimeoutOptions' => [], 'notificationCategories' => [],
             'defaultNotificationTypes' => [], 'defaultRelevance' => 'all', 'relevanceLevels' => [], 'apiKeys' => [],
             'pushRelayEnabled' => false, 'pushRelayContent' => 'full', 'pushDirectConfigured' => false,
-            'pushRelayAvailable' => false,
+            'pushRelayAvailable' => false, 'pluginSettings' => null,
         ]);
 
         $this->assertField(self::TYPED, $page, '//input[@name="name"]');
