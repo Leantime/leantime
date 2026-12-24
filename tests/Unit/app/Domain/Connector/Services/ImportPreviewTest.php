@@ -17,7 +17,10 @@ class ImportPreviewTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
-    private function preview(): ImportPreview
+    /**
+     * @param  array<string, mixed>  $connector  Connector methods to stub besides the defaults.
+     */
+    private function preview(array $connector = []): ImportPreview
     {
         return new ImportPreview(
             $this->make(Tickets::class, [
@@ -27,7 +30,7 @@ class ImportPreviewTest extends TestCase
             ]),
             $this->make(ReviewTable::class, ['personName' => fn (int $id) => [7 => 'Sam Rivera'][$id] ?? (string) $id]),
             // The importer's own milestone dates: its due date, else its to-dos' latest.
-            $this->make(Connector::class, ['milestoneDueDate' => fn (array $fields, array $rows, array $row) => '2026-12-18 00:00:00', 'projectsOfItems' => fn (array $ids) => []]),
+            $this->make(Connector::class, [...['milestoneDueDate' => fn (array $fields, array $rows, array $row) => '2026-12-18 00:00:00', 'projectsOfItems' => fn (array $ids) => [], 'storedStatuses' => fn (array $ids) => []], ...$connector]),
             $this->make(Language::class, ['__' => fn (string $key) => $key]),
         );
     }
@@ -257,6 +260,32 @@ class ImportPreviewTest extends TestCase
         $todo = $this->preview()->build($review)['milestones'][0]['todos'][0];
 
         $this->assertSame(['text.import_value_keeps', 'text.import_value_keeps', null], [$todo['status'], $todo['person'], $todo['statusClass']], 'an update keeps its own status and person');
+    }
+
+    public function test_an_update_that_keeps_a_done_status_counts_in_its_milestones_progress(): void
+    {
+        // Payment form, the milestone's only to-do, updates to-do 12, which is Done now. Its Status
+        // cell is empty, so it stays Done: the read is for all updated to-dos at once.
+        $review = $this->review();
+        $review['reviewedValues'][1] = [Connector::IMPORTED_ID => '12', 'status' => null] + $review['reviewedValues'][1];
+        $asked = [];
+        $preview = $this->preview(['storedStatuses' => function (array $ids) use (&$asked) {
+            $asked[] = array_values(array_filter($ids));
+
+            return [12 => ['status' => 0, 'projectId' => 9]];
+        }]);
+
+        $milestone = $preview->build($review)['milestones'][0];
+
+        $this->assertSame([100, 'text.import_value_keeps', true], [$milestone['percentDone'], $milestone['todos'][0]['status'], $milestone['todos'][0]['done']]);
+        $this->assertSame([[12]], $asked, 'one read for all updated to-dos');
+
+        // Skipped the same way, and a stored status in another project counts for nothing.
+        $review['table']['columns'][] = ['source' => 'Status', 'field' => 'status'];
+        $review['reviewedValues'][1] += [Connector::SKIPPED => 'Status'];
+        $this->assertSame(100, $preview->build($review)['milestones'][0]['percentDone'], 'a skipped status keeps it too');
+        $elsewhere = $this->preview(['storedStatuses' => fn (array $ids) => [12 => ['status' => 0, 'projectId' => 4]]]);
+        $this->assertSame(0, $elsewhere->build($review)['milestones'][0]['percentDone']);
     }
 
     public function test_an_update_with_an_empty_title_shows_it_keeps_its_own(): void

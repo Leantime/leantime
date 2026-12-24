@@ -20,6 +20,13 @@ class ImportPreview
     /** @var array<int, array<int|string, mixed>> Status labels by project id. */
     private array $statusLabels = [];
 
+    /**
+     * The status and project of each to-do the import updates, as stored now (see Connector::storedStatuses()).
+     *
+     * @var array<int, array{status: int, projectId: int}>
+     */
+    private array $storedStatuses = [];
+
     public function __construct(
         private Tickets $ticketService,
         private ReviewTable $reviewTable,
@@ -91,6 +98,12 @@ class ImportPreview
         // Parents an earlier import made (the file names them by id, not by a row of its own), and
         // the projects of milestones an earlier import made, read for all of them at once.
         $parentById = $this->parentsById($rowsByIndex);
+        // The status each updated to-do has now, read for all of them at once: an update that sets
+        // none keeps it, and its milestone's progress counts it.
+        $this->storedStatuses = $this->connector->storedStatuses(array_map(
+            fn (array $row) => is_numeric($id = trim((string) ($row['reviewed'][$idColumn] ?? $row['reviewed'][Connector::IMPORTED_ID] ?? ''))) ? (int) $id : 0,
+            $rowsByIndex,
+        ));
         $milestoneProjectById = $this->connector->projectsOfItems(array_map(fn (array $row) => (int) ($row['raw'][Connector::MILESTONE_ID] ?? 0), $rowsByIndex));
         $keyOf = fn (array $raw): string => (string) ($raw[Connector::MILESTONE_KEY] ?? '');
 
@@ -267,6 +280,16 @@ class ImportPreview
         if ($keeps('status')) {
             [$label, $status] = [null, $this->language->__('text.import_value_keeps')];
         }
+        // A kept status still counts in its milestone's progress: the one the to-do has now.
+        $keptDone = false;
+        if (! is_array($label) && $isUpdate && ($keeps('status') || ($newStatus === null && ($reviewed['status'] ?? null) === null))) {
+            $updateId = trim((string) ($reviewed[$idColumn] ?? $reviewed[Connector::IMPORTED_ID] ?? ''));
+            $stored = is_numeric($updateId) ? ($this->storedStatuses[(int) $updateId] ?? null) : null;
+            if ($stored !== null && $stored['projectId'] === $projectId) {
+                $storedLabel = $this->statusLabels($projectId)[$stored['status']] ?? null;
+                $keptDone = is_array($storedLabel) && strtoupper((string) ($storedLabel['statusType'] ?? '')) === 'DONE';
+            }
+        }
         if ($keeps('storypoints')) {
             $effort = '';
         }
@@ -288,9 +311,9 @@ class ImportPreview
             'statusClass' => is_array($label) ? (string) ($label['class'] ?? '') : null,
             // Whether it comes in with a done status (a milestone's progress counts it). A status the
             // import adds has no label yet: its kind tells.
-            'done' => is_array($label)
+            'done' => $keptDone || (is_array($label)
                 ? strtoupper((string) ($label['statusType'] ?? '')) === 'DONE'
-                : $newStatus !== null && ! $keeps('status') && $newStatus['kind'] === 'done',
+                : $newStatus !== null && ! $keeps('status') && $newStatus['kind'] === 'done'),
             // Its effort points and priority (1-5) as the import saves them, 0 when it has none: they
             // weigh it in its milestone's progress.
             'storypoints' => ! $keeps('storypoints') && is_numeric($points) ? (float) $points : 0.0,

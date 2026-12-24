@@ -3099,6 +3099,35 @@ class Connector
     }
 
     /**
+     * The stored status and project of each of the given to-dos, read for all of them at once, only
+     * where the person importing can open that project: an update that sets no status keeps this
+     * one. Ids that don't exist, or are in a project they can't open, are left out. Not exposed
+     * over JSON-RPC.
+     *
+     * @param  array<int, int>  $itemIds
+     * @return array<int, array{status: int, projectId: int}> Item id => its status and project.
+     */
+    public function storedStatuses(array $itemIds): array
+    {
+        $itemIds = array_values(array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id) => $id > 0)));
+        if ($itemIds === []) {
+            return [];
+        }
+
+        $userId = (int) session('userdata.id');
+        $canOpen = [];
+        $statuses = [];
+        foreach ($this->ticketRepository->getTicketsStatusAndProject($itemIds) as $itemId => $stored) {
+            $projectId = $stored['projectId'];
+            if ($projectId > 0 && ($canOpen[$projectId] ??= $this->projectService->isUserAssignedToProject($userId, $projectId))) {
+                $statuses[(int) $itemId] = $stored;
+            }
+        }
+
+        return $statuses;
+    }
+
+    /**
      * The project a row's to-dos are in: its own (Project column or the chosen project), or for an
      * update that names none, the one its to-do is in (STORED_PROJECT). 0 when neither is known.
      *
