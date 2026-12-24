@@ -170,7 +170,7 @@
     .rd-scope .p3-unit-toggle,
     .rd-scope .see-list,
     .rd-scope .toc-toggle,
-    .rd-scope .p1-info,
+    .rd-scope .p1-info:not(.evidence-tag),
     .rd-scope .p2-brk > summary,
     .rd-scope .expand-chevron { display: none !important; }
 
@@ -185,7 +185,7 @@
     .rd-scope .rd-section .hd { break-after: avoid; }
 
     /* What is folded on screen is part of the report, so it is printed open. */
-    .rd-scope .p1-toc.collapsed .tx { max-height: none !important; opacity: 1 !important; margin-top: 6px !important; }
+    .rd-scope .p1-toc .tx { max-height: none !important; overflow: visible !important; opacity: 1 !important; margin-top: 6px !important; }
     .rd-scope details > summary { cursor: auto; }
     .rd-scope details::details-content { content-visibility: visible !important; display: block !important; height: auto !important; }
 }
