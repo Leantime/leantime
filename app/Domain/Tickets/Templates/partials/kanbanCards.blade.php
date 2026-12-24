@@ -138,8 +138,8 @@
     {{-- Without grouping it also loads on its own when it scrolls into view. Not on a grouped board:
          a lane that grows by itself would keep pushing away the lane the person is scrolling to.
          data-lt-more-cards: the counts add these to the cards on the page. --}}
-    <button type="button" class="btn btn-link kanbanMoreCards" data-lt-more-cards="{{ $moreCards }}"
+    <x-global::forms.button inputType="button" contentRole="link" class="kanbanMoreCards" data-lt-more-cards="{{ $moreCards }}"
             hx-post="{{ $moreCardsUrl }}"
             hx-vals="{{ json_encode(['projectId' => $kanbanViewProjectId, 'sprint' => (string) ($searchCriteria['sprint'] ?? ''), 'lane' => $laneKey, 'column' => $columnKey]) }}"
-            hx-trigger="{{ in_array($searchCriteria['groupBy'] ?? '', ['', 'all'], true) ? 'click, intersect once' : 'click' }}" hx-sync="this:drop" hx-target="this" hx-swap="outerHTML">{{ sprintf(__('links.show_more_cards'), min($moreCards, \Leantime\Domain\Tickets\Support\KanbanCells::NEXT_CARDS)) }}</button>
+            hx-trigger="{{ in_array($searchCriteria['groupBy'] ?? '', ['', 'all'], true) ? 'click, intersect once' : 'click' }}" hx-sync="this:drop" hx-target="this" hx-swap="outerHTML">{{ sprintf(__('links.show_more_cards'), min($moreCards, \Leantime\Domain\Tickets\Support\KanbanCells::NEXT_CARDS)) }}</x-global::forms.button>
 @endif

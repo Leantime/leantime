@@ -249,16 +249,17 @@
                         <td></td>
                         <td>
                             @can('timesheets.manage')
-                            <input type="checkbox" id="checkAllEmpl" style="vertical-align: baseline;"/> {!! __('label.select_all') !!}</td>
-                            @endcan
-                        <td>
-                            @can('timesheets.manage')
-                            <input type="checkbox"  id="checkAllComp" style="vertical-align: baseline;"/> {!! __('label.select_all') !!}
+                            <x-global::forms.checkbox id="checkAllEmpl">{{ __('label.select_all') }}</x-global::forms.checkbox>
                             @endcan
                         </td>
                         <td>
                             @can('timesheets.manage')
-                                <input type="checkbox"  id="checkAllPaid" style="vertical-align: baseline;"/> {!! __('label.select_all') !!}
+                            <x-global::forms.checkbox id="checkAllComp">{{ __('label.select_all') }}</x-global::forms.checkbox>
+                            @endcan
+                        </td>
+                        <td>
+                            @can('timesheets.manage')
+                                <x-global::forms.checkbox id="checkAllPaid">{{ __('label.select_all') }}</x-global::forms.checkbox>
                             @endcan
                         </td>
                     </tr>

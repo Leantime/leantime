@@ -266,9 +266,10 @@
     color:var(--primary-font-color);
 }
 
-.progressWrapper .step .dropdown-menu li input {
-    float:left;
-    margin-right:4px;
+/* The task's title: in line with its description, and bold like a heading. */
+.progressWrapper .step .dropdown-menu > li > label.lt-check {
+    padding-left: 0;
+    font-weight: 600;
 }
 
 .progressWrapper .step li.checklistDescription {

@@ -59,6 +59,7 @@
                     }
                 @endphp
                 @foreach($week as $day)
+                    {{-- raw-html: a day in the week strip, two lines in a square; used only here --}}
                     <button class="day-button tw-rounded-md tw-w-12 tw-h-12 tw-flex tw-flex-col tw-items-center tw-justify-center tw-text-sm {{ $day->format('Y-m-d') === $today->format('Y-m-d') ? 'today active' : '' }}" data-date="{{ $day->format('Y-m-d') }}">
                         <span class="tw-text-xs">{{ $day->format('D') }}</span>
                         <span class="tw-font-medium">{{ $day->format('d') }}</span>
