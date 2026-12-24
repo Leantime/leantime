@@ -7681,7 +7681,8 @@ class Tickets extends BaseService
      * Retrieves the hierarchical assignments for the ToDoWidget.
      *
      * @param  array  $params  The parameters for filtering the assignments: projectFilter, groupBy,
-     *                         and limit, the rows to show (no limit shows them all).
+     *                         and limit, the rows to show (no limit shows them all). The widget
+     *                         also sends pagePerGroup, see pageOfEachTodoGroup().
      * @return array An array containing the hierarchical assignments for the ToDoWidget, with
      *               hasMoreTickets true when rows remain after this page, shownRows (an item is
      *               shown whole, so it can exceed the limit) and each group's full count of
@@ -7767,17 +7768,10 @@ class Tickets extends BaseService
         // Collaborators were enriched above, before the hierarchy was built.
         $tickets = TodoWidgetTasksFilter::dispatch(tickets: $tickets, hierarchical: true, legacyHook: __FUNCTION__);
 
-        // The widget leaves the to-dos of closed groups out until the group is opened (openGroup).
-        $isClosed = null;
-        if (! empty($params['skipClosedGroups'])) {
-            $openGroup = is_scalar($params['openGroup'] ?? null) ? (string) $params['openGroup'] : null;
-            $isClosed = fn (string $groupKey, int $position): bool => $this->isTodoGroupClosed($groupKey, $position, $openGroup);
-            if ($openGroup !== null && $limit !== null) {
-                $limit = $this->limitForOpenedGroup($tickets, $openGroup, max(0, (int) ($params['shown'] ?? 0)), $limit, $isClosed);
-            }
-        }
-
-        [$tickets, $hasMoreTickets, $shownRows] = $this->firstRowsOfTicketGroups($tickets, $limit, $isClosed);
+        // The widget pages each group by itself; other callers get the first rows of the whole list.
+        [$tickets, $hasMoreTickets, $shownRows] = empty($params['pagePerGroup'])
+            ? $this->firstRowsOfTicketGroups($tickets, $limit)
+            : $this->pageOfEachTodoGroup($tickets, $limit ?? PHP_INT_MAX, $params);
 
         return [
             'tickets' => $tickets,
@@ -7800,30 +7794,19 @@ class Tickets extends BaseService
      * Cut the first rows from grouped, nested to-dos, in display order. A to-do is never split
      * from its subtasks (or a milestone from its to-dos): it is shown whole or not at all, so a
      * saved order and parent links stay intact. Each group keeps its full count in 'total'.
-     * A closed group keeps its heading and count but no to-dos ('closed'), and uses no rows.
      *
      * @param  array<int|string, array<string, mixed>>  $groups  Groups with nested 'tickets'.
      * @param  int|null  $limit  Rows to show; null shows everything.
-     * @param  (\Closure(string, int): bool)|null  $isClosed  Whether a group, by key and position, is closed.
      * @return array{0: array<int|string, array<string, mixed>>, 1: bool, 2: int} The page, whether rows
      *                                                                            remain, and the rows shown.
      */
-    private function firstRowsOfTicketGroups(array $groups, ?int $limit, ?\Closure $isClosed = null): array
+    private function firstRowsOfTicketGroups(array $groups, ?int $limit): array
     {
         $shown = 0;
         $hasMore = false;
-        $position = -1;
         foreach ($groups as $key => $group) {
             $items = $group['tickets'] ?? [];
             $groups[$key]['total'] = count($items);
-            $position++;
-            // Shown as long as every to-do above it is: also when those fill the page exactly.
-            if ($items !== [] && ! $hasMore && $isClosed !== null && $isClosed((string) $key, $position)) {
-                $groups[$key]['tickets'] = [];
-                $groups[$key]['closed'] = true;
-
-                continue;
-            }
             if ($limit === null) {
                 $shown += $this->countTodoRows($items);
 
@@ -7852,6 +7835,67 @@ class Tickets extends BaseService
     }
 
     /**
+     * The to-dos the My To-Dos widget shows, paged per group, so loading more of one group never
+     * moves another. Every group keeps its heading, with:
+     * - total: its number of to-dos;
+     * - position: its place in the list, which its saved open/closed state is named after;
+     * - shown: its rows on the page, up to and including this page;
+     * - more: whether rows remain. A closed group has no to-dos on the page until it is opened.
+     *
+     * To-dos stay whole, as in firstRowsOfTicketGroups().
+     *
+     * @param  array<int|string, array<string, mixed>>  $groups  Groups with nested 'tickets'.
+     * @param  int  $limit  The rows of a page. The first page is shared by the open groups, in order.
+     * @param  array<string, mixed>  $params  rows: the rows each group already shows, by group key (a
+     *                                        refresh keeps them). group and from: only the next page of
+     *                                        this group, after its first `from` rows.
+     * @return array{0: array<int|string, array<string, mixed>>, 1: bool, 2: int} The groups, whether
+     *                                                                            rows remain, and the rows shown.
+     */
+    private function pageOfEachTodoGroup(array $groups, int $limit, array $params): array
+    {
+        $onlyGroup = is_scalar($params['group'] ?? null) ? (string) $params['group'] : null;
+        $from = $onlyGroup === null ? 0 : max(0, (int) ($params['from'] ?? 0));
+        $rowsShown = is_array($params['rows'] ?? null) ? $params['rows'] : [];
+
+        $pages = [];
+        $shown = 0;
+        $hasMore = false;
+        foreach (array_keys($groups) as $position => $key) {
+            if ($onlyGroup !== null && (string) $key !== $onlyGroup) {
+                continue;
+            }
+
+            $items = $groups[$key]['tickets'] ?? [];
+            $page = ['total' => count($items), 'position' => $position, 'shown' => 0, 'more' => $items !== [], 'tickets' => []];
+            if ($items === [] || ! $this->isTodoGroupClosed((string) $key, $position, $onlyGroup)) {
+                $until = match (true) {
+                    $onlyGroup !== null => $from + $limit,
+                    is_numeric($rowsShown[$key] ?? null) => (int) $rowsShown[$key],
+                    default => $limit - $shown,
+                };
+                $row = 0;
+                foreach ($items as $item) {
+                    if ($row >= $until) {
+                        break;
+                    }
+                    if ($row >= $from) {
+                        $page['tickets'][] = $item;
+                    }
+                    $row += $this->countTodoRows([$item]);
+                }
+                $page['shown'] = $row;
+                $page['more'] = $row < $this->countTodoRows($items);
+                $shown += $row;
+                $hasMore = $hasMore || $page['more'];
+            }
+            $pages[$key] = $page + $groups[$key];
+        }
+
+        return [$pages, $hasMore, $shown];
+    }
+
+    /**
      * The rows a list of nested to-dos takes, children included.
      *
      * @param  array<int, array<string, mixed>>  $items
@@ -7864,33 +7908,6 @@ class Tickets extends BaseService
         }
 
         return $rows;
-    }
-
-    /**
-     * How many rows to show once a My To-Dos group is opened, so every to-do already on the page
-     * stays: the rows shown now plus a page of the opened group. With an open group below it, the
-     * opened group is shown whole: rows are cut from the end of the list, so a part of it would
-     * push out the to-dos below.
-     *
-     * @param  array<int|string, array<string, mixed>>  $groups  Groups with nested 'tickets'.
-     * @param  int  $shown  The rows on the page now.
-     * @param  int  $pageSize  The rows of a page.
-     * @param  \Closure(string, int): bool  $isClosed  Whether a group, by key and position, is closed.
-     */
-    private function limitForOpenedGroup(array $groups, string $openGroup, int $shown, int $pageSize, \Closure $isClosed): int
-    {
-        $position = -1;
-        $openedRows = null;
-        foreach ($groups as $key => $group) {
-            $position++;
-            if ((string) $key === $openGroup) {
-                $openedRows = $this->countTodoRows($group['tickets'] ?? []);
-            } elseif ($openedRows !== null && ! $isClosed((string) $key, $position)) {
-                return $shown + max($openedRows, $pageSize);
-            }
-        }
-
-        return $shown + $pageSize;
     }
 
     /**
