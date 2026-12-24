@@ -11,7 +11,7 @@
 <form name="progressForm" id="progressForm" hx-sync="this:replace">
     <div class="projectSteps">
         <div class="progressWrapper">
-            <x-global::feedback.progress :value="$percentDone" />
+            <x-global::feedback.progress id="progressChecklist" :value="$percentDone" />
 
             @foreach ($progressSteps as $step)
                 <x-global::actions.dropdown variant="panel" menu-as="ul" class="step {{ $step['stepType'] }}" style="left: {{ $step['positionLeft'] }}%;">

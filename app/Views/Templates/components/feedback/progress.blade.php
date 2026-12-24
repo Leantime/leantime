@@ -13,6 +13,7 @@
       showLabel  bool    Also print the label under the bar (12px, muted).
 
     Anything else (style, id, data-tippy-content, extra classes) passes through to the track.
+    With an `id` the bar gets `{id}-bar`: htmx then finds it again after a swap and the width animates.
 --}}
 @props([
     'value' => 0,
@@ -31,7 +32,7 @@
 @endphp
 
 <div {{ $attributes->class(['progress', 'lt-progress', 'lt-progress--sm' => $size === 'sm']) }}>
-    <div class="progress-bar progress-bar-{{ $tone }}" role="progressbar"
+    <div class="progress-bar progress-bar-{{ $tone }}" role="progressbar" @if ($attributes->has('id')) id="{{ $attributes->get('id') }}-bar" @endif
         aria-valuenow="{{ round($percent) }}" aria-valuemin="0" aria-valuemax="100"
         aria-label="{{ $label }}" style="{{ $barStyle }}"></div>
 </div>
