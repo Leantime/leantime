@@ -112,4 +112,21 @@ class DoneStatusFilterTest extends TestCase
         $this->assertStringContainsString('(`zp_tickets`.`projectId` = ? and `zp_tickets`.`status` in (?, ?))', $final['sql']);
         $this->assertCount(1, $this->selects, 'listed projects need no lookup query');
     }
+
+    /**
+     * The due-date filter used for overdue to-dos: before the given UTC time,
+     * and never a to-do without a due date (NULL, '0000-00-00 …' or '1969-12-31 …').
+     */
+    public function test_due_before_leaves_out_to_dos_without_a_due_date(): void
+    {
+        $final = $this->search(['dueBefore' => '2026-12-23 08:00:00']);
+
+        $this->assertStringContainsString(
+            '`zp_tickets`.`dateToFinish` is not null and `zp_tickets`.`dateToFinish` >= ? and `zp_tickets`.`dateToFinish` < ?',
+            $final['sql']
+        );
+        $at = array_search('1970-01-01 00:00:00', $final['bindings'], true);
+        $this->assertNotFalse($at);
+        $this->assertSame('2026-12-23 08:00:00', $final['bindings'][$at + 1]);
+    }
 }
