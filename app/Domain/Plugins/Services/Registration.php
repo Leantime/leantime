@@ -8,6 +8,8 @@ use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Language;
 use Leantime\Core\Modules\Module;
 use Leantime\Core\Modules\ModuleRegistry;
+use Leantime\Core\UI\SideApps\SideApp;
+use Leantime\Core\UI\SideApps\SideAppRegistry;
 
 class Registration
 {
@@ -208,6 +210,31 @@ class Registration
             routes: $module['routes'] ?? [$this->pluginId],
             permissionDomain: $module['permissionDomain'] ?? null,
             source: $this->pluginId,
+        ));
+    }
+
+    /**
+     * Add an app to the rail on the right edge of the screen. Its body is the htmx fragment at
+     * `endpoint` and opens in the panel next to the page content.
+     *
+     * `id` defaults to the plugin id; `title` may be a language key. See {@see SideApp} for what
+     * each key does. The panel is rebuilt on every page load: the fragment has to restore its own
+     * state each time it renders.
+     *
+     * @param  array{id?: string, title?: string, icon?: string, endpoint: string, order?: int, permission?: string|null, refreshOn?: array<int, string>, href?: string|null, visibleWhen?: (\Closure(): bool)|null}  $app
+     */
+    public function registerSideApp(array $app): void
+    {
+        app()->make(SideAppRegistry::class)->register(new SideApp(
+            id: $app['id'] ?? $this->pluginId,
+            title: $app['title'] ?? $this->pluginId,
+            icon: $app['icon'] ?? 'fa fa-puzzle-piece',
+            endpoint: $app['endpoint'],
+            order: $app['order'] ?? 100,
+            permission: $app['permission'] ?? null,
+            refreshOn: $app['refreshOn'] ?? [],
+            href: $app['href'] ?? null,
+            visibleWhen: $app['visibleWhen'] ?? null,
         ));
     }
 

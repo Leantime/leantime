@@ -62,6 +62,8 @@
 
             </div>
 
+            @include('global::sections.sideApps')
+
         </div><!-- rightpanel -->
 
         <div class="menu-backdrop" aria-hidden="true"></div>
