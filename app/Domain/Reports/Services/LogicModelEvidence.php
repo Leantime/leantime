@@ -21,7 +21,8 @@ use Leantime\Core\Domains\BaseService;
  *    status says so or when its progress is above 0.
  * 3. A deleted milestone, or one the person may not see, says nothing.
  * 4. In a group, milestones count once one of them is started. The group is on track only when
- *    all of them are done and no goal pulls it down; otherwise it is in progress.
+ *    all of them are done and no goal pulls it down; otherwise it is in progress. The report's
+ *    verdict follows the same rule over both groups together.
  */
 class LogicModelEvidence extends BaseService
 {
@@ -92,19 +93,29 @@ class LogicModelEvidence extends BaseService
             $verdict = $this->worst($verdict, $group['verdict']);
         }
 
+        // A group with only open milestones has no word of its own, but its work isn't done either.
+        foreach (['outputs', 'outcomes'] as $stage) {
+            foreach ($logicModel['coverageMatrix']['stages'][$stage]['items'] ?? [] as $item) {
+                $state = $evidence['milestones'][(int) (((array) $item)['id'] ?? 0)]['state'] ?? 'done';
+                $verdict = $this->worst($verdict, $state === 'done' ? 'ontrack' : 'inprogress');
+            }
+        }
+
         $onTrack = 0;
         $total = 0;
         foreach ($logicModel['projectLinks'] ?? [] as $itemId => $links) {
             $milestones = $evidence['milestones'][$itemId] ?? null;
-            $goals = array_intersect_key($logicModel['linkedGoals'] ?? [], array_flip($this->linkedIds($links, 'goal')));
-            if ($milestones === null && $goals === []) {
+            $linkedGoals = array_intersect_key($logicModel['linkedGoals'] ?? [], array_flip($this->linkedIds($links, 'goal')));
+            if ($milestones === null && $linkedGoals === []) {
                 continue;
             }
 
+            // Same goals as the item's row: one whose goals are all in another unit is pending there.
+            $goals = $evidence['goals'][$itemId] ?? [];
             $total++;
             $isOnTrack = $milestones !== null
                 ? $milestones['state'] === 'done'
-                : array_filter($goals, fn (array $goal) => $this->goalVerdict($goal) !== 'ontrack') === [];
+                : $goals !== [] && array_filter($goals, fn (array $goal) => $this->goalVerdict($goal) !== 'ontrack') === [];
             $onTrack += $isOnTrack ? 1 : 0;
         }
 

@@ -168,6 +168,38 @@ class LogicModelEvidenceTest extends TestCase
         $this->assertSame($expected, $service->verdictWithMilestones($fromGoals, $logicModel, $service->forLogicModel($logicModel)));
     }
 
+    public function test_an_open_milestone_in_the_other_group_keeps_the_verdict_in_progress(): void
+    {
+        $logicModel = $this->logicModel([10 => ['A', $this->milestoneLinks(1)]], [20 => ['B', $this->milestoneLinks(4)]]);
+        $service = app()->make(LogicModelEvidence::class);
+
+        $this->assertSame(
+            ['verdict' => 'inprogress', 'onTrack' => 1, 'total' => 2],
+            $service->verdictWithMilestones('unknown', $logicModel, $service->forLogicModel($logicModel))
+        );
+    }
+
+    public function test_the_header_counts_the_same_goals_as_the_rows(): void
+    {
+        $percentAtRisk = ['id' => 8, 'metricType' => 'percent'];
+        $logicModel = $this->logicModel(
+            outputs: [
+                10 => ['A', $this->milestoneLinks(1)],
+                // The goal in percent doesn't fit an item without %, so the row is on track.
+                11 => ['B', [$this->goalLink(7), $this->goalLink(8)]],
+                // Only a goal that doesn't fit: the row is pending, so it isn't on track.
+                12 => ['C', [$this->goalLink(8)]],
+            ],
+            goals: [7 => $this->goal('status_ontrack'), 8 => $this->goal('status_atrisk', $percentAtRisk)],
+        );
+        $service = app()->make(LogicModelEvidence::class);
+
+        $this->assertSame(
+            ['verdict' => 'ontrack', 'onTrack' => 2, 'total' => 3],
+            $service->verdictWithMilestones('ontrack', $logicModel, $service->forLogicModel($logicModel))
+        );
+    }
+
     public function test_the_page_shows_done_started_open_and_goal_rows_and_the_header_agrees(): void
     {
         $text = $this->renderDeck($this->logicModel(
