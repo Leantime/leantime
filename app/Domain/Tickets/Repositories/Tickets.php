@@ -2813,6 +2813,25 @@ class Tickets
     }
 
     /**
+     * The status and project of each of the given to-dos or milestones, read in batches of 1,000.
+     *
+     * @param  array<int, int>  $ticketIds
+     * @return array<int, array{status: int, projectId: int}> Ticket id => its status and project; ids that don't exist are left out.
+     */
+    public function getTicketsStatusAndProject(array $ticketIds): array
+    {
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
+        $tickets = [];
+        foreach (array_chunk($ticketIds, 1000) as $chunk) {
+            foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'status', 'projectId']) as $row) {
+                $tickets[(int) $row->id] = ['status' => (int) $row->status, 'projectId' => (int) $row->projectId];
+            }
+        }
+
+        return $tickets;
+    }
+
+    /**
      * The project of each of the given to-dos or milestones, read in batches of 1,000.
      *
      * @param  array<int, int>  $ticketIds

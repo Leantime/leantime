@@ -57,6 +57,9 @@ class ReviewFixes
     /** Entities whose empty Assigned To and Due Date cells can be filled in for all rows. */
     private const FILLABLE_ENTITIES = ['tickets', 'milestones'];
 
+    /** The language key of the usual status of each kind, as the to-dos show it. */
+    private const STATUS_KIND_NAMES = ['new' => 'status.new', 'inprogress' => 'status.in_progress', 'done' => 'status.done'];
+
     /** @var array<string, array<string, string>> Options per kind: value to save => label. */
     private array $options = [];
 
@@ -256,7 +259,7 @@ class ReviewFixes
      * @param  array<string, array<string, array<string, array<int, int>>>>  $fixable  From Connector::reviewProblems().
      * @param  array<string, array{column: string, from: string, to: string, skipped?: bool}>  $applied  Choices already made.
      * @param  array<string, array<string, mixed>>  $leantimeFields  The entity's fields (names).
-     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string, fieldName: string, problem?: string}>, applied: array<int, array{key: string, column: string, from: string, to: string, skipped: bool, kind: string, optional: bool, label: string, fieldName: string, toLabel: string, replaced: bool, options?: array<string, string>}>}
+     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, milestones: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string, fieldName: string, problem?: string}>, applied: array<int, array{key: string, column: string, from: string, to: string, skipped: bool, kind: string, optional: bool, label: string, fieldName: string, toLabel: string, replaced: bool, options?: array<string, string>}>}
      */
     public function choices(string $entity, array $fields, array $rawValues, array $fixable, array $applied, array $leantimeFields): array
     {
@@ -295,6 +298,10 @@ class ReviewFixes
                             $open[$key]['options'] += $this->newStatusOptions($from);
                         }
                         $open[$key]['rows']++;
+                        // A row that becomes a milestone (a board's list, an epic) is counted as one.
+                        if (($rawByRow[$rowNumber][Connector::ROW_KIND] ?? '') === 'milestone') {
+                            $open[$key]['milestones']++;
+                        }
                     }
                 }
             }
@@ -443,7 +450,7 @@ class ReviewFixes
     /**
      * One choice to offer.
      *
-     * @return array{key: string, column: string, from: string, label: string, fieldName: string, rows: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string}
+     * @return array{key: string, column: string, from: string, label: string, fieldName: string, rows: int, milestones: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string}
      */
     private function choice(string $key, string $column, string $from, string $kind, int $rows, string $fieldName): array
     {
@@ -454,6 +461,8 @@ class ReviewFixes
             'label' => $this->label($from, $fieldName),
             'fieldName' => $fieldName,
             'rows' => $rows,
+            // Of those, the rows that become milestones.
+            'milestones' => 0,
             'kind' => $kind,
             'options' => $kind === 'date' ? [] : $this->options($kind),
             // What "Skip for now" saves; null when the value can't be skipped (a project).
@@ -577,9 +586,10 @@ class ReviewFixes
                 }
                 break;
             case 'status':
-                // A kind of status: each row gets its own project's status of that kind.
-                foreach (['new', 'inprogress', 'done'] as $kind) {
-                    $options['kind:'.$kind] = $this->language->__('label.import_status_kind_'.$kind);
+                // A kind of status: each row gets its own project's usual status of that kind (see
+                // Connector::statusIdFor()), named as Leantime names those statuses.
+                foreach (self::STATUS_KIND_NAMES as $kind => $name) {
+                    $options['kind:'.$kind] = $this->language->__($name);
                 }
                 break;
         }

@@ -79,7 +79,7 @@
             <x-global::elements.accordion icon="fa-solid fa-flag" :title="$milestoneTitle">
                 <p class="lt-import-hint">{{ __('text.import_ready_preview') }}</p>
                 @foreach (array_slice($milestones, 0, 3) as $milestone)
-                    <x-tickets::milestone-card :title="$milestone['title']" :due="$milestone['due']" :percentDone="0">
+                    <x-tickets::milestone-card :title="$milestone['title']" :due="$milestone['due']" :percentDone="$milestone['percentDone'] ?? 0">
                         @if ($milestone['todos'] !== [])
                             <ul class="lt-list">
                                 @foreach ($milestone['todos'] as $todo)
