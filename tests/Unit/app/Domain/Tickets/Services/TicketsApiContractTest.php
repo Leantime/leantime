@@ -595,6 +595,7 @@ class TicketsApiContractTest extends TestCase
                 ['projectId' => 9, 'status' => 7, 'count' => 2], // "Not counted", saved without a name
                 ['projectId' => 9, 'status' => 12, 'count' => 3], // removed from the project
                 ['projectId' => 9, 'status' => -1, 'count' => 4],
+                ['projectId' => 9, 'status' => null, 'count' => 5],
             ],
             'getActiveTicketSummaries' => fn () => ['rows' => [], 'total' => 0],
             'getStateLabels' => fn () => [
@@ -606,8 +607,8 @@ class TicketsApiContractTest extends TestCase
 
         $summary = $service->getStatusSummary();
 
-        $this->assertSame([10, 2], [$summary['total'], $summary['notCounted']]);
-        $this->assertSame(['NEW' => 0, 'INPROGRESS' => 0, 'DONE' => 5, 'NONE' => 5], $summary['countsByType']);
+        $this->assertSame([15, 2], [$summary['total'], $summary['notCounted']]);
+        $this->assertSame(['NEW' => 0, 'INPROGRESS' => 0, 'DONE' => 5, 'NONE' => 10], $summary['countsByType'], 'no status is neither done nor status 0');
     }
 
     /**

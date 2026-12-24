@@ -232,10 +232,10 @@ class NotCountedStatusTest extends TestCase
         $this->connection->statement('CREATE TABLE zp_relationuserproject (id INTEGER PRIMARY KEY, userId INTEGER, projectId INTEGER)');
         $this->connection->statement('CREATE TABLE zp_comment (id INTEGER PRIMARY KEY, module TEXT, moduleId INTEGER)');
         $this->connection->table('zp_projects')->insert(['id' => self::PROJECT, 'name' => 'Project', 'state' => 0, 'psettings' => 'all']);
-        $this->insertTodos([[0], [-1], [-1], [3]]);
+        $this->insertTodos([[0], [-1], [-1], [3], [null]]);
 
-        $counts = array_column($this->tickets()->countTicketsByProjectAndStatus(self::PROJECT, '', true), 'count', 'status');
-        $this->assertEquals([0 => 1, -1 => 2, 3 => 1], $counts);
+        $counts = $this->tickets()->countTicketsByProjectAndStatus(self::PROJECT, '', true);
+        $this->assertEqualsCanonicalizing([[null, 1], [-1, 2], [0, 1], [3, 1]], array_map(fn (array $row): array => [$row['status'], $row['count']], $counts));
 
         foreach (['DONE' => [100], 'NOT_DONE' => [103], 'INPROGRESS' => []] as $type => $ids) {
             $active = $this->tickets()->getActiveTicketSummaries(self::PROJECT, '', true, $type, 50);

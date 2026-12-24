@@ -560,7 +560,7 @@ class Tickets
      * @param  int|null  $projectId  One project, or null for all accessible projects.
      * @param  string  $modifiedAfter  UTC database datetime, or '' for no limit.
      * @param  bool  $includeSubtasks  Whether subtasks are counted.
-     * @return array<int, array{projectId: int, status: int, count: int}>
+     * @return array<int, array{projectId: int, status: int|null, count: int}> status is null for to-dos without one.
      */
     public function countTicketsByProjectAndStatus(?int $projectId, string $modifiedAfter, bool $includeSubtasks): array
     {
@@ -572,7 +572,7 @@ class Tickets
 
         return $rows->map(fn ($row) => [
             'projectId' => (int) $row->projectId,
-            'status' => (int) $row->status,
+            'status' => $row->status === null ? null : (int) $row->status,
             'count' => (int) $row->ticketCount,
         ])->all();
     }

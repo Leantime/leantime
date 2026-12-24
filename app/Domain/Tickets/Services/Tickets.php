@@ -987,12 +987,12 @@ class Tickets extends BaseService
         $total = 0;
         $notCounted = 0;
 
-        $statusTypeOf = function (int $ticketProjectId, int $status) use (&$labelsByProject): array {
+        $statusTypeOf = function (int $ticketProjectId, ?int $status) use (&$labelsByProject): array {
             $labelsByProject[$ticketProjectId] ??= $this->ticketRepository->getStateLabels($ticketProjectId);
-            $label = $labelsByProject[$ticketProjectId][$status] ?? null;
+            $label = $status === null ? null : ($labelsByProject[$ticketProjectId][$status] ?? null);
 
-            // A status the project no longer has is reported as NONE, but its to-dos still count.
-            return [$label === null ? 'NONE' : (TicketRepository::progressStatusType($status, $label) ?: 'NONE'), $label];
+            // No status, or one the project no longer has, is reported as NONE, but those to-dos still count.
+            return [$label === null ? 'NONE' : (TicketRepository::progressStatusType((int) $status, $label) ?: 'NONE'), $label];
         };
 
         foreach ($statusCounts as $statusCount) {
