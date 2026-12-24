@@ -9,6 +9,7 @@ use Leantime\Core\UI\Template;
 use Leantime\Domain\Users\Controllers\EditOwn;
 use Leantime\Domain\Users\Exceptions\WebhookSettingNotSavedException;
 use Leantime\Domain\Users\Services\Users as UserService;
+use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
 
 /**
@@ -53,20 +54,28 @@ class EditOwnTest extends TestCase
      */
     private function submitTab(UserService $userService, array $post): string
     {
-        app()->instance(UserService::class, $userService);
-
         $_POST = ['formToken' => 'expected-token'] + $post;
 
+        return (string) $this->controller($userService)->post()->headers->get('Location');
+    }
+
+    /**
+     * The real controller around the given (stubbed) user service.
+     */
+    private function controller(UserService $userService): EditOwn
+    {
+        app()->instance(UserService::class, $userService);
+
         $tpl = $this->make(Template::class, [
+            'assign' => fn () => null,
+            'display' => fn () => new Response,
             'setNotification' => function (string $message, string $type): void {
                 $this->notifications[] = [$message, $type];
             },
         ]);
         $language = $this->make(LanguageCore::class, ['__' => fn ($key) => $key]);
 
-        $response = (new EditOwn($this->make(IncomingRequest::class), $tpl, $language))->post();
-
-        return (string) $response->headers->get('Location');
+        return new EditOwn($this->make(IncomingRequest::class), $tpl, $language);
     }
 
     private function submitWebhooksTab(UserService $userService): void
@@ -149,5 +158,43 @@ class EditOwnTest extends TestCase
 
         $this->assertStringEndsWith('/users/editOwn#settings', $location);
         $this->assertSame([['notification.invalid_work_hours', 'error']], $this->notifications);
+    }
+
+    public function test_a_save_works_after_the_page_was_loaded_again_elsewhere(): void
+    {
+        session()->forget(['formTokenName', 'formTokenValue']);
+
+        $userService = $this->make(UserService::class, [
+            'getOwnProfileSettings' => fn () => [],
+            'getNotificationPreferences' => fn () => [],
+            'saveOwnProfile' => \Codeception\Stub\Expected::once('success'),
+        ]);
+
+        $this->controller($userService)->get();
+        $openForm = [session('formTokenName') => session('formTokenValue')];
+
+        // A second tab, or a link that loads the page ahead of time.
+        $this->controller($userService)->get();
+
+        $_POST = $openForm + ['profileInfo' => '1', 'phone' => '555'];
+        $this->controller($userService)->post();
+
+        $this->assertSame([['notifications.profile_edited', 'success']], $this->notifications);
+    }
+
+    public function test_a_wrong_or_missing_form_token_saves_nothing(): void
+    {
+        $userService = $this->make(UserService::class, [
+            'saveOwnProfile' => \Codeception\Stub\Expected::never(),
+        ]);
+
+        foreach ([['formToken' => 'wrong'], []] as $token) {
+            $this->notifications = [];
+            $_POST = $token + ['profileInfo' => '1', 'phone' => '555'];
+
+            $this->controller($userService)->post();
+
+            $this->assertSame([['notification.form_token_incorrect', 'error']], $this->notifications);
+        }
     }
 }

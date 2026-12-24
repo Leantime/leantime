@@ -6,6 +6,7 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Support\FormToken;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 use Leantime\Domain\Users\Services\Users;
 use Symfony\Component\HttpFoundation\Response;
@@ -40,7 +41,7 @@ class DelUser extends Controller
             return $this->tpl->display('errors.error404', responseCode: 404);
         }
 
-        $this->generateFormTokens();
+        FormToken::ensure();
 
         $this->tpl->assign('user', $user);
 
@@ -68,7 +69,7 @@ class DelUser extends Controller
         $id = (int) $user['id'];
 
         if (isset($_POST['del'])) {
-            if (isset($_POST[session('formTokenName')]) && $_POST[session('formTokenName')] == session('formTokenValue')) {
+            if (FormToken::matches($_POST)) {
                 try {
                     $this->userService->deleteUser($id);
                     $this->tpl->setNotification($this->language->__('notifications.user_deleted'), 'success', 'user_deleted');
@@ -82,7 +83,7 @@ class DelUser extends Controller
             }
         }
 
-        $this->generateFormTokens();
+        FormToken::ensure();
 
         $this->tpl->assign('user', $user);
 
@@ -108,14 +109,5 @@ class DelUser extends Controller
         $user = $this->userService->getUser($id);
 
         return is_array($user) ? $user : false;
-    }
-
-    /**
-     * Generates CSRF form tokens for the sensitive delete form.
-     */
-    private function generateFormTokens(): void
-    {
-        session(['formTokenName' => bin2hex(random_bytes(16))]);
-        session(['formTokenValue' => bin2hex(random_bytes(16))]);
     }
 }

@@ -5,6 +5,7 @@ namespace Leantime\Domain\Users\Controllers;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
 use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Core\Support\FormToken;
 use Leantime\Domain\Users\Exceptions\WebhookSettingNotSavedException;
 use Leantime\Domain\Users\Services\Users as UserService;
 use Symfony\Component\HttpFoundation\Response;
@@ -30,8 +31,7 @@ class EditOwn extends Controller
      */
     public function get(): Response
     {
-        session(['formTokenName' => bin2hex(random_bytes(16))]);
-        session(['formTokenValue' => bin2hex(random_bytes(16))]);
+        FormToken::ensure();
 
         $profileSettings = $this->userService->getOwnProfileSettings($this->userId);
         array_map([$this->tpl, 'assign'], array_keys($profileSettings), array_values($profileSettings));
@@ -54,7 +54,7 @@ class EditOwn extends Controller
         // Save Profile Info
         $tab = '';
 
-        if (isset($_POST[session('formTokenName')]) && session()->exists('formTokenName') && $_POST[session('formTokenName')] === session('formTokenValue')) {
+        if (FormToken::matches($_POST)) {
             // profile Info
             if (isset($_POST['profileInfo'])) {
                 $tab = '#myProfile';

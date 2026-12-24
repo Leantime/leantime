@@ -7,6 +7,7 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Support\FormToken;
 use Leantime\Domain\Api\Permissions\ApiPermissions;
 use Leantime\Domain\Api\Services\Api as ApiService;
 use Leantime\Domain\Setting\Permissions\SettingPermissions;
@@ -50,7 +51,7 @@ class DelAPIKey extends Controller
         }
 
         $this->tpl->assign('user', $this->userService->getUser($id));
-        $this->generateFormTokens();
+        FormToken::ensure();
 
         return $this->tpl->display('api.delKey');
     }
@@ -71,7 +72,7 @@ class DelAPIKey extends Controller
         }
 
         if (isset($_POST['del'])) {
-            if (isset($_POST[session('formTokenName')]) && $_POST[session('formTokenName')] == session('formTokenValue')) {
+            if (FormToken::matches($_POST)) {
                 try {
                     $this->apiService->deleteApiKey($id);
                     $this->tpl->setNotification($this->language->__('notifications.key_deleted'), 'success', 'apikey_deleted');
@@ -91,17 +92,8 @@ class DelAPIKey extends Controller
         }
 
         $this->tpl->assign('user', $this->userService->getUser($id));
-        $this->generateFormTokens();
+        FormToken::ensure();
 
         return $this->tpl->display('api.delKey');
-    }
-
-    /**
-     * Generates CSRF form tokens for the delete confirmation form.
-     */
-    private function generateFormTokens(): void
-    {
-        session(['formTokenName' => bin2hex(random_bytes(16))]);
-        session(['formTokenValue' => bin2hex(random_bytes(16))]);
     }
 }
