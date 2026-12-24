@@ -894,7 +894,7 @@ class Calendar extends BaseService
      *                                    $keepOrder, an optional 'priority' (higher first, default 3).
      *                                    Other keys are passed through.
      * @param  CarbonImmutable|string  $from  Earliest start, user timezone ISO 8601. Its time counts: 14:00 starts at 14:00.
-     * @param  CarbonImmutable|string|null  $until  Last day to use. Defaults to 7 days after $from; at most 60 days after it.
+     * @param  CarbonImmutable|string|null  $until  Last day to use (its date counts, not its time). Defaults to 7 days after $from; at most 60 days after it.
      * @param  bool  $keepOrder  Keep the items in the given order (see above).
      * @param  string|null  $workdayStart  Start of working hours, HH:MM (24-hour). Null or '': from the profile.
      * @param  string|null  $workdayEnd  End of working hours, HH:MM (24-hour), after $workdayStart. Null or '': from the profile.
@@ -917,15 +917,16 @@ class Calendar extends BaseService
     ): array {
         $from = is_string($from) ? dtHelper()->parseUserDateTime($from) : $from;
         $until = is_string($until) && $until !== '' ? dtHelper()->parseUserDateTime($until) : ($until instanceof CarbonImmutable ? $until : $from->addDays(7));
-        // Each day costs two calendar reads, so the window is capped.
-        $until = min($until, $from->addDays(self::MAX_PLAN_DAYS));
 
         // Plan on the person's own clock, so each day's working hours follow it across a daylight
         // saving change (an ISO 8601 date carries a fixed offset). Times come back in $from's timezone.
         $outputTimezone = $from->getTimezone();
         $planTimezone = session('usersettings.timezone') ?: $outputTimezone;
         $from = $from->setTimezone($planTimezone);
-        $until = $until->setTimezone($planTimezone);
+        // $until names the last day, whatever its time or offset: that whole day on the person's clock.
+        $until = CarbonImmutable::parse($until->format('Y-m-d'), $planTimezone)->endOfDay();
+        // Each day costs two calendar reads, so the window is capped.
+        $until = min($until, $from->addDays(self::MAX_PLAN_DAYS));
         $iso = fn (CarbonImmutable $time): string => $time->setTimezone($outputTimezone)->toIso8601String();
 
         $workday = $this->workdayHours($workdayStart, $workdayEnd);

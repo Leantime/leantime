@@ -238,6 +238,25 @@ class PlanInFreeTimeTest extends TestCase
         $this->assertSame('2027-03-14T07:00:00-08:00', $plan['scheduled'][1]['dateTo']);
     }
 
+    /**
+     * scheduleDay plans one day: the end of 14 March at -08:00 is 00:59 on the 15th on the
+     * person's clock once it has moved forward. The 15th isn't used: what doesn't fit is reported.
+     */
+    public function test_the_last_day_is_the_date_given_on_the_persons_clock(): void
+    {
+        $this->workHours = ['workStart' => 7, 'workEnd' => 15];
+
+        $plan = $this->service()->planInFreeTime(
+            [['id' => 1, 'duration' => 480], ['id' => 2, 'duration' => 60]],
+            '2027-03-14T00:00:00-08:00',
+            '2027-03-14T23:59:59-08:00'
+        );
+
+        $this->assertSame([1], array_column($plan['scheduled'], 'id'));
+        $this->assertSame([2], array_column($plan['unscheduled'], 'id'));
+        $this->assertSame(1, $this->calendarReads, 'only the 14th is read');
+    }
+
     public function test_profile_hours_past_midnight_plan_in_09_to_18_and_say_so(): void
     {
         $this->workHours = ['workStart' => 22, 'workEnd' => 6];
