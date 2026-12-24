@@ -86,6 +86,7 @@ class OnboardingProgressTest extends TestCase
 
         session(['userdata.id' => self::USER]);
         $this->db->table('zp_user')->insert(['id' => self::USER, 'createdOn' => '2026-12-10 09:00:00']);
+        $this->db->table('zp_relationuserproject')->insert(['userId' => self::USER, 'projectId' => 1]);
     }
 
     /** A new instance = a new request. */
@@ -158,11 +159,53 @@ class OnboardingProgressTest extends TestCase
         $this->assertTrue($this->line()['steps']['todo']);
     }
 
-    public function test_a_to_do_the_person_is_assigned_counts(): void
+    public function test_a_to_do_the_person_created_for_someone_else_counts(): void
     {
         $this->addTodo(['editorId' => '99', 'type' => 'subtask']);
 
         $this->assertTrue($this->line()['steps']['todo']);
+    }
+
+    public function test_a_to_do_someone_else_assigned_to_the_person_counts(): void
+    {
+        $this->addTodo(['userId' => 99, 'projectId' => 5]);
+
+        $this->assertTrue($this->line()['steps']['todo']);
+    }
+
+    public function test_assigned_and_created_to_dos_add_up_without_counting_one_twice(): void
+    {
+        $this->addTodo(['editFrom' => '2026-12-18 09:00:00']);
+        $this->assertFalse($this->line()['steps']['plan'], 'one to-do that is both assigned to and created by the person');
+
+        $this->addTodo(['editorId' => '99', 'editFrom' => '2026-12-18 09:00:00']);
+        $this->assertTrue($this->line()['steps']['plan']);
+    }
+
+    /**
+     * "Assigned or created" in one query can't use an index, and a step that is done isn't looked up
+     * again.
+     */
+    public function test_the_checks_stay_small(): void
+    {
+        $ticketQueries = function (): array {
+            $this->db->flushQueryLog();
+            $this->db->enableQueryLog();
+            $this->line();
+
+            return array_values(array_filter(array_column($this->db->getQueryLog(), 'query'), fn ($sql) => str_contains($sql, '"zp_tickets"')));
+        };
+
+        $this->assertCount(4, $ticketQueries(), 'nothing yet: assigned and created, for two steps');
+        foreach ($ticketQueries() as $sql) {
+            $this->assertFalse(str_contains($sql, '"editorId"') && str_contains($sql, '"userId"') && ! str_contains($sql, 'zp_relationuserproject'), $sql);
+            $this->assertStringContainsString('limit', $sql);
+        }
+
+        $this->addTodo(['editFrom' => '2026-12-18 09:00:00']);
+        $this->addTodo(['editFrom' => '2026-12-18 09:00:00']);
+        $this->line();
+        $this->assertSame([], $ticketQueries(), 'both steps are done and saved');
     }
 
     public function test_planning_needs_two_to_dos_with_a_work_start(): void
@@ -225,6 +268,16 @@ class OnboardingProgressTest extends TestCase
 
         $this->db->table('zp_access_tokens')->insert(['tokenable_type' => $type, 'tokenable_id' => self::USER, 'name' => 'Leantime Mobile']);
         $this->assertTrue($this->line()['extras']['app']);
+    }
+
+    public function test_it_knows_who_uses_the_phone_app_at_any_time(): void
+    {
+        $this->db->table('zp_user')->where('id', self::USER)->update(['createdOn' => '2025-01-01 09:00:00']);
+        $knows = fn () => (new OnboardingProgress($this->db, new UiState($this->db)))->knowsApp(self::USER);
+        $this->assertFalse($knows());
+
+        $this->db->table('zp_access_tokens')->insert(['tokenable_type' => 'Leantime\\Domain\\Auth\\Services\\Auth', 'tokenable_id' => self::USER, 'name' => 'Leantime Mobile']);
+        $this->assertTrue($knows(), 'an account from before too');
     }
 
     public function test_click_ticks_saved_by_the_page_count(): void

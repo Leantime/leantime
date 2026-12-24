@@ -70,12 +70,14 @@
 
                 <br/>
 
+                @if ($progressSteps !== null)
                 @include('projects::partials.checklist', [
                     'progressSteps' => $progressSteps,
                     'percentDone' => $percentDone
                 ])
 
                 <br/><br/>
+                @endif
 
                     <strong>{{ __('label.background') }}</strong><br/>
                 <div class="readMoreBox">

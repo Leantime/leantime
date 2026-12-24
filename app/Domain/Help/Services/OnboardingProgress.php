@@ -126,6 +126,12 @@ class OnboardingProgress
         return $this->sticky($key, fn () => $this->checkStep($key, $userId));
     }
 
+    /** Whether the person signed in from the phone app, or opened its guide from "More to try". Sticky like the rest. */
+    public function knowsApp(int $userId): bool
+    {
+        return $userId > 0 && $this->sticky('app', fn () => $this->hasSignedInFromApp($userId));
+    }
+
     /**
      * Whether the account was created in the last NEW_USER_DAYS days. Accounts without a
      * created date (made before Leantime stored one) count as existing users.
@@ -213,32 +219,57 @@ class OnboardingProgress
             ->where(fn (Builder $q) => $q->whereNull('source')->orWhere('source', '<>', 'api'));
     }
 
-    /** A to-do (any type but milestone) the person created or is assigned. */
-    private function todos(int $userId): ?Builder
+    /**
+     * Up to $limit of the person's own to-dos (any type but milestone): the ones assigned to them,
+     * then the ones they created in the projects they're on. Two small queries instead of one with
+     * "assigned or created", which no index covers, so it read the whole table on a big install. The
+     * second one only runs when the first doesn't find enough.
+     *
+     * @param  callable(Builder): mixed  $only  Narrows both queries down.
+     * @return list<int>
+     */
+    private function ownTodos(int $userId, int $limit, callable $only): array
     {
-        return $this->db()?->table('zp_tickets')
-            ->where(fn (Builder $q) => $q->whereNull('type')->orWhere('type', '<>', 'milestone'))
-            ->where(fn (Builder $q) => $q->where('userId', $userId)->orWhere('editorId', (string) $userId));
+        $db = $this->db();
+        $ids = [];
+        $mine = [
+            fn (Builder $q) => $q->where('editorId', (string) $userId),
+            fn (Builder $q) => $q->where('userId', $userId)->whereIn(
+                'projectId',
+                fn (Builder $p) => $p->select('projectId')->from('zp_relationuserproject')->where('userId', $userId)
+            ),
+        ];
+
+        foreach ($db === null ? [] : $mine as $isMine) {
+            $query = $db->table('zp_tickets')->where(fn (Builder $q) => $q->whereNull('type')->orWhere('type', '<>', 'milestone'));
+            $isMine($query);
+            $only($query);
+            foreach ($query->limit($limit)->pluck('id') as $id) {
+                $ids[(int) $id] = (int) $id;
+            }
+            if (count($ids) >= $limit) {
+                break;
+            }
+        }
+
+        return array_values($ids);
     }
 
     private function hasOwnTodo(int $userId): bool
     {
-        $query = $this->todos($userId);
-        if ($query === null) {
+        // Nothing at all: no need to look for seeded to-dos.
+        if ($this->ownTodos($userId, 1, fn (Builder $q) => $q) === []) {
             return false;
         }
 
         // Leave out the to-dos Leantime seeds under the "Getting Started" milestone of the
         // person's first project: they were not added by the person.
         $seed = $this->seedMilestone($userId);
-        if ($seed !== null) {
-            $query->where(fn (Builder $q) => $q
-                ->whereNull('milestoneid')
-                ->orWhere('milestoneid', '<>', $seed['id'])
-                ->orWhere('date', '>', $seed['cutoff']));
-        }
 
-        return $query->exists();
+        return $seed === null || $this->ownTodos($userId, 1, fn (Builder $q) => $q->where(fn (Builder $q) => $q
+            ->whereNull('milestoneid')
+            ->orWhere('milestoneid', '<>', $seed['id'])
+            ->orWhere('date', '>', $seed['cutoff']))) !== [];
     }
 
     /**
@@ -282,16 +313,10 @@ class OnboardingProgress
 
     private function plannedTodoCount(int $userId): int
     {
-        $query = $this->todos($userId);
-        if ($query === null) {
-            return 0;
-        }
-
-        // An unset planned date is stored as NULL, a zero date or the Unix epoch.
-        return $query
+        // An unset Work Start is stored as NULL, a zero date or the Unix epoch.
+        return count($this->ownTodos($userId, self::PLANNED_TODOS, fn (Builder $q) => $q
             ->whereNotNull('editFrom')
-            ->where('editFrom', '>', '1971-01-01 00:00:00')
-            ->count();
+            ->where('editFrom', '>', '1971-01-01 00:00:00')));
     }
 
     private function hasUsedTimer(int $userId): bool

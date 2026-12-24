@@ -71,6 +71,12 @@
                                             <option value="604800" @if ($companySettings['messageFrequency'] == '604800') selected @endif>{!! __('label.1w') !!}</option>
                                         </x-global::forms.select>
                                     </x-global::forms.field>
+                                    @if ($companySettings['helpGuideAllowedByConfig'])
+                                        <x-global::forms.field layout="inline" for="helpGuide" :label="__('label.help_guide')" :help="__('text.help_guide_helper')">
+                                            <input type="hidden" name="helpGuide" value="0" />
+                                            <x-global::forms.checkbox variant="toggle" name="helpGuide" id="helpGuide" value="1" :checked="(bool) $companySettings['helpGuide']" aria-describedby="helpGuide-help" />
+                                        </x-global::forms.field>
+                                    @endif
                                     {{-- Only shown when the client list could be loaded: an empty list would save "None". --}}
                                     @if ($clients !== null)
                                         <x-global::forms.field layout="inline" for="defaultClientId" :label="__('label.default_client')" :help="__('text.default_client_helper')">
