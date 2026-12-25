@@ -2930,4 +2930,33 @@ final class ProjectsServiceTest extends TestCase
         $this->assertSame([1, 2], $checked);
         $this->assertSame([], $service->whereAllowed([], 'tickets.create'));
     }
+
+    /**
+     * @dataProvider estimateStates
+     */
+    public function test_the_completion_estimate_waits_for_something_to_go_by(string $expected, int $days, int $closed): void
+    {
+        $firstTicket = (object) ['date' => date('Y-m-d H:i:s', strtotime("-{$days} days -1 hour"))];
+        $service = $this->makeService(ticketRepo: $this->make(TicketRepository::class, [
+            'getAverageTodoSize' => fn () => null,
+            'getFirstTicket' => fn () => $firstTicket,
+            'getProjectProgressAggregates' => fn () => ['closedCount' => $closed, 'allCount' => 26, 'closedEffort' => 0.0, 'allEffort' => 0.0],
+        ]));
+
+        $this->assertSame($expected, $service->getProjectProgress(5)['estimatedCompletionState']);
+    }
+
+    /**
+     * @return array<string, array{string, int, int}>
+     */
+    public static function estimateStates(): array
+    {
+        return [
+            'first day' => ['too_early', 0, 15],
+            'first week' => ['too_early', 6, 15],
+            'after a week' => ['ready', 7, 15],
+            'few finished to-dos' => ['needs_more_data', 0, 9],
+            'all done on the first day' => ['complete', 0, 26],
+        ];
+    }
 }

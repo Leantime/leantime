@@ -158,10 +158,10 @@
                 <div class="rv">{{ $activePeopleCount }}<small>{{ __('stakeholder.rc.res_people_unit') }}</small></div>
                 @if ($resourceSummary->totalCapacity > 0)
                     <div class="rsub">
-                        <strong>{{ (int) $capacityPct }}%</strong> {{ __('stakeholder.rc.res_capacity_used') }}
+                        <strong>{{ round($capacityPct) }}%</strong> {{ __('stakeholder.rc.res_capacity_used') }}
                         <span class="muted">· {{ round($resourceSummary->totalAllocated) }} / {{ round($resourceSummary->totalCapacity) }}h {{ __('stakeholder.rc.res_hours_weekly') }}</span>
                     </div>
-                    <div class="bar ok"><i style="width:{{ min(100, (int) $capacityPct) }}%;"></i></div>
+                    <div class="bar ok"><i style="width:{{ min(100, round($capacityPct)) }}%;"></i></div>
                 @else
                     <div class="rsub muted">{{ __('stakeholder.rc.res_no_capacity') }}</div>
                 @endif
@@ -176,10 +176,10 @@
                 @if ($totalBudgeted > 0)
                     <div class="rv">{{ $moneyFmt($totalSpent) }}<small>/ {{ $moneyFmt($totalBudgeted) }}</small></div>
                     <div class="rsub">
-                        <strong>{{ (int) $budgetPct }}%</strong> {{ __('stakeholder.rc.res_spent') }}
+                        <strong>{{ round($budgetPct) }}%</strong> {{ __('stakeholder.rc.res_spent') }}
                         @if ($atRiskBudget > 0) · <span class="risk">{{ sprintf(__('stakeholder.rc.res_at_risk'), $atRiskBudget) }}</span> @endif
                     </div>
-                    <div class="bar spend @if ($budgetPct >= 100) over @elseif ($atRiskBudget > 0) at-risk @endif"><i style="width:{{ min(100, (int) $budgetPct) }}%;"></i></div>
+                    <div class="bar spend @if ($budgetPct >= 100) over @elseif ($atRiskBudget > 0) at-risk @endif"><i style="width:{{ min(100, round($budgetPct)) }}%;"></i></div>
                 @else
                     <div class="rv">—</div>
                     <div class="rsub muted">{{ __('stakeholder.rc.res_no_budget') }}</div>
@@ -415,8 +415,8 @@
                             <div class="p3-bd-cell" data-label="{{ __('stakeholder.rc.bd_col_budget') }}">
                                 @if ($prog['hasBudget'])
                                     <div class="num">{{ $moneyFmt($prog['spent']) }}<small>/ {{ $moneyFmt($prog['budgeted']) }}</small></div>
-                                    <div class="sublabel">{{ (int) $pSpendPct }}% {{ __('stakeholder.rc.res_spent') }}</div>
-                                    <div class="minibar spend {{ $pSpendClass }}"><i style="width:{{ min(100, (int) $pSpendPct) }}%;"></i></div>
+                                    <div class="sublabel">{{ round($pSpendPct) }}% {{ __('stakeholder.rc.res_spent') }}</div>
+                                    <div class="minibar spend {{ $pSpendClass }}"><i style="width:{{ min(100, round($pSpendPct)) }}%;"></i></div>
                                 @else
                                     <div class="zero">{{ __('stakeholder.rc.bd_none') }}</div>
                                 @endif
@@ -458,8 +458,8 @@
                                 <div class="p3-bd-cell" data-label="{{ __('stakeholder.rc.bd_col_budget') }}">
                                     @if ($child['hasBudget'])
                                         <div class="num">{{ $moneyFmt($child['spent']) }}<small>/ {{ $moneyFmt($child['budgeted']) }}</small></div>
-                                        <div class="sublabel">{{ (int) $spendPct }}% {{ __('stakeholder.rc.res_spent') }}</div>
-                                        <div class="minibar spend {{ $spendClass }}"><i style="width:{{ min(100, (int) $spendPct) }}%;"></i></div>
+                                        <div class="sublabel">{{ round($spendPct) }}% {{ __('stakeholder.rc.res_spent') }}</div>
+                                        <div class="minibar spend {{ $spendClass }}"><i style="width:{{ min(100, round($spendPct)) }}%;"></i></div>
                                     @else
                                         <div class="zero">{{ __('stakeholder.rc.bd_none') }}</div>
                                     @endif
@@ -502,8 +502,8 @@
                         <div class="p3-bd-cell" data-label="{{ __('stakeholder.rc.bd_col_budget') }}">
                             @if ($row['hasBudget'])
                                 <div class="num">{{ $moneyFmt($row['spent']) }}<small>/ {{ $moneyFmt($row['budgeted']) }}</small></div>
-                                <div class="sublabel">{{ (int) $spendPct }}% {{ __('stakeholder.rc.res_spent') }}</div>
-                                <div class="minibar spend {{ $spendClass }}"><i style="width:{{ min(100, (int) $spendPct) }}%;"></i></div>
+                                <div class="sublabel">{{ round($spendPct) }}% {{ __('stakeholder.rc.res_spent') }}</div>
+                                <div class="minibar spend {{ $spendClass }}"><i style="width:{{ min(100, round($spendPct)) }}%;"></i></div>
                             @else
                                 <div class="zero">{{ __('stakeholder.rc.bd_none') }}</div>
                             @endif

@@ -77,6 +77,13 @@ class Projects extends BaseService implements ChecksProjectAccess
     private const CONTAINER_TYPES = ['program', 'strategy'];
 
     /**
+     * Days since a project's first to-do before its pace says something about when it will be
+     * done. On the first day the pace can't be worked out at all, and a few days of importing
+     * and ticking off to-dos would promise an end date next week.
+     */
+    private const DAYS_BEFORE_ESTIMATE = 7;
+
+    /**
      * The fields editProject() saves, so fields that aren't sent keep their stored value.
      */
     private const EDIT_PROJECT_FIELDS = ['name', 'details', 'clientId', 'state', 'hourBudget', 'dollarBudget', 'psettings', 'type', 'parent', 'start', 'end'];
@@ -269,6 +276,9 @@ class Projects extends BaseService implements ChecksProjectAccess
         } elseif ($finalPercent == 100) {
             $returnValue['estimatedCompletionState'] = 'complete';
             $returnValue['estimatedCompletionDate'] = $this->language->__('label.project_complete_onto_next');
+        } elseif ($totalprojectDays < self::DAYS_BEFORE_ESTIMATE) {
+            $returnValue['estimatedCompletionState'] = 'too_early';
+            $returnValue['estimatedCompletionDate'] = $this->language->__('label.too_early_to_estimate');
         }
 
         return $returnValue;

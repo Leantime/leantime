@@ -37,6 +37,8 @@
                      inline links instead. --}}
                 @if ($completionState === 'needs_more_data')
                     · <a href="{{ BASE_URL }}/tickets/showAll" class="reportHint"><i class="fa fa-thumb-tack"></i> {{ __('label.complete_more_todos') }}</a>
+                @elseif ($completionState === 'too_early')
+                    · {{ __('label.too_early_to_estimate') }}
                 @elseif ($completionState === 'complete')
                     · <a href="{{ BASE_URL }}/projects/showAll" class="reportHint"><i class="fa fa-suitcase"></i> {{ __('label.project_complete_onto_next') }}</a>
                 @elseif (!empty($summary->progress['estimatedCompletionDate']) && $summary->progress['estimatedCompletionDate'] !== false)
