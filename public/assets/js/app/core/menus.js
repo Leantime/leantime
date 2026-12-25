@@ -20,6 +20,8 @@
  *   on the trigger of an open menu goes to its first item. (Bootstrap only does this for
  *   role="menu", which these menus aren't: they mix headings, text and items.) Arrows only move
  *   focus, also through a radio group: a choice that saves to the server waits for Enter/Space.
+ * - Escape with a small menu open in a dialog closes that menu; the next Escape closes the dialog.
+ *   Covers every small menu a dialog can show, not only these dropdowns: see SMALL_MENUS.
  * - After an htmx swap inside a menu, focus goes back to the swapped-in content (the checked
  *   item, if any) when it was there before, or to the menu's trigger when picking closed the
  *   menu, and an element with data-lt-announce="…" is read out through one polite live region.
@@ -364,6 +366,55 @@ leantime.menus = (function () {
             End: items.length - 1
         }[event.key];
         items[next].focus();
+    }, true);
+
+    // Small menus that can be open in a dialog, and how to close each when its own code doesn't
+    // answer Escape (it has no key handler, or focus is elsewhere: Safari doesn't focus buttons).
+    var hide = function (menu) { menu.style.display = 'none'; };
+    var clickIt = function (menu) { menu.click(); };
+    var clickOutside = function () { document.body.click(); };
+    var SMALL_MENUS = [
+        // The text editor's lists: "/", @ names, :emoji.
+        { open: '.tiptap-slash-popup, .tiptap-mention-popup, .tiptap-emoji-popup', close: hide },
+        // The text editor's own small windows; a click on their backdrop closes them.
+        {
+            open: '.tiptap-template-picker__overlay, .tiptap-embed-dialog__overlay, .tiptap-emoji-dialog__overlay, .tiptap-mermaid-dialog__overlay, .tiptap-math-dialog__overlay',
+            close: clickIt
+        },
+        // The text editor's toolbar menus, the emoji picker on comments, dropdowns, enhanced
+        // selects, period pickers.
+        {
+            open: '.tiptap-more-menu, .tiptap-color-popover, .tiptap-font-popover, .tiptap-image-popover, .reaction-emoji-picker,'
+                + ' .nyroModalCont .open > .dropdown-menu, .ss-content.ss-open-above, .ss-content.ss-open-below,'
+                + ' .nyroModalCont .lt-periodpicker-menu:not([hidden])',
+            close: clickOutside
+        }
+    ];
+
+    var isShown = function (element) {
+        return element.isConnected && element.getClientRects().length > 0;
+    };
+
+    // Looked up before any other handler can close the menu, so the dialog (jquery.nyroModal's
+    // keyHandle) can tell that this Escape was for the menu.
+    window.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape' || !document.querySelector('.nyroModalCont')) {
+            return;
+        }
+        for (var i = 0; i < SMALL_MENUS.length; i++) {
+            var menu = Array.prototype.filter.call(document.querySelectorAll(SMALL_MENUS[i].open), isShown)[0];
+            if (menu) {
+                event.ltClosesMenu = true;
+                setTimeout(function (close) {
+                    // A dropdown that answered and is still open went back from a panel to its top level.
+                    var wentBack = event.defaultPrevented && menu.matches('.dropdown-menu');
+                    if (isShown(menu) && !wentBack) {
+                        close(menu);
+                    }
+                }, 0, SMALL_MENUS[i].close);
+                return;
+            }
+        }
     }, true);
 
     // A floating menu follows its trigger when the page or a box around it scrolls, and closes

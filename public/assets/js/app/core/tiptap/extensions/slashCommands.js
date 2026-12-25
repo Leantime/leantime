@@ -695,6 +695,11 @@ function createSlashCommandsExtension(customCommands) {
                             },
 
                             onKeyDown: function(props) {
+                                // Closed with Escape: the keys belong to the text.
+                                if (!popup || popup.style.display === 'none') {
+                                    return false;
+                                }
+
                                 var event = props.event;
 
                                 if (event.key === 'ArrowDown') {
