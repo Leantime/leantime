@@ -65,7 +65,8 @@
         <div class="timerContainer " id="timerContainer-{{ $row['id'] }}" >
 
                 @if ($cardFields['milestone'])
-                <x-tickets::chip-milestone class="firstDropdown" shared-menu="milestone" :ticket-id="$row['id']" :milestone-id="$row['milestoneid']" :headline="$row['milestoneHeadline'] ?? ''" :color="$row['milestoneColor'] ?? ''" :milestones="$milestones" />
+                {{-- The menu of a milestone leaves itself out, so it is printed for that card alone. --}}
+                <x-tickets::chip-milestone class="firstDropdown" :shared-menu="strtolower((string) $row['type']) === 'milestone' ? '' : 'milestone'" :ticket-id="$row['id']" :milestone-id="$row['milestoneid']" :headline="$row['milestoneHeadline'] ?? ''" :color="$row['milestoneColor'] ?? ''" :milestones="$milestones" />
                 @endif
 
 

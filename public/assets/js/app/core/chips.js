@@ -151,12 +151,9 @@ leantime.chipController = (function () {
             });
     };
 
-    // A chip with a shared menu gets its choices the first time it is used. Capture phase: before
-    // Bootstrap's own click and key handlers open the menu.
-    var fillMenu = function (event) {
-        var toggle = event.target.closest ? event.target.closest('[data-lt-chip] > .dropdown-toggle') : null;
-        var menu = toggle && toggle.parentElement.querySelector('.dropdown-menu[data-lt-chip-menu]');
-        if (!menu || menu.children.length > 0) {
+    // Puts the choices of a shared menu into a chip's own menu, once.
+    var fillMenu = function (menu) {
+        if (menu.children.length > 0) {
             return;
         }
         var name = menu.getAttribute('data-lt-chip-menu');
@@ -167,8 +164,24 @@ leantime.chipController = (function () {
             menu.appendChild(document.importNode(choices.content, true));
         }
     };
-    document.addEventListener('click', fillMenu, true);
-    document.addEventListener('keydown', fillMenu, true);
+
+    // For code that reads the choices of chips nobody has opened yet (the kanban recolors a moved
+    // card's milestone chip).
+    var fillMenusIn = function (element) {
+        element.querySelectorAll('.dropdown-menu[data-lt-chip-menu]').forEach(fillMenu);
+    };
+
+    // A chip with a shared menu gets its choices the first time it is used. Capture phase: before
+    // Bootstrap's own click and key handlers open the menu.
+    var fillOnUse = function (event) {
+        var toggle = event.target.closest ? event.target.closest('[data-lt-chip] > .dropdown-toggle') : null;
+        var menu = toggle && toggle.parentElement.querySelector('.dropdown-menu[data-lt-chip-menu]');
+        if (menu) {
+            fillMenu(menu);
+        }
+    };
+    document.addEventListener('click', fillOnUse, true);
+    document.addEventListener('keydown', fillOnUse, true);
 
     document.addEventListener('click', function (event) {
         var option = event.target.closest('[data-lt-chip] .dropdown-menu a[data-value]');
@@ -180,6 +193,7 @@ leantime.chipController = (function () {
     });
 
     return {
+        fillMenusIn: fillMenusIn,
         registerAdapter: registerAdapter
     };
 })();
