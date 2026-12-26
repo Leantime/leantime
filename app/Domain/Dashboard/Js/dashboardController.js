@@ -7,7 +7,8 @@ leantime.dashboardController = (function () {
     // progress yellow, New dark blue. Where a colour is too light to see on the card, the theme
     // has a darker shade of the same hue (--color-shape-green, --color-text-*), at least 3:1
     // (WCAG 1.4.11). Yellow is the board's fill, 1.9:1 on white: use it for an area between other
-    // colours (Cumulative Flow), not for a line on the card. Green, yellow and dark blue stay
+    // colours (Cumulative Flow), not for a line on the card; yellowEdge is its darker shade for
+    // the edge of a yellow area (5:1 on white). Green, yellow and dark blue stay
     // apart with colour blindness too (checked with a simulation, light and dark). Orange is too
     // close to yellow for one chart. Grey is the empty part of a progress ring, a quiet track.
     // The values below are the light and dark themes' own: they are used for printing, and when
@@ -20,6 +21,7 @@ leantime.dashboardController = (function () {
             red: 'rgb(187, 27, 37)',
             orange: 'rgb(204, 102, 0)',
             yellow: 'rgb(253, 171, 61)',
+            yellowEdge: 'rgb(180, 83, 9)',
             green: 'rgb(77, 124, 15)',
             blue: 'rgb(27, 117, 187)',
             darkBlue: 'rgb(18, 79, 125)',
@@ -30,6 +32,7 @@ leantime.dashboardController = (function () {
             red: 'rgb(255, 138, 128)',
             orange: 'rgb(255, 159, 64)',
             yellow: 'rgb(253, 184, 51)',
+            yellowEdge: 'rgb(253, 184, 51)',
             green: 'rgb(50, 150, 93)',
             blue: 'rgb(107, 190, 255)',
             darkBlue: 'rgb(131, 190, 242)',
@@ -51,6 +54,7 @@ leantime.dashboardController = (function () {
     var themeTokens = {
         red: '--color-text-red',
         yellow: '--yellow',
+        yellowEdge: '--color-text-yellow',
         green: '--color-shape-green',
         blue: '--color-text-blue',
         darkBlue: '--color-text-dark-blue'
@@ -105,6 +109,7 @@ leantime.dashboardController = (function () {
     // keeps each chart's axis colours once drawn, so those are set on the chart; an axis colour
     // a chart chose itself (not the default) stays as it is.
     var screenInk = {};
+    var printing = false;
     var printInk = { text: 'rgba(51, 51, 51, 0.78)', grid: 'rgba(51, 51, 51, 0.16)', card: '#fff' };
     var swapChartColours = function (from, to, fromInk, toInk) {
         var pairs = Object.keys(from).map(function (key) {
@@ -151,6 +156,7 @@ leantime.dashboardController = (function () {
             return;
         }
         screenInk = { text: Chart.defaults.color, grid: Chart.defaults.borderColor, card: screenCard };
+        printing = true;
         Chart.defaults.color = printInk.text;
         Chart.defaults.borderColor = printInk.grid;
         Chart.defaults.elements.arc.borderColor = printInk.card;
@@ -160,6 +166,7 @@ leantime.dashboardController = (function () {
         if (colorScheme !== 'dark' || typeof Chart === 'undefined' || !screenInk.text) {
             return;
         }
+        printing = false;
         applyChartDefaults();
         swapChartColours(palettes.light, palettes.dark, printInk, screenInk);
     });
@@ -333,6 +340,16 @@ leantime.dashboardController = (function () {
         // A 2px line in the card's colour between the stacked areas, so each band has a clear
         // edge even where two colours look alike (colour blindness, print, a dim screen).
         var areaGap = getComputedStyle(document.documentElement).getPropertyValue('--secondary-background').trim() || '#fff';
+        var cardLine = function () {
+            return printing ? printInk.card : areaGap;
+        };
+        // In light mode (and on paper) the yellow fill is 1.9:1 on the card, so In progress gets
+        // a top edge in the theme's darker yellow, on its legend box too. Where the band is empty
+        // the edge is left out, so no line stands for to-dos that aren't there. Dark mode keeps
+        // the card-coloured line: yellow stands out on a dark card.
+        var progressEdge = function () {
+            return colorScheme === 'dark' && !printing ? areaGap : palettes.light.yellowEdge;
+        };
         var config = {
             type: 'line',
             data: {
@@ -352,7 +369,14 @@ leantime.dashboardController = (function () {
                     {
                         label: leantime.i18n.__("label.progress_todos"),
                         backgroundColor: leantime.dashboardController.chartColors.yellow,
-                        borderColor: areaGap,
+                        borderColor: progressEdge,
+                        segment: {
+                            borderColor: function (ctx) {
+                                var data = ctx.chart.data.datasets[ctx.datasetIndex].data;
+                                var empty = Number(data[ctx.p0DataIndex]) === 0 && Number(data[ctx.p1DataIndex]) === 0;
+                                return empty ? cardLine() : progressEdge();
+                            }
+                        },
                         borderWidth: 2,
                         data: actualData.progress.data,
                         fill: true,
