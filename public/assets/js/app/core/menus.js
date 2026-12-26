@@ -407,9 +407,12 @@ leantime.menus = (function () {
                 var inPanel = menu.classList.contains('lt-drilled');
                 event.ltClosesMenu = true;
                 setTimeout(function (close) {
-                    // A dropdown can answer Escape by going back from a panel to its top level.
-                    var wentBack = inPanel && !menu.classList.contains('lt-drilled');
-                    if (isShown(menu) && !wentBack) {
+                    if (inPanel) {
+                        // Escape goes back from the panel to the menu's top level, which stays open.
+                        if (menu.classList.contains('lt-drilled')) {
+                            drillOut(menu, true);
+                        }
+                    } else if (isShown(menu)) {
                         close(menu);
                     }
                 }, 0, SMALL_MENUS[i].close);

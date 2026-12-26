@@ -458,8 +458,20 @@ function createEmojiExtension() {
                         handleKeyDown: function(view, event) {
                             var state = emojiPluginKey.getState(view.state);
 
-                            // No list on screen (closed with Escape while the focus was elsewhere): the keys belong to the text.
-                            if (!state.active || !emojiPopup || emojiPopup.style.display === 'none') {
+                            if (!state.active) {
+                                return false;
+                            }
+
+                            // The list was closed with Escape while the focus was elsewhere: stop suggesting,
+                            // the keys belong to the text.
+                            if (!emojiPopup || emojiPopup.style.display === 'none') {
+                                view.dispatch(view.state.tr.setMeta(emojiPluginKey, {
+                                    active: false,
+                                    query: '',
+                                    range: null,
+                                    selectedIndex: 0,
+                                }));
+                                hideEmojiPopup();
                                 return false;
                             }
 

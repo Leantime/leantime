@@ -21,8 +21,14 @@ class SmallMenuEscapeTest extends Unit
             style: {},
             shown: true,
             getClientRects() { return this.shown && this.style.display !== 'none' ? [1] : []; },
-            drilled: answer === 'goes back',
-            classList: { contains(name) { return name === 'lt-drilled' && menu.drilled; } },
+            drilled: answer.includes('panel'),
+            classList: {
+                contains: (name) => name === 'lt-drilled' && menu.drilled,
+                remove: () => { menu.drilled = false; log.push('left the panel'); },
+            },
+            querySelectorAll: () => [],
+            querySelector: () => null,
+            closest: () => null,
             click() { log.push('clicked menu'); },
         };
         const log = [];
@@ -41,7 +47,7 @@ class SmallMenuEscapeTest extends Unit
         keydowns.forEach((listener) => listener(event));
         // What the menu's own code does with the key.
         menu.shown = answer !== 'closes';
-        menu.drilled = false;
+        menu.drilled = answer === 'ignores the key in a panel';
         setTimeout(() => process.stdout.write(JSON.stringify({
             menuTookIt: event.ltClosesMenu === true,
             hidden: menu.style.display === 'none',
@@ -80,7 +86,8 @@ class SmallMenuEscapeTest extends Unit
             'menu that closes itself' => [true, '.tiptap-slash-popup', 'closes', ['menuTookIt' => true, 'hidden' => false, 'log' => []]],
             'editor list that stays' => [true, '.tiptap-mention-popup', 'nothing', ['menuTookIt' => true, 'hidden' => true, 'log' => []]],
             'editor window' => [true, '.tiptap-math-dialog__overlay', 'nothing', ['menuTookIt' => true, 'hidden' => false, 'log' => ['clicked menu']]],
-            'dropdown that goes back to its top level' => [true, '.nyroModalCont .open > .dropdown-menu', 'goes back', ['menuTookIt' => true, 'hidden' => false, 'log' => []]],
+            'dropdown that goes back to its top level' => [true, '.nyroModalCont .open > .dropdown-menu', 'leaves the panel', ['menuTookIt' => true, 'hidden' => false, 'log' => []]],
+            'dropdown in a panel, focus elsewhere' => [true, '.nyroModalCont .open > .dropdown-menu', 'ignores the key in a panel', ['menuTookIt' => true, 'hidden' => false, 'log' => ['left the panel']]],
             'dropdown that stays' => [true, '.nyroModalCont .open > .dropdown-menu', 'nothing', ['menuTookIt' => true, 'hidden' => false, 'log' => ['clicked outside']]],
             'enhanced select that stays' => [true, '.ss-content.ss-open-below', 'nothing', ['menuTookIt' => true, 'hidden' => false, 'log' => ['clicked outside']]],
         ];
