@@ -46,14 +46,21 @@ final class EntrySourceTest extends TestCase
             await show('2026-12-24', '2026-12-25');
             await show('2027-01-13', '2027-01-20');
             await show('2027-01-07', '2027-01-14');
-            // An entry was moved: the next dates are asked for once it is saved.
-            let finishSaving;
-            const save = leantime.calendarController.savingEntry(new Promise((resolve) => { finishSaving = resolve; }));
+            // An entry was moved, and a second one before the first is saved: the next dates are asked
+            // for once both are.
+            const save = () => {
+                let finish;
+                leantime.calendarController.savingEntry(new Promise((resolve) => { finish = resolve; }));
+                return finish;
+            };
+            const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
+            const finishFirst = save();
             const shown = show('2027-01-13', '2027-01-20');
-            await new Promise((resolve) => setTimeout(resolve, 5));
+            const finishSecond = save();
+            finishFirst();
+            await pause();
             steps.push('asked ' + asked.length + ' while saving');
-            finishSaving();
-            await save;
+            finishSecond();
             await shown;
             // An entry is moved while an answer is on its way: that answer has its old date.
             beforeAnswer = () => { beforeAnswer = () => {}; leantime.calendarController.savingEntry(Promise.resolve(true)); };

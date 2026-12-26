@@ -194,7 +194,13 @@ leantime.calendarController = (function () {
         var loaded = { from: first.loadedFrom, until: first.loadedUntil, events: first.events, changes: entryChanges };
 
         var load = function (from, until) {
-            return saved.then(function () {
+            var pending = saved;
+
+            return pending.then(function () {
+                if (pending !== saved) {
+                    return load(from, until); // another entry is being saved by now
+                }
+
                 var changes = entryChanges;
                 return leantime.rpc('Calendar.Calendar.getMyCalendarView', {
                     from: new Date(from).toISOString(),
