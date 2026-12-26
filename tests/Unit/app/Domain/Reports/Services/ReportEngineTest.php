@@ -320,7 +320,33 @@ final class ReportEngineTest extends TestCase
         $this->assertSame('red', $report['summaries'][10]->latestStatus);
 
         $now = $this->service->buildReport([10, 11, 12, 13, 14], ReportPeriod::thisQuarter())['needsAttention'];
-        $this->assertSame([[13, 14], [10]], [array_column($now['staleProjects'], 'id'), array_column($now['statusAlerts'], 'id')]);
+        // Both are a few days old: too new to be silent.
+        $this->assertSame([[], [10]], [array_column($now['staleProjects'], 'id'), array_column($now['statusAlerts'], 'id')]);
+    }
+
+    /**
+     * @dataProvider projectsWithoutAnUpdate
+     */
+    public function test_a_project_without_an_update_is_silent_once_it_is_30_days_old(?string $start, ?string $created, bool $isSilentThen, bool $isSilentNow): void
+    {
+        $this->repository->method('getProjectsMeta')->willReturn([10 => (object) ['id' => 10, 'name' => 'Project', 'details' => '', 'state' => 0, 'start' => $start, 'created' => $created]]);
+        $this->repository->method('getLatestStatusUpdateForProjects')->willReturn([]);
+        $this->projectService->method('getProjectProgress')->willReturn(['percent' => 10.0]);
+        $isSilent = fn (ReportPeriod $period): bool => $this->service->buildReport([10], $period)['needsAttention']['staleProjects'] !== [];
+
+        $this->assertSame([$isSilentThen, $isSilentNow], [$isSilent($this->lastQuarter()), $isSilent(ReportPeriod::thisQuarter())]);
+    }
+
+    /** Today is July 8, 2026; the last quarter ended on June 30. */
+    public static function projectsWithoutAnUpdate(): array
+    {
+        return [
+            'started long before' => ['2026-03-01 00:00:00', null, true, true],
+            'started 10 days before the end of the period' => ['2026-06-20 00:00:00', '2026-01-01 00:00:00', false, false],
+            'started 26 days before the end, 34 days before today' => ['2026-06-04 00:00:00', null, false, true],
+            'created yesterday' => [null, '2026-07-07 09:00:00', false, false],
+            'no dates at all' => [null, null, true, true],
+        ];
     }
 
     public function test_updates_of_a_project_the_reader_cannot_open_are_never_asked_for(): void

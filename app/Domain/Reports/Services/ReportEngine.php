@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Modules\ProjectModules;
+use Leantime\Core\Support\Format;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas as GoalcanvasService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Reports\Models\ReportPeriod;
@@ -341,21 +342,29 @@ class ReportEngine extends BaseService
     }
 
     /**
-     * The project's latest status update, and whether it is silent on the given day.
+     * The project's latest status update, and whether it is silent on the given day: no update in
+     * the 30 days before it. A project without any update needs to be that old itself.
      */
     private function setLatestStatus(object $project, ?object $latest, CarbonImmutable $on): void
     {
         $project->latestStatus = $latest?->status ?: null;
         $project->latestStatusDate = $latest !== null ? $this->parseDbDateOrNull($latest->date) : null;
         $project->latestStatusText = $latest !== null ? $this->excerpt((string) $latest->text) : null;
-        $project->isStale = $project->latestStatusDate === null
-            || $project->latestStatusDate->lessThan($on->subDays(self::STALE_AFTER_DAYS));
+        $lastSign = $project->latestStatusDate ?? $this->startedOn($project);
+        $project->isStale = $lastSign === null || $lastSign->lessThan($on->subDays(self::STALE_AFTER_DAYS));
+    }
+
+    /**
+     * The project's start date, or else the day it was created.
+     */
+    private function startedOn(object $project): ?CarbonImmutable
+    {
+        return $this->parseDbDateOrNull($project->start ?? null) ?? $this->parseDbDateOrNull($project->created ?? null);
     }
 
     /**
      * Copies of the summaries with the status and silence of the period's last day, for a period
-     * that has ended. Projects that started after it are left out; without a
-     * start date, the day the project was created counts.
+     * that has ended. Projects that started after it are left out.
      *
      * @param  array<int, object>  $summaries  Keyed by project id
      * @return array<int, object>
@@ -369,8 +378,7 @@ class ReportEngine extends BaseService
         $updates = $this->reportEngineRepository->getLatestStatusUpdateForProjects(array_keys($summaries), $period->toDbString());
         $then = [];
         foreach ($summaries as $projectId => $summary) {
-            $startedOn = $this->parseDbDateOrNull($summary->start ?? null) ?? $this->parseDbDateOrNull($summary->created ?? null);
-            if ($startedOn?->greaterThan($period->to)) {
+            if ($this->startedOn($summary)?->greaterThan($period->to)) {
                 continue;
             }
 
@@ -775,7 +783,7 @@ class ReportEngine extends BaseService
      */
     private function excerpt(string $html, int $length = 140): string
     {
-        $text = trim((string) preg_replace('/\s+/', ' ', strip_tags($html)));
+        $text = Format::plainText($html);
 
         if (mb_strlen($text) <= $length) {
             return $text;
