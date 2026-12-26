@@ -294,7 +294,7 @@ body.loginpage .row .regRight {
 }
 
 .row .regLeft .welcomeContent {
-    padding-left:30px;
+    padding-inline-start:30px;
     position:absolute;
 }
 
@@ -326,12 +326,13 @@ body.loginpage .row .regRight {
     width:calc(100% - 80px);
     position:absolute;
     top:25px;
-    left:0px;
+    inset-inline-start:0;
+    margin-inline:55px 0;
     padding: 0px;
 }
 
 .row .regLeft .logo a {
-    text-align:left;
+    text-align:start;
 }
 
 
@@ -340,8 +341,8 @@ body.loginpage .row .regRight {
     width:calc(100% - 80px);
     position:absolute;
     bottom:25px;
-    left:0px;
-    margin-left:55px;
+    inset-inline-start:0;
+    margin-inline-start:55px;
 
     /* A dark tint of the panel behind the white quote: a light tint brought it down to about 3.2:1. */
     background:rgba(0, 0, 0, 0.2);
@@ -349,9 +350,14 @@ body.loginpage .row .regRight {
     padding:20px;
 }
 
+/* layouts/error.blade.php: the row's own margins reach a few pixels past the window. */
+.row.lt-error-layout {
+    overflow-x: clip;
+}
+
 .row .regRight {
     position:relative;
-    margin-left:35%;
+    margin-inline-start:35%; /* the side .regLeft is on: right in right-to-left languages */
     padding:10% 0%;
     z-index:10;
     display: flex;

@@ -3,7 +3,7 @@
 <head>
     @include('global::sections.header')
     <style>
-        .leantimeLogo { position: fixed; bottom: 10px; right: 10px; }
+        .leantimeLogo { position: fixed; bottom: 10px; inset-inline-end: 10px; }
     </style>
     @stack('styles')
 </head>
@@ -16,7 +16,7 @@
     </a>
 </div>
 
-<div class="row " style="height:100%; width: 99%;">
+<div class="row lt-error-layout" style="height:100%; width: 99%;">
     <div class="col-md-4 hidden-phone regLeft">
 
         <div class="logo">
