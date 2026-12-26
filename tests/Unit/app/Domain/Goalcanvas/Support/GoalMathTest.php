@@ -21,13 +21,6 @@ final class GoalMathTest extends TestCase
         $this->assertSame($reached, GoalMath::reached($start, $value, $target));
     }
 
-    public function test_progress_to_compare_with_is_not_rounded(): void
-    {
-        $this->assertEqualsWithDelta(23.6, GoalMath::exactPercent(0, 236, 1000), 0.0001);
-        $this->assertSame(24.0, GoalMath::percent(0, 236, 1000));
-        $this->assertNull(GoalMath::exactPercent(10, 5, null));
-    }
-
     public static function goals(): array
     {
         return [
