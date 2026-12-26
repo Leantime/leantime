@@ -2930,4 +2930,91 @@ final class ProjectsServiceTest extends TestCase
         $this->assertSame([1, 2], $checked);
         $this->assertSame([], $service->whereAllowed([], 'tickets.create'));
     }
+
+    /**
+     * @dataProvider estimates
+     */
+    public function test_the_completion_estimate_waits_for_something_to_go_by(string $state, string $text, int $days, int $finished, bool $finishedLately = true, ?int $createdDaysAgo = null, bool $closed = false, int $total = 26): void
+    {
+        $service = $this->makeService(
+            projectRepo: $this->make(ProjectRepository::class, [
+                'getFinishActivity' => fn () => [
+                    'closed' => $closed,
+                    'created' => $createdDaysAgo === null ? null : gmdate('Y-m-d H:i:s', strtotime("-{$createdDaysAgo} days")),
+                    'finishedSince' => $finishedLately,
+                ],
+            ]),
+            ticketRepo: $this->make(TicketRepository::class, [
+                'getAverageTodoSize' => fn () => null,
+                'getFirstTicket' => fn () => (object) ['date' => date('Y-m-d H:i:s', strtotime("-{$days} days -1 hour"))],
+                'getProjectProgressAggregates' => fn () => ['closedCount' => $finished, 'allCount' => $total, 'closedEffort' => 0.0, 'allEffort' => 0.0],
+                'getStateLabels' => fn () => [0 => ['statusType' => 'DONE'], 3 => ['statusType' => 'NEW']],
+            ]),
+        );
+
+        $progress = $service->getProjectProgress(5);
+
+        $this->assertSame($state, $progress['estimatedCompletionState']);
+        $this->assertMatchesRegularExpression('/^'.$text.'$/', $progress['estimatedCompletionDate']);
+        $this->assertSame(['percent', 'estimatedCompletionDate', 'estimatedCompletionState', 'plannedCompletionDate'], array_keys($progress));
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public static function estimates(): array
+    {
+        $tooEarly = 'label\.too_early_to_estimate';
+
+        return [
+            'first day' => ['needs_more_data', $tooEarly, 0, 15],
+            'not two weeks old' => ['needs_more_data', $tooEarly, 13, 15],
+            'few finished to-dos' => ['needs_more_data', $tooEarly, 30, 4],
+            'new project with older to-dos moved in' => ['needs_more_data', $tooEarly, 300, 15, true, 3],
+            'nothing finished lately' => ['needs_more_data', 'label\.estimate_no_recent_progress', 30, 15, false],
+            'enough to go by' => ['ready', 'label\.estimate_(early|mid|late)_month', 14, 5, true, 14],
+            'at a very slow pace' => ['ready', 'label\.estimate_over_five_years', 1000, 5],
+            'all done' => ['complete', 'label\.project_complete_onto_next', 0, 26],
+            'one to-do, done' => ['complete', 'label\.project_complete_onto_next', 0, 1, false, null, false, 1],
+            'closed project with open to-dos' => ['needs_more_data', '', 30, 15, true, null, true],
+            'closed project, nothing finished lately' => ['needs_more_data', '', 3, 2, false, null, true],
+            'only milestones, no to-dos' => ['needs_more_data', '', 30, 0, false, null, false, 0],
+        ];
+    }
+
+    /**
+     * @dataProvider partsOfMonth
+     */
+    public function test_an_estimate_names_a_part_of_a_month(string $language, string $expected, string $date): void
+    {
+        $words = app(LanguageCore::class);
+        $words->setLanguage($language);
+        $describe = new \ReflectionMethod(ProjectService::class, 'describePartOfMonth');
+        $now = CarbonImmutable::parse('2026-12-20');
+
+        try {
+            $this->assertSame($expected, $describe->invoke(
+                $this->makeService(language: $words),
+                $now,
+                CarbonImmutable::parse($date)->locale(str_replace('-', '_', $language))
+            ));
+        } finally {
+            $words->setLanguage('en-US');
+        }
+    }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function partsOfMonth(): array
+    {
+        return [
+            'this year' => ['en-US', 'Around late December at the current pace', '2026-12-28'],
+            'next year' => ['en-US', 'Around mid-March 2027 at the current pace', '2027-03-14'],
+            'early' => ['en-US', 'Around early March 2027 at the current pace', '2027-03-10'],
+            'Spanish' => ['es-ES', 'Hacia mediados de marzo de 2027 al ritmo actual', '2027-03-14'],
+            'Polish, month in the genitive' => ['pl-PL', 'W obecnym tempie około połowy marca 2027', '2027-03-14'],
+            'Japanese, year first' => ['ja-JP', '現在のペースで2027年3月中旬ごろ', '2027-03-14'],
+        ];
+    }
 }

@@ -35,12 +35,10 @@
                      buttons dropped mid-sentence, which read as the loudest thing
                      on the page while saying "there isn't enough data yet". Quiet
                      inline links instead. --}}
-                @if ($completionState === 'needs_more_data')
-                    · <a href="{{ BASE_URL }}/tickets/showAll" class="reportHint"><i class="fa fa-thumb-tack"></i> {{ __('label.complete_more_todos') }}</a>
-                @elseif ($completionState === 'complete')
+                @if ($completionState === 'complete')
                     · <a href="{{ BASE_URL }}/projects/showAll" class="reportHint"><i class="fa fa-suitcase"></i> {{ __('label.project_complete_onto_next') }}</a>
                 @elseif (!empty($summary->progress['estimatedCompletionDate']) && $summary->progress['estimatedCompletionDate'] !== false)
-                    · {{ __('label.estimated_completion') }} {{ $summary->progress['estimatedCompletionDate'] }}
+                    · {{ $summary->progress['estimatedCompletionDate'] }}
                 @endif
             </span>
         </div>

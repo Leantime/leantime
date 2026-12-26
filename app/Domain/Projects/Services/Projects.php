@@ -2,7 +2,7 @@
 
 namespace Leantime\Domain\Projects\Services;
 
-use DateInterval;
+use Carbon\CarbonImmutable;
 use DateTime;
 use GuzzleHttp\Client;
 use Illuminate\Contracts\Container\BindingResolutionException;
@@ -75,6 +75,16 @@ class Projects extends BaseService implements ChecksProjectAccess
 {
     /** Project types that group projects and never hold to-dos or milestones themselves (#4015). */
     private const CONTAINER_TYPES = ['program', 'strategy'];
+
+    /**
+     * What it takes before a project's pace says something about when it will be done: the
+     * project's age, the to-dos finished so far, and how long ago the last one may have been.
+     */
+    private const ESTIMATE_MIN_DAYS = 14;
+
+    private const ESTIMATE_MIN_FINISHED = 5;
+
+    private const ESTIMATE_RECENT_DAYS = 14;
 
     /**
      * The fields editProject() saves, so fields that aren't sent keep their stored value.
@@ -177,13 +187,11 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::VIEW, projectIdParam: 'projectId')]
     public function getProjectProgress($projectId): array
     {
-        // Same shape as the computed return below — including
-        // `estimatedCompletionState`. Without it the no-data early return
-        // let templates fall back to the default 'ready' state and render
-        // as though an estimate existed. Copy is i18n'd to match.
+        // Same shape as the computed return below, including `estimatedCompletionState`.
+        // Without to-dos there is nothing to estimate, so there is no text.
         $returnValue = [
             'percent' => 0,
-            'estimatedCompletionDate' => $this->language->__('label.complete_more_todos'),
+            'estimatedCompletionDate' => '',
             'estimatedCompletionState' => 'needs_more_data',
             'plannedCompletionDate' => '',
         ];
@@ -226,52 +234,90 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $finalPercent = $percentEffort;
 
-        if ($totalprojectDays > 0) {
-            $dailyPercent = $finalPercent / $totalprojectDays;
+        if ($finalPercent == 100) {
+            $estimate = [
+                'estimatedCompletionDate' => $this->language->__('label.project_complete_onto_next'),
+                'estimatedCompletionState' => 'complete',
+            ];
         } else {
-            $dailyPercent = 0;
+            $estimate = $numberOfClosedTickets === $numberOfTotalTickets
+                ? array_diff_key($returnValue, ['percent' => 0, 'plannedCompletionDate' => 0])
+                : $this->estimateCompletion((int) $projectId, $numberOfClosedTickets, $finalPercent, $totalprojectDays);
         }
 
-        $percentLeft = 100 - $finalPercent;
+        // estimatedCompletionDate is the text to show, '' when there is nothing to say; the state
+        // ('ready', 'complete' or 'needs_more_data') is for callers that want to branch on it.
+        return ['percent' => $finalPercent, ...$estimate, 'plannedCompletionDate' => ''];
+    }
 
-        if ($dailyPercent == 0) {
-            $estDaysLeftInProject = 10000;
-        } else {
-            $estDaysLeftInProject = ceil($percentLeft / $dailyPercent);
-        }
-
-        $today->add(new DateInterval('P'.$estDaysLeftInProject.'D'));
-
-        // Fix this
-        $currentDate = new DateTime;
-        $inFiveYears = intval($currentDate->format('Y')) + 5;
-
-        if (intval($today->format('Y')) >= $inFiveYears) {
-            $completionDate = 'Past '.$inFiveYears;
-        } else {
-            $completionDate = $today->format($this->language->__('language.dateformat'));
-        }
-
-        // Return shape carries a plain-text status and a machine-readable
-        // state — templates branch on the state to render the appropriate
-        // CTA (e.g. a "showAll" link) instead of embedding presentation
-        // HTML in the string. Non-template callers (MCP tools, JSON-RPC)
-        // just read the plain text as-is.
-        $returnValue = [
-            'percent' => $finalPercent,
-            'estimatedCompletionDate' => $completionDate,
-            'estimatedCompletionState' => 'ready',
-            'plannedCompletionDate' => '',
+    /**
+     * When a project will be done at its current pace, as a part of a month: the pace doesn't
+     * carry an exact day. Without enough to go by, the reason why there is no estimate. A closed
+     * project gets neither.
+     *
+     * @param  int  $finished  To-dos finished so far
+     * @param  float  $percent  How much of the project is done
+     * @param  int  $days  Days since the first to-do; the pace is measured over them
+     * @return array{estimatedCompletionDate: string, estimatedCompletionState: string}
+     */
+    private function estimateCompletion(int $projectId, int $finished, float $percent, int $days): array
+    {
+        $noEstimate = fn (string $reason): array => [
+            'estimatedCompletionDate' => $reason === '' ? '' : $this->language->__($reason),
+            'estimatedCompletionState' => 'needs_more_data',
         ];
-        if ($numberOfClosedTickets < 10) {
-            $returnValue['estimatedCompletionState'] = 'needs_more_data';
-            $returnValue['estimatedCompletionDate'] = $this->language->__('label.complete_more_todos');
-        } elseif ($finalPercent == 100) {
-            $returnValue['estimatedCompletionState'] = 'complete';
-            $returnValue['estimatedCompletionDate'] = $this->language->__('label.project_complete_onto_next');
+
+        $hasPace = $finished >= self::ESTIMATE_MIN_FINISHED && $days >= self::ESTIMATE_MIN_DAYS && $percent > 0;
+        $now = dtHelper()->userNow();
+        $activity = $this->projectRepository->getFinishActivity(
+            $projectId,
+            $hasPace ? array_keys(array_filter(
+                $this->ticketRepository->getStateLabels($projectId),
+                fn ($label) => ($label['statusType'] ?? '') === 'DONE'
+            )) : [],
+            $now->subDays(self::ESTIMATE_RECENT_DAYS)->formatDateTimeForDb(),
+        );
+
+        if ($activity['closed']) {
+            return $noEstimate('');
         }
 
-        return $returnValue;
+        // Imported to-dos can be older than the project they are in.
+        $isNew = $activity['created'] !== null && $activity['created'] > $now->subDays(self::ESTIMATE_MIN_DAYS)->formatDateTimeForDb();
+        if (! $hasPace || $isNew) {
+            return $noEstimate('label.too_early_to_estimate');
+        }
+
+        if (! $activity['finishedSince']) {
+            return $noEstimate('label.estimate_no_recent_progress');
+        }
+
+        $daysLeft = (int) ceil((100 - $percent) / ($percent / $days));
+
+        return [
+            'estimatedCompletionDate' => $daysLeft > 5 * 365
+                ? $this->language->__('label.estimate_over_five_years')
+                : $this->describePartOfMonth($now, $now->addDays($daysLeft)),
+            'estimatedCompletionState' => 'ready',
+        ];
+    }
+
+    /**
+     * "Around mid-March at the current pace", with the year when it isn't this one.
+     */
+    private function describePartOfMonth(CarbonImmutable $now, CarbonImmutable $date): string
+    {
+        // The month as it reads inside a sentence ("marca", not "marzec").
+        $month = $date->getTranslatedMonthName('D MMMM');
+        if ($date->year !== $now->year) {
+            $month = sprintf($this->language->__('label.estimate_month_of_year'), $month, $date->year);
+        }
+
+        return sprintf($this->language->__(match (true) {
+            $date->day <= 10 => 'label.estimate_early_month',
+            $date->day <= 20 => 'label.estimate_mid_month',
+            default => 'label.estimate_late_month',
+        }), $month);
     }
 
     /**
