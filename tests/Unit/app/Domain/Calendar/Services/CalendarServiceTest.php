@@ -755,4 +755,42 @@ final class CalendarServiceTest extends TestCase
         $this->assertSame(\Leantime\Domain\Calendar\Services\Calendar::EMPTY_ICAL_CALENDAR, $content, 'an HTML page must never reach the browser iCal parser (#3165)');
         $this->assertFalse(session()->exists('calendarCache.9.content'), 'a failed fetch must not be cached');
     }
+
+    /**
+     * An event's title may come as "title" (it is stored as the description), and a missing title
+     * or date says which field is missing instead of failing with a server error.
+     */
+    public function test_add_event_takes_title_and_names_a_missing_field(): void
+    {
+        $saved = null;
+        $calendar = new \Leantime\Domain\Calendar\Services\Calendar(
+            calendarRepo: $this->make(CalendarRepository::class, [
+                'addEvent' => function (array $values) use (&$saved) {
+                    $saved = $values;
+
+                    return false;
+                },
+            ]),
+            language: $this->language,
+            settingsRepo: $this->settingsRepository,
+            config: $this->config,
+            outboundHttpClient: $this->make(OutboundHttpClient::class),
+        );
+
+        $calendar->addEvent(['title' => 'Dentist', 'dateFrom' => '2027-01-05 09:00:00', 'dateTo' => '2027-01-05 10:00:00']);
+        $this->assertSame('Dentist', $saved['description']);
+
+        foreach ([
+            [['dateFrom' => '2027-01-05', 'dateTo' => '2027-01-05'], 'title (description)'],
+            [['title' => 'Dentist', 'dateTo' => '2027-01-05'], 'dateFrom'],
+            [['description' => 'Dentist', 'dateFrom' => '2027-01-05'], 'dateTo'],
+        ] as [$values, $field]) {
+            try {
+                $calendar->addEvent($values);
+                $this->fail("{$field} is refused when left out");
+            } catch (MissingParameterException $e) {
+                $this->assertStringContainsString($field, $e->getMessage());
+            }
+        }
+    }
 }

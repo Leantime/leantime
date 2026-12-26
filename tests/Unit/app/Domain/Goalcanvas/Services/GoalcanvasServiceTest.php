@@ -1135,4 +1135,27 @@ final class GoalcanvasServiceTest extends TestCase
         $after = $this->service($repo)->pollForUpdatedGoals(5)[2]['id'];
         $this->assertNotSame($before, $after, 'a watcher sees the rolled-up change');
     }
+
+    /**
+     * Goal boards are listed with their goal counts, empty ones too, and only for a project the
+     * caller may view goals in.
+     */
+    public function test_goal_boards_are_listed_for_a_viewable_project_only(): void
+    {
+        $asked = [];
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getAllCanvas' => function (int $projectId, string $type) use (&$asked): array {
+                $asked[] = [$projectId, $type];
+
+                return [['id' => 3, 'title' => 'Q1 targets', 'boxItems' => 0]];
+            },
+        ]);
+
+        $this->assertSame([['id' => 3, 'title' => 'Q1 targets', 'boxItems' => 0]], $this->service($repo)->getGoalBoards(9));
+        $this->assertSame([[9, 'goalcanvas']], $asked);
+
+        $this->assertSame([], $this->service($repo, $this->denyingPermissions())->getGoalBoards(9));
+        $this->assertSame([], $this->service($repo)->getGoalBoards(0));
+        $this->assertCount(1, $asked, 'nothing is read without access or a project');
+    }
 }

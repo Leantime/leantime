@@ -743,6 +743,26 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * A project's goal boards, empty ones too, each with its number of goals (`boxItems`), ordered
+     * by title. Empty for a project the caller can't view or with Goals switched off.
+     *
+     * @return array<int, array<string, mixed>> Boards with id, title, description, author and boxItems.
+     *
+     * @api
+     */
+    #[RequiresPermission(GoalcanvasPermissions::VIEW, projectIdParam: 'projectId')]
+    public function getGoalBoards(int $projectId): array
+    {
+        if ($projectId <= 0 || ! $this->goalsEnabledIn($projectId) || ! $this->can(GoalcanvasPermissions::VIEW, $projectId)) {
+            return [];
+        }
+
+        $boards = $this->goalRepository->getAllCanvas($projectId, self::CANVAS_TYPE);
+
+        return is_array($boards) ? $boards : [];
+    }
+
+    /**
      * Fetch a single goal board by id, authorized for VIEW against the board's real project.
      *
      * @return array<string, mixed>|false False when missing/foreign/unauthorized.
