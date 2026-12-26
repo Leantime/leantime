@@ -750,7 +750,8 @@ class Goalcanvas extends BaseService
      *
      * @api
      */
-    #[RequiresPermission(GoalcanvasPermissions::VIEW, projectIdParam: 'projectId')]
+    // Checked in the body, so a guarded call (JSON-RPC, MCP) gets the empty list too.
+    #[RequiresPermission(GoalcanvasPermissions::VIEW, entityScoped: true)]
     public function getGoalBoards(int $projectId): array
     {
         if ($projectId <= 0 || ! $this->goalsEnabledIn($projectId) || ! $this->can(GoalcanvasPermissions::VIEW, $projectId)) {

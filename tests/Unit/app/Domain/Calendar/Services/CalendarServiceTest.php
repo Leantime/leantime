@@ -792,5 +792,12 @@ final class CalendarServiceTest extends TestCase
                 $this->assertStringContainsString($field, $e->getMessage());
             }
         }
+
+        // A blank web form title arrives as null (ConvertEmptyStringsToNull): false, so the form
+        // shows its own "Please enter a title", and nothing is saved.
+        $saved = null;
+        $this->assertFalse($calendar->addEvent(['description' => null, 'dateFrom' => null, 'dateTo' => null, 'timeFrom' => null, 'timeTo' => null]));
+        $this->assertFalse($calendar->addEvent(['description' => '', 'dateFrom' => '2027-01-05', 'dateTo' => '2027-01-05']));
+        $this->assertNull($saved);
     }
 }
