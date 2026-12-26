@@ -96,6 +96,23 @@ final class ReportEngineGoalPeriodTest extends TestCase
         $this->assertSame([null, 0.0, 'none', ''], [$goal->currentValue, $goal->goalProgress, $goal->valueSource, $goal->status]);
     }
 
+    public function test_a_goal_without_a_target_has_no_progress(): void
+    {
+        $goal = $this->report(ReportPeriod::thisQuarter(), ['startValue' => '10.00', 'currentValue' => '5.00', 'endValue' => null])['goals'][0];
+
+        $this->assertSame(0.0, $goal->goalProgress);
+    }
+
+    public function test_a_missing_value_reads_as_a_dash(): void
+    {
+        $show = fn (string $attributes): string => trim(\Illuminate\Support\Facades\Blade::render('<x-reports::goal-value '.$attributes.' />'));
+
+        $this->assertSame('–', $show(':value="null"'));
+        $this->assertSame('–', $show(':value="null" metricType="percent"'));
+        $this->assertSame('0%', $show(':value="0" metricType="percent"'));
+        $this->assertSame('0', $show(''));
+    }
+
     /**
      * @dataProvider statuses
      *
@@ -119,6 +136,9 @@ final class ReportEngineGoalPeriodTest extends TestCase
             'going down' => [['startValue' => '50.00', 'endValue' => '10.00'], 30.0, 'status_ontrack'],
             'going the wrong way' => [['startValue' => '50.00', 'endValue' => '10.00'], 60.0, 'status_atrisk'],
             'no target' => [['endValue' => '0.00'], 12.0, ''],
+            'nobody set a target, end date passed' => [['startValue' => '10.00', 'endValue' => null, 'endDate' => '2026-06-01 00:00:00'], 5.0, ''],
+            // 23.7% of the way after 23.8% of the time: rounded to 24% it would be on track.
+            'just behind the time that passed' => [['endDate' => '2027-12-18 00:00:00'], 71.0, 'status_atrisk'],
         ];
     }
 

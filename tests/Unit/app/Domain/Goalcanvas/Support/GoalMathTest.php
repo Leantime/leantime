@@ -15,15 +15,24 @@ final class GoalMathTest extends TestCase
     /**
      * @dataProvider goals
      */
-    public function test_progress_and_reaching_the_target(float $start, ?float $value, float $target, ?float $percent, bool $reached): void
+    public function test_progress_and_reaching_the_target(float $start, ?float $value, ?float $target, ?float $percent, bool $reached): void
     {
         $this->assertSame($percent, GoalMath::percent($start, $value, $target));
         $this->assertSame($reached, GoalMath::reached($start, $value, $target));
     }
 
+    public function test_progress_to_compare_with_is_not_rounded(): void
+    {
+        $this->assertEqualsWithDelta(23.6, GoalMath::exactPercent(0, 236, 1000), 0.0001);
+        $this->assertSame(24.0, GoalMath::percent(0, 236, 1000));
+        $this->assertNull(GoalMath::exactPercent(10, 5, null));
+    }
+
     public static function goals(): array
     {
         return [
+            'a clean whole number' => [0, 29, 100, 29.0, false],
+            'nobody set a target' => [10, 5, null, null, false],
             'from zero' => [0, 240, 300, 80.0, false],
             'counted from the start value' => [41, 58, 70, 59.0, false],
             'at the target' => [0, 300, 300, 100.0, true],

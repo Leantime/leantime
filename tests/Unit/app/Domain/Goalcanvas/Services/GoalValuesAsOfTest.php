@@ -6,6 +6,10 @@ namespace Unit\app\Domain\Goalcanvas\Services;
 
 use Illuminate\Database\SQLiteConnection;
 use Leantime\Core\Db\DatabaseHelper;
+use Leantime\Core\Modules\Contracts\StoresProjectModules;
+use Leantime\Core\Modules\Module;
+use Leantime\Core\Modules\ModuleRegistry;
+use Leantime\Core\Modules\ProjectModules;
 use Leantime\Domain\Blueprints\Repositories\Blueprints;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas as GoalcanvasRepository;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas as GoalcanvasService;
@@ -64,14 +68,9 @@ final class GoalValuesAsOfTest extends TestCase
     {
         $this->record(2, [['2026-06-01 10:00:00', 30], ['2026-12-01 10:00:00', 90]]);
 
-        $linked = fn (int $id, string $start): array => [
-            'kpi' => 1, 'id' => $id, 'startValue' => $start, 'currentValue' => 99, 'setting' => 'linkonly', 'projectId' => 5,
-            'childId' => null, 'childStartValue' => null, 'childCurrentValue' => null, 'childProjectId' => null,
-        ];
-
         $this->assertSame(
             ['value' => 37.0, 'source' => 'recorded'],
-            $this->read(['id' => 1, 'startValue' => '0.00', 'setting' => 'linkAndReport'], [$linked(2, '0.00'), $linked(3, '7.00')])
+            $this->read(['id' => 1, 'startValue' => '0.00', 'setting' => 'linkAndReport'], [$this->linked(2, 6, '0.00'), $this->linked(3, 6, '7.00')])
         );
         $this->assertSame(
             ['value' => null, 'source' => 'none'],
@@ -79,12 +78,49 @@ final class GoalValuesAsOfTest extends TestCase
         );
     }
 
+    public function test_linked_goals_of_a_project_with_goals_switched_off_say_nothing(): void
+    {
+        $this->record(2, [['2026-06-01 10:00:00', 30]]);
+        $this->record(4, [['2026-06-01 10:00:00', 50]]);
+        $sum = ['id' => 1, 'startValue' => '0.00', 'setting' => 'linkAndReport'];
+
+        // Goals are off in project 5. Only the start value of the other goal is left.
+        $this->assertSame(['value' => null, 'source' => 'none'], $this->read($sum, [$this->linked(2, 5, '0.00')], $this->goalsOffInProject5()));
+        $this->assertSame(['value' => 7.0, 'source' => 'start'], $this->read($sum, [
+            $this->linked(2, 5, '0.00'),
+            $this->linked(3, 6, '7.00'),
+            ['setting' => 'linkAndReport', 'childId' => 4, 'childProjectId' => 5] + $this->linked(8, 6, '0.00'),
+        ], $this->goalsOffInProject5()));
+    }
+
+    /**
+     * @return array<string, mixed> A goal linked to goal 1
+     */
+    private function linked(int $id, int $projectId, string $start): array
+    {
+        return [
+            'kpi' => 1, 'id' => $id, 'startValue' => $start, 'currentValue' => 99, 'setting' => 'linkonly', 'projectId' => $projectId,
+            'childId' => null, 'childStartValue' => null, 'childCurrentValue' => null, 'childProjectId' => null,
+        ];
+    }
+
+    private function goalsOffInProject5(): ProjectModules
+    {
+        $registry = new ModuleRegistry;
+        $registry->register(new Module(id: 'goalcanvas', title: 'Goals', routes: ['goalcanvas'], permissionDomain: 'goals'));
+        $store = $this->makeEmpty(StoresProjectModules::class, [
+            'getModuleOverrides' => fn (int $projectId): array => $projectId === 5 ? ['goalcanvas' => false] : [],
+        ]);
+
+        return new ProjectModules($registry, $store);
+    }
+
     /**
      * @param  array<string, mixed>  $goal
      * @param  array<int, array<string, mixed>>  $linkedRows
      * @return array{value: ?float, source: string}
      */
-    private function read(array $goal, array $linkedRows = []): array
+    private function read(array $goal, array $linkedRows = [], ?ProjectModules $modules = null): array
     {
         /** @var GoalcanvasRepository&MockObject $repository */
         $repository = $this->getMockBuilder(GoalcanvasRepository::class)
@@ -98,7 +134,7 @@ final class GoalValuesAsOfTest extends TestCase
         (new \ReflectionProperty(GoalcanvasRepository::class, 'dbConnection'))->setValue($repository, $this->db);
         (new \ReflectionProperty(Blueprints::class, 'dbHelper'))->setValue($repository, $dbHelper);
 
-        $service = new GoalcanvasService($repository, $this->make(ProjectService::class), $this->allModulesOn());
+        $service = new GoalcanvasService($repository, $this->make(ProjectService::class), $modules ?? $this->allModulesOn());
 
         return $service->getGoalValuesAsOf([$goal], new \DateTimeImmutable('2026-06-30 23:59:59', new \DateTimeZone('UTC')))[$goal['id']];
     }

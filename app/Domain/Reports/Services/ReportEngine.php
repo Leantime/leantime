@@ -661,12 +661,12 @@ class ReportEngine extends BaseService
      */
     private function statusFromValue(object $goal, CarbonImmutable $asOf): string
     {
-        $value = $goal->currentValue;
-        $progress = GoalMath::percent((float) $goal->startValue, $value, (float) $goal->endValue);
+        $numbers = $this->goalNumbers($goal);
+        $progress = GoalMath::exactPercent(...$numbers);
         if ($progress === null) {
             return '';
         }
-        if (GoalMath::reached((float) $goal->startValue, $value, (float) $goal->endValue)) {
+        if (GoalMath::reached(...$numbers)) {
             return 'status_ontrack';
         }
 
@@ -689,9 +689,21 @@ class ReportEngine extends BaseService
      */
     private function calculateGoalProgress(object $goal): float
     {
-        $value = is_numeric($goal->currentValue) ? (float) $goal->currentValue : null;
+        return GoalMath::percent(...$this->goalNumbers($goal)) ?? 0.0;
+    }
 
-        return GoalMath::percent((float) $goal->startValue, $value, (float) $goal->endValue) ?? 0.0;
+    /**
+     * Start, value and target of a goal. A value or target nobody set stays null; it is not 0.
+     *
+     * @return array{float, ?float, ?float}
+     */
+    private function goalNumbers(object $goal): array
+    {
+        return [
+            (float) $goal->startValue,
+            is_numeric($goal->currentValue) ? (float) $goal->currentValue : null,
+            is_numeric($goal->endValue) ? (float) $goal->endValue : null,
+        ];
     }
 
     /**
