@@ -5,6 +5,9 @@ leantime.dashboardController = (function () {
     // One palette for every chart, plugins included. Each colour is at least 3:1 against the
     // card it's drawn on (WCAG 1.4.11): light mode uses darker shades on white, dark mode keeps
     // the brighter ones on dark cards. Grey is the empty part of a progress ring, a quiet track.
+    // Green, yellow and red sit side by side in Cumulative Flow. They differ in lightness too,
+    // so people with red-green colour blindness can tell them apart (checked with a colour
+    // blindness simulation, light and dark). Orange is too close to yellow for one chart.
     // The colour mode (light or dark) is in the color-scheme meta tag. leantime.theme is the
     // theme's name ("default", "minimal"), so it never said "dark".
     var colorScheme = leantime.colorScheme || jQuery('meta[name=color-scheme]').attr('content');
@@ -15,17 +18,17 @@ leantime.dashboardController = (function () {
             red: 'rgb(239, 83, 80)',
             orange: 'rgb(255, 159, 64)',
             yellow: 'rgb(255, 205, 86)',
-            green: 'rgb(90, 182, 90)',
+            green: 'rgb(129, 193, 92)',
             blue: 'rgb(54, 162, 235)',
             purple: 'rgb(153, 102, 255)',
             grey: 'rgb(71, 85, 105)'
         };
     } else {
         chartColors = {
-            red: 'rgb(201, 48, 44)',
+            red: 'rgb(192, 22, 27)',
             orange: 'rgb(204, 102, 0)',
             yellow: 'rgb(166, 124, 0)',
-            green: 'rgb(56, 142, 60)',
+            green: 'rgb(30, 107, 47)',
             blue: 'rgb(37, 128, 200)',
             purple: 'rgb(153, 102, 255)',
             grey: 'rgb(201, 203, 207)'
@@ -233,6 +236,9 @@ leantime.dashboardController = (function () {
         moment.locale(leantime.i18n.__("language.code"));
 
         var MONTHS = labels;
+        // A 2px line in the card's colour between the stacked areas, so each band has a clear
+        // edge even where two colours look alike (colour blindness, print, a dim screen).
+        var areaGap = getComputedStyle(document.documentElement).getPropertyValue('--secondary-background').trim() || '#fff';
         var config = {
             type: 'line',
             data: {
@@ -242,7 +248,8 @@ leantime.dashboardController = (function () {
                     {
                         label: leantime.i18n.__("label.done_todos"),
                         backgroundColor: leantime.dashboardController.chartColors.green,
-                        borderColor: leantime.dashboardController.chartColors.green,
+                        borderColor: areaGap,
+                        borderWidth: 2,
                         data: actualData.done.data,
                         fill: true,
                         lineTension: 0,
@@ -251,7 +258,8 @@ leantime.dashboardController = (function () {
                     {
                         label: leantime.i18n.__("label.progress_todos"),
                         backgroundColor: leantime.dashboardController.chartColors.yellow,
-                        borderColor: leantime.dashboardController.chartColors.yellow,
+                        borderColor: areaGap,
+                        borderWidth: 2,
                         data: actualData.progress.data,
                         fill: true,
                         lineTension: 0,
@@ -261,7 +269,8 @@ leantime.dashboardController = (function () {
                     {
                         label: leantime.i18n.__("label.new_todos"),
                         backgroundColor: leantime.dashboardController.chartColors.red,
-                        borderColor: leantime.dashboardController.chartColors.red,
+                        borderColor: areaGap,
+                        borderWidth: 2,
                         data: actualData.open.data,
                         fill: true,
                         lineTension: 0,
