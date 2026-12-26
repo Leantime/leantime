@@ -3824,11 +3824,16 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     public function getNewProjectDefaults(string $parent = ''): array
     {
+        // The client of the program or strategy it is made in, so the form doesn't start on
+        // whichever client is first in the alphabet.
+        $parentProject = $parent !== '' ? $this->getProject((int) $parent) : false;
+        $clientId = (int) (is_array($parentProject) ? $parentProject['clientId'] ?? 0 : 0) ?: $this->defaultClientId();
+
         return [
             'id' => '',
             'name' => '',
             'details' => '',
-            'clientId' => '',
+            'clientId' => $clientId > 0 ? (string) $clientId : '',
             'hourBudget' => '',
             'assignedUsers' => [session('userdata.id')],
             'dollarBudget' => '',
