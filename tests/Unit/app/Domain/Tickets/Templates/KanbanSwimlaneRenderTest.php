@@ -122,6 +122,19 @@ final class KanbanSwimlaneRenderTest extends TestCase
         $this->assertStringNotContainsString('data-lt-more-cards', $html);
     }
 
+    /**
+     * With hundreds of cards the menus were most of the page. core/chips.js fills a menu when it opens.
+     */
+    public function test_the_board_prints_each_menu_once(): void
+    {
+        $html = $this->renderBoard(cards: 30);
+
+        $this->assertSame(30, substr_count($html, 'data-lt-chip-menu="milestone"'));
+        foreach (['milestone', 'priority', 'user'] as $menu) {
+            $this->assertSame(1, substr_count($html, 'data-lt-chip-choices="'.$menu.'"'), $menu);
+        }
+    }
+
     private function renderBoard(?string $alert = null, int $cards = 0, array $variables = []): string
     {
         // Exercise the actual board and components; unrelated navigation/layout is a stand-in.
