@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Menu\Services;
 
 use Leantime\Core\Events\DispatchesEvents;
+use Leantime\Core\Http\IncomingRequest;
 use Leantime\Domain\Menu\Repositories\Menu as MenuRepository;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Setting\Services\Setting;
@@ -108,6 +109,28 @@ class Menu
             'currentProject' => $project,
 
         ];
+    }
+
+    /**
+     * The user's project list for the page being rendered: the project selector and the left menu
+     * both show it. It is built once and kept on the request, so it never outlives the page.
+     *
+     * @param  IncomingRequest  $request  The request the page answers.
+     * @param  int  $userId  The signed-in user.
+     * @param  null|int|string  $client  The client filter of the project selector.
+     * @return array<string, mixed> See {@see getUserProjectList()}.
+     *
+     * @internal Not exposed over JSON-RPC, like getProjectSelectorViewData().
+     */
+    public function getProjectListForPage(IncomingRequest $request, int $userId, null|int|string $client = null): array
+    {
+        $key = 'menu.projectList.'.$userId.'.'.$client;
+
+        if (! $request->attributes->has($key)) {
+            $request->attributes->set($key, $this->getUserProjectList($userId, $client));
+        }
+
+        return $request->attributes->get($key);
     }
 
     public function getProjectTypeAvatars(): array
