@@ -7,6 +7,7 @@ namespace Leantime\Domain\Reports\Services;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Reports\Models\ReportPeriod;
+use Leantime\Domain\Reports\Permissions\ReportsPermissions;
 use Leantime\Domain\Reports\Repositories\ReportActivity;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 
@@ -24,15 +25,18 @@ class DefaultReportPeriod extends BaseService
     ) {}
 
     /**
-     * Looks at the project and everything under it that the person can open: the rest isn't in
-     * their report either.
+     * Looks at the project and everything under it whose reports the person may see: the rest
+     * isn't in their report either.
      */
     public function forProjectTree(int $projectId): ReportPeriod
     {
         $lastQuarter = ReportPeriod::lastQuarter();
-        $projectIds = array_values(array_intersect(
-            $this->activity->getProjectTree($projectId),
-            $this->projectService->getAccessibleProjectIds(null, 'all')
+        $projectIds = array_values(array_filter(
+            array_intersect(
+                $this->activity->getProjectTree($projectId),
+                $this->projectService->getAccessibleProjectIds(null, 'all')
+            ),
+            fn (int $id): bool => $this->can(ReportsPermissions::VIEW, $id)
         ));
 
         return $projectIds === [] || $this->hasActivity($projectIds, $lastQuarter)

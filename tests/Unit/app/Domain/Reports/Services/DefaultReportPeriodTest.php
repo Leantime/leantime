@@ -4,6 +4,8 @@ namespace Unit\app\Domain\Reports\Services;
 
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\SQLiteConnection;
+use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Reports\Models\ReportPeriod;
@@ -25,6 +27,9 @@ final class DefaultReportPeriodTest extends TestCase
 
     private const TICKET = 70;
 
+    /** A project of the strategy without the Reports module. */
+    private const REPORTS_OFF = 8;
+
     private SQLiteConnection $connection;
 
     protected function setUp(): void
@@ -34,15 +39,15 @@ final class DefaultReportPeriodTest extends TestCase
         $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
         $schema = $this->connection->getSchemaBuilder();
         $schema->create('zp_projects', fn (Blueprint $table) => [$table->integer('id'), $table->integer('parent')->nullable()]);
-        $schema->create('zp_tickets', fn (Blueprint $table) => [$table->integer('id'), $table->integer('projectId'), $table->string('type')->default('task'), $table->integer('status')->default(3), $table->dateTime('editTo')->nullable()]);
-        $schema->create('zp_tickethistory', fn (Blueprint $table) => [$table->increments('id'), $table->integer('ticketId'), $table->string('changeType'), $table->string('changeValue'), $table->dateTime('dateModified')]);
+        $schema->create('zp_tickets', fn (Blueprint $table) => [$table->integer('id'), $table->integer('projectId'), $table->string('type')->default('task'), $table->integer('status')->nullable()->default(3), $table->dateTime('editTo')->nullable(), $table->dateTime('modified')->nullable()]);
+        $schema->create('zp_tickethistory', fn (Blueprint $table) => [$table->increments('id'), $table->integer('ticketId'), $table->string('changeType'), $table->string('changeValue')->nullable(), $table->dateTime('dateModified')]);
         $schema->create('zp_timesheets', fn (Blueprint $table) => [$table->integer('ticketId'), $table->float('hours'), $table->dateTime('workDate')]);
         $schema->create('zp_comment', fn (Blueprint $table) => [$table->string('module'), $table->integer('moduleId'), $table->dateTime('date'), $table->string('status')->nullable()]);
 
         $this->connection->table('zp_projects')->insert([
-            ['id' => self::STRATEGY, 'parent' => null], ['id' => 5, 'parent' => self::STRATEGY], ['id' => self::PROJECT, 'parent' => 5], ['id' => 99, 'parent' => null],
+            ['id' => self::STRATEGY, 'parent' => null], ['id' => 5, 'parent' => self::STRATEGY], ['id' => self::PROJECT, 'parent' => 5], ['id' => self::REPORTS_OFF, 'parent' => self::STRATEGY], ['id' => 99, 'parent' => null],
         ]);
-        $this->connection->table('zp_tickets')->insert([['id' => self::TICKET, 'projectId' => self::PROJECT], ['id' => 990, 'projectId' => 99]]);
+        $this->connection->table('zp_tickets')->insert([['id' => self::TICKET, 'projectId' => self::PROJECT], ['id' => 990, 'projectId' => 99], ['id' => 80, 'projectId' => self::REPORTS_OFF]]);
     }
 
     /**
@@ -51,7 +56,7 @@ final class DefaultReportPeriodTest extends TestCase
      * @param  array<string, mixed>|null  $row
      * @param  int[]  $canOpen
      */
-    public function test_opens_on_the_last_quarter_unless_it_is_empty(bool $isLastQuarter, ?string $table = null, ?array $row = null, array $canOpen = [self::STRATEGY, 5, self::PROJECT, 99]): void
+    public function test_opens_on_the_last_quarter_unless_it_is_empty(bool $isLastQuarter, ?string $table = null, ?array $row = null, array $canOpen = [self::STRATEGY, 5, self::PROJECT, self::REPORTS_OFF, 99]): void
     {
         $inLastQuarter = ReportPeriod::lastQuarter()->from->addDays(10)->format('Y-m-d H:i:s');
         if ($table !== null) {
@@ -65,7 +70,12 @@ final class DefaultReportPeriodTest extends TestCase
         $tickets = $this->createMock(Tickets::class);
         $tickets->method('getStateLabels')->willReturn([-1 => ['statusType' => 'DONE'], 0 => ['statusType' => 'DONE'], 3 => ['statusType' => 'NEW']]);
 
-        $period = (new DefaultReportPeriod(new ReportActivity($db), $projects, $tickets))->forProjectTree(self::STRATEGY);
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('currentUserCan')->willReturnCallback(fn (string $permission, int $id): bool => $id !== self::REPORTS_OFF);
+
+        $service = new DefaultReportPeriod(new ReportActivity($db, new DatabaseHelper($this->connection)), $projects, $tickets);
+        $service->setPermissionService($permissions);
+        $period = $service->forProjectTree(self::STRATEGY);
 
         $this->assertSame($isLastQuarter ? ReportPeriod::PRESET_LAST_QUARTER : ReportPeriod::PRESET_THIS_QUARTER, $period->preset);
         $this->assertSame(! $isLastQuarter, $period->isSoFar);
@@ -93,6 +103,10 @@ final class DefaultReportPeriodTest extends TestCase
             'a to-do that was started' => [false, 'zp_tickethistory', ['changeValue' => '3'] + $change],
             'an archived to-do' => [false, 'zp_tickethistory', ['changeValue' => '-1'] + $change],
             'a finished milestone without a history' => [true, 'zp_tickets', $milestone],
+            'a finished milestone without an end date' => [true, 'zp_tickets', ['editTo' => null, 'modified' => 'last quarter'] + $milestone],
+            'a milestone without a status' => [false, 'zp_tickets', ['status' => null] + $milestone],
+            'a status change without a value' => [false, 'zp_tickethistory', ['changeValue' => ''] + $change],
+            'hours in a project without reports' => [false, 'zp_timesheets', ['ticketId' => 80] + $hours],
             'an open milestone' => [false, 'zp_tickets', ['status' => 3] + $milestone],
         ];
     }

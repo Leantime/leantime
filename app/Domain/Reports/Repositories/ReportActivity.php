@@ -6,6 +6,7 @@ namespace Leantime\Domain\Reports\Repositories;
 
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
+use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Domain\Comments\Enums\CommentKind;
 
@@ -17,7 +18,7 @@ class ReportActivity
 {
     private readonly ConnectionInterface $connection;
 
-    public function __construct(DbCore $db)
+    public function __construct(DbCore $db, private readonly DatabaseHelper $dbHelper)
     {
         $this->connection = $db->getConnection();
     }
@@ -72,7 +73,8 @@ class ReportActivity
 
     /**
      * The statuses to-dos and milestones were moved to in the period, per project. A milestone
-     * without a status history counts with its current status on its end date, as in the report.
+     * whose move to its status isn't in the history counts on its end date, or else on the day it
+     * was last changed, as in the report.
      * Which statuses mean "done" differs per project, so the caller decides that.
      *
      * @param  int[]  $projectIds
@@ -91,17 +93,27 @@ class ReportActivity
         $milestones = $this->connection->table('zp_tickets')
             ->whereIn('projectId', $projectIds)
             ->where('type', 'milestone')
-            ->whereBetween('editTo', [$from, $to])
+            ->where(fn (Builder $query) => $query
+                ->whereBetween('editTo', [$from, $to])
+                ->orWhere(fn (Builder $query) => $query
+                    // No end date: null, or a zero date in older databases.
+                    ->where(fn (Builder $query) => $query->whereNull('editTo')->orWhere('editTo', '<', '1970-01-02 00:00:00'))
+                    ->whereBetween('modified', [$from, $to])))
             ->whereNotExists(fn (Builder $query) => $query->select('id')
                 ->from('zp_tickethistory')
                 ->whereColumn('zp_tickethistory.ticketId', 'zp_tickets.id')
-                ->where('changeType', 'status'))
+                ->where('changeType', 'status')
+                // changeValue is a text column.
+                ->whereRaw($this->dbHelper->wrapColumn('changeValue').' = '.$this->dbHelper->castAs($this->dbHelper->wrapColumn('zp_tickets.status'), 'text')))
             ->distinct()
             ->get(['projectId', 'status']);
 
         $statuses = [];
         foreach ([...$moved, ...$milestones] as $row) {
-            $statuses[(int) $row->projectId][] = (int) $row->status;
+            // An empty status isn't status 0.
+            if (is_numeric($row->status)) {
+                $statuses[(int) $row->projectId][] = (int) $row->status;
+            }
         }
 
         return $statuses;
