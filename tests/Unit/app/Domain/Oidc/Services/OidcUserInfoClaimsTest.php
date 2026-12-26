@@ -4,6 +4,7 @@ namespace Tests\Unit\app\Domain\Oidc\Services;
 
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Language;
 use Leantime\Domain\Auth\Services\Auth as AuthService;
@@ -28,12 +29,14 @@ final class OidcUserInfoClaimsTest extends \Unit\TestCase
 
     /**
      * Signs in with these claims in the id_token and this answer from the userinfo endpoint.
+     *
+     * @param  array<string, string>  $overrides  settings that differ from the usual ones
      */
-    private function signIn(array $idTokenClaims, mixed $userInfoResponse): void
+    private function signIn(array $idTokenClaims, mixed $userInfoResponse, array $overrides = []): void
     {
         $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
 
-        $settings = [
+        $settings = $overrides + [
             'oidcProviderUrl' => 'https://idp.example.com',
             'oidcClientId' => 'leantime-client',
             'oidcAuthUrl' => 'https://idp.example.com/authorize',
@@ -86,7 +89,7 @@ final class OidcUserInfoClaimsTest extends \Unit\TestCase
 
         Http::fake([
             'https://idp.example.com/token' => Http::response(['id_token' => $token.'.'.$encode($signature), 'access_token' => 'the-access-token']),
-            'https://idp.example.com/userinfo' => $userInfoResponse,
+            'https://idp.example.com/userinfo*' => $userInfoResponse,
         ]);
 
         $oidc->callback('the-code', session('oidc.state'));
@@ -151,6 +154,51 @@ final class OidcUserInfoClaimsTest extends \Unit\TestCase
             ['email_verified' => true],
             Http::response(['sub' => 'ada', 'email_verified' => false] + self::COMPLETE),
         );
+    }
+
+    public function test_a_verified_email_from_userinfo_is_accepted_whatever_the_id_token_says(): void
+    {
+        $this->signIn(['email_verified' => false], Http::response(['sub' => 'ada', 'email_verified' => true] + self::COMPLETE));
+
+        $this->assertSame('ada@example.com', $this->lookedUpEmail);
+    }
+
+    public function test_nested_fields_are_filled_in_one_by_one(): void
+    {
+        $this->signIn(
+            ['profile' => ['given_name' => 'Ada']],
+            Http::response(['sub' => 'ada', 'profile' => ['email' => 'ada@example.com', 'given_name' => 'Other', 'family_name' => 'Lovelace']]),
+            ['oidcFieldEmail' => 'profile.email', 'oidcFieldFirstName' => 'profile.given_name', 'oidcFieldLastName' => 'profile.family_name'],
+        );
+
+        $this->assertSame('ada@example.com', $this->lookedUpEmail);
+        $this->assertSame('Ada', $this->savedUser['firstname']);
+        $this->assertSame('Lovelace', $this->savedUser['lastname']);
+    }
+
+    public function test_several_userinfo_urls_are_checked_and_used_one_by_one(): void
+    {
+        $this->signIn(
+            [],
+            Http::sequence()
+                ->push(['sub' => 'eve', 'email' => 'eve@example.com'])
+                ->push(['sub' => 'ada', 'email' => 'ada@example.com', 'email_verified' => true])
+                ->push(['sub' => 'ada', 'email_verified' => false, 'given_name' => 'Ada', 'family_name' => 'Lovelace']),
+            ['oidcUserInfoUrl' => 'https://idp.example.com/userinfo1,https://idp.example.com/userinfo2,https://idp.example.com/userinfo3'],
+        );
+
+        $this->assertSame('ada@example.com', $this->lookedUpEmail);
+        $this->assertSame('Ada', $this->savedUser['firstname']);
+        $this->assertSame('Lovelace', $this->savedUser['lastname']);
+    }
+
+    public function test_a_userinfo_error_is_logged_without_the_response(): void
+    {
+        Log::spy();
+
+        $this->signIn(['email' => 'ada@example.com'], Http::response('{"phone":"555-0100"}', 500));
+
+        Log::shouldHaveReceived('error')->once()->with('OIDC: could not read the userinfo endpoint: HTTP 500');
     }
 
     public function test_a_failing_userinfo_endpoint_does_not_stop_a_sign_in_that_has_the_email(): void
