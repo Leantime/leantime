@@ -38,7 +38,7 @@
                          meta row — which is why cards in the same column sat at
                          visibly different densities. --}}
                     @if ($cardFields['description'] && trim(strip_tags((string) $row['description'])) !== '')
-                    <div class="kanbanContent">
+                    <div class="kanbanContent tw-line-clamp-3">
                         {!! $tpl->escapeMinimal($row['description']) !!}
                     </div>
                     @endif

@@ -119,7 +119,7 @@
 
                                                     <div class="kanbanCardContent">
 
-                                                        <div class="kanbanContent" style="margin-bottom: 20px">
+                                                        <div class="kanbanContent tw-line-clamp-3" style="margin-bottom: 20px">
                                                             {!! $tpl->escapeMinimal($row['data']) !!}
                                                         </div>
 
