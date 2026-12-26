@@ -502,7 +502,12 @@ body .maincontent .priority-text-5 a:link {
     position:relative;
 }
 
-/* A checklist's rows are as high as a line of text here. */
+/* Here the clamp ends the text. The height only stops pictures, with room for three checklist rows
+   (22px each) and larger text. */
+.kanbanContent.tw-line-clamp-3 {
+    max-height:69px;
+}
+
 .kanbanContent.tw-line-clamp-3 ul[data-type="taskList"] {
     margin: 0 !important;
 }
