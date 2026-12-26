@@ -95,8 +95,9 @@ class NewProject extends Controller
         // intentional "none" (empty) selection, so they can clear the parent. Only when the field
         // was NOT submitted do we infer the container from the URL ("Add Project" button) or the
         // current project.
-        if (isset($_POST['parent'])) {
-            $parentCandidate = $_POST['parent'];
+        // An empty choice can arrive as null, so isset() would take it for a missing field.
+        if (array_key_exists('parent', $_POST)) {
+            $parentCandidate = (string) $_POST['parent'];
         } else {
             $parentCandidate = $_GET['parent'] ?? (string) session('currentProject');
         }
