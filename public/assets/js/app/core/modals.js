@@ -352,7 +352,6 @@ leantime.modals = (function () {
             releaseContent(currentScripts, true);
             currentScripts.replaceWith(newScripts);
         }
-        destroyDetachedCharts();
 
         removePageScopedListeners();
         closeUppyInstances('page');
@@ -387,6 +386,8 @@ leantime.modals = (function () {
         document.dispatchEvent(new CustomEvent('lt:ui:page.refreshed', { detail: { page: fetched, element: newContent } }));
 
         kept.forEach(function (part) { document.getElementById(part.id).replaceWith(part); });
+        // Only now: a kept part can hold a chart.
+        destroyDetachedCharts();
         if (kept.length > 0 && pickedRow) {
             // The row the kept part belongs to stays marked.
             jQuery('#' + CSS.escape(pickedRow.id)).addClass('active');
@@ -452,7 +453,7 @@ leantime.modals = (function () {
                 }
                 if (waitingForms.length > 0) {
                     var next = waitingForms.shift();
-                    saveInPlace(next.form, next.submitter);
+                    saveInPlace(next.form, next.data);
                 } else if (request.refreshAgain) {
                     softReload();
                 }
@@ -511,18 +512,23 @@ leantime.modals = (function () {
             // Pressed twice: the first one counts. Another form waits its turn.
             var isKnown = pageRequest.form === form || waitingForms.some(function (waiting) { return waiting.form === form; });
             if (!isKnown) {
-                waitingForms.push({ form: form, submitter: event.submitter });
+                waitingForms.push({ form: form, data: dataOf(form, event.submitter) });
             }
             return;
         }
-        saveInPlace(form, event.submitter);
+        saveInPlace(form, dataOf(form, event.submitter));
     });
 
-    var saveInPlace = function (form, submitter) {
+    // What the browser would send, with the pressed button.
+    var dataOf = function (form, submitter) {
         var data = new FormData(form);
         if (submitter && submitter.name) {
             data.append(submitter.name, submitter.value);
         }
+        return data;
+    };
+
+    var saveInPlace = function (form, data) {
         // getAttribute: a field named "action" would hide the property.
         var action = form.getAttribute('action') || window.location.pathname + window.location.search;
         var saved = { form: form, values: leantime.pagePlace.valuesOf(form) };

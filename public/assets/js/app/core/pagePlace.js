@@ -90,7 +90,8 @@ leantime.pagePlace = (function () {
         });
 
         return function (newRoot) {
-            var same = byId(newRoot, element.id);
+            // The same kind of element: an id is not always used only once.
+            var same = element.id ? newRoot.querySelector(element.tagName.toLowerCase() + '#' + CSS.escape(element.id)) : null;
             if (same) {
                 return same;
             }
@@ -128,12 +129,18 @@ leantime.pagePlace = (function () {
                 return;
             }
             var value = currentValue(field);
-            var known = saved && !saved.refused && field.form === saved.form && saved.values.has(field)
-                ? saved.values.get(field)
-                : serverValue(field);
+            var isSent = !!saved && !saved.refused && field.form === saved.form && saved.values.has(field);
+            var known = isSent ? saved.values.get(field) : serverValue(field);
             if (value !== known) {
                 var panel = field.closest('[data-lt-add-panel]');
-                fields.push({ find: locator(root, field), was: known, value: value, panel: panel && !panel.hidden ? panel.id : null });
+                fields.push({
+                    find: locator(root, field),
+                    was: known,
+                    // An "add" form comes back empty after its save.
+                    canBeEmpty: isSent,
+                    value: value,
+                    panel: panel && !panel.hidden ? panel.id : null
+                });
             }
         });
         return fields;
@@ -221,7 +228,8 @@ leantime.pagePlace = (function () {
                 fields.forEach(function (field) {
                     var target = field.find(newRoot);
                     // Someone else saved something new here: show that.
-                    if (!target || !target.form || serverValue(target) !== field.was) {
+                    if (!target || !target.form
+                        || (serverValue(target) !== field.was && !(field.canBeEmpty && serverValue(target) === ''))) {
                         return;
                     }
                     setValue(target, field.value);
