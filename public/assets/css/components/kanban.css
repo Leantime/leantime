@@ -38,6 +38,24 @@
     min-width:200px;
 }
 
+/* To-Do and idea boards: a long board arrives in pieces, one column after the other. Without a
+   limit the first columns fill the whole row and get narrower with every new one, and the cards in
+   them jump. The limit is the width a column ends up with: an equal share of the row. The outer
+   columns have only one side of padding, so they are 6px narrower. (13px, not 12: a little room, so
+   rounding never makes the limit cut into the final width.)
+   Below 1200px the columns have a fixed width (mobile.css). */
+@media screen and (min-width: 1200px) {
+    .kanban-column-headers > .column,
+    .sortableTicketList > .row-fluid > .column {
+        max-width: max(200px, calc((100% + 13px) / var(--board-columns)));
+    }
+
+    .kanban-column-headers > .column:is(:first-child, :last-child),
+    .sortableTicketList > .row-fluid > .column:is(:first-child, :last-child) {
+        max-width: max(200px, calc((100% + 13px) / var(--board-columns) - 6px));
+    }
+}
+
 .column:first-child {
     padding-left: 0;
 }
