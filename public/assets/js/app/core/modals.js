@@ -440,7 +440,7 @@ leantime.modals = (function () {
     /**
      * <form method="post" data-lt-close-on-save>: a form in a dialog whose answer is a page, like
      * "Yes, delete". Instead of going to that page, show its message, close the dialog and refresh
-     * the page behind it.
+     * the page behind it. The form is never sent again after the server may have done its work.
      */
     document.addEventListener('submit', function (event) {
         var form = event.target;
@@ -462,26 +462,46 @@ leantime.modals = (function () {
             form.appendChild(pressed);
         }
 
+        var dialog = jQuery.nmTop();
+        var notSaved = function (error) {
+            console.warn('[Modal] The dialog could not be saved', error);
+            form.removeAttribute('aria-busy');
+            jQuery.growl({ message: leantime.i18n.__('short_notifications.not_saved'), style: 'error' });
+        };
+
         fetch(form.getAttribute('action'), { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
             .then(function (response) {
                 return response.text().then(function (html) {
                     var page = new DOMParser().parseFromString(html, 'text/html');
-                    // Not saved, or signed out: no redirect to a page of the app.
-                    if (!response.ok || !response.redirected || !page.querySelector('.primaryContent')) {
-                        throw new Error('HTTP ' + response.status);
+
+                    if (!response.redirected) {
+                        if (!response.ok) {
+                            notSaved(new Error('HTTP ' + response.status));
+                            return;
+                        }
+                        // Refused, with the reason in the answer: let the browser show it.
+                        HTMLFormElement.prototype.submit.call(form);
+                        return;
                     }
+                    // Done, but this isn't a page to stay for (an error page, or signed out).
+                    if (!response.ok || !page.querySelector('.primaryContent')) {
+                        window.location.assign(response.url);
+                        return;
+                    }
+
                     var messages = document.createElement('div');
                     page.querySelectorAll('[data-lt-notification]').forEach(function (message) { messages.appendChild(message); });
                     runInlineScripts(messages);
-                    modalChangedData = true;
-                    closeModal();
+                    if (jQuery.nmTop() === dialog) {
+                        modalChangedData = true;
+                        closeModal();
+                    } else {
+                        // Closed, or another dialog was opened while this was on its way.
+                        softReload();
+                    }
                 });
             })
-            .catch(function (error) {
-                // The browser sends it and shows the answer.
-                console.warn('[Modal] Could not save the dialog in place', error);
-                HTMLFormElement.prototype.submit.call(form);
-            });
+            .catch(notSaved);
     });
 
     // Dialog semantics for nyroModal, which has none of its own (it already closes on Escape):

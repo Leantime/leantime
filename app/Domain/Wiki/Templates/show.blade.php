@@ -375,14 +375,19 @@
 jQuery(document).ready(function() {
 
     @if($currentArticle && \Illuminate\Support\Facades\Gate::allows('wiki.edit', $currentArticle->projectId ?? null))
-    // Shows the page's new content in place, after the text being written is saved: a refresh that
-    // came first would show the older text. Nothing is refreshed when that text couldn't be saved.
+    // Saves the milestone or parent and shows the page's new content in place. Every save writes the
+    // whole article, so the text being written is saved first, and once more before the refresh when
+    // someone went on typing. Nothing is refreshed while text couldn't be saved.
     var finishWriting = function() { return Promise.resolve(true); };
-    var showChanges = function() {
+    var saveAndShow = function(field, value) {
         finishWriting().then(function(isSaved) {
-            if (isSaved) {
-                leantime.modals.softReload();
-            }
+            if (!isSaved) return;
+
+            saveField(field, value, function() {
+                finishWriting().then(function(isSaved) {
+                    if (isSaved) leantime.modals.softReload();
+                });
+            });
         });
     };
 
@@ -499,21 +504,27 @@ jQuery(document).ready(function() {
 
         finishWriting = function() {
             exitEditMode();
+            var save = lastSave;
 
-            return lastSave;
+            return save.then(function(isSaved) {
+                return isSaved && (isEditing || save !== lastSave) ? finishWriting() : isSaved;
+            });
         };
 
         function saveContent(content) {
             showIndicator('saving');
 
-            lastSave = fetch(leantime.appUrl + '/hx/wiki/articleContent/save?articleId=' + articleId, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'X-Requested-With': 'XMLHttpRequest'
-                },
-                credentials: 'include',
-                body: 'description=' + encodeURIComponent(content)
+            // One after the other, so an older text never lands after a newer one.
+            lastSave = lastSave.then(function() {
+                return fetch(leantime.appUrl + '/hx/wiki/articleContent/save?articleId=' + articleId, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    credentials: 'include',
+                    body: 'description=' + encodeURIComponent(content)
+                });
             })
             .then(function(response) { return response.json(); })
             .then(function(data) {
@@ -736,14 +747,14 @@ jQuery(document).ready(function() {
     var milestoneSelect = document.getElementById('wikiMilestoneSelect');
     if (milestoneSelect) {
         milestoneSelect.addEventListener('change', function() {
-            saveField('milestoneId', milestoneSelect.value, showChanges);
+            saveAndShow('milestoneId', milestoneSelect.value);
         });
     }
 
     var parentSelect = document.getElementById('wikiParentSelect');
     if (parentSelect) {
         parentSelect.addEventListener('change', function() {
-            saveField('parent', parentSelect.value, showChanges);
+            saveAndShow('parent', parentSelect.value);
         });
     }
 
