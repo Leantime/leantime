@@ -138,6 +138,7 @@ class Calendar extends RepositoryCore
                 'currentProject' => '',
                 'users' => (string) $userId,
                 'status' => 'all',
+                'onCalendar' => [],
                 'sprint' => '',
                 'excludeType' => 'milestone',
             ],

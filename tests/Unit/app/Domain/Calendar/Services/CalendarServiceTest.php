@@ -452,6 +452,44 @@ final class CalendarServiceTest extends TestCase
         app()->forgetInstance(\Leantime\Core\Support\DateTimeHelper::class);
     }
 
+    /**
+     * With dates, the due date and the planned time are looked at one by one: a to-do due next month
+     * keeps the hours planned for it this month, and planned time that runs past midnight shows on
+     * both days.
+     */
+    public function test_get_calendar_with_dates_keeps_each_entry_inside_them(): void
+    {
+        $todo = fn (int $id, string $due, ?string $from, ?string $to): array => [
+            'id' => $id, 'headline' => 'To-do '.$id, 'description' => '', 'projectId' => 3, 'status' => 3,
+            'dateToFinish' => $due, 'editFrom' => $from, 'editTo' => $to,
+        ];
+        $asked = null;
+        app()->instance(Tickets::class, $this->make(Tickets::class, [
+            'getOpenUserTicketsThisWeekAndLater' => function ($userId, $projectId = null, bool $includeDoneTickets = false, bool $includeMilestones = false, ?int $limit = null, ?int $offset = null, ?string $group = null, ?array $onCalendar = null) use (&$asked, $todo): array {
+                $asked = $onCalendar;
+
+                return ['later' => ['tickets' => [
+                    $todo(1, '2026-12-20 12:00:00', '2026-11-10 09:00:00', '2026-11-10 10:00:00'),
+                    $todo(2, '2026-11-12 12:00:00', '2026-10-01 09:00:00', '2026-10-01 10:00:00'),
+                    $todo(3, '', '2026-10-31 20:00:00', '2026-11-01 02:00:00'),
+                ]]];
+            },
+            'getStatusLabels' => fn () => [],
+        ]));
+        $service = new \Leantime\Domain\Calendar\Services\Calendar(
+            calendarRepo: $this->make(CalendarRepository::class, ['getAll' => fn () => []]),
+            language: $this->language,
+            settingsRepo: $this->settingsRepository,
+            config: $this->config,
+            outboundHttpClient: $this->make(OutboundHttpClient::class)
+        );
+
+        $events = $service->getCalendar(1, '2026-11-01T00:00:00Z', '2026-11-30T23:59:59Z');
+
+        $this->assertSame(['1 edit', '2 due', '3 edit'], array_map(fn (array $event): string => $event['id'].' '.$event['dateContext'], $events));
+        $this->assertSame(['from' => '2026-11-01 00:00:00', 'until' => '2026-11-30 23:59:59'], $asked);
+    }
+
     public function test_show_planned_days_is_on_by_default_and_saved_per_person_when_off(): void
     {
         session(['userdata.id' => 7]);

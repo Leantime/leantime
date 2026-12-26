@@ -29,6 +29,8 @@ final class CalendarFeedWithoutSessionTest extends TestCase
 
     private Calendar $calendar;
 
+    private SQLiteConnection $connection;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -39,7 +41,7 @@ final class CalendarFeedWithoutSessionTest extends TestCase
 
         session()->forget('userdata');
 
-        $connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection = $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
         $this->createSchema($connection);
         $this->seedFeedData($connection);
 
@@ -116,6 +118,36 @@ final class CalendarFeedWithoutSessionTest extends TestCase
         $this->assertContains(13, $this->ticketIds($this->calendar->getCalendar(self::OWNER_ID, 3)));
     }
 
+    /** Finished work stays on the calendar, archived work doesn't. */
+    public function test_archived_todos_are_not_in_the_feed(): void
+    {
+        $this->addTodo(20, ['status' => -1]);
+        $this->addTodo(21, ['status' => 0]);
+
+        $this->assertSame([10, 21], $this->ticketIds($this->calendar->getCalendar(self::OWNER_ID, 0)));
+    }
+
+    /**
+     * A calendar asks for the dates it shows: due then, or planned at a time that touches them.
+     */
+    public function test_a_calendar_reads_only_the_todos_of_its_dates(): void
+    {
+        $noDue = ['dateToFinish' => null];
+        $this->addTodo(20, ['dateToFinish' => '2026-10-31 23:59:59']);
+        $this->addTodo(21, ['dateToFinish' => '2026-10-01 12:00:00', 'editFrom' => '2026-11-03 09:00:00', 'editTo' => '2026-11-03 10:00:00']);
+        $this->addTodo(22, ['editFrom' => '2026-10-31 22:00:00', 'editTo' => '2026-11-01 08:00:00'] + $noDue);
+        $this->addTodo(23, ['editFrom' => '2026-11-30 22:00:00', 'editTo' => '2026-12-02 08:00:00'] + $noDue);
+        $this->addTodo(24, ['editFrom' => '2026-11-05 00:00:00'] + $noDue);
+        $this->addTodo(25, ['editFrom' => '2026-12-05 09:00:00', 'editTo' => '2026-12-05 10:00:00'] + $noDue);
+        $this->addTodo(26, ['editFrom' => '0000-00-00 00:00:00', 'editTo' => '0000-00-00 00:00:00', 'dateToFinish' => '0000-00-00 00:00:00']);
+        $this->addTodo(27, ['editFrom' => '1969-12-31 00:00:00', 'editTo' => '1969-12-31 00:00:00', 'dateToFinish' => '1969-12-31 00:00:00']);
+        $this->addTodo(28, ['status' => -1]);
+
+        $this->assertSame([10, 21, 22, 23, 24], $this->onCalendar(['from' => '2026-11-01 00:00:00', 'until' => '2026-11-30 23:59:59']));
+        $this->assertSame([10, 20, 21, 22, 23, 24, 25], $this->onCalendar([]), 'No dates: everything with a date.');
+        $this->assertSame([23, 25], $this->onCalendar(['from' => '2026-12-01 00:00:00']));
+    }
+
     public function test_session_scoped_ticket_search_finds_nothing_without_a_session(): void
     {
         // The root cause: the ticket search scopes to the SESSION user, which the feed doesn't have.
@@ -142,6 +174,30 @@ final class CalendarFeedWithoutSessionTest extends TestCase
 
         $projectIds = array_values(array_unique(array_map(intval(...), array_column($ownerScoped, 'projectId'))));
         $this->assertSame([1], $projectIds);
+    }
+
+    /** @param  array<string, mixed>  $values  Columns that differ from the owner's To-Do 10. */
+    private function addTodo(int $id, array $values): void
+    {
+        $this->connection->table('zp_tickets')->insert(['id' => $id] + $values + (array) $this->connection->table('zp_tickets')->where('id', 10)->first());
+    }
+
+    /**
+     * @param  array{from?: string, until?: string}  $dates
+     * @return int[]
+     */
+    private function onCalendar(array $dates): array
+    {
+        $rows = app(Tickets::class)->getAllBySearchCriteria(
+            searchCriteria: ['currentProject' => '', 'users' => (string) self::OWNER_ID, 'status' => 'all', 'sprint' => '', 'onCalendar' => $dates],
+            includeCounts: false,
+            scopeUserId: self::OWNER_ID,
+            scopeClientId: 0,
+        );
+        $ids = array_map(intval(...), array_column($rows, 'id'));
+        sort($ids);
+
+        return $ids;
     }
 
     /**

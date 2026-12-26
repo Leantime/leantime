@@ -666,7 +666,10 @@ class Calendar extends BaseService
 
         // Get tickets and filter by date range
         $ticketService = app()->make(Tickets::class);
-        $dbTickets = $ticketService->getOpenUserTicketsThisWeekAndLater($userId, '', $includeDoneTickets);
+        $dbTickets = $ticketService->getOpenUserTicketsThisWeekAndLater($userId, '', $includeDoneTickets, onCalendar: [
+            'from' => $from?->formatDateTimeForDb(),
+            'until' => $until?->formatDateTimeForDb(),
+        ]);
 
         $tickets = [];
         if (isset($dbTickets['thisWeek']['tickets'])) {
@@ -751,20 +754,15 @@ class Calendar extends BaseService
 
                 $backgroundColor = 'var(--accent2)';
 
-                if (dtHelper()->isValidDateString($ticket['dateToFinish'])) {
+                // The due date and the planned time are two entries, each with its own dates: one can
+                // be in the window without the other.
+                $dueDate = dtHelper()->isValidDateString($ticket['dateToFinish'])
+                    ? dtHelper()->parseDbDateTime($ticket['dateToFinish'])
+                    : null;
+
+                if ($dueDate !== null && ! ($from && $dueDate < $from) && ! ($until && $dueDate > $until)) {
 
                     $context = '❕ '.$this->language->__('label.due_todo');
-
-                    $dueDate = dtHelper()->parseDbDateTime($ticket['dateToFinish']);
-                    if ($from || $until) {
-
-                        if ($from && $dueDate < $from) {
-                            continue;
-                        }
-                        if ($until && $dueDate > $until) {
-                            continue;
-                        }
-                    }
 
                     // Detect if the due date has no specific time set (stored as end-of-day 23:59:59).
                     // If so, treat it as an all-day event to avoid timezone boundary issues
@@ -808,14 +806,9 @@ class Calendar extends BaseService
                         ? dtHelper()->parseDbDateTime($ticket['editTo'])
                         : $dateFrom;
 
-                    if ($from || $until) {
-
-                        if ($from && $dateFrom < $from) {
-                            continue;
-                        }
-                        if ($until && $dateTo > $until) {
-                            continue;
-                        }
+                    // Planned time that runs into or out of the window is on the calendar, too.
+                    if (($from && max($dateFrom, $dateTo) < $from) || ($until && $dateFrom > $until)) {
+                        continue;
                     }
 
                     $allDay = $isPlannedDay || $dateFrom->diffInDays($dateTo) >= 1;

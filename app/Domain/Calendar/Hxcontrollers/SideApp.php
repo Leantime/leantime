@@ -38,8 +38,14 @@ class SideApp extends HtmxController
         // The same choice as on the dashboard, where it is made.
         $hideDoneTickets = $this->tpl->getToggleState(CalendarWidget::HIDE_DONE_TOGGLE) === 'hide';
 
+        $firstDates = FullCalendarSources::firstDates();
+
         $this->tpl->assign('eventSources', FullCalendarSources::from(
-            $this->calendarService->getCalendar($userId, includeDoneTickets: ! $hideDoneTickets),
+            FullCalendarSources::entries(
+                $this->calendarService->getCalendar($userId, ...$firstDates, includeDoneTickets: ! $hideDoneTickets),
+                $firstDates,
+                $hideDoneTickets
+            ),
             $this->calendarService->getMyExternalCalendars($userId),
         ));
     }

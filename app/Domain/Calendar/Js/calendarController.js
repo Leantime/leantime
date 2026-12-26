@@ -66,6 +66,7 @@ leantime.calendarController = (function () {
             if (!success) {
                 throw new Error(leantime.i18n.__("short_notifications.not_saved"));
             }
+            entriesChanged(); // again: other dates may have loaded while this was being saved
             showInOtherCalendars(info);
             return true;
         }).catch(function (error) {
@@ -163,6 +164,78 @@ leantime.calendarController = (function () {
             if (calendar !== info.view.calendar) {
                 // FullCalendar runs eventDataTransform only for event sources, not for addEvent.
                 removeStaleCopies(calendar, calendar.addEvent(withoutLengthWhenDue(info.event.toPlainObject())));
+            }
+        });
+    };
+
+    // Entries of the dates in view. The page brings the first ones (FullCalendarSources::entries()):
+    // which dates those are, and whether done to-dos are left out. Other dates are asked for when
+    // someone moves there, with some room on both sides so the next step is there already.
+    var DAY = 24 * 60 * 60 * 1000;
+
+    // Goes up when an entry on the page was moved, resized or dropped: what was loaded before that
+    // shows the old dates.
+    var entryChanges = 0;
+
+    var entriesChanged = function () {
+        entryChanges++;
+    };
+
+    var entrySource = function (first) {
+        var loaded = { from: first.loadedFrom, until: first.loadedUntil, events: first.events, changes: entryChanges };
+
+        return {
+            events: function (range, success, failure) {
+                var from = range.start.valueOf();
+                var until = range.end.valueOf();
+
+                if (loaded.changes === entryChanges && loaded.from <= from && until <= loaded.until) {
+                    success(loaded.events);
+                    return;
+                }
+
+                var room = Math.min(31 * DAY, Math.max(7 * DAY, until - from));
+                var asked = { from: from - room, until: until + room, changes: entryChanges };
+                var query = new URLSearchParams({
+                    from: new Date(asked.from).toISOString(),
+                    until: new Date(asked.until).toISOString()
+                });
+                if (first.hideDone) {
+                    query.set('hideDone', '1');
+                }
+
+                fetch(leantime.appUrl + '/calendar/entries?' + query, {
+                    credentials: 'include',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                }).then(function (response) {
+                    if (!response.ok) {
+                        throw new Error('HTTP ' + response.status);
+                    }
+                    return response.json();
+                }).then(function (events) {
+                    loaded = Object.assign(asked, { events: events });
+                    success(events);
+                }).catch(function (error) {
+                    jQuery.growl({ message: leantime.i18n.__('notification.internal_error'), style: 'error' });
+                    failure(error);
+                });
+            }
+        };
+    };
+
+    // A to-do dropped on a calendar belongs to no source, so it stays when other dates load. Once
+    // the loaded entries have it too, it would show twice.
+    var removeLoadedDrops = function (calendar, loadedEntries) {
+        if (!calendar.getCurrentData()) {
+            return; // still being set up: nothing was dropped on it yet
+        }
+
+        var key = function (entry) { return [entry.enitityType, entry.enitityId, entry.dateContext].join(' '); };
+        var loadedKeys = new Set(loadedEntries.map(key));
+
+        calendar.getEvents().forEach(function (entry) {
+            if (!entry.source && loadedKeys.has(key(entry.extendedProps))) {
+                entry.remove();
             }
         });
     };
@@ -428,7 +501,12 @@ leantime.calendarController = (function () {
         eventDrop: onEntryMoved,
         eventResize: onEntryMoved,
         eventReceive: onTodoDropped,
-        eventDidMount: onEntryShown
+        eventDidMount: onEntryShown,
+        eventAdd: entriesChanged,
+        eventChange: entriesChanged,
+        eventSourceSuccess: function (loadedEntries) {
+            removeLoadedDrops(this, loadedEntries);
+        }
     };
 
     var initWidgetCalendar = function (element, initialView) {
@@ -655,6 +733,9 @@ leantime.calendarController = (function () {
 
         var timeZone = leantime.i18n.__("usersettings.timezone");
         var userTimeFormat = leantime.dateHelper.getFormatFromSettings("timeformat", "luxon");
+        // Leantime's entries, then the subscribed calendars (FullCalendarSources::from()).
+        var sources = JSON.parse(calendarEl.getAttribute('data-event-sources'));
+        sources[0] = entrySource(sources[0]);
 
         sideAppCalendar = new FullCalendar.Calendar(calendarEl, {
             timeZone: timeZone,
@@ -670,7 +751,7 @@ leantime.calendarController = (function () {
             nowIndicator: true,
             scrollTime: Math.max(0, luxon.DateTime.now().setZone(timeZone).hour - 1) + ':00:00',
             ...planningOptions,
-            eventSources: JSON.parse(calendarEl.getAttribute('data-event-sources'))
+            eventSources: sources
         });
 
         addPageCalendar(sideAppCalendar);
@@ -705,6 +786,8 @@ leantime.calendarController = (function () {
         buildEventValues: buildEventValues,
         planningOptions: planningOptions,
         addPageCalendar: addPageCalendar,
+        entrySource: entrySource,
+        entriesChanged: entriesChanged,
         removeStaleCopies: removeStaleCopies,
         initCalendar:initCalendar,
         initExportModal:initExportModal,

@@ -87,40 +87,7 @@
     });
     var eventSources = [];
 
-    var events = {events: [
-        @foreach ($calendar as $calendarEvent)
-        {
-            title: {!! json_encode($calendarEvent['title']) !!},
-
-            start: new Date({{ format($calendarEvent['dateFrom'])->jsTimestamp() }}),
-            @if (isset($calendarEvent['dateTo']))
-            end: new Date({{ format($calendarEvent['dateTo'])->jsTimestamp() }}),
-            @endif
-            @if (isset($calendarEvent['allDay']) && $calendarEvent['allDay'] === true)
-            allDay: true,
-            @else
-            allDay: false,
-            @endif
-            enitityId: {{ $calendarEvent['id'] }},
-            @if (isset($calendarEvent['eventType']) && $calendarEvent['eventType'] == 'calendar')
-            url: '{{ CURRENT_URL }}#/calendar/editEvent/{{ $calendarEvent['id'] }}',
-            backgroundColor: '{{ $calendarEvent['backgroundColor'] ?? 'var(--accent2)' }}',
-            borderColor: '{{ $calendarEvent['borderColor'] ?? 'var(--accent2)' }}',
-            enitityType: "event",
-            dateContext: '{{ $calendarEvent['dateContext'] ?? 'plan' }}',
-            @else
-            url: '{{ CURRENT_URL }}#/tickets/showTicket/{{ $calendarEvent['id'] }}?projectId={{ $calendarEvent['projectId'] }}',
-            backgroundColor: '{{ $calendarEvent['backgroundColor'] ?? 'var(--accent2)' }}',
-            borderColor: '{{ $calendarEvent['borderColor'] ?? 'var(--accent2)' }}',
-            enitityType: "ticket",
-            projectName: {!! json_encode($calendarEvent['projectName'] ?? '') !!},
-            dateContext: '{{ $calendarEvent['dateContext'] ?? 'edit' }}',
-            @endif
-        },
-        @endforeach
-    ]};
-
-    eventSources.push(events);
+    eventSources.push(leantime.calendarController.entrySource(@json($calendarEntries)));
 
     @foreach ($externalCalendars as $externalCalendar)
         @if (empty($externalCalendar['managedByPlugin']))
@@ -148,6 +115,7 @@
                 initialView: leantime.calendarController.viewForScreen('{{ $myCalendarView }}'),
                 eventSources:eventSources,
                 eventDidMount: leantime.calendarController.setEventHoverTitle,
+                eventChange: leantime.calendarController.entriesChanged,
                 editable: true,
                 headerToolbar: false,
                 dayHeaderFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "luxon"),
