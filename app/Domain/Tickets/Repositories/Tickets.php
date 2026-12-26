@@ -1135,6 +1135,50 @@ class Tickets
             return [];
         }
 
+        $results = $this->simpleTicketsBase($userId, $projectId, $types, $excludeClosedProjects, $requestorId, $ticketIds)
+            ->orderByDesc('zp_tickets.dateToFinish')
+            ->orderBy('zp_tickets.sortindex', 'ASC')
+            ->orderByDesc('zp_tickets.id')
+            ->get();
+
+        return array_map(fn ($item) => (array) $item, $results->toArray());
+    }
+
+    /**
+     * How many tickets simpleTicketQuery() would return, per project, status, type and milestone.
+     * For counts that depend on each project's own statuses, without reading the tickets.
+     *
+     * @return array<int, array{projectId: mixed, status: mixed, type: string, milestoneid: int, count: int}>
+     */
+    public function countTicketGroups(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false): array
+    {
+        $type = "CASE WHEN zp_tickets.type <> '' THEN zp_tickets.type ELSE 'task' END";
+        $milestone = 'COALESCE('.$this->dbHelper->wrapColumn('zp_tickets.milestoneid').', 0)';
+
+        return $this->simpleTicketsBase($userId, $projectId, $types, $excludeClosedProjects)
+            ->select(['zp_tickets.projectId', 'zp_tickets.status'])
+            ->selectRaw($type.' AS '.$this->dbHelper->wrapColumn('type'))
+            ->selectRaw($milestone.' AS '.$this->dbHelper->wrapColumn('milestoneid'))
+            ->selectRaw('COUNT(*) AS '.$this->dbHelper->wrapColumn('ticketCount'))
+            ->groupBy('zp_tickets.projectId', 'zp_tickets.status')
+            ->groupByRaw($type)
+            ->groupByRaw($milestone)
+            ->get()
+            ->map(fn ($row) => [
+                'projectId' => $row->projectId,
+                'status' => $row->status,
+                'type' => (string) $row->type,
+                'milestoneid' => (int) $row->milestoneid,
+                'count' => (int) $row->ticketCount,
+            ])
+            ->all();
+    }
+
+    /**
+     * The query behind simpleTicketQuery(), see there.
+     */
+    private function simpleTicketsBase(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false, ?int $requestorId = null, ?array $ticketIds = null): \Illuminate\Database\Query\Builder
+    {
         $clientFromRequestor = $requestorId !== null;
         $requestorId ??= session()->exists('userdata') ? session('userdata.id') : -1;
         $clientId = session('userdata.clientId') ?? '-1';
@@ -1225,12 +1269,7 @@ class Tickets
             });
         }
 
-        $results = $query->orderByDesc('zp_tickets.dateToFinish')
-            ->orderBy('zp_tickets.sortindex', 'ASC')
-            ->orderByDesc('zp_tickets.id')
-            ->get();
-
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return $query;
     }
 
     /**
