@@ -55,15 +55,15 @@
             $itemId = (int) ($arr['id'] ?? 0);
             $name = trim((string) ($arr['description'] ?? ''));
 
+            // Meaning source per §1 of the authored-meaning spec:
+            //   why_this_matters  — the primary source (authored, nullable)
+            // No fallback to conclusion — conclusion narrows to "as measured
+            // by" methodology only, going forward. Mining it for meaning is
+            // exactly the double-duty that broke Page 2 earlier.
             return array_map(fn (array $measure): array => $measure + [
                 'id'         => $itemId,
                 'itemName'   => $name,
                 'name'       => $measure['label'] === null ? $name : $name.' · '.$measure['label'],
-                // Meaning source per §1 of the authored-meaning spec:
-                //   why_this_matters  — the primary source (authored, nullable)
-                // No fallback to conclusion — conclusion narrows to "as measured
-                // by" methodology only, going forward. Mining it for meaning is
-                // exactly the double-duty that broke Page 2 earlier.
                 'meaning'    => trim((string) ($arr['why_this_matters'] ?? '')),
                 // conclusion is the card's rich-text Description: show its text, not its HTML.
                 'measuredBy' => \Leantime\Core\Support\Format::plainText((string) ($arr['conclusion'] ?? '')),
@@ -75,9 +75,11 @@
         $metrics     = array_merge($outMetrics, $ocMetrics);
         $goalsShown  = array_merge([], ...array_column($metrics, 'goals'));
         $anySnapshots = array_filter($goalsShown, fn (array $goal): bool => ! empty($goal['snapshots'])) !== [];
-        $anyHit      = in_array(true, array_column($metrics, 'reached'), true);
+        // Goal by goal, not by their sum: one of two reached its target counts as one.
+        $counts      = LogicModelMeasures::countReached($goalsShown);
+        $anyHit      = $counts['reached'] > 0;
         // "This is what we delivered" is only true once every goal with a number is there.
-        $allHit      = LogicModelMeasures::allReached($goalsShown);
+        $allHit      = $anyHit && $counts['reached'] === $counts['measured'];
 
         $progressUnlocked = $anySnapshots || $anyHit;
         $impactUnlocked   = $anyHit;
@@ -267,8 +269,8 @@
                         @foreach ($group['items'] as $m)
                             @php
                                 $hitTarget = $m['reached'];
-                                $hasTarget = $m['target'] !== $m['start'];
-                                $labelHasTarget = $labelContainsTarget($m['name'], $m['target'], $m['unit']);
+                                $hasTarget = $m['target'] !== null && $m['target'] !== $m['start'];
+                                $labelHasTarget = $labelContainsTarget($m['name'], (float) $m['target'], $m['unit']);
                             @endphp
                             <div class="p4-metric">
                                 <div class="mn">

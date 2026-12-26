@@ -11,10 +11,8 @@ use Leantime\Domain\Goalcanvas\Support\GoalMath;
  * What the goals linked to a Logic Model item say, for the Logic Model and Impact Journey pages of
  * the stakeholder report.
  *
- * Goals are only added up when that makes sense: numbers with numbers and money with money, going
- * the same way. Percentages are never added up. When all linked goals fit in one number, it is the
- * item's own number, also when the item's name doesn't say the unit. A goal that may measure
- * something else gets a line of its own, with its name, so none is left out.
+ * Numbers are added to numbers and money to money, going the same way; percentages never. When all
+ * linked goals fit in one number, it is the item's own. Any other goal gets a line with its name.
  */
 final class LogicModelMeasures
 {
@@ -38,10 +36,8 @@ final class LogicModelMeasures
             }
 
             $goal = $linkedGoals[$goalId];
-            $unit = self::unit($goal);
-            $isDecreasing = (float) ($goal['endValue'] ?? 0) < (float) ($goal['startValue'] ?? 0);
-            $key = $unit === 'percent' ? 'percent-'.$goalId : $unit.($isDecreasing ? '-down' : '');
-            $groups[$key][$goalId] = $goal;
+            $kind = self::kind($goal);
+            $groups[$kind === 'percent' ? 'percent-'.$goalId : $kind][$goalId] = $goal;
         }
 
         $own = self::ownGroup($name, $groups);
@@ -58,25 +54,33 @@ final class LogicModelMeasures
     }
 
     /**
-     * Whether every goal with a value and a target has reached it (and there is at least one).
+     * How many of the goals can be measured (a value and a target), and how many reached the target.
      *
-     * @param  iterable<array<string, mixed>>  $goals
+     * @param  array<int, array<string, mixed>>  $goals
+     * @return array{measured: int, reached: int}
      */
-    public static function allReached(iterable $goals): bool
+    public static function countReached(array $goals): array
     {
-        $measured = 0;
+        $counts = ['measured' => 0, 'reached' => 0];
         foreach ($goals as $goal) {
-            [$start, $value, $target] = [(float) ($goal['startValue'] ?? 0), self::value($goal), (float) ($goal['endValue'] ?? 0)];
-            if (GoalMath::percent($start, $value, $target) === null) {
-                continue;
-            }
-            if (! GoalMath::reached($start, $value, $target)) {
-                return false;
-            }
-            $measured++;
+            $numbers = [(float) ($goal['startValue'] ?? 0), self::number($goal, 'currentValue'), self::number($goal, 'endValue')];
+            $counts['measured'] += GoalMath::percent(...$numbers) === null ? 0 : 1;
+            $counts['reached'] += GoalMath::reached(...$numbers) ? 1 : 0;
         }
 
-        return $measured > 0;
+        return $counts;
+    }
+
+    /**
+     * Whether the values add up and so have shares: all counts or all money, going the same way.
+     *
+     * @param  array<int, array<string, mixed>>  $goals
+     */
+    public static function canAddUp(array $goals): bool
+    {
+        $kinds = array_unique(array_map(self::kind(...), $goals));
+
+        return count($kinds) === 1 && reset($kinds) !== 'percent';
     }
 
     /**
@@ -118,7 +122,7 @@ final class LogicModelMeasures
     }
 
     /**
-     * The value as the report prints it: "58% so far", "started at 41%" or "no value recorded".
+     * The value as the report prints it: "58% so far", "Start 41%" or "no value recorded".
      *
      * @param  array<string, mixed>  $measure  From forItem()
      */
@@ -128,10 +132,9 @@ final class LogicModelMeasures
             return __('stakeholder.ij.no_value');
         }
 
-        return sprintf(
-            __($measure['source'] === 'start' ? 'stakeholder.ij.fill_lbl_start' : $textKey),
-            self::format($measure['current'], $measure['unit'])
-        );
+        $value = self::format($measure['current'], $measure['unit']);
+
+        return $measure['source'] === 'start' ? __('goalcanvas.v_start').' '.$value : sprintf(__($textKey), $value);
     }
 
     /**
@@ -164,9 +167,11 @@ final class LogicModelMeasures
      */
     private static function measure(array $goals, ?string $label): array
     {
-        $values = array_filter(array_map(self::value(...), $goals), fn (?float $value): bool => $value !== null);
+        $values = array_filter(array_map(fn (array $goal): ?float => self::number($goal, 'currentValue'), $goals), fn (?float $value): bool => $value !== null);
+        $targets = array_map(fn (array $goal): ?float => self::number($goal, 'endValue'), $goals);
         $start = (float) array_sum(array_column($goals, 'startValue'));
-        $target = (float) array_sum(array_column($goals, 'endValue'));
+        // One goal without a target: the others' targets don't fit the sum.
+        $target = in_array(null, $targets, true) ? null : (float) array_sum($targets);
         $current = $values === [] ? null : (float) array_sum($values);
         $progress = GoalMath::percent($start, $current, $target);
         $sources = array_unique(array_map(fn (array $goal): string => (string) ($goal['valueSource'] ?? 'today'), $goals));
@@ -226,10 +231,23 @@ final class LogicModelMeasures
     }
 
     /**
+     * The unit, with the direction for goals that count down.
+     *
      * @param  array<string, mixed>  $goal
      */
-    private static function value(array $goal): ?float
+    private static function kind(array $goal): string
     {
-        return is_numeric($goal['currentValue'] ?? null) ? (float) $goal['currentValue'] : null;
+        $unit = self::unit($goal);
+        $target = self::number($goal, 'endValue');
+
+        return $unit !== 'percent' && $target !== null && $target < (float) ($goal['startValue'] ?? 0) ? $unit.'-down' : $unit;
+    }
+
+    /**
+     * @param  array<string, mixed>  $goal
+     */
+    private static function number(array $goal, string $field): ?float
+    {
+        return is_numeric($goal[$field] ?? null) ? (float) $goal[$field] : null;
     }
 }

@@ -43,6 +43,37 @@ final class GoalNumbersRenderTest extends TestCase
         $this->assertStringContainsString('no value recorded', $html);
     }
 
+    public function test_the_difference_made_never_opens_while_its_button_is_off(): void
+    {
+        foreach (['progress' => 0.0, 'impact' => null] as $lens => $second) {
+            $data = $this->data([$this->goal(1, 100, 100), $this->goal(2, $second, 100)]);
+            // Both goals belong to the first item: together they are not at their target.
+            $data['logicModel']['projectLinks'] = [1 => array_merge(...array_values($data['logicModel']['projectLinks']))];
+            $html = view('reports::partials.stakeholder.page-impact-journey', $data)->render();
+
+            $this->assertStringContainsString('data-active-lens="'.$lens.'"', $html);
+            $this->assertDoesNotMatchRegularExpression('/data-lens-target="impact"\s+disabled/', $html);
+        }
+    }
+
+    public function test_shares_are_only_shown_for_values_that_add_up(): void
+    {
+        $render = function (string $unit): string {
+            $data = $this->data([$this->goal(1, 100, 200), ['projectId' => 4, 'status' => 'status_atrisk'] + $this->goal(2, 50, 90, 0, $unit)]);
+            $data['logicModel']['projectMeta'][4] = ['name' => 'Summer Program', 'type' => 'program'];
+
+            return $this->text(view('reports::partials.stakeholder.page-lm', $data + ['report' => []])->render());
+        };
+
+        $this->assertStringContainsString('67%', $render('number'));
+        $mixed = $render('percent');
+        $this->assertStringNotContainsString('67%', $mixed);
+        $this->assertStringNotContainsString('of output', $mixed);
+        $this->assertStringNotContainsString('linked to a program yet', $mixed);
+        $this->assertStringContainsString('Producing · Outputs at risk', $mixed);
+        $this->assertStringContainsString('Summer Program', $mixed);
+    }
+
     public function test_progress_counts_from_the_start_value(): void
     {
         $html = $this->journey([$this->goal(1, 58, 70, 41, 'percent')]);
@@ -55,7 +86,7 @@ final class GoalNumbersRenderTest extends TestCase
     {
         $html = $this->journey([['valueSource' => 'start'] + $this->goal(1, 41, 70, 41, 'percent')]);
 
-        $this->assertStringContainsString('data-progress-lbl="started at 41%"', $html);
+        $this->assertStringContainsString('data-progress-lbl="Start 41%"', $html);
         $this->assertStringNotContainsString('41% so far', $html);
     }
 

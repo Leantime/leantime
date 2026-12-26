@@ -72,10 +72,29 @@ final class LogicModelMeasuresTest extends TestCase
         $unmeasured = $this->goal('number', null, 300);
         $noTarget = $this->goal('number', 12, 0);
 
-        $this->assertTrue(LogicModelMeasures::allReached([$over, $down, $unmeasured, $noTarget]));
-        $this->assertFalse(LogicModelMeasures::allReached([$over, $this->goal('number', 240, 300)]));
-        $this->assertFalse(LogicModelMeasures::allReached([$unmeasured, $noTarget]));
-        $this->assertFalse(LogicModelMeasures::allReached([]));
+        $this->assertSame(['measured' => 2, 'reached' => 2], LogicModelMeasures::countReached([$over, $down, $unmeasured, $noTarget]));
+        $this->assertSame(['measured' => 2, 'reached' => 1], LogicModelMeasures::countReached([$over, $this->goal('number', 240, 300)]));
+        $this->assertSame(['measured' => 0, 'reached' => 0], LogicModelMeasures::countReached([$unmeasured, ['endValue' => null] + $over]));
+    }
+
+    public function test_only_values_of_one_kind_can_be_divided_into_shares(): void
+    {
+        $count = $this->goal('number', 100, 200);
+
+        $this->assertTrue(LogicModelMeasures::canAddUp([$count, $this->goal('', 5, 10)]));
+        $this->assertTrue(LogicModelMeasures::canAddUp([$this->goal('currency', 5, 10), $this->goal('currency', 7, 10)]));
+        $this->assertFalse(LogicModelMeasures::canAddUp([$count, $this->goal('percent', 50, 90)]));
+        $this->assertFalse(LogicModelMeasures::canAddUp([$count, $this->goal('currency', 5, 10)]));
+        $this->assertFalse(LogicModelMeasures::canAddUp([$this->goal('percent', 50, 90), $this->goal('percent', 40, 90)]));
+        $this->assertFalse(LogicModelMeasures::canAddUp([$count, $this->goal('number', 20, 10, 50)]));
+    }
+
+    public function test_progress_is_a_clean_whole_number_and_needs_every_target(): void
+    {
+        $this->assertSame(29, $this->measures('Item', [$this->goal('number', 29, 100)])[0]['progress']);
+
+        $measure = $this->measures('Item', [$this->goal('number', 100, 200), ['endValue' => null] + $this->goal('number', 40, 0)])[0];
+        $this->assertSame([140.0, null, null], [$measure['current'], $measure['target'], $measure['progress']]);
     }
 
     public function test_a_missed_goal_is_behind_too(): void

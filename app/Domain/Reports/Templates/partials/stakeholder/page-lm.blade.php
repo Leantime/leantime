@@ -179,13 +179,14 @@
         // the templated read. Returns {contributors, unresolvedShare}.
         //
         // A goal is UNRESOLVED when its owning project is missing, has no
-        // parent, or is itself the strategy (LogicModelMeasures::contributor)
-        // — those are never contributors (a strategy is not its own program; a null bucket is
+        // parent program, or is itself the strategy — those are never
+        // contributors (a strategy is not its own program; a null bucket is
         // not a colleague). Unresolved value is tracked separately so the
         // page can render an honest data-quality note without personifying
         // the null bucket as a named entity.
         $stageProgramRollup = function (array $items) use ($isEvaluated, $itemGoalAggregate, $projectMeta) {
             $perProgram = [];
+            $allGoals = [];
             $unresolvedCurrent = 0.0;
             $unresolvedEnd = 0.0;
 
@@ -197,6 +198,7 @@
                 $itemId = (int) (((array) $item)['id'] ?? 0);
                 $itemDesc = trim((string) (((array) $item)['description'] ?? ''));
 
+                $allGoals = array_merge($allGoals, $a['goals']);
                 foreach ($a['goals'] as $g) {
                     $pid    = $g['projectId'];
                     $contributor = LogicModelMeasures::contributor($g, $projectMeta);
@@ -264,10 +266,11 @@
 
             // Renormalize shares over RESOLVED contributors only. Unresolved
             // value doesn't dilute the lead's share — it's tracked separately
-            // as a data-quality signal.
+            // as a data-quality signal. No shares when the values don't add up.
+            $hasShares = LogicModelMeasures::canAddUp($allGoals);
             $resolvedTotal = array_sum(array_column($perProgram, 'current'));
             foreach ($perProgram as &$prog) {
-                $prog['pct']        = $resolvedTotal > 0 ? (int) round(($prog['current'] / $resolvedTotal) * 100) : 0;
+                $prog['pct']        = $hasShares ? ($resolvedTotal > 0 ? (int) round(($prog['current'] / $resolvedTotal) * 100) : 0) : null;
                 $prog['ragClass']   = $prog['anyRisk'] ? 'risk' : ($prog['allOnTrack'] ? 'ok' : 'wip');
                 $prog['statusWord'] = $prog['anyRisk'] ? __('stakeholder.lm.status_word_behind') : ($prog['allOnTrack'] ? __('stakeholder.lm.status_word_ontrack') : __('stakeholder.lm.status_word_ramping'));
                 usort($prog['projects'], fn ($a, $b) => $b['current'] <=> $a['current']);
@@ -276,7 +279,7 @@
             uasort($perProgram, fn ($a, $b) => $b['pct'] <=> $a['pct']);
 
             $grandTotal = $resolvedTotal + $unresolvedCurrent;
-            $unresolvedShare = $grandTotal > 0 ? (int) round(($unresolvedCurrent / $grandTotal) * 100) : 0;
+            $unresolvedShare = $hasShares && $grandTotal > 0 ? (int) round(($unresolvedCurrent / $grandTotal) * 100) : 0;
 
             return [
                 'contributors'    => array_values($perProgram),
@@ -296,7 +299,8 @@
         // status and the read reconcile via the item name.
         $renderRead = function (array $programs, string $scopeLabel) {
             $n = count($programs);
-            if ($n === 0) return [];
+            // The sentence is about programs; a project on its own only has its rows and badge.
+            if ($n === 0 || ($n === 1 && $programs[0]['isProject'])) return [];
 
             $statusLead = fn ($p) => match ($p['ragClass']) {
                 'ok'   => '<span class="g">' . e($p['statusWord']) . '</span>',
@@ -314,13 +318,16 @@
                 return [[
                     'type' => $type,
                     'html' => sprintf(
-                        __($only['isProject'] ? 'stakeholder.lm.read_only_project_scoped' : 'stakeholder.lm.read_only_program_scoped'),
+                        __('stakeholder.lm.read_only_program_scoped'),
                         e($only['name']),
                         e($scopeLabel),
                         $statusLead($only)
                     ),
                 ]];
             }
+
+            // Everything below is about shares; the rows and the badge do without.
+            if ($programs[0]['pct'] === null) return [];
 
             $lead   = $programs[0];
             $second = $programs[1] ?? null;
@@ -455,7 +462,9 @@
             //   Any Critical line         → "At risk"
             //   Any Watch line only       → "In progress"
             //   All going-well            → "On track"
-            $readTypes = array_column($readLns, 'type');
+            // Without a read (no shares) the badge follows the programs' status.
+            $readTypes = $readLns !== [] ? array_column($readLns, 'type')
+                : array_map(fn ($p) => ['risk' => 'risk', 'wip' => 'watch'][$p['ragClass']] ?? 'good', $rollup);
             if (count($rollup) === 0) {
                 $badgeCls = 'pending';
                 $badgeLbl = __('stakeholder.lm.no_evidence_yet');
@@ -486,7 +495,7 @@
                         </div>
                     @endforeach
                 </div>
-            @elseif ($rollupResult['hasUnresolved'])
+            @elseif ($rollupResult['hasUnresolved'] && count($rollup) === 0)
                 {{-- No resolved contributors, only unresolved: don't render a
                      read; render the not-linked note alone. --}}
                 <div class="p2-unresolved">{{ __('stakeholder.lm.not_linked_note') }}</div>
@@ -620,8 +629,9 @@
                                             <div class="pn">{{ $prog['name'] }}</div>
                                             @if ($projCount > 0)<div class="pmeta">{{ $nProjectsLbl }}</div>@endif
                                         </div>
-                                        <div class="pbar"><i style="width:{{ min(100, $prog['pct']) }}%;"></i></div>
-                                        <div class="pshare">{{ $prog['pct'] }}%</div>
+                                        {{-- Empty cells keep the row's columns when there are no shares. --}}
+                                        <div @class(['pbar' => $prog['pct'] !== null])>@if ($prog['pct'] !== null)<i style="width:{{ min(100, $prog['pct']) }}%;"></i>@endif</div>
+                                        <div class="pshare">{{ $prog['pct'] !== null ? $prog['pct'].'%' : '' }}</div>
                                         <span class="pstat {{ $prog['ragClass'] }}"><span class="sd"></span> {{ $pstatLbl }}</span>
                                     </div>
                                 @endif
