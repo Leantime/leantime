@@ -146,8 +146,8 @@
                             <td data-order="{{ $row->hourRemaining }}" >
                                 {{ $row->hourRemaining }}
                             </td>
-                            <td data-order="{{ $row->bookedHours }}" >
-                                {{ $row->bookedHours }}
+                            <td data-order="{{ $milestoneHours[(int) $row->id] ?? '' }}" >
+                                {{ $milestoneHours[(int) $row->id] ?? '' }}
                             </td>
 
                             <td data-order="{{ $row->percentDone }}">

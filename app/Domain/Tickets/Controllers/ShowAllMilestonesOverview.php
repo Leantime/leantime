@@ -42,7 +42,9 @@ class ShowAllMilestonesOverview extends Controller
 
         $searchCriteria = $this->ticketService->getMilestonesOverviewSearchCriteria($params);
 
-        $this->tpl->assign('allTickets', $this->ticketService->getAllMilestonesOverview(false, 'duedate', false, $clientId, $searchCriteria));
+        $milestones = $this->ticketService->getAllMilestonesOverview(false, 'duedate', false, $clientId, $searchCriteria);
+        $this->tpl->assign('allTickets', $milestones);
+        $this->tpl->assign('milestoneHours', $this->ticketService->getLoggedHoursOfMilestones($milestones ?: []));
         $this->tpl->assign('allTicketStates', $this->ticketService->getStatusLabels());
         $this->tpl->assign('efforts', $this->ticketService->getEffortLabels());
         $this->tpl->assign('priorities', $this->ticketService->getPriorityLabels());
