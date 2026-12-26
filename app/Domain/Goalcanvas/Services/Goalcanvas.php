@@ -194,6 +194,18 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * Whether a linked goal counts for its parent: not from a project with the Goals module off,
+     * and when it sums goals itself, not the ones from such a project either.
+     *
+     * @param  array<string, mixed>  $row  A row from getCanvasItemsByKPI().
+     */
+    private function linkedGoalCounts(array $row): bool
+    {
+        return $this->goalsEnabledIn((int) ($row['projectId'] ?? 0))
+            && (($row['setting'] ?? '') !== 'linkAndReport' || $this->goalsEnabledIn((int) ($row['childProjectId'] ?? 0)));
+    }
+
+    /**
      * Sum the current values of the goals linked to one parent, from getCanvasItemsByKPI() rows.
      * A linked goal that itself links and reports contributes its own linked goals' values.
      * Goals in projects with the Goals module off are left out; the caller preloads the switches.
@@ -205,15 +217,11 @@ class Goalcanvas extends BaseService
         $currentValueSum = 0;
         $countedChildIds = [];
         foreach ($rows as $child) {
-            if (! $this->goalsEnabledIn((int) ($child['projectId'] ?? 0))) {
+            if (! $this->linkedGoalCounts($child)) {
                 continue;
             }
 
             if ($child['setting'] == 'linkAndReport') {
-                if (! $this->goalsEnabledIn((int) ($child['childProjectId'] ?? 0))) {
-                    continue;
-                }
-
                 $currentValueSum = $currentValueSum + $child['childCurrentValue'];
 
                 continue;
@@ -229,6 +237,51 @@ class Goalcanvas extends BaseService
         }
 
         return $currentValueSum;
+    }
+
+    /**
+     * The last value recorded for goals by the end of a day in the past. Goals nothing was recorded
+     * for by then are left out: the history only starts when a workspace updated to 3.10, so their
+     * value on that day is unknown. A goal set to "link and report" is the sum of its linked goals,
+     * with today's value for those without a record; without any record it is left out too.
+     * Callers must have authorized VIEW on the goals' projects first.
+     *
+     * @param  array<int, array<string, mixed>>  $goals  Rows with id and setting
+     * @return array<int, float> By goal id
+     */
+    public function getGoalValuesAsOf(array $goals, \DateTimeInterface $asOf): array
+    {
+        $reporting = array_filter($goals, fn (array $goal): bool => ($goal['setting'] ?? '') === 'linkAndReport');
+        $linkedRows = $reporting !== [] ? $this->goalRepository->getCanvasItemsByKPIs(array_map(intval(...), array_column($reporting, 'id'))) : [];
+        $this->projectModules->preload(array_merge(array_column($linkedRows, 'projectId'), array_column($linkedRows, 'childProjectId')));
+
+        $recorded = $this->goalRepository->getLastGoalValues(
+            array_map(intval(...), array_filter(array_merge(
+                array_column($goals, 'id'),
+                array_column($linkedRows, 'id'),
+                array_column($linkedRows, 'childId')
+            ))),
+            $asOf
+        );
+
+        $linkedByParent = [];
+        $hasRecord = [];
+        foreach (array_filter($linkedRows, $this->linkedGoalCounts(...)) as $row) {
+            $parentId = (int) $row['kpi'];
+            $sumsOthers = ($row['setting'] ?? '') === 'linkAndReport';
+            $hasRecord[$parentId] = ($hasRecord[$parentId] ?? false) || isset($recorded[(int) $row[$sumsOthers ? 'childId' : 'id']]);
+            $row['currentValue'] = $recorded[(int) $row['id']] ?? $row['currentValue'] ?? $row['startValue'] ?? 0;
+            $row['childCurrentValue'] = $recorded[(int) $row['childId']] ?? $row['childCurrentValue'] ?? $row['childStartValue'] ?? 0;
+            $linkedByParent[$parentId][] = $row;
+        }
+
+        // What was recorded on a summing goal itself is not its value.
+        $values = array_diff_key($recorded, array_flip(array_column($reporting, 'id')));
+        foreach (array_keys(array_filter($hasRecord)) as $parentId) {
+            $values[$parentId] = (float) $this->sumLinkedGoalValues($linkedByParent[$parentId]);
+        }
+
+        return array_intersect_key($values, array_flip(array_column($goals, 'id')));
     }
 
     /**
