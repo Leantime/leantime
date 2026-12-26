@@ -2,29 +2,70 @@ leantime.dashboardController = (function () {
 
     // Variables (underscore for private variables)
 
+    // One palette for every chart, plugins included. Each colour is at least 3:1 against the
+    // card it's drawn on (WCAG 1.4.11): light mode uses darker shades on white, dark mode keeps
+    // the brighter ones on dark cards. Grey is the empty part of a progress ring, a quiet track.
+    // The colour mode (light or dark) is in the color-scheme meta tag. leantime.theme is the
+    // theme's name ("default", "minimal"), so it never said "dark".
+    var colorScheme = leantime.colorScheme || jQuery('meta[name=color-scheme]').attr('content');
     var chartColors = {};
 
-    if (leantime.theme == "dark") {
+    if (colorScheme === "dark") {
         chartColors = {
-            red: 'rgb(201,48,44)',
+            red: 'rgb(239, 83, 80)',
             orange: 'rgb(255, 159, 64)',
             yellow: 'rgb(255, 205, 86)',
-            green: 'rgb(90,182,90)',
+            green: 'rgb(90, 182, 90)',
             blue: 'rgb(54, 162, 235)',
             purple: 'rgb(153, 102, 255)',
-            grey: 'rgb(56, 56, 56)'
+            grey: 'rgb(71, 85, 105)'
         };
     } else {
         chartColors = {
-            red: 'rgb(201,48,44)',
-            orange: 'rgb(255, 159, 64)',
-            yellow: 'rgb(255, 205, 86)',
-            green: 'rgb(90,182,90)',
-            blue: 'rgb(54, 162, 235)',
+            red: 'rgb(201, 48, 44)',
+            orange: 'rgb(204, 102, 0)',
+            yellow: 'rgb(166, 124, 0)',
+            green: 'rgb(56, 142, 60)',
+            blue: 'rgb(37, 128, 200)',
             purple: 'rgb(153, 102, 255)',
             grey: 'rgb(201, 203, 207)'
         };
     }
+
+    // Axis labels, legend text and grid lines follow the theme's text colour, and the gaps
+    // between ring segments follow the card colour, so charts read in dark mode too. Chart.js
+    // defaults to grey text, black grid lines and white ring borders, made for a white page.
+    // The chart library loads with `defer`, so this runs again once it's there; charts are
+    // drawn in jQuery ready callbacks, which run after DOMContentLoaded listeners.
+    var applyChartDefaults = function () {
+        if (typeof Chart === 'undefined' || !Chart.defaults) {
+            return;
+        }
+        var styles = getComputedStyle(document.documentElement);
+        var ink = styles.getPropertyValue('--primary-font-color').trim();
+        var card = styles.getPropertyValue('--secondary-background').trim();
+        if (!ink) {
+            return;
+        }
+        var probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        var toRgb = function (color) {
+            probe.clearRect(0, 0, 1, 1);
+            probe.fillStyle = color;
+            probe.fillRect(0, 0, 1, 1);
+            return probe.getImageData(0, 0, 1, 1).data;
+        };
+        var rgb = toRgb(ink);
+        var withAlpha = function (alpha) {
+            return 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + alpha + ')';
+        };
+        Chart.defaults.color = withAlpha(0.78);
+        Chart.defaults.borderColor = withAlpha(0.16);
+        if (card) {
+            Chart.defaults.elements.arc.borderColor = card;
+        }
+    };
+    applyChartDefaults();
+    document.addEventListener('DOMContentLoaded', applyChartDefaults);
 
     var _burndownConfig = '';
 
