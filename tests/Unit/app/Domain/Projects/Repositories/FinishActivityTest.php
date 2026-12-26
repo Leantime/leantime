@@ -25,6 +25,7 @@ final class FinishActivityTest extends TestCase
         $schema->create('zp_projects', function (Blueprint $table): void {
             $table->increments('id');
             $table->dateTime('created')->nullable();
+            $table->integer('state')->nullable();
         });
         $schema->create('zp_tickets', function (Blueprint $table): void {
             $table->increments('id');
@@ -46,7 +47,7 @@ final class FinishActivityTest extends TestCase
         (new \ReflectionProperty(ProjectRepository::class, 'connection'))->setValue($repository, $connection);
 
         $this->assertSame(
-            ['created' => '2026-01-01 00:00:00', 'finishedSince' => $expected],
+            ['closed' => false, 'created' => '2026-01-01 00:00:00', 'finishedSince' => $expected],
             $repository->getFinishActivity(5, [0, -1], '2026-12-11 00:00:00')
         );
     }

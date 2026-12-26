@@ -187,13 +187,11 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::VIEW, projectIdParam: 'projectId')]
     public function getProjectProgress($projectId): array
     {
-        // Same shape as the computed return below — including
-        // `estimatedCompletionState`. Without it the no-data early return
-        // let templates fall back to the default 'ready' state and render
-        // as though an estimate existed. Copy is i18n'd to match.
+        // Same shape as the computed return below, including `estimatedCompletionState`.
+        // Without to-dos there is nothing to estimate, so there is no text.
         $returnValue = [
             'percent' => 0,
-            'estimatedCompletionDate' => $this->language->__('label.too_early_to_estimate'),
+            'estimatedCompletionDate' => '',
             'estimatedCompletionState' => 'needs_more_data',
             'plannedCompletionDate' => '',
         ];
@@ -242,17 +240,20 @@ class Projects extends BaseService implements ChecksProjectAccess
                 'estimatedCompletionState' => 'complete',
             ];
         } else {
-            $estimate = $this->estimateCompletion((int) $projectId, $numberOfClosedTickets, $finalPercent, $totalprojectDays);
+            $estimate = $numberOfClosedTickets === $numberOfTotalTickets
+                ? array_diff_key($returnValue, ['percent' => 0, 'plannedCompletionDate' => 0])
+                : $this->estimateCompletion((int) $projectId, $numberOfClosedTickets, $finalPercent, $totalprojectDays);
         }
 
-        // estimatedCompletionDate is the text to show, in every state; the state ('ready',
-        // 'complete' or 'needs_more_data') is for callers that want to branch on it.
+        // estimatedCompletionDate is the text to show, '' when there is nothing to say; the state
+        // ('ready', 'complete' or 'needs_more_data') is for callers that want to branch on it.
         return ['percent' => $finalPercent, ...$estimate, 'plannedCompletionDate' => ''];
     }
 
     /**
      * When a project will be done at its current pace, as a part of a month: the pace doesn't
-     * carry an exact day. Without enough to go by, the reason why there is no estimate.
+     * carry an exact day. Without enough to go by, the reason why there is no estimate. A closed
+     * project gets neither.
      *
      * @param  int  $finished  To-dos finished so far
      * @param  float  $percent  How much of the project is done
@@ -262,26 +263,28 @@ class Projects extends BaseService implements ChecksProjectAccess
     private function estimateCompletion(int $projectId, int $finished, float $percent, int $days): array
     {
         $noEstimate = fn (string $reason): array => [
-            'estimatedCompletionDate' => $this->language->__($reason),
+            'estimatedCompletionDate' => $reason === '' ? '' : $this->language->__($reason),
             'estimatedCompletionState' => 'needs_more_data',
         ];
 
-        if ($finished < self::ESTIMATE_MIN_FINISHED || $days < self::ESTIMATE_MIN_DAYS || $percent <= 0) {
-            return $noEstimate('label.too_early_to_estimate');
-        }
-
+        $hasPace = $finished >= self::ESTIMATE_MIN_FINISHED && $days >= self::ESTIMATE_MIN_DAYS && $percent > 0;
         $now = dtHelper()->userNow();
         $activity = $this->projectRepository->getFinishActivity(
             $projectId,
-            array_keys(array_filter(
+            $hasPace ? array_keys(array_filter(
                 $this->ticketRepository->getStateLabels($projectId),
                 fn ($label) => ($label['statusType'] ?? '') === 'DONE'
-            )),
+            )) : [],
             $now->subDays(self::ESTIMATE_RECENT_DAYS)->formatDateTimeForDb(),
         );
 
+        if ($activity['closed']) {
+            return $noEstimate('');
+        }
+
         // Imported to-dos can be older than the project they are in.
-        if ($activity['created'] !== null && $activity['created'] > $now->subDays(self::ESTIMATE_MIN_DAYS)->formatDateTimeForDb()) {
+        $isNew = $activity['created'] !== null && $activity['created'] > $now->subDays(self::ESTIMATE_MIN_DAYS)->formatDateTimeForDb();
+        if (! $hasPace || $isNew) {
             return $noEstimate('label.too_early_to_estimate');
         }
 

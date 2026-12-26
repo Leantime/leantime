@@ -1451,13 +1451,13 @@ class Projects implements StoresProjectModules
     }
 
     /**
-     * When a project was created, and whether one of its to-dos was finished since a date (and
-     * is still finished). Milestones don't count. Read from the status history, so editing a
+     * Whether a project is closed, when it was created, and whether one of its to-dos was
+     * finished since a date (and is still finished). Milestones don't count. Read from the status history, so editing a
      * finished to-do, or importing one, isn't finishing it.
      *
-     * @param  int[]  $doneStatuses  The project's done statuses
+     * @param  int[]  $doneStatuses  The project's done statuses; none to leave the last part out
      * @param  string  $since  In database format (UTC)
-     * @return array{created: string|null, finishedSince: bool}
+     * @return array{closed: bool, created: string|null, finishedSince: bool}
      */
     public function getFinishActivity(int $projectId, array $doneStatuses, string $since): array
     {
@@ -1474,12 +1474,13 @@ class Projects implements StoresProjectModules
             ->limit(1);
 
         $row = $this->connection->table('zp_projects')
-            ->select('created')
+            ->select(['created', 'state'])
             ->selectSub($finished, 'finishedId')
             ->where('id', $projectId)
             ->first();
 
         return [
+            'closed' => $row !== null && (int) $row->state === -1,
             'created' => $row?->created,
             'finishedSince' => $row?->finishedId !== null,
         ];

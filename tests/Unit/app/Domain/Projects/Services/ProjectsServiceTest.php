@@ -2934,11 +2934,12 @@ final class ProjectsServiceTest extends TestCase
     /**
      * @dataProvider estimates
      */
-    public function test_the_completion_estimate_waits_for_something_to_go_by(string $state, string $text, int $days, int $finished, bool $finishedLately = true, ?int $createdDaysAgo = null): void
+    public function test_the_completion_estimate_waits_for_something_to_go_by(string $state, string $text, int $days, int $finished, bool $finishedLately = true, ?int $createdDaysAgo = null, bool $closed = false, int $total = 26): void
     {
         $service = $this->makeService(
             projectRepo: $this->make(ProjectRepository::class, [
                 'getFinishActivity' => fn () => [
+                    'closed' => $closed,
                     'created' => $createdDaysAgo === null ? null : gmdate('Y-m-d H:i:s', strtotime("-{$createdDaysAgo} days")),
                     'finishedSince' => $finishedLately,
                 ],
@@ -2946,7 +2947,7 @@ final class ProjectsServiceTest extends TestCase
             ticketRepo: $this->make(TicketRepository::class, [
                 'getAverageTodoSize' => fn () => null,
                 'getFirstTicket' => fn () => (object) ['date' => date('Y-m-d H:i:s', strtotime("-{$days} days -1 hour"))],
-                'getProjectProgressAggregates' => fn () => ['closedCount' => $finished, 'allCount' => 26, 'closedEffort' => 0.0, 'allEffort' => 0.0],
+                'getProjectProgressAggregates' => fn () => ['closedCount' => $finished, 'allCount' => $total, 'closedEffort' => 0.0, 'allEffort' => 0.0],
                 'getStateLabels' => fn () => [0 => ['statusType' => 'DONE'], 3 => ['statusType' => 'NEW']],
             ]),
         );
@@ -2974,6 +2975,10 @@ final class ProjectsServiceTest extends TestCase
             'enough to go by' => ['ready', 'label\.estimate_(early|mid|late)_month', 14, 5, true, 14],
             'at a very slow pace' => ['ready', 'label\.estimate_over_five_years', 1000, 5],
             'all done' => ['complete', 'label\.project_complete_onto_next', 0, 26],
+            'one to-do, done' => ['complete', 'label\.project_complete_onto_next', 0, 1, false, null, false, 1],
+            'closed project with open to-dos' => ['needs_more_data', '', 30, 15, true, null, true],
+            'closed project, nothing finished lately' => ['needs_more_data', '', 3, 2, false, null, true],
+            'only milestones, no to-dos' => ['needs_more_data', '', 30, 0, false, null, false, 0],
         ];
     }
 
