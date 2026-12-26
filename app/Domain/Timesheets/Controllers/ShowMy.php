@@ -66,6 +66,7 @@ class ShowMy extends Controller
             foreach ($notifications as $notification) {
                 $this->tpl->setNotification($notification['message'], $notification['type'], 'save_timesheet');
             }
+            $this->tpl->assign('unsavedRow', $this->timesheetService->getUnsavedNewEntryRow($_POST));
         }
 
         $this->assignTemplateVars($fromDate);
