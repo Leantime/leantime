@@ -18,7 +18,10 @@ class TimeSheetChartTest extends TestCase
         const canvas = process.argv[2] === 'open' ? { getContext: (type) => type } : null;
         global.document = { addEventListener: () => {}, getElementById: (id) => id === 'canvas' ? canvas : null };
         global.window = global;
-        global.leantime = { i18n: { __: (key) => key } };
+        global.leantime = {
+            i18n: { __: (key) => key },
+            dashboardController: { chartColors: { red: 'rgb(192, 22, 27)', blue: 'rgb(37, 128, 200)' } },
+        };
         global.Chart = class { constructor(context, config) { drawn.push([context, config.data.labels]); } };
         require(process.argv[1]);
         leantime.ticketsController.initTimeSheetChart(['2026-12-22'], [2], [4], 'canvas');

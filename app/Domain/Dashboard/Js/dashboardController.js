@@ -11,20 +11,8 @@ leantime.dashboardController = (function () {
     // The colour mode (light or dark) is in the color-scheme meta tag. leantime.theme is the
     // theme's name ("default", "minimal"), so it never said "dark".
     var colorScheme = leantime.colorScheme || jQuery('meta[name=color-scheme]').attr('content');
-    var chartColors = {};
-
-    if (colorScheme === "dark") {
-        chartColors = {
-            red: 'rgb(239, 83, 80)',
-            orange: 'rgb(255, 159, 64)',
-            yellow: 'rgb(255, 205, 86)',
-            green: 'rgb(129, 193, 92)',
-            blue: 'rgb(54, 162, 235)',
-            purple: 'rgb(153, 102, 255)',
-            grey: 'rgb(71, 85, 105)'
-        };
-    } else {
-        chartColors = {
+    var palettes = {
+        light: {
             red: 'rgb(192, 22, 27)',
             orange: 'rgb(204, 102, 0)',
             yellow: 'rgb(166, 124, 0)',
@@ -32,14 +20,25 @@ leantime.dashboardController = (function () {
             blue: 'rgb(37, 128, 200)',
             purple: 'rgb(153, 102, 255)',
             grey: 'rgb(201, 203, 207)'
-        };
-    }
+        },
+        dark: {
+            red: 'rgb(239, 83, 80)',
+            orange: 'rgb(255, 159, 64)',
+            yellow: 'rgb(255, 205, 86)',
+            green: 'rgb(129, 193, 92)',
+            blue: 'rgb(54, 162, 235)',
+            purple: 'rgb(153, 102, 255)',
+            grey: 'rgb(71, 85, 105)'
+        }
+    };
+    var chartColors = colorScheme === 'dark' ? palettes.dark : palettes.light;
 
     // Axis labels, legend text and grid lines follow the theme's text colour, and the gaps
     // between ring segments follow the card colour, so charts read in dark mode too. Chart.js
     // defaults to grey text, black grid lines and white ring borders, made for a white page.
     // The chart library loads with `defer`, so this runs again once it's there; charts are
     // drawn in jQuery ready callbacks, which run after DOMContentLoaded listeners.
+    var screenCard = '';
     var applyChartDefaults = function () {
         if (typeof Chart === 'undefined' || !Chart.defaults) {
             return;
@@ -51,13 +50,9 @@ leantime.dashboardController = (function () {
             return;
         }
         var probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-        var toRgb = function (color) {
-            probe.clearRect(0, 0, 1, 1);
-            probe.fillStyle = color;
-            probe.fillRect(0, 0, 1, 1);
-            return probe.getImageData(0, 0, 1, 1).data;
-        };
-        var rgb = toRgb(ink);
+        probe.fillStyle = ink;
+        probe.fillRect(0, 0, 1, 1);
+        var rgb = probe.getImageData(0, 0, 1, 1).data;
         var withAlpha = function (alpha) {
             return 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + alpha + ')';
         };
@@ -65,10 +60,76 @@ leantime.dashboardController = (function () {
         Chart.defaults.borderColor = withAlpha(0.16);
         if (card) {
             Chart.defaults.elements.arc.borderColor = card;
+            screenCard = card;
         }
     };
     applyChartDefaults();
     document.addEventListener('DOMContentLoaded', applyChartDefaults);
+
+    // Paper is white, but a canvas keeps the colours it was drawn with, and the print styles
+    // only reach the page around it. So in dark mode the charts take the light palette and the
+    // light theme's text colour (#333) before printing, and their screen colours after. Chart.js
+    // keeps each chart's axis colours once drawn, so those are set on the chart; an axis colour
+    // a chart chose itself (not the default) stays as it is.
+    var screenInk = {};
+    var printInk = { text: 'rgba(51, 51, 51, 0.78)', grid: 'rgba(51, 51, 51, 0.16)', card: '#fff' };
+    var swapChartColours = function (from, to, fromInk, toInk) {
+        var pairs = Object.keys(from).map(function (key) {
+            return [from[key].slice(4, -1), to[key].slice(4, -1)]; // "r, g, b", also inside rgba()
+        });
+        var swap = function (colour) {
+            if (Array.isArray(colour)) {
+                return colour.map(swap);
+            }
+            if (typeof colour !== 'string') {
+                return colour;
+            }
+            if (colour === fromInk.card) {
+                return toInk.card;
+            }
+            for (var i = 0; i < pairs.length; i++) {
+                if (colour.indexOf(pairs[i][0]) > -1) {
+                    return colour.replace(pairs[i][0], pairs[i][1]);
+                }
+            }
+            return colour;
+        };
+        var swapInk = function (options, key, kind) {
+            if (options && options[key] === fromInk[kind]) {
+                options[key] = toInk[kind];
+            }
+        };
+        Object.values(Chart.instances).forEach(function (chart) {
+            chart.data.datasets.forEach(function (dataset) {
+                dataset.backgroundColor = swap(dataset.backgroundColor);
+                dataset.borderColor = swap(dataset.borderColor);
+            });
+            Object.values(chart.options.scales || {}).forEach(function (scale) {
+                swapInk(scale.ticks, 'color', 'text');
+                swapInk(scale.title, 'color', 'text');
+                swapInk(scale.grid, 'color', 'grid');
+                swapInk(scale.grid, 'borderColor', 'grid');
+            });
+            chart.update('none');
+        });
+    };
+    window.addEventListener('beforeprint', function () {
+        if (colorScheme !== 'dark' || typeof Chart === 'undefined') {
+            return;
+        }
+        screenInk = { text: Chart.defaults.color, grid: Chart.defaults.borderColor, card: screenCard };
+        Chart.defaults.color = printInk.text;
+        Chart.defaults.borderColor = printInk.grid;
+        Chart.defaults.elements.arc.borderColor = printInk.card;
+        swapChartColours(palettes.dark, palettes.light, screenInk, printInk);
+    });
+    window.addEventListener('afterprint', function () {
+        if (colorScheme !== 'dark' || typeof Chart === 'undefined' || !screenInk.text) {
+            return;
+        }
+        applyChartDefaults();
+        swapChartColours(palettes.light, palettes.dark, printInk, screenInk);
+    });
 
     var _burndownConfig = '';
 
