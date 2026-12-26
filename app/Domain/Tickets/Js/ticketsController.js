@@ -1366,6 +1366,9 @@ leantime.ticketsController = (function () {
                                 }
 
                                 // The milestone's color is on its chip option.
+                                if ($card.length) {
+                                    leantime.chipController.fillMenusIn($card[0]);
+                                }
                                 var $milestoneMenuItem = $card.find('.milestoneDropdown .dropdown-menu a[data-value="' + newGroupValue + '"]');
                                 var milestoneColor = $milestoneMenuItem.attr('data-color');
                                 // A fill with no picked text color (not a hex color) keeps the chip's CSS text color.

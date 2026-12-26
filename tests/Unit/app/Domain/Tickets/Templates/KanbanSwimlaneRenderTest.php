@@ -95,6 +95,33 @@ final class KanbanSwimlaneRenderTest extends TestCase
         $this->assertSame(0, (new DOMXPath($dom))->query('//span[contains(@class, "swimlane-time-indicator")]')->length);
     }
 
+    /**
+     * With hundreds of cards the menus were most of the page. core/chips.js fills a menu when it opens.
+     */
+    public function test_the_board_prints_each_menu_once(): void
+    {
+        $html = $this->renderBoard(cards: 30);
+
+        $this->assertSame(30, substr_count($html, 'data-lt-chip-menu="milestone"'));
+        foreach (['milestone', 'priority', 'user'] as $menu) {
+            $this->assertSame(1, substr_count($html, 'data-lt-chip-choices="'.$menu.'"'), $menu);
+        }
+    }
+
+    /** A milestone's own menu can't offer the milestone itself. */
+    public function test_a_milestone_card_prints_its_own_milestone_menu(): void
+    {
+        $milestones = [(object) ['id' => 1, 'headline' => 'Launch', 'tags' => '#1b75bb'], (object) ['id' => 2, 'headline' => 'Opening', 'tags' => '#1b75bb']];
+        $card = fn (int $id, string $type): array => ['type' => $type] + $this->card($id);
+        $lanes = [['id' => 'launch', 'label' => 'Launch', 'value' => '12', 'laneValue' => '12', 'items' => [$card(1, 'milestone'), $card(7, 'task'), $card(8, 'task')]]];
+
+        $html = $this->renderBoard(variables: ['milestones' => $milestones, 'allTickets' => $lanes]);
+
+        $this->assertSame(2, substr_count($html, 'data-lt-chip-menu="milestone"'));
+        $this->assertSame(1, substr_count($html, 'data-label="Launch"'), 'In the shared menu, not in the milestone\'s own.');
+        $this->assertSame(2, substr_count($html, 'data-label="Opening"'));
+    }
+
     public function test_a_long_column_starts_with_its_first_cards_and_a_button_for_the_rest(): void
     {
         $html = $this->renderBoard(cards: 60, variables: ['moreCardsUrl' => 'http://localhost/hx/tickets/kanbanCards/more?groupBy=milestoneid', 'kanbanViewProjectId' => 7]);
