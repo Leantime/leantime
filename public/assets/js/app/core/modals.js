@@ -427,8 +427,7 @@ leantime.modals = (function () {
             });
     };
 
-    // After a modal closed: nothing changed -> no refresh; data changed -> refresh in place. Also the
-    // beforeClose of dialogs a page opens with its own options (jQuery.nmManual, .nyroModal()).
+    // After a modal closed: nothing changed -> no refresh; data changed -> refresh in place.
     var refreshAfterModalClose = function () {
         if (!modalChangedData) {
             return;
@@ -821,6 +820,7 @@ leantime.modals = (function () {
         setCustomModalCallback:setCustomModalCallback,
         closeModal:closeModal,
         softReload:softReload,
+        // The beforeClose of dialogs a page opens with its own options (.nyroModal()).
         refreshAfterModalClose:refreshAfterModalClose,
         releaseContent:releaseContent
 
