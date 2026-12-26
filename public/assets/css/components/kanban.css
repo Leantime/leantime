@@ -497,8 +497,18 @@ body .maincontent .priority-text-5 a:link {
 
 .kanbanContent {
     overflow:hidden;
-    max-height:75px;
+    /* Three whole lines of 21px, so no line is cut in half. */
+    max-height:63px;
     position:relative;
+}
+
+/* A checklist's rows are as high as a line of text here. */
+.kanbanContent.tw-line-clamp-3 ul[data-type="taskList"] {
+    margin: 0 !important;
+}
+
+.kanbanContent.tw-line-clamp-3 ul[data-type="taskList"] li {
+    margin-bottom: 0 !important;
 }
 
 .kanbanContent:before {
