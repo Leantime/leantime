@@ -25,7 +25,7 @@ use Unit\TestCase;
  * Unit tests for the Users service helpers extracted during the
  * thin-controller refactor (saveModalDismissal).
  */
-class UsersServiceTest extends TestCase
+final class UsersServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -520,7 +520,9 @@ class UsersServiceTest extends TestCase
             'getUser' => fn ($id) => [
                 'id' => $id, 'firstname' => 'A', 'lastname' => 'B', 'username' => 'a@b.com',
                 'phone' => '', 'notifications' => 1, 'twoFAEnabled' => 0,
+                'role' => '20', 'jobTitle' => '', 'jobLevel' => '', 'department' => '',
             ],
+            'getProfilePicture' => [],
             'editOwn' => function () use (&$editOwnCalls) {
                 $editOwnCalls++;
 
@@ -720,7 +722,7 @@ class UsersServiceTest extends TestCase
         // the enabled webhook — delivery would keep going, so this must not look saved.
         $saved = [];
         $logged = [];
-        Log::shouldReceive('error')->andReturnUsing(function ($message, $context = []) use (&$logged) {
+        Log::shouldReceive('error')->andReturnUsing(function ($message, $context = []) use (&$logged): void {
             $logged[] = $message.' '.json_encode($context);
         });
         $settings = $this->settingsStore(
@@ -745,11 +747,11 @@ class UsersServiceTest extends TestCase
     {
         $saved = [];
         $logged = [];
-        Log::shouldReceive('error')->andReturnUsing(function ($message, $context = []) use (&$logged) {
+        Log::shouldReceive('error')->andReturnUsing(function ($message, $context = []) use (&$logged): void {
             $logged[] = $message.' '.json_encode($context);
         });
         // DB exceptions embed the bound values — here the webhook URL with its secret.
-        $settings = $this->settingsStore([], $saved, function ($key, $value) {
+        $settings = $this->settingsStore([], $saved, function ($key, $value): void {
             throw new \RuntimeException('SQLSTATE[HY000]: General error (SQL: update zp_settings set value = '.$value.')');
         });
 
@@ -886,6 +888,145 @@ class UsersServiceTest extends TestCase
         // Every credential/session/reset field is stripped.
         foreach (['password', 'twoFASecret', 'session', 'sessiontime', 'pwReset', 'pwResetExpiration', 'pwResetCount'] as $secret) {
             $this->assertArrayNotHasKey($secret, $user, "getUser must not leak {$secret} over the API");
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $daySchedule  The stored schedule, null for none.
+     * @param  array<string, string>  $settings  Other stored settings.
+     */
+    private function localeService(?array $daySchedule, array &$saved, array $settings = []): UserService
+    {
+        $stored = $daySchedule === null ? $settings : $settings + ['usersettings.1.daySchedule' => serialize($daySchedule)];
+
+        return $this->makeService($this->profileRepo(), [
+            'settingsService' => $this->settingsStore($stored, $saved),
+            'language' => $this->make(LanguageCore::class, [
+                '__' => fn ($key) => $key,
+                'getCurrentLanguage' => 'en-US',
+                'getLanguageList' => [],
+                'setLanguage' => true,
+            ]),
+            'themeCore' => $this->make(ThemeCore::class, [
+                'getAvailableColorSchemes' => [],
+                'getAvailableFonts' => [],
+                'getAll' => [],
+            ]),
+        ]);
+    }
+
+    public function test_work_hours_are_saved_in_the_sign_up_format_for_the_session_user_only(): void
+    {
+        $saved = [];
+        $service = $this->localeService(['wakeup' => '', 'workStart' => '8', 'lunch' => '12', 'workEnd' => '16', 'bed' => ''], $saved);
+
+        $service->saveOwnLocaleSettings(99, ['language' => 'en-US', 'workStart' => '9', 'workEnd' => '17']);
+
+        $this->assertArrayNotHasKey('usersettings.99.daySchedule', $saved);
+        $this->assertEquals(
+            ['wakeup' => '', 'workStart' => '9', 'lunch' => '12', 'workEnd' => '17', 'bed' => ''],
+            unserialize($saved['usersettings.1.daySchedule'])
+        );
+        $schedule = $service->getMyDaySchedule();
+        $this->assertSame(['9', '12', '17'], [$schedule['workStart'], $schedule['lunch'], $schedule['workEnd']]);
+    }
+
+    public function test_work_hours_past_midnight_are_saved(): void
+    {
+        $saved = [];
+        $this->localeService(null, $saved)->saveOwnLocaleSettings(1, ['workStart' => '22', 'workEnd' => '6']);
+
+        $schedule = unserialize($saved['usersettings.1.daySchedule']);
+        $this->assertSame(['22', '6'], [$schedule['workStart'], $schedule['workEnd']]);
+    }
+
+    public function test_invalid_work_hours_are_rejected_and_nothing_is_saved(): void
+    {
+        foreach ([
+            ['workStart' => '24', 'workEnd' => '16'],
+            ['workStart' => '-1', 'workEnd' => '16'],
+            ['workStart' => '8.5', 'workEnd' => '16'],
+            ['workStart' => 'abc', 'workEnd' => '16'],
+            ['workStart' => ['8'], 'workEnd' => '16'],
+            ['workStart' => null, 'workEnd' => '16'],
+            ['workStart' => '8'],
+            ['workStart' => '9', 'workEnd' => '9'],
+            ['workStart' => true, 'workEnd' => '17'],
+            ['workStart' => '8', 'workEnd' => true],
+        ] as $hours) {
+            $saved = [];
+            try {
+                $this->localeService(null, $saved)->saveOwnLocaleSettings(1, ['language' => 'de-DE'] + $hours);
+                $this->fail('Accepted: '.json_encode($hours));
+            } catch (ValidationException) {
+                $this->assertSame([], $saved, json_encode($hours));
+            }
+        }
+    }
+
+    public function test_locale_settings_without_work_hours_keep_the_stored_hours(): void
+    {
+        $saved = [];
+        $this->localeService(['workStart' => '10', 'workEnd' => '18'], $saved)
+            ->saveOwnLocaleSettings(1, ['language' => 'en-US', 'timezone' => 'UTC']);
+
+        $this->assertSame('UTC', $saved['usersettings.1.timezone']);
+        $this->assertArrayNotHasKey('usersettings.1.daySchedule', $saved);
+    }
+
+    public function test_the_profile_shows_the_stored_work_hours_or_the_sign_up_defaults(): void
+    {
+        $saved = [];
+        foreach ([
+            [['workStart' => '10', 'workEnd' => '18'], [10, 18]],
+            [null, [8, 16]],
+            // What the old sign-up stored when nothing was picked.
+            [['wakeup' => '', 'workStart' => '0', 'lunch' => '0', 'workEnd' => '0', 'bed' => ''], [8, 16]],
+        ] as [$stored, $expected]) {
+            $settings = $this->localeService($stored, $saved)->getOwnProfileSettings(1);
+
+            $this->assertSame($expected, [$settings['workStart'], $settings['workEnd']]);
+        }
+    }
+
+    /**
+     * @dataProvider emailFrequencies
+     */
+    public function test_the_profile_shows_the_email_frequency_that_is_used(?string $own, ?string $company, int $chosen, int $companyWait, int $firstChoice): void
+    {
+        $saved = [];
+        $settings = array_filter([
+            'usersettings.1.messageFrequency' => $own,
+            'companysettings.messageFrequency' => $company,
+        ], fn (?string $value): bool => $value !== null);
+
+        $frequency = $this->localeService(null, $saved, $settings)->getOwnProfileSettings(1)['emailFrequency'];
+
+        $this->assertSame([$chosen, $companyWait], [$frequency['chosen'], $frequency['company']]);
+        $this->assertSame($firstChoice, array_key_first($frequency['choices']));
+    }
+
+    /** @return array<string, array{own: string|null, company: string|null, chosen: int, companyWait: int, firstChoice: int}> */
+    public static function emailFrequencies(): array
+    {
+        return [
+            'nothing chosen anywhere' => ['own' => null, 'company' => null, 'chosen' => 0, 'companyWait' => 900, 'firstChoice' => 60],
+            'only the company chose' => ['own' => '0', 'company' => '3600', 'chosen' => 0, 'companyWait' => 3600, 'firstChoice' => 3600],
+            'own choice' => ['own' => '86400', 'company' => '3600', 'chosen' => 86400, 'companyWait' => 3600, 'firstChoice' => 3600],
+            'own choice shorter than the company, so without effect' => ['own' => '300', 'company' => '3600', 'chosen' => 0, 'companyWait' => 3600, 'firstChoice' => 3600],
+            '6 hours with the old number' => ['own' => '36000', 'company' => '36000', 'chosen' => 21600, 'companyWait' => 21600, 'firstChoice' => 21600],
+        ];
+    }
+
+    public function test_the_company_setting_and_six_hours_are_saved_as_picked(): void
+    {
+        // The request middleware turns the empty choice into null.
+        foreach ([['', 0], [null, 0], ['21600', 21600], ['36000', 21600]] as [$sent, $stored]) {
+            $saved = [];
+            $this->makeService($this->profileRepo(), ['settingsService' => $this->settingsStore([], $saved)])
+                ->saveOwnNotificationPreferences(1, ['messagesfrequency' => $sent]);
+
+            $this->assertSame($stored, $saved['usersettings.1.messageFrequency']);
         }
     }
 }

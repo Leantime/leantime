@@ -14,11 +14,11 @@ class Menu
 
     private ProjectService $projectService;
 
-    private Users $userService;
+    private readonly Users $userService;
 
-    private Setting $settingSvc;
+    private readonly Setting $settingSvc;
 
-    private MenuRepository $menuRepo;
+    private readonly MenuRepository $menuRepo;
 
     public function __construct(
         ProjectService $projectService,
@@ -127,9 +127,9 @@ class Menu
 
         $projectSelectGrouping =
             [
-                'structure' => 'Group by Project Structure',
-                'client' => 'Group by Client',
-                'none' => 'No Grouping',
+                'structure' => __('label.group_by_project_structure'),
+                'client' => __('label.group_by_client'),
+                'none' => __('label.no_group'),
             ];
 
         return self::dispatch_filter('projectSelectorGrouping', $projectSelectGrouping);

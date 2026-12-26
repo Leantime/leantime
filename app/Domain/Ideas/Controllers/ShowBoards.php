@@ -4,7 +4,6 @@ namespace Leantime\Domain\Ideas\Controllers;
 
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
-use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Domain\Ideas\Permissions\IdeasPermissions;
 use Leantime\Domain\Ideas\Services\Ideas as IdeaService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
@@ -38,45 +37,6 @@ class ShowBoards extends Controller
     {
         $allCanvas = $this->ideaService->getAllBoards(session('currentProject'));
         $currentCanvasId = $this->resolveCurrentCanvasId($allCanvas, $params);
-
-        $this->assignTemplateVars($currentCanvasId, $allCanvas);
-
-        if (! isset($_GET['raw'])) {
-            return $this->tpl->display('ideas.showBoards');
-        }
-
-        return new Response;
-    }
-
-    /**
-     * Handles idea board mutations (create, edit, search).
-     *
-     * @param  array  $params  Request parameters
-     */
-    #[RequiresPermission(IdeasPermissions::VIEW)]
-    public function post(array $params): Response
-    {
-        $allCanvas = $this->ideaService->getAllBoards(session('currentProject'));
-        $currentCanvasId = $this->resolveCurrentCanvasId($allCanvas, $params);
-
-        if (isset($_POST['searchCanvas'])) {
-            $currentCanvasId = (int) $_POST['searchCanvas'];
-            session(['currentIdeaCanvas' => $currentCanvasId]);
-        }
-
-        if (isset($_POST['newCanvas'])) {
-            $result = $this->handleNewCanvas($currentCanvasId, $allCanvas);
-            if ($result !== null) {
-                return $result;
-            }
-        }
-
-        if (isset($_POST['editCanvas']) && $currentCanvasId > 0) {
-            $result = $this->handleEditCanvas($currentCanvasId);
-            if ($result !== null) {
-                return $result;
-            }
-        }
 
         $this->assignTemplateVars($currentCanvasId, $allCanvas);
 
@@ -123,48 +83,6 @@ class ShowBoards extends Controller
         }
 
         return $currentCanvasId;
-    }
-
-    /**
-     * Handles creating a new idea board.
-     */
-    private function handleNewCanvas(int &$currentCanvasId, array &$allCanvas): ?Response
-    {
-        if (! isset($_POST['canvastitle']) || empty($_POST['canvastitle'])) {
-            $this->tpl->setNotification($this->language->__('notification.please_enter_title'), 'error');
-
-            return null;
-        }
-
-        $currentCanvasId = $this->ideaService->createBoard(
-            $_POST['canvastitle'],
-            (int) session('currentProject'),
-            (int) session('userdata.id')
-        );
-        $allCanvas = $this->ideaService->getAllBoards(session('currentProject'));
-
-        $this->tpl->setNotification($this->language->__('notification.idea_board_created'), 'success', 'idea_board_created');
-        session(['currentIdeaCanvas' => $currentCanvasId]);
-
-        return Frontcontroller::redirect(BASE_URL.'/ideas/showBoards/');
-    }
-
-    /**
-     * Handles editing an idea board title.
-     */
-    private function handleEditCanvas(int &$currentCanvasId): ?Response
-    {
-        if (! isset($_POST['canvastitle']) || empty($_POST['canvastitle'])) {
-            $this->tpl->setNotification($this->language->__('notification.please_enter_title'), 'error');
-
-            return null;
-        }
-
-        $currentCanvasId = $this->ideaService->updateBoard($currentCanvasId, $_POST['canvastitle']);
-
-        $this->tpl->setNotification($this->language->__('notification.board_edited'), 'success', 'idea_board_edited');
-
-        return $this->tpl->display('canvas.boardDialog');
     }
 
     /**

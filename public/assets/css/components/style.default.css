@@ -28,8 +28,11 @@ body {
     font-family: var(--primary-font-family);
 }
 
-body.loginpage {
-    background: var(--main-bg);
+/* Entry pages: the form side is solid. --main-bg is see-through, so the background picked in the
+   profile showed through and turned the form grey. */
+body.loginpage,
+body.loginpage .row .regRight {
+    background: var(--secondary-background);
 }
 
 /* TOOLS */
@@ -279,7 +282,9 @@ body.loginpage {
     padding-left:25px;
     padding-right:25px;
     color:var(--accent1-color);
-    background:linear-gradient(45deg, var(--accent1) 20%,var(--accent2) 100%);
+    /* --entry-accent1/2: the scheme's own colours in dark mode, where the accents are lightened for
+       text (layouts/entry.blade.php). Keeps the white text on this panel readable. */
+    background:linear-gradient(45deg, var(--entry-accent1, var(--accent1)) 20%,var(--entry-accent2, var(--accent2)) 100%);
     box-shadow: var(--large-shadow);
 }
 .row .regLeft .welcomeContent h1 {
@@ -338,7 +343,8 @@ body.loginpage {
     left:0px;
     margin-left:55px;
 
-    background:rgba(255,255,255, 0.3);
+    /* A dark tint of the panel behind the white quote: a light tint brought it down to about 3.2:1. */
+    background:rgba(0, 0, 0, 0.2);
     border-radius:10px;
     padding:20px;
 }
@@ -1194,7 +1200,7 @@ ul.list-inline li {
     margin-top: 20px;
 }
 
-.errortitle .errorbtns a {
+.errortitle .errorbtns .btn {
     margin-right: 7px;
     display: inline-block;
 }
@@ -1615,7 +1621,7 @@ input[type="search"], input[type="tel"], input[type="color"], .uneditable-input,
 
 .alert-success .close,
 .alert-success h4 {
-    color: var(--green)
+    color: var(--color-text-green)
 }
 
 .alert-success .infoBox {
@@ -2612,7 +2618,7 @@ h3.todaysDate {
 }
 
 .uppy-StatusBar.is-complete .uppy-StatusBar-statusIndicator {
-    color:var(--green);
+    color:var(--color-text-green);
 }
 
 .uppy-StatusBar.is-error .uppy-StatusBar-progress,
@@ -2806,7 +2812,10 @@ h4 .helperTooltip,
 
 .bigNumberBox {
     border-radius: 10px;
-    background: linear-gradient(135deg, var(--col-row-striped) -50%, transparent 100%);
+    /* A theme can give the tiles their own backing (--big-number-box-bg) and the text colour that
+       goes with it (--big-number-box-color); the default is a light glass tint. */
+    color: var(--big-number-box-color, var(--main-titles-color));
+    background: var(--big-number-box-bg, linear-gradient(135deg, var(--col-row-striped) -50%, transparent 100%));
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
     box-shadow: var(--large-shadow);
@@ -2820,21 +2829,32 @@ h4 .helperTooltip,
 
 .bigNumberBox .icon .fa {
     font-size: 40px;
-    color: var(--main-titles-color);
+    color: var(--big-number-box-color, var(--main-titles-color));
 }
 
 
 .bigNumberBoxNumber {
     font-size: 36px;
-    color: var(--main-titles-color);
+    color: var(--big-number-box-color, var(--main-titles-color));
     font-weight: normal;
     text-shadow: var(--min-shadow);
     line-height: 1;
 }
 
 .bigNumberBoxText {
-    color: var(--main-titles-color);
+    color: var(--big-number-box-color, var(--main-titles-color));
     font-weight: bold;
+}
+
+/* Nothing to count yet (My Work welcome box): the number and its icon go quiet, the label
+   stays, so a zero reads as "nothing here", not as a score. Same idea as the stat tile's
+   is-muted state (the value's colour faded toward transparent); opacity fades the emoji
+   icon with the number and grayscale takes its colour out. 0.6 keeps the number (36px,
+   large text) at 3:1 or more over the tile in every theme (More light needs its darker
+   tile backing, --big-number-box-bg). */
+.bigNumberBox.is-muted .bigNumberBoxNumber {
+    opacity: 0.6;
+    filter: grayscale(1);
 }
 
 .maincontent .infoIcon {

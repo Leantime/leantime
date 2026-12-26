@@ -16,7 +16,7 @@ use Unit\TestCase;
  * A failing plugin-table query must never be cached as "no plugins enabled": that silently ran
  * the scheduler without plugin jobs until the cache was cleared. The console asks for the error.
  */
-class EnabledPluginsCacheTest extends TestCase
+final class EnabledPluginsCacheTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -205,7 +205,7 @@ class EnabledPluginsCacheTest extends TestCase
             'getAll' => fn () => [['id' => 1, 'role' => 50]],
         ]));
         app()->instance(\Leantime\Domain\Notifications\Services\Notifications::class, $this->makeEmpty(\Leantime\Domain\Notifications\Services\Notifications::class, [
-            'addNotifications' => function ($notifications) use (&$sent) {
+            'addNotifications' => function ($notifications) use (&$sent): void {
                 $sent = $notifications;
             },
         ]));

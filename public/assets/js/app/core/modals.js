@@ -40,7 +40,10 @@ leantime.modals = (function () {
         var originalFetch = window.fetch;
         window.fetch = function (input, init) {
             var method = (init && init.method) || (input && typeof input === 'object' && input.method) || 'GET';
-            noteWriteWhileModalOpen(method);
+            // ltBackground: a POST that changes nothing on the page (the idle timeout's heartbeat).
+            if (!(init && init.ltBackground)) {
+                noteWriteWhileModalOpen(method);
+            }
             return originalFetch.apply(this, arguments);
         };
     }
@@ -339,7 +342,11 @@ leantime.modals = (function () {
         var innerScroll = scrollSnapshot(content);
         content.classList.add('lt-soft-reloading');
 
-        fetch(window.location.pathname + window.location.search, { credentials: 'same-origin' })
+        // A page that shows a list in parts adds how much of it was loaded.
+        var headers = {};
+        document.dispatchEvent(new CustomEvent('lt:ui:page.refreshing', { detail: { headers: headers } }));
+
+        fetch(window.location.pathname + window.location.search, { credentials: 'same-origin', headers: headers })
             .then(function (response) {
                 if (!response.ok || response.redirected) {
                     throw new Error('HTTP ' + response.status + (response.redirected ? ' (redirected)' : ''));
@@ -357,6 +364,10 @@ leantime.modals = (function () {
                 var oldContent = document.querySelector('.primaryContent');
                 releaseContent(oldContent, true);
                 oldContent.replaceWith(newContent);
+                // The tab title can change too (a renamed project, board or doc).
+                if (fetched.title) {
+                    document.title = fetched.title;
+                }
 
                 var currentScripts = document.getElementById('lt-page-scripts');
                 var freshScripts = fetched.getElementById('lt-page-scripts');
@@ -369,7 +380,7 @@ leantime.modals = (function () {
 
                 removePageScopedListeners();
                 closeUppyInstances('page');
-                htmx.process(newContent);
+                leantime.initLoadedContent(newContent);
 
                 // Keep tracking until jQuery's (asynchronous) ready callbacks of these scripts ran.
                 pageScriptRunDepth++;
@@ -401,7 +412,7 @@ leantime.modals = (function () {
                 // Boards that size/scroll themselves after init get restored once more.
                 setTimeout(function () { restoreScroll(newContent, innerScroll); }, 300);
 
-                document.dispatchEvent(new CustomEvent('lt:ui:page.refreshed'));
+                document.dispatchEvent(new CustomEvent('lt:ui:page.refreshed', { detail: { page: fetched } }));
             })
             .catch(function (error) {
                 console.warn('[Modal] In-place refresh failed, reloading the page', error);
@@ -610,9 +621,6 @@ leantime.modals = (function () {
                 afterShowCont: function () {
                     describeDialog(document.querySelector('.nyroModalCont'));
                     jQuery(".formModal, .modal").nyroModal(modalOptions);
-                    // nyroModal content is not an htmx swap, so htmx.onLoad never sees it.
-                    window.leantime.initLoadedContent(document.querySelector('.nyroModalCont'));
-
                     // Initialize Tiptap editors in modal (after small delay for DOM settlement)
                     setTimeout(function() {
                         if(window.leantime?.tiptapController?.initEditors) {
@@ -628,7 +636,6 @@ leantime.modals = (function () {
                     describedDialog = null;
                     returnFocus();
                     closeUppyInstances('modal');
-                    releaseContent(document.querySelector('.nyroModalCont'), false);
                     // The modal content is removed after the close animation.
                     setTimeout(destroyDetachedCharts, 1000);
                     try{
@@ -719,11 +726,34 @@ leantime.modals = (function () {
         }
     }
 
+    // Dialog content is not an htmx swap, so htmx never sets it up or cleans it up. A nyroModal
+    // filter does both for every dialog, also the ones a page opens itself (jQuery.nmManual,
+    // .nyroModal()).
+    jQuery(document).ready(function () {
+        var releaseDialog = function (dialog) {
+            releaseContent(dialog.elts.cont && dialog.elts.cont[0], false);
+        };
+        jQuery.nmFilters({
+            loadedContent: {
+                is: function () {
+                    return true;
+                },
+                // A form saved in the dialog: the answer is here and is about to replace what the dialog holds.
+                filledContent: releaseDialog,
+                afterShowCont: function (dialog) {
+                    leantime.initLoadedContent(dialog.elts.cont[0]);
+                },
+                beforeClose: releaseDialog
+            }
+        });
+    });
+
     return {
         openModal:openModal,
         setCustomModalCallback:setCustomModalCallback,
         closeModal:closeModal,
-        softReload:softReload
+        softReload:softReload,
+        releaseContent:releaseContent
 
     };
 

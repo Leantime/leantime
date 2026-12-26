@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\Setting\Services;
 
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\NotFoundException;
@@ -22,7 +23,7 @@ use Unit\TestCase;
  * Unit tests for the Setting service helpers extracted during the
  * thin-controller refactor (getProjectLabel).
  */
-class SettingServiceTest extends TestCase
+final class SettingServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -142,7 +143,7 @@ class SettingServiceTest extends TestCase
     {
         $checked = [];
         [$service, $log] = $this->renamingService($this->make(PermissionService::class, [
-            'authorize' => function ($permission, $projectId = null) use (&$checked) {
+            'authorize' => function ($permission, $projectId = null) use (&$checked): void {
                 $checked[] = [$permission, $projectId];
 
                 throw new AuthorizationException;
@@ -216,10 +217,10 @@ class SettingServiceTest extends TestCase
     {
         $calls = [];
         $reports = $this->make(ReportService::class, [
-            'optOutTelemetry' => function () use (&$calls) {
+            'optOutTelemetry' => function () use (&$calls): void {
                 $calls[] = 'optOut';
             },
-            'optInTelemetry' => function () use (&$calls) {
+            'optInTelemetry' => function () use (&$calls): void {
                 $calls[] = 'optIn';
             },
         ]);
@@ -276,6 +277,45 @@ class SettingServiceTest extends TestCase
         $this->assertFalse($result['saved']);
     }
 
+    /**
+     * The other main details are saved together with the name, so an empty name used to drop them
+     * while the page said everything was saved.
+     *
+     * @dataProvider emptyNames
+     */
+    public function test_an_empty_company_name_saves_nothing(?string $name): void
+    {
+        $saved = [];
+
+        try {
+            $this->saveMainDetails(['name' => $name, 'emojiSuggestions' => '1', 'primarycolor' => '#111111', 'secondarycolor' => '#222222'], $saved);
+            $this->fail('An empty name must be refused');
+        } catch (ValidationException $e) {
+            $this->assertSame(['name'], array_keys($e->getErrorData()));
+        }
+
+        $this->assertSame([], $saved);
+    }
+
+    /** @return array<string, array{0: string|null}> */
+    public static function emptyNames(): array
+    {
+        return ['empty' => [''], 'spaces' => ['  '], 'null, as the request middleware sends it' => [null]];
+    }
+
+    public function test_six_hours_is_saved_and_read_as_six_hours(): void
+    {
+        $this->assertSame(21600, $this->saveMainDetails(['messageFrequency' => '21600'])['companysettings.messageFrequency']);
+        $this->assertSame(21600, $this->saveMainDetails(['messageFrequency' => '36000'])['companysettings.messageFrequency'], 'the number a page opened before the update still sends');
+
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'getSetting' => fn ($key) => $key === 'companysettings.messageFrequency' ? '36000' : false,
+        ]);
+        $settings = $this->makeService(settingsRepo: $settingsRepo)->getCompanySettings('');
+
+        $this->assertSame(21600, $settings['companySettings']['messageFrequency']);
+    }
+
     // ---------------------------------------------------------------------
     // Mobile push relay settings, saved with the main company details.
     // ---------------------------------------------------------------------
@@ -285,11 +325,11 @@ class SettingServiceTest extends TestCase
      * setting it wrote, keyed by setting name.
      *
      * @param  array<string, mixed>  $extra
+     * @param  array<string, mixed>  $saved  Filled as well, so a refused save can be looked at.
      * @return array<string, mixed>
      */
-    private function saveMainDetails(array $extra): array
+    private function saveMainDetails(array $extra, array &$saved = []): array
     {
-        $saved = [];
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn () => false,
             'saveSetting' => function ($key, $value) use (&$saved) {
@@ -379,6 +419,48 @@ class SettingServiceTest extends TestCase
     }
 
     /**
+     * The help guide switch works like the emoji one; a save without it, or with something that isn't
+     * a yes or no, leaves it alone.
+     */
+    public function test_the_help_guide_switch_is_saved_only_when_sent(): void
+    {
+        $key = SettingService::SETTING_HELP_GUIDE;
+
+        $this->assertSame('0', $this->saveMainDetails(['helpGuide' => '0'])[$key]);
+        $this->assertSame('1', $this->saveMainDetails(['helpGuide' => '1'])[$key]);
+        $this->assertSame('0', $this->saveMainDetails(['helpGuide' => false])[$key]);
+        $this->assertArrayNotHasKey($key, $this->saveMainDetails([]));
+        $this->assertArrayNotHasKey($key, $this->saveMainDetails(['helpGuide' => null]));
+        $this->assertArrayNotHasKey($key, $this->saveMainDetails(['helpGuide' => 'maybe']));
+    }
+
+    /**
+     * With the guide off in the server's config, Company Settings leaves the switch out, so saving
+     * the page sends no value and the stored choice stays.
+     */
+    public function test_company_settings_know_when_the_config_turns_the_help_guide_off(): void
+    {
+        $settingsRepo = $this->make(SettingRepository::class, [
+            'getSetting' => fn ($key) => $key === SettingService::SETTING_HELP_GUIDE ? '1' : false,
+        ]);
+        $view = fn (): array => $this->makeService(settingsRepo: $settingsRepo)->getCompanySettings('')['companySettings'];
+
+        $this->assertTrue($view()['helpGuideAllowedByConfig']);
+
+        $_ENV['LEAN_HELP_GUIDE_ENABLED'] = 'false';
+        try {
+            $this->assertFalse($view()['helpGuideAllowedByConfig']);
+            $this->assertTrue($view()['helpGuide'], 'the stored choice is still there');
+        } finally {
+            unset($_ENV['LEAN_HELP_GUIDE_ENABLED']);
+        }
+
+        $template = (string) file_get_contents(APP_ROOT.'/app/Domain/Setting/Templates/editCompanySettings.blade.php');
+        $row = strstr((string) strstr($template, "@if (\$companySettings['helpGuideAllowedByConfig'])"), '@endif', true);
+        $this->assertStringContainsString('name="helpGuide" value="0"', (string) $row, 'the hidden 0 is left out with the switch');
+    }
+
+    /**
      * @return array<string, array{mixed, string}>
      */
     public static function emojiSwitchProvider(): array
@@ -415,7 +497,7 @@ class SettingServiceTest extends TestCase
                 ['emojiSuggestions' => $sent, 'name' => 'Acme', 'language' => 'en-US', 'messageFrequency' => 3600]
             );
             $this->fail('An invalid value must throw a ValidationException.');
-        } catch (ValidationException $exception) {
+        } catch (ValidationException) {
             $this->assertSame([], $written);
         }
     }
@@ -484,7 +566,7 @@ class SettingServiceTest extends TestCase
 
                 return true;
             },
-            'deleteSetting' => function ($key) use (&$stored) {
+            'deleteSetting' => function ($key) use (&$stored): void {
                 unset($stored[$key]);
             },
         ]);
@@ -516,7 +598,7 @@ class SettingServiceTest extends TestCase
             'getSetting' => function ($key) use (&$stored) {
                 return $stored[$key] ?? false;
             },
-            'deleteSetting' => function ($key) use (&$stored) {
+            'deleteSetting' => function ($key) use (&$stored): void {
                 unset($stored[$key]);
             },
         ]);
@@ -530,5 +612,36 @@ class SettingServiceTest extends TestCase
 
         $service->forgetDefaultClient(7);
         $this->assertSame(0, $service->getDefaultClientId());
+    }
+
+    public function test_the_idle_timeout_is_saved_cleared_and_checked(): void
+    {
+        $written = [];
+        $service = $this->makeService(settingsRepo: $this->make(SettingRepository::class, [
+            'saveSetting' => function ($key, $value) use (&$written) {
+                $written[$key] = $value;
+
+                return true;
+            },
+        ]));
+
+        $this->assertTrue($service->saveCompanySettings(['idleTimeoutMinutes' => '20']));
+        $this->assertSame([IdleTimeout::SETTING => '20'], $written);
+
+        $written = [];
+        foreach (['3', '-20', 'soon', true, ['20']] as $wrong) {
+            try {
+                $service->saveCompanySettings(['idleTimeoutMinutes' => $wrong, 'emojiSuggestions' => '0']);
+                $this->fail('accepted '.var_export($wrong, true));
+            } catch (ValidationException) {
+                $this->assertSame([], $written, 'nothing is saved');
+            }
+        }
+
+        $service->saveCompanySettings(['emojiSuggestions' => '1']);
+        $this->assertArrayNotHasKey(IdleTimeout::SETTING, $written, 'a save without the setting leaves it alone');
+
+        $service->saveCompanySettings(['idleTimeoutMinutes' => '0']);
+        $this->assertSame('0', $written[IdleTimeout::SETTING]);
     }
 }

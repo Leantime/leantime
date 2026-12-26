@@ -14,7 +14,9 @@ use Leantime\Core\Configuration\AppSettings as AppSettingCore;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Support\EntityRelationshipEnum;
+use Leantime\Core\Support\Installation;
 use Leantime\Domain\Install\Services\SchemaBuilder;
+use Leantime\Domain\Install\Services\UnfinishedInstall;
 use Leantime\Domain\Menu\Repositories\Menu as MenuRepository;
 use Leantime\Domain\Setting\Repositories\Setting;
 use Leantime\Domain\Setting\Services\SettingCache;
@@ -37,7 +39,7 @@ class Install
     /**
      * Laravel database manager for creating connections
      */
-    private DatabaseManager $dbManager;
+    private readonly DatabaseManager $dbManager;
 
     /**
      * db update scripts listed out by version number with leading zeros A.BB.CC => ABBCC
@@ -113,7 +115,18 @@ class Install
         30538,
         30539,
         30540,
+        30541,
+        30542,
+        30543,
+        30544,
     ];
+
+    /**
+     * The step the last updateDB() run stopped at, and how many steps it finished before that.
+     *
+     * @var array{version: string, finished: int}|null
+     */
+    private ?array $failedUpdateStep = null;
 
     /**
      * config object, passed into constructor
@@ -226,7 +239,7 @@ class Install
 
         try {
 
-            // Select the database - MySQL uses USE, PostgreSQL uses search_path
+            // Select the database (MySQL only; a PostgreSQL connection has it already)
             $this->selectDatabase($this->config->dbDatabase);
 
             $count = $this->connection->table('zp_user')->count();
@@ -238,7 +251,10 @@ class Install
 
             Cache::forget('isInstalled');
 
-            Log::error($e);
+            // No users table is what a new install looks like, not an error.
+            if (! Installation::isMissingTable($e)) {
+                Log::error($e);
+            }
 
             return false;
         }
@@ -292,14 +308,13 @@ class Install
         $driver = $this->connection->getDriverName();
 
         if ($driver === 'pgsql') {
-            // PostgreSQL: reconnect with the correct database
-            // Since we can't "USE" a database in PostgreSQL like MySQL,
-            // the database is specified at connection time
-            $this->connection->getPdo()->exec('SET search_path TO public');
-        } else {
-            // MySQL: USE statement
-            $this->connection->statement('USE `'.$database.'`');
+            // PostgreSQL can't switch databases on an open connection. The connection already has
+            // the right database and the schema from LEAN_DB_SCHEMA (search_path in the config).
+            return;
         }
+
+        // MySQL: USE statement
+        $this->connection->statement('USE `'.$database.'`');
     }
 
     /**
@@ -320,8 +335,14 @@ class Install
 
             // Use SchemaBuilder for database-agnostic table creation
             $schemaBuilder = app()->make(SchemaBuilder::class);
-            $schemaBuilder->createAllTables();
+            // An earlier install may have stopped after creating all of them; then go on from there.
+            if (app()->make(UnfinishedInstall::class)->state() !== UnfinishedInstall::CAN_CONTINUE) {
+                $schemaBuilder->createAllTables();
+            }
             $schemaBuilder->insertInitialData($values, $pwReset);
+
+            // Read before the install, the version was cached as missing.
+            app()->make(SettingCache::class)->forget('db-version');
 
             // Seed the permission engine for fresh installs: sync the domain-declared
             // vocabulary into zp_permissions and grant the built-in roles their defaults.
@@ -352,6 +373,8 @@ class Install
         $settingsCacheService->forget('db-version');
 
         $errors = [];
+        $finishedSteps = 0;
+        $this->failedUpdateStep = null;
 
         $this->selectDatabase($this->config->dbDatabase);
 
@@ -400,12 +423,11 @@ class Install
         // Find all update functions that need to be executed
         foreach ($this->dbUpdates as $updateVersion) {
             if ($currentDBVersion < $updateVersion) {
-                $functionName = 'update_sql_'.$updateVersion;
-
-                $result = $this->$functionName();
+                $result = $this->runUpdateStep($updateVersion);
 
                 if ($result !== true) {
                     $errors = array_merge($errors, $result);
+                    $this->failedUpdateStep = ['version' => $this->convert_version($updateVersion), 'finished' => $finishedSteps];
                 } else {
                     // Update version number in db
                     try {
@@ -417,9 +439,11 @@ class Install
                         // $stmn->execute();
 
                         $currentDBVersion = $updateVersion;
+                        $finishedSteps++;
                     } catch (PDOException $e) {
                         Log::error($e);
                         Log::error($e->getTraceAsString());
+                        $this->failedUpdateStep = ['version' => $this->convert_version($updateVersion), 'finished' => $finishedSteps];
 
                         return ['There was a problem updating the database'];
                     }
@@ -435,6 +459,39 @@ class Install
         session()->forget('dbVersion');
 
         return true;
+    }
+
+    /**
+     * Runs one update step. Whatever goes wrong ends up in the log with the step's version, also
+     * when the step throws instead of returning its errors.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    private function runUpdateStep(int $updateVersion): bool|array
+    {
+        try {
+            $result = $this->{'update_sql_'.$updateVersion}();
+        } catch (\Throwable $e) {
+            Log::error($e);
+            $result = [$e->getMessage()];
+        }
+
+        if ($result !== true) {
+            $result = $result === false ? ['No reason given'] : $result;
+            Log::error('The database update stopped at step '.$this->convert_version($updateVersion).': '.implode(' | ', $result));
+        }
+
+        return $result;
+    }
+
+    /**
+     * The step the last updateDB() run stopped at, or null when it didn't stop at a step.
+     *
+     * @return array{version: string, finished: int}|null
+     */
+    public function getFailedUpdateStep(): ?array
+    {
+        return $this->failedUpdateStep;
     }
 
     private function convert_version($inputVersion): string
@@ -2009,7 +2066,7 @@ class Install
                 )->pluck('Key_name')->unique()->toArray();
 
                 if (! in_array($index['name'], $existingIndexes)) {
-                    Schema::table($index['table'], function (Blueprint $table) use ($index) {
+                    Schema::table($index['table'], function (Blueprint $table) use ($index): void {
                         $table->index($index['columns'], $index['name']);
                     });
                 }
@@ -2036,7 +2093,7 @@ class Install
     {
         try {
             if (Schema::hasTable('zp_canvas') && ! Schema::hasColumn('zp_canvas', 'color')) {
-                Schema::table('zp_canvas', function (Blueprint $table) {
+                Schema::table('zp_canvas', function (Blueprint $table): void {
                     $table->string('color', 50)->nullable()->default('ocean')->after('description');
                 });
             }
@@ -2060,7 +2117,7 @@ class Install
     {
         try {
             if (! Schema::hasTable('zp_work_structures')) {
-                Schema::create('zp_work_structures', function (Blueprint $table) {
+                Schema::create('zp_work_structures', function (Blueprint $table): void {
                     $table->id();
                     $table->string('title', 255);
                     $table->text('description')->nullable();
@@ -2076,7 +2133,7 @@ class Install
             }
 
             if (! Schema::hasTable('zp_work_structure_elements')) {
-                Schema::create('zp_work_structure_elements', function (Blueprint $table) {
+                Schema::create('zp_work_structure_elements', function (Blueprint $table): void {
                     $table->id();
                     $table->unsignedBigInteger('structure_id');
                     $table->string('type_key', 50);
@@ -2093,7 +2150,7 @@ class Install
             }
 
             if (! Schema::hasTable('zp_work_structure_relationships')) {
-                Schema::create('zp_work_structure_relationships', function (Blueprint $table) {
+                Schema::create('zp_work_structure_relationships', function (Blueprint $table): void {
                     $table->id();
                     $table->unsignedBigInteger('structure_id');
                     $table->unsignedBigInteger('from_element_id');
@@ -2107,7 +2164,7 @@ class Install
             }
 
             if (! Schema::hasTable('zp_work_structure_mappings')) {
-                Schema::create('zp_work_structure_mappings', function (Blueprint $table) {
+                Schema::create('zp_work_structure_mappings', function (Blueprint $table): void {
                     $table->id();
                     $table->unsignedBigInteger('source_structure_id');
                     $table->unsignedBigInteger('source_element_id');
@@ -2172,7 +2229,7 @@ class Install
                 app()->make(SchemaBuilder::class)->createAccessTokensTable();
             }
 
-            Schema::table('zp_access_tokens', function (Blueprint $table) {
+            Schema::table('zp_access_tokens', function (Blueprint $table): void {
                 if (! Schema::hasColumn('zp_access_tokens', 'push_token')) {
                     $table->string('push_token', 255)->nullable()->after('expires_at');
                 }
@@ -2197,7 +2254,7 @@ class Install
                 ->pluck('Key_name')
                 ->toArray();
             if (! in_array('idx_access_tokens_tokenable_push', $existingIndexes, true)) {
-                Schema::table('zp_access_tokens', function (Blueprint $table) {
+                Schema::table('zp_access_tokens', function (Blueprint $table): void {
                     $table->index(
                         ['tokenable_id', 'push_invalidated_at'],
                         'idx_access_tokens_tokenable_push'
@@ -2244,7 +2301,7 @@ class Install
             }
 
             if (! Schema::hasTable('zp_roles')) {
-                Schema::create('zp_roles', function (Blueprint $table) {
+                Schema::create('zp_roles', function (Blueprint $table): void {
                     $table->id();
                     $table->string('name', 50);
                     $table->string('displayName', 100)->nullable();
@@ -2260,7 +2317,7 @@ class Install
             }
 
             if (! Schema::hasTable('zp_permissions')) {
-                Schema::create('zp_permissions', function (Blueprint $table) {
+                Schema::create('zp_permissions', function (Blueprint $table): void {
                     $table->id();
                     $table->string('permissionKey', 150);
                     $table->string('domain', 60);
@@ -2276,7 +2333,7 @@ class Install
             }
 
             if (! Schema::hasTable('zp_role_permissions')) {
-                Schema::create('zp_role_permissions', function (Blueprint $table) {
+                Schema::create('zp_role_permissions', function (Blueprint $table): void {
                     $table->id();
                     $table->unsignedBigInteger('roleId');
                     $table->unsignedBigInteger('permissionId');
@@ -2398,13 +2455,13 @@ class Install
     {
         try {
             if (Schema::hasTable('zp_tickets') && ! Schema::hasColumn('zp_tickets', 'outcomeImpact')) {
-                Schema::table('zp_tickets', function (Blueprint $table) {
+                Schema::table('zp_tickets', function (Blueprint $table): void {
                     $table->text('outcomeImpact')->nullable()->after('acceptanceCriteria');
                 });
             }
 
             if (! Schema::hasTable('zp_goal_history')) {
-                Schema::create('zp_goal_history', function (Blueprint $table) {
+                Schema::create('zp_goal_history', function (Blueprint $table): void {
                     $table->increments('id');
                     $table->integer('itemId');
                     $table->double('value')->nullable();
@@ -2439,12 +2496,12 @@ class Install
         try {
             if (Schema::hasTable('zp_canvas_items')) {
                 if (! Schema::hasColumn('zp_canvas_items', 'why_this_matters')) {
-                    Schema::table('zp_canvas_items', function (Blueprint $table) {
+                    Schema::table('zp_canvas_items', function (Blueprint $table): void {
                         $table->text('why_this_matters')->nullable()->after('conclusion');
                     });
                 }
                 if (! Schema::hasColumn('zp_canvas_items', 'starting_picture')) {
-                    Schema::table('zp_canvas_items', function (Blueprint $table) {
+                    Schema::table('zp_canvas_items', function (Blueprint $table): void {
                         $table->text('starting_picture')->nullable()->after('why_this_matters');
                     });
                 }
@@ -2480,12 +2537,12 @@ class Install
             }
 
             if (! Schema::hasColumn('zp_user', 'weekly_hours')) {
-                Schema::table('zp_user', function (Blueprint $table) {
+                Schema::table('zp_user', function (Blueprint $table): void {
                     $table->integer('weekly_hours')->nullable()->after('hours');
                 });
             }
             if (! Schema::hasColumn('zp_user', 'employment_type')) {
-                Schema::table('zp_user', function (Blueprint $table) {
+                Schema::table('zp_user', function (Blueprint $table): void {
                     $table->string('employment_type', 20)->nullable()->after('weekly_hours');
                 });
             }
@@ -2673,7 +2730,7 @@ class Install
         // Re-label a delegated failure so upgrade logs/output point at the step
         // that actually ran (30525), not the 30524 delegate.
         if (is_array($result)) {
-            return ['Migration 30525 failed (delegated to 30524): '.implode('; ', array_map('strval', $result))];
+            return ['Migration 30525 failed (delegated to 30524): '.implode('; ', array_map(strval(...), $result))];
         }
 
         return $result;
@@ -2746,7 +2803,7 @@ class Install
                 ->pluck('er.id')
                 ->all();
 
-            $ids = array_values(array_unique(array_map('intval', array_merge($crossProject, $orphaned))));
+            $ids = array_values(array_unique(array_map(intval(...), array_merge($crossProject, $orphaned))));
             foreach (array_chunk($ids, 500) as $chunk) {
                 $this->connection->table('zp_entity_relationship')->whereIn('id', $chunk)->delete();
             }
@@ -3368,6 +3425,248 @@ class Install
             Log::error('Migration 30540: '.$e->getMessage());
 
             return ['Migration 30540 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30541 — remove comment replies whose parent no longer exists.
+     *
+     * Deleting a comment used to remove only that row. Its replies stayed behind with
+     * `commentParent` pointing at the missing id: invisible in discussions, but still counted
+     * on tickets and canvas cards. Deletion now cascades; this cleans up rows orphaned before
+     * the fix. A reply whose parent exists on a different entity still shows, so it stays. Rows one level
+     * down are removed first, so a legacy nested reply whose own parent is removed here becomes
+     * orphaned and is removed on a later pass.
+     *
+     * Idempotent and portable: a clean comment table yields zero deletions.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30541(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+
+            if (! $connection->getSchemaBuilder()->hasTable('zp_comment')) {
+                Log::info('Migration 30541 skipped: zp_comment missing (partial install?)');
+
+                return true;
+            }
+
+            $deletedCount = 0;
+
+            while (true) {
+                // Match the parent by id only: getReplies() does too, so a reply whose parent sits on
+                // another entity still shows in that thread and has to stay.
+                $orphanIds = $connection->table('zp_comment as child')
+                    ->leftJoin('zp_comment as parent_comment', 'child.commentParent', '=', 'parent_comment.id')
+                    ->where('child.commentParent', '>', 0)
+                    ->whereNull('parent_comment.id')
+                    ->limit(500)
+                    ->pluck('child.id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+
+                if ($orphanIds === []) {
+                    break;
+                }
+
+                $deletedCount += $connection->table('zp_comment')->whereIn('id', $orphanIds)->delete();
+            }
+
+            if ($deletedCount > 0) {
+                Log::info('Migration 30541: removed '.$deletedCount.' orphaned comment replies');
+            }
+        } catch (\Exception $e) {
+            Log::error('Migration 30541: '.$e->getMessage());
+
+            return ['Migration 30541 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30542 — zp_plugins.activatedInstallId, the install ID a plugin's license was
+     * activated with, so that activation is the one released when the plugin is disabled.
+     *
+     * Existing rows stay empty; the next license check fills them in. Fresh installs get the column
+     * from {@see \Leantime\Domain\Install\Services\SchemaBuilder}.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30542(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+            $schema = $connection->getSchemaBuilder();
+
+            if (! $schema->hasTable('zp_plugins')) {
+                Log::info('Migration 30542 skipped: zp_plugins table missing (partial install?)');
+
+                return true;
+            }
+
+            if (! $schema->hasColumn('zp_plugins', 'activatedInstallId')) {
+                $schema->table('zp_plugins', function (Blueprint $table): void {
+                    $table->string('activatedInstallId', 255)->nullable();
+                });
+            }
+        } catch (\Exception $e) {
+            Log::error('Migration 30542: '.$e->getMessage());
+
+            return ['Migration 30542 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30543 — widens the long-text columns to MEDIUMTEXT, as they are in SchemaBuilder.
+     *
+     * New installs since 3.7.0 got these columns as TEXT, which holds 64 KB. The connection does
+     * not use strict mode, so MySQL and MariaDB cut a longer value off and report success. Older
+     * installs have most of them as MEDIUMTEXT (16 MB) from update_sql_20122, 20405, 20406 and the
+     * utf8mb4 conversion in 20004. Values that were already cut off stay cut off.
+     *
+     * Only TINYTEXT and TEXT columns change. A column that is already MEDIUMTEXT or LONGTEXT is
+     * left alone, so the step never narrows a column and does nothing the second time. Each column
+     * keeps its null setting, default, character set, collation and comment. PostgreSQL's text
+     * type has no limit, so other databases are skipped.
+     *
+     * MySQL and MariaDB copy a table to change a text type. While a table is copied, people can
+     * read it and saves to it wait. All columns of a table change in one statement, so each table
+     * is copied once. The tables where long content is most likely come first, and a run that is
+     * interrupted carries on with the tables that are left.
+     *
+     * InnoDB tables still in the COMPACT or REDUNDANT row format move to DYNAMIC in the same copy.
+     * Those formats keep 768 bytes of every text column in the row, and MySQL refuses to rebuild a
+     * table with this many text columns in them.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30543(): bool|array
+    {
+        $longTextColumns = [
+            'zp_canvas_items' => ['description', 'assumptions', 'data', 'conclusion', 'data1', 'data2', 'data3', 'data4', 'data5'],
+            'zp_settings' => ['value'],
+            'zp_projects' => ['details', 'menuType', 'psettings', 'avatar', 'cover'],
+            'zp_tickets' => ['description', 'acceptanceCriteria'],
+            'zp_comment' => ['text'],
+            'zp_note' => ['description'],
+            'zp_calendar' => ['description'],
+            'zp_gcallinks' => ['url'],
+            'zp_user' => ['description', 'settings'],
+            'zp_timesheets' => ['description'],
+        ];
+
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+
+            if (! in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+                return true;
+            }
+
+            $schema = $connection->getSchemaBuilder();
+
+            foreach ($longTextColumns as $tableName => $columns) {
+                if (! $schema->hasTable($tableName)) {
+                    Log::info('Migration 30543: '.$tableName.' missing, skipped (partial install?)');
+
+                    continue;
+                }
+
+                $wrappedTable = $connection->getQueryGrammar()->wrapTable($tableName);
+
+                // The column's own line in SHOW CREATE TABLE carries everything it has to keep.
+                $createTable = array_values((array) $connection->selectOne('show create table '.$wrappedTable))[1];
+
+                $changes = [];
+                foreach ($columns as $column) {
+                    // Names are in double quotes here, or in backticks without ANSI_QUOTES.
+                    if (preg_match('/^\s*([`"]'.$column.'[`"]) (?:tiny)?text\b(.*?),?$/mi', $createTable, $definition) === 1) {
+                        $changes[] = 'modify '.$definition[1].' mediumtext'.$definition[2];
+                    }
+                }
+
+                if ($changes === []) {
+                    continue;
+                }
+
+                $tableStatus = $connection->selectOne(
+                    'select engine as table_engine, row_format as table_row_format from information_schema.tables where table_schema = ? and table_name = ?',
+                    [$connection->getDatabaseName(), $connection->getTablePrefix().$tableName]
+                );
+
+                if ($tableStatus !== null
+                    && strcasecmp((string) $tableStatus->table_engine, 'InnoDB') === 0
+                    && in_array(strtolower((string) $tableStatus->table_row_format), ['compact', 'redundant'], true)) {
+                    $changes[] = 'row_format = dynamic';
+                }
+
+                $connection->unprepared('alter table '.$wrappedTable.' '.implode(', ', $changes));
+            }
+        } catch (\Exception $e) {
+            Log::error('Migration 30543: '.$e->getMessage());
+
+            return ['Migration 30543 failed: '.$e->getMessage()];
+        }
+
+        return true;
+    }
+
+    /**
+     * Migration 30544 — the push columns on zp_access_tokens, for installs that never got them.
+     *
+     * update_sql_30504 adds them to upgraded installs. An install created with 3.9.0 to 3.12.0
+     * got the table without them, and its recorded version was already past 30504, so no update
+     * ever added them. On such an install a phone can't register for notifications and the phone
+     * part of every notification fails. Installs that have the columns are left alone.
+     *
+     * @return bool|array<int, string> True on success, otherwise the error messages.
+     */
+    public function update_sql_30544(): bool|array
+    {
+        try {
+            /** @var \Illuminate\Database\Connection $connection */
+            $connection = $this->connection;
+            $schema = $connection->getSchemaBuilder();
+
+            if (! $schema->hasTable('zp_access_tokens')) {
+                Log::info('Migration 30544 skipped: zp_access_tokens table missing (partial install?)');
+
+                return true;
+            }
+
+            $existingColumns = $schema->getColumnListing('zp_access_tokens');
+
+            $schema->table('zp_access_tokens', function (Blueprint $table) use ($existingColumns): void {
+                foreach (['push_token' => 255, 'push_platform' => 16, 'push_provider' => 8] as $column => $length) {
+                    if (! in_array($column, $existingColumns, true)) {
+                        $table->string($column, $length)->nullable();
+                    }
+                }
+                foreach (['push_token_updated_at', 'push_invalidated_at'] as $column) {
+                    if (! in_array($column, $existingColumns, true)) {
+                        $table->timestamp($column)->nullable();
+                    }
+                }
+            });
+
+            if (! $schema->hasIndex('zp_access_tokens', 'idx_access_tokens_tokenable_push')) {
+                $schema->table('zp_access_tokens', function (Blueprint $table): void {
+                    $table->index(['tokenable_id', 'push_invalidated_at'], 'idx_access_tokens_tokenable_push');
+                });
+            }
+        } catch (\Exception $e) {
+            Log::error('Migration 30544: '.$e->getMessage());
+
+            return ['Migration 30544 failed: '.$e->getMessage()];
         }
 
         return true;

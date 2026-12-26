@@ -56,6 +56,19 @@ min-width: 1200px
 
     }
 
+    /* The step's title is centred under its dot, which pushed the first
+       step's title past the card's left edge and the last step's past the
+       right edge. Line those two up with their dot instead. */
+    .progressWrapper .progress + .step .title {
+        margin-left: 0;
+    }
+
+    .progressWrapper .step:last-child .title {
+        margin-left: 0;
+        white-space: nowrap;
+        transform: translateX(calc(-100% + 30px));
+    }
+
     .maincontentinner {
         overflow:auto;
     }
@@ -92,6 +105,10 @@ min-width: 1200px
         top:50px;
         left:5px;
         background:#555;
+        /* The drawer is always this dark grey, so its menu text is white in every theme and colour,
+           and the picked or hovered row is a light tint of the drawer rather than the theme's light fill. */
+        --nav-link-color: #fff;
+        --main-menu-link-hover-bg: rgba(255, 255, 255, 0.15);
         z-index: 999;
     }
 
@@ -870,7 +887,10 @@ min-width: 1200px
         cursor: pointer;
     }
 
-    .ticketBox .dropdown > a {
+    /* Not the status and other picker pills (.ticketDropdown): they keep
+       their pill shape. The 44px minimum turned them into tall blobs with
+       the label stuck at the top. */
+    .ticketBox .dropdown:not(.ticketDropdown) > a {
         min-height: 44px;
         padding: 8px 12px;
     }
@@ -1051,6 +1071,16 @@ min-width: 1200px
 
     .hidden-phone {
         display: none!important;
+    }
+
+    /* Sign-in and other entry pages: the brand panel (.regLeft) is hidden
+       here, so the form side takes the whole row. Without this, the desktop
+       margin-left: 35% pushed the form off the right edge and made the page
+       scroll sideways. */
+    .loginpage .row .regRight {
+        flex: 0 0 100%;
+        max-width: 100%;
+        margin-left: 0;
     }
 
     .maincontentinner {
@@ -1437,10 +1467,10 @@ min-width: 1200px
         box-sizing: border-box;
     }
 
-    /* Ensure modal close button stays visible */
+    /* Keep the window's close button above its content. nyroModal places it in the window's
+       top-right corner; pinning it to the top of the screen put it above the window, on the
+       dark backdrop, where it couldn't be seen. */
     .nyroModalCloseButton {
-        right: 15px !important;
-        top: 15px !important;
         z-index: 101;
     }
 
@@ -2697,16 +2727,16 @@ min-width: 1200px
         line-height: 32px;
     }
     /* Show essentials only on mobile (title + status + actions menu). The
-       timer, due date, recurring and scheduler icons cram the ~240px card, and
+       timer, recurring and scheduler icons cram the ~240px card, and
        the floated status pill ends up overlapping the title/date. All of this
-       is available in the task detail. Per product guidance for mobile cards. */
+       is available in the task detail. Per product guidance for mobile cards.
+       The due date stays on tablets; phones hide it (see the phone block below). */
     /* NB: ':not(.col-md-12)' — on the project-dashboard card variant the title
        link lives inside a .col-md-12.timerContainer; only hide the small
-       play/timer button (the .tw-relative timerContainer), never the title. */
-    .ticketBox .timerContainer:not(.col-md-12),
-    .ticketBox .due-date-container,
+       play/timer button (the .tw-relative timerContainer), never the title, and never "Start timer"
+       in the card's menu: that's where phones start it. */
+    .ticketBox .timerContainer:not(.col-md-12):not(.dropdown-menu .timerContainer),
     .ticketBox .placeholder-container,
-    .ticketBox .date-picker-form-control,
     .ticketBox .scheduler {
         display: none !important;
     }
@@ -2736,8 +2766,9 @@ min-width: 1200px
 
     /* Project-dashboard "Latest To-Dos" card variant uses a .col-md-4 / .col-md-8
        grid with floated effort/milestone/status dropdowns that squeeze the title
-       to zero width. Stack the columns, hide effort/milestone/due-date (in the
-       detail), un-float the dropdowns, and give the title room. */
+       to zero width. Stack the columns, hide effort/milestone (in the detail),
+       un-float the dropdowns, and give the title room. The due date and its icon
+       stay on tablets; phones hide them (see the phone block below). */
     .ticketBox .col-md-4,
     .ticketBox .col-md-8 {
         width: 100% !important;
@@ -2746,10 +2777,8 @@ min-width: 1200px
     }
     .ticketBox .effortDropdown,
     .ticketBox .milestoneDropdown,
-    .ticketBox .due-date-container,
     .ticketBox .business-time,
-    .ticketBox .infoIcon,
-    .ticketBox .duedates {
+    .ticketBox .infoIcon:not(.fa-business-time) {
         display: none !important;
     }
     .ticketBox .dropdown.ticketDropdown,
@@ -2814,6 +2843,10 @@ min-width: 1200px
         transition: transform 0.25s ease;
         overflow-y: auto;
         overflow-x: hidden;
+        /* The same dark grey as on phones: without it the page shows through the menu on tablets. */
+        background: #555;
+        --nav-link-color: #fff;
+        --main-menu-link-hover-bg: rgba(255, 255, 255, 0.15);
     }
 
     .mainwrapper.menuopen .leftpanel {
@@ -2889,6 +2922,15 @@ min-width: 1200px
         vertical-align: middle;
     }
 
+    /* A running timer in the top bar shows only its time: with the to-do's name it ran over the page.
+       Screen readers still get the whole label. */
+    .timerHeadMenu .lt-timer-label {
+        position: absolute;
+        width: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
     /* --- Dimmed backdrop behind the open drawer (real element, tap to close) --- */
     .mainwrapper.menuopen .menu-backdrop {
         display: block;
@@ -2900,6 +2942,10 @@ min-width: 1200px
         background: rgba(0, 0, 0, 0.45);
         z-index: 1000;
     }
+}
+
+@media (min-width: 1200px) {
+    .lt-timer-time { display: none; }
 }
 
 /* Backdrop element is hidden everywhere except the open mobile drawer (above) */
@@ -2916,5 +2962,33 @@ min-width: 1200px
 @media (pointer: coarse) {
     .ui-sortable-handle {
         -webkit-touch-callout: none;
+    }
+}
+
+/* ============================================================================
+   Phones: to-do cards keep to the essentials, so the due date is hidden (it is
+   in the to-do itself). An overdue to-do on My To-Dos keeps a compact marker:
+   the icon and the date, in the person's date format, without the reset button
+   or the extras next to it. Tablets (576px and up) show the due date.
+   ============================================================================ */
+@media (max-width: 575.98px) {
+    .ticketBox .due-date-container,
+    .ticketBox .date-picker-form-control,
+    .ticketBox .duedates,
+    .ticketBox .infoIcon.fa-business-time {
+        display: none !important;
+    }
+    .ticketBox .due-date-container.is-overdue {
+        display: flex !important;
+        flex: 0 1 auto;
+    }
+    .ticketBox .due-date-container.is-overdue .date-picker-form-control,
+    .ticketBox .due-date-container.is-overdue .duedates,
+    .ticketBox .due-date-container.is-overdue .infoIcon.fa-business-time {
+        display: inline-block !important;
+    }
+    .ticketBox .due-date-container.is-overdue .reset-button,
+    .ticketBox .due-date-container.is-overdue > :not(:first-child) {
+        display: none !important;
     }
 }

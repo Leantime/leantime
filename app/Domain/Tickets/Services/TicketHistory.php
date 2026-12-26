@@ -43,7 +43,7 @@ class TicketHistory extends BaseService
      * @param  LanguageCore  $language  The language service
      */
     public function __construct(
-        private TicketHistoryRepository $ticketHistoryRepo,
+        private readonly TicketHistoryRepository $ticketHistoryRepo,
         private TicketRepository $ticketRepository,
         private ProjectService $projectService,
         private LanguageCore $language,
@@ -142,7 +142,7 @@ class TicketHistory extends BaseService
      */
     private function buildEntries(array $rows, array $predecessors, int $projectId): array
     {
-        if (empty($rows)) {
+        if ($rows === []) {
             return [];
         }
 

@@ -15,6 +15,27 @@
     z-index: 1;
 }
 
+/* Until the editor's script has run, its plain text field takes the room of an empty editor with its
+   toolbar (one row, two on small tablets, three on phones), so what is below it doesn't move. */
+textarea.tiptapComplex {
+    display: block;
+    width: 100%;
+    min-height: 198px;
+    margin: 0;
+}
+
+@media (max-width: 768px) {
+    textarea.tiptapComplex {
+        min-height: 226px;
+    }
+}
+
+@media (max-width: 480px) {
+    textarea.tiptapComplex {
+        min-height: 254px;
+    }
+}
+
 /* Fix interactivity in modals */
 .nyroModalCont .tiptap-wrapper,
 .modal .tiptap-wrapper {
@@ -156,13 +177,19 @@
 
 /* Links */
 .tiptap-editor .ProseMirror a {
-    color: var(--primary-color, #5a67d8);
+    color: var(--color-text-link);
     text-decoration: underline;
     cursor: pointer;
 }
 
 .tiptap-editor .ProseMirror a:hover {
-    color: var(--primary-color-dark, #4c51bf);
+    color: var(--primary-font-color);
+}
+
+/* A mention is a link too, and the rules above outrank its own (.tiptap-mention, below). */
+.tiptap-editor .ProseMirror a.tiptap-mention {
+    color: var(--accent1-text);
+    text-decoration: none;
 }
 
 /* Bold, Italic, etc. */
@@ -402,7 +429,7 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
     border-left: 4px solid var(--primary-color, #5a67d8);
     padding-left: 1em;
     margin: 1em 0;
-    color: var(--muted-text-color, #666);
+    color: var(--color-text-muted);
     font-style: italic;
 }
 
@@ -574,7 +601,7 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
 }
 
 .tiptap-wrapper.tiptap-source-active .tiptap-toolbar__button[data-command="sourceCode"] {
-    color: var(--primary-color, #5a67d8);
+    color: var(--accent1-text);
     background: var(--primary-color-10, rgba(90, 103, 216, 0.1));
 }
 
@@ -752,12 +779,12 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
 
 .tiptap-toolbar__button.is-active {
     background: rgba(var(--primary-color-rgb, 90, 103, 216), 0.12);
-    color: var(--primary-color, #5a67d8);
+    color: var(--accent1-text);
 }
 
 .tiptap-toolbar__button.is-active:hover {
     background: rgba(var(--primary-color-rgb, 90, 103, 216), 0.18);
-    color: var(--primary-color, #5a67d8);
+    color: var(--accent1-text);
 }
 
 .tiptap-toolbar__button.is-disabled {
@@ -922,7 +949,7 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
     height: 32px;
     background: var(--element-bg, #fff);
     border-radius: var(--element-radius, 6px);
-    color: var(--primary-color, #5a67d8);
+    color: var(--accent1-text);
     flex-shrink: 0;
     transition: all 0.15s ease;
 }
@@ -1047,7 +1074,7 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
     padding: 2px 6px;
     margin: 0 1px;
     background: rgba(var(--primary-color-rgb, 90, 103, 216), 0.12);
-    color: var(--primary-color, #5a67d8);
+    color: var(--accent1-text);
     border-radius: 4px;
     font-weight: 500;
     font-size: 0.95em;
@@ -1393,7 +1420,7 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
     background: rgba(var(--primary-color-rgb, 90, 103, 216), 0.1);
     border-radius: 4px;
     font-size: var(--base-font-size, 14px);
-    color: var(--primary-color, #5a67d8);
+    color: var(--accent1-text);
 }
 
 .tiptap-ai-placeholder__icon {
@@ -2160,7 +2187,7 @@ div[id^="comments-"] > div > .clearall {
 }
 
 .commentLinks a:hover {
-    color: var(--primary-color, #5a67d8);
+    color: var(--accent1-text);
 }
 
 .comment-reactions {
@@ -2222,7 +2249,7 @@ div[id^="comments-"] > div > .clearall {
 }
 
 .reaction-btn.active .reaction-count {
-    color: var(--primary-color, #5a67d8);
+    color: var(--accent1-text);
 }
 
 .add-reaction-btn {
@@ -2244,7 +2271,7 @@ div[id^="comments-"] > div > .clearall {
     background: var(--kanban-card-bg, #f1f5f9);
     border-color: var(--primary-color, #5a67d8);
     border-style: solid;
-    color: var(--primary-color, #5a67d8);
+    color: var(--accent1-text);
 }
 
 .add-reaction-btn i {
@@ -3351,7 +3378,7 @@ div[id^="comments-"] > div > .clearall {
     align-items: center;
     gap: 6px;
     padding: 4px 8px;
-    color: var(--primary-color, #5a67d8);
+    color: var(--accent1-text);
     text-decoration: none;
     font-size: var(--base-font-size);
     border-radius: 4px;
@@ -3612,7 +3639,7 @@ div[id^="comments-"] > div > .clearall {
 
 .tiptap-more-menu__item.is-active {
     background: var(--dropdown-link-hover-bg, rgba(245, 245, 245, 1));
-    color: var(--primary-color, #5a67d8);
+    color: var(--accent1-text);
 }
 
 .tiptap-more-menu__icon {

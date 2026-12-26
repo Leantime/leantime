@@ -17,7 +17,7 @@ use Unit\TestCase;
  * range reads, strict dates, visibility (hidden or deleted to-dos never leak), and that the
  * to-do itself is never written to.
  */
-class OneThingTest extends TestCase
+final class OneThingTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -95,10 +95,10 @@ class OneThingTest extends TestCase
     {
         $ticketRepository = $this->make(TicketRepository::class, [
             'getTicket' => fn ($id) => $this->tickets[(int) $id] ?? false,
-            'patchTicket' => function () {
+            'patchTicket' => function (): void {
                 throw new \RuntimeException('one thing must not change the to-do');
             },
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('one thing must not change the to-do');
             },
         ]);

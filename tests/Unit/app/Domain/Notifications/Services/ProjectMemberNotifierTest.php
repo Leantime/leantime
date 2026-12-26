@@ -19,7 +19,7 @@ use Unit\TestCase;
  * email on, push when they kept push on. Adding yourself, no signed-in actor, deactivated or
  * invited people and unreadable projects send nothing; a bulk add pushes at most three times.
  */
-class ProjectMemberNotifierTest extends TestCase
+final class ProjectMemberNotifierTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -80,14 +80,14 @@ class ProjectMemberNotifierTest extends TestCase
                 },
             ]),
             $this->make(QueueRepository::class, [
-                'queueMessageToUsers' => function (array $recipients, string $message, string $subject = '', int $projectId = 0, ?string $module = null, ?int $moduleId = null, ?array $summary = null) {
+                'queueMessageToUsers' => function (array $recipients, string $message, string $subject = '', int $projectId = 0, ?string $module = null, ?int $moduleId = null, ?array $summary = null): void {
                     $this->emails[] = compact('recipients', 'message', 'subject', 'projectId', 'module', 'moduleId', 'summary');
                 },
             ]),
             $this->make(SettingRepository::class, ['getSetting' => fn ($key, $default = false) => $settings[$key] ?? $default]),
             $this->make(LanguageCore::class, ['__' => fn ($key) => self::STRINGS[$key] ?? $key]),
             $this->make(Push::class, [
-                'send' => function (array $userIds, string $title, string $body, array $data = []) {
+                'send' => function (array $userIds, string $title, string $body, array $data = []): void {
                     $this->pushes[] = compact('userIds', 'title', 'body', 'data');
                 },
             ]),
@@ -199,12 +199,12 @@ class ProjectMemberNotifierTest extends TestCase
 
                 return true;
             }]),
-            $this->make(QueueRepository::class, ['queueMessageToUsers' => function (...$args) {
+            $this->make(QueueRepository::class, ['queueMessageToUsers' => function (...$args): void {
                 $this->emails[] = $args;
             }]),
             $this->make(SettingRepository::class, ['getSetting' => fn ($key, $default = false) => $default]),
             $this->make(LanguageCore::class, ['__' => fn ($key) => self::STRINGS[$key] ?? $key]),
-            $this->make(Push::class, ['send' => function () {
+            $this->make(Push::class, ['send' => function (): void {
                 throw new \RuntimeException('FCM down');
             }]),
             $this->make(TrustedAppUrl::class, ['rebase' => fn (string $url) => $url]),

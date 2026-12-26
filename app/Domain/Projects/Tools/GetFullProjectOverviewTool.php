@@ -31,8 +31,8 @@ class GetFullProjectOverviewTool extends Tool
 
     public function __construct(
         private Projects $projectService,
-        private Comments $commentsService,
-        private Tickets $ticketsService,
+        private readonly Comments $commentsService,
+        private readonly Tickets $ticketsService,
     ) {}
 
     /**

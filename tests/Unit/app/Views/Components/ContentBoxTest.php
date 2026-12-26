@@ -16,7 +16,7 @@ use Unit\TestCase;
  * sidebars it must stay the plain box (every .maincontentinner style depends on that); with them it
  * renders grey sidebars and resize handles, starting at the user's saved width (clamped).
  */
-class ContentBoxTest extends TestCase
+final class ContentBoxTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string
@@ -48,7 +48,7 @@ class ContentBoxTest extends TestCase
     private function savedStates(array $states): void
     {
         $db = new \Illuminate\Database\SQLiteConnection(new \PDO('sqlite::memory:'));
-        $db->getSchemaBuilder()->create('zp_settings', function ($table) {
+        $db->getSchemaBuilder()->create('zp_settings', function ($table): void {
             $table->string('key', 175)->primary();
             $table->text('value')->nullable();
         });

@@ -17,7 +17,7 @@ use Unit\TestCase;
  * thin-controller refactor (getNewSprint, deleteSprint, and the
  * required-date validation now living in addSprint/editSprint).
  */
-class SprintsServiceTest extends TestCase
+final class SprintsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -54,7 +54,7 @@ class SprintsServiceTest extends TestCase
         $repo = $this->make(SprintRepository::class, [
             // deleteSprint now loads the sprint to authorize delete against its project.
             'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 42, 'projectId' => 9]),
-            'delSprint' => function ($id) use (&$deletedId) {
+            'delSprint' => function ($id) use (&$deletedId): void {
                 $deletedId = $id;
             },
         ]);
@@ -157,7 +157,7 @@ class SprintsServiceTest extends TestCase
         session(['currentProject' => 9]);
 
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
-            'addSprint' => function () {
+            'addSprint' => function (): void {
                 throw new \RuntimeException('add must not be reached when denied');
             },
         ]));
@@ -239,7 +239,7 @@ class SprintsServiceTest extends TestCase
     public function test_get_all_sprints_is_empty_for_a_project_the_caller_cannot_view(): void
     {
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
-            'getAllSprints' => function () {
+            'getAllSprints' => function (): void {
                 throw new \RuntimeException('must not list sprints of a project the caller cannot view');
             },
         ]));
@@ -257,7 +257,7 @@ class SprintsServiceTest extends TestCase
                 'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 7, 'projectId' => 4]),
             ]),
             reportRepo: $this->make(ReportRepository::class, [
-                'getSprintReport' => function () {
+                'getSprintReport' => function (): void {
                     throw new \RuntimeException('report data must not load before authorization');
                 },
             ]),

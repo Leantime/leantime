@@ -29,7 +29,7 @@ use Unit\TestCase;
  * Tickets::editStatusLabel(): shows, hides or moves one status of one project, under the status
  * lock, and keeps Archived last.
  */
-class EditStatusLabelTest extends TestCase
+final class EditStatusLabelTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -59,7 +59,7 @@ class EditStatusLabelTest extends TestCase
             $this->dispatcherSnapshot[$prop] = $reflection->getProperty($prop)->getValue();
         }
 
-        EventDispatcher::add_event_listener(StatusLabelsUpdated::class, function (StatusLabelsUpdated $event) {
+        EventDispatcher::add_event_listener(StatusLabelsUpdated::class, function (StatusLabelsUpdated $event): void {
             $this->updated[] = $event->projectId;
         });
     }
@@ -288,7 +288,7 @@ class EditStatusLabelTest extends TestCase
     {
         $checked = [];
         $permissions = $this->make(PermissionService::class, [
-            'authorize' => function ($permission, $projectId = null) use (&$checked) {
+            'authorize' => function ($permission, $projectId = null) use (&$checked): void {
                 $checked[] = [$permission, $projectId];
                 if ($permission === ProjectsPermissions::VIEW) {
                     throw new AuthorizationException;

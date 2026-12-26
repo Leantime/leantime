@@ -6,6 +6,7 @@ namespace Leantime\Domain\Blueprints\Controllers;
 
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Language;
 use Leantime\Core\UI\Template;
@@ -33,9 +34,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EditCanvasItem
 {
-    private string $canvasSlug;
+    private readonly string $canvasSlug;
 
-    private ?CanvasTemplate $template;
+    private readonly ?CanvasTemplate $template;
 
     /**
      * __construct - resolve dependencies and the canvas template for the requested slug.
@@ -50,13 +51,13 @@ class EditCanvasItem
      * @param  TemplateRegistry  $templateRegistry  Canvas template registry
      */
     public function __construct(
-        private IncomingRequest $request,
+        private readonly IncomingRequest $request,
         private Template $tpl,
         private Language $language,
-        private TicketService $ticketService,
+        private readonly TicketService $ticketService,
         private ProjectService $projectService,
-        private CommentRepository $commentsRepo,
-        private BlueprintsService $blueprintsService,
+        private readonly CommentRepository $commentsRepo,
+        private readonly BlueprintsService $blueprintsService,
         TemplateRegistry $templateRegistry,
     ) {
         $this->canvasSlug = strip_tags((string) ($request->route('canvasSlug') ?? ''));
@@ -209,9 +210,12 @@ class EditCanvasItem
         if (isset($data['changeItem'])) {
             if (isset($data['itemId']) && ! empty($data['itemId'])) {
                 if (isset($data['description']) && ! empty($data['description'])) {
+                    // A form value is text, and this file is strict about types.
+                    $itemId = (int) $data['itemId'];
+
                     // An existing item stays on its own board and project, whatever board the
                     // session has open (the dialog can be reached from another project's link).
-                    $existingItem = $this->blueprintsService->getCanvasItem((int) $data['itemId'], $canvasType);
+                    $existingItem = $this->blueprintsService->getCanvasItem($itemId, $canvasType);
                     if (! $existingItem) {
                         return $this->tpl->displayPartial('errors.error404');
                     }
@@ -233,6 +237,7 @@ class EditCanvasItem
                         'id' => $data['itemId'],
                     ];
 
+                    $milestoneError = null;
                     if (isset($data['newMilestone']) && $data['newMilestone'] != '') {
                         $data['headline'] = $data['newMilestone'];
                         $data['tags'] = '#ccc';
@@ -240,7 +245,13 @@ class EditCanvasItem
                         $data['editTo'] = dtHelper()->userNow()->addDays(7)->formatDateForUser();
                         $data['dependentMilestone'] = '';
                         $data['projectId'] = (int) $existingItem['projectId'];
-                        $id = $this->ticketService->quickAddMilestone($data);
+                        // Refused in a strategy or program (#4015): the item still saves, and the error is shown.
+                        try {
+                            $id = $this->ticketService->quickAddMilestone($data);
+                        } catch (ValidationException $e) {
+                            $id = false;
+                            $milestoneError = $e->getMessage();
+                        }
 
                         if ($id !== false) {
                             $canvasItem['milestoneId'] = $id;
@@ -254,14 +265,14 @@ class EditCanvasItem
                     // the payload's canvasId can't relocate the item across projects.
                     $this->blueprintsService->updateCanvasItem($canvasItem, $canvasType);
 
-                    $comments = $this->commentsRepo->getComments($commentModule, $data['itemId']);
+                    $comments = $this->commentsRepo->getComments($commentModule, $itemId);
                     $this->tpl->assign('numComments', $this->commentsRepo->countComments(
                         $commentModule,
-                        $data['itemId']
+                        $itemId
                     ));
                     $this->tpl->assign('comments', $comments);
 
-                    $this->tpl->setNotification($this->language->__('notifications.canvas_item_updates'), 'success');
+                    $this->tpl->setNotification($milestoneError ?? $this->language->__('notifications.canvas_item_updates'), $milestoneError === null ? 'success' : 'error');
 
                     $subject = $this->language->__('email_notifications.canvas_board_edited');
                     $actualLink = BASE_URL.$basePath.'#/editCanvasItem/'.(int) $data['itemId'];
@@ -386,6 +397,13 @@ class EditCanvasItem
             ];
 
             $commentId = $this->commentsRepo->addComment($values, $commentModule);
+            // false = the parent vanished underneath this reply: nothing was stored.
+            if ($commentId === false) {
+                $this->tpl->setNotification($this->language->__('notifications.comment_create_error'), 'error');
+
+                return Frontcontroller::redirect(BASE_URL.$basePath.'/editCanvasItem/'.$itemId);
+            }
+
             $this->tpl->setNotification($this->language->__('notifications.comment_create_success'), 'success');
             $values['id'] = $commentId;
 

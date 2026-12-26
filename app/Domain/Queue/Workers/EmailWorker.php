@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Queue\Workers;
 
 use Leantime\Core\Mailer;
+use Leantime\Domain\Notifications\Models\EmailFrequency;
 use Leantime\Domain\Notifications\Repositories\Notifications as NotificationsRepository;
 use Leantime\Domain\Notifications\Services\EmailDigest;
 use Leantime\Domain\Queue\Repositories\Queue;
@@ -46,10 +47,10 @@ class EmailWorker
     public function __construct(
         private Users $userRepo,
         private Setting $settingsRepo,
-        private Mailer $mailer,
-        private Queue $queue,
-        private NotificationsRepository $notifications,
-        private EmailDigest $digest,
+        private readonly Mailer $mailer,
+        private readonly Queue $queue,
+        private readonly NotificationsRepository $notifications,
+        private readonly EmailDigest $digest,
     ) {}
 
     /**
@@ -140,8 +141,8 @@ class EmailWorker
      */
     public function frequencyFor(int $userId): int
     {
-        $own = (int) $this->settingsRepo->getSetting('usersettings.'.$userId.'.messageFrequency');
-        $company = (int) $this->settingsRepo->getSetting('companysettings.messageFrequency');
+        $own = EmailFrequency::seconds($this->settingsRepo->getSetting('usersettings.'.$userId.'.messageFrequency'));
+        $company = EmailFrequency::seconds($this->settingsRepo->getSetting('companysettings.messageFrequency'));
 
         if ($own > 0 && $company > 0) {
             return max($own, $company);

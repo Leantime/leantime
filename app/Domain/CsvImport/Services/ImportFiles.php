@@ -23,7 +23,7 @@ class ImportFiles
     /** Hours an import file is kept. */
     public const KEEP_HOURS = 24;
 
-    private ImportStorage $storage;
+    private readonly ImportStorage $storage;
 
     public function __construct(?ImportStorage $storage = null)
     {
@@ -103,7 +103,7 @@ class ImportFiles
 
         try {
             $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException $e) {
+        } catch (\JsonException) {
             Log::warning('Unreadable import table '.$id);
 
             return null;

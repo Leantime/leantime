@@ -24,7 +24,7 @@ use Unit\TestCase;
  *
  * Faked connection and an in-memory cache — no DB, no cache store.
  */
-class SettingRepositoryTest extends TestCase
+final class SettingRepositoryTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
@@ -91,7 +91,7 @@ class SettingRepositoryTest extends TestCase
         {
             private string $key = '';
 
-            public function __construct(private object $database) {}
+            public function __construct(private readonly object $database) {}
 
             public function where(string $column, mixed $value): static
             {
@@ -105,7 +105,7 @@ class SettingRepositoryTest extends TestCase
 
             public function whereIn(string $column, array $values): static
             {
-                $this->keys = array_map('strval', $values);
+                $this->keys = array_map(strval(...), $values);
 
                 return $this;
             }
@@ -231,7 +231,7 @@ class SettingRepositoryTest extends TestCase
             $thrown = $e;
         }
 
-        $this->assertNotNull($thrown, 'saveSetting() must let the database exception reach the caller');
+        $this->assertInstanceOf(PDOException::class, $thrown, 'saveSetting() must let the database exception reach the caller');
         $this->assertNotSame('new', $this->cache->entries[self::KEY] ?? null);
     }
 

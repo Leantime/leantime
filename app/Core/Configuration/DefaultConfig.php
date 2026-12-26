@@ -44,7 +44,7 @@ class DefaultConfig
     public string $appDir = '';
 
     /**
-     * @var bool Send anonymous data <a href='https://docs.leantime.io/#/using-leantime/company-settings?id=telemetry' target='_blank'>More Info</a>.
+     * @var bool Send anonymous data <a href='https://docs.leantime.io/using-leantime/company-settings/#telemetry' target='_blank'>More Info</a>.
      *           No personally identifiable data will be sent and it will be impossible for us to track individual users.
      */
     public bool $allowTelemetry = true;
@@ -390,6 +390,13 @@ class DefaultConfig
      * @var string Comma separated list of plugins that will always be loaded
      */
     public string $plugins = '';
+
+    /**
+     * @var bool Whether the plugin folder (app/Plugins) is read-only for this install. For servers where
+     *           several installs share one: plugins can be turned on and off, but not installed, updated
+     *           or deleted, neither on the page nor over the API nor with the commands.
+     */
+    public bool $pluginsReadOnly = false;
 
     /**
      * @var string The Url of the Marketplace

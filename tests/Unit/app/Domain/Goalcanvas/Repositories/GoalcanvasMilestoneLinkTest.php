@@ -22,7 +22,7 @@ use Unit\TestCase;
  *
  * Faked connection, no DB — the fakes model each table's terminal calls.
  */
-class GoalcanvasMilestoneLinkTest extends TestCase
+final class GoalcanvasMilestoneLinkTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
@@ -58,12 +58,12 @@ class GoalcanvasMilestoneLinkTest extends TestCase
             return new class($table, $goalProjectId, $milestoneRow, $edgeExists, $edgeDeleteCount, $columnUpdateCount, $inserted, $updates)
             {
                 public function __construct(
-                    private string $table,
-                    private ?int $goalProjectId,
-                    private ?object $milestoneRow,
-                    private bool $edgeExists,
-                    private int $edgeDeleteCount,
-                    private int $columnUpdateCount,
+                    private readonly string $table,
+                    private readonly ?int $goalProjectId,
+                    private readonly ?object $milestoneRow,
+                    private readonly bool $edgeExists,
+                    private readonly int $edgeDeleteCount,
+                    private readonly int $columnUpdateCount,
                     array &$inserted,
                     array &$updates
                 ) {
@@ -154,7 +154,6 @@ class GoalcanvasMilestoneLinkTest extends TestCase
 
         $repo = (new \ReflectionClass(Goalcanvas::class))->newInstanceWithoutConstructor();
         $prop = new \ReflectionProperty(Goalcanvas::class, 'dbConnection');
-        $prop->setAccessible(true);
         $prop->setValue($repo, $conn);
 
         return $repo;

@@ -31,7 +31,7 @@ namespace Unit\app\Core\Support {
      * Hostnames are answered by a fake resolver (see the namespaced dns_get_record above), so
      * nothing here depends on live DNS or the network.
      */
-    class OutboundUrlGuardTest extends TestCase
+    final class OutboundUrlGuardTest extends TestCase
     {
         /**
          * Hostnames the fake resolver was asked about, in order.
@@ -286,7 +286,7 @@ namespace Unit\app\Core\Support {
         {
             $logged = [];
             foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'] as $level) {
-                Log::shouldReceive($level)->andReturnUsing(function ($message, $context = []) use (&$logged) {
+                Log::shouldReceive($level)->andReturnUsing(function ($message, $context = []) use (&$logged): void {
                     $logged[] = $message.' '.json_encode($context, JSON_UNESCAPED_SLASHES);
                 });
             }

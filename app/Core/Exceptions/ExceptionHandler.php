@@ -99,8 +99,6 @@ class ExceptionHandler implements ExceptionHandlerContract
 
     /**
      * Create a new exception handler instance.
-     *
-     * @return void
      */
     public function __construct(Application $container)
     {
@@ -116,7 +114,7 @@ class ExceptionHandler implements ExceptionHandlerContract
      */
     public function register()
     {
-        $this->reportable(function (Throwable $e) {
+        $this->reportable(function (Throwable $e): void {
             Integration::captureUnhandledException($e);
         });
     }
@@ -132,7 +130,7 @@ class ExceptionHandler implements ExceptionHandlerContract
             $reportUsing = Closure::fromCallable($reportUsing);
         }
 
-        return tap(new ReportableHandler($reportUsing), function ($callback) {
+        return tap(new ReportableHandler($reportUsing), function ($callback): void {
             $this->reportCallbacks[] = $callback;
         });
     }
@@ -239,7 +237,7 @@ class ExceptionHandler implements ExceptionHandlerContract
 
         try {
             $logger = app(LoggerInterface::class);
-        } catch (Exception $ex) {
+        } catch (Exception) {
             throw $e; // throw the original exception
         }
 
@@ -444,7 +442,7 @@ class ExceptionHandler implements ExceptionHandlerContract
      */
     protected function renderExceptionWithWhoops(Throwable $e)
     {
-        return tap(new Whoops, function ($whoops) {
+        return tap(new Whoops, function ($whoops): void {
             $whoops->appendHandler($this->whoopsHandler());
 
             $whoops->writeToOutput(false);
@@ -462,7 +460,7 @@ class ExceptionHandler implements ExceptionHandlerContract
     {
         try {
             return app(HandlerInterface::class);
-        } catch (BindingResolutionException $e) {
+        } catch (BindingResolutionException) {
             return (new WhoopsHandler)->forDebug();
         }
     }

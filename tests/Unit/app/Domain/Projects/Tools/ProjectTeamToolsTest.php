@@ -14,7 +14,7 @@ use Unit\TestCase;
  * MCP tools call services directly (no RPC permission gate), so the team tools check
  * projects.edit themselves and refuse a project the caller cannot view.
  */
-class ProjectTeamToolsTest extends TestCase
+final class ProjectTeamToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -40,10 +40,10 @@ class ProjectTeamToolsTest extends TestCase
     public function test_both_tools_refuse_without_permission(): void
     {
         $projects = $this->make(Projects::class, [
-            'addUserToProject' => function () {
+            'addUserToProject' => function (): void {
                 throw new \RuntimeException('must not change the team');
             },
-            'removeUserFromProject' => function () {
+            'removeUserFromProject' => function (): void {
                 throw new \RuntimeException('must not change the team');
             },
         ]);
@@ -102,7 +102,7 @@ class ProjectTeamToolsTest extends TestCase
     {
         $projects = $this->make(Projects::class, [
             'getProject' => fn () => ['id' => 9],
-            'addUserToProject' => function () {
+            'addUserToProject' => function (): void {
                 throw new \RuntimeException('must not change the team');
             },
         ]);

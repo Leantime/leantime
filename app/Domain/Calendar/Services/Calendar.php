@@ -50,15 +50,15 @@ class Calendar extends BaseService
      */
     public const SHOW_PLANNED_DAYS_SETTING = 'calendar.showPlannedDays';
 
-    private CalendarRepository $calendarRepo;
+    private readonly CalendarRepository $calendarRepo;
 
     private LanguageCore $language;
 
     private Setting $settingsRepo;
 
-    private Environment $config;
+    private readonly Environment $config;
 
-    private OutboundHttpClient $outboundHttpClient;
+    private readonly OutboundHttpClient $outboundHttpClient;
 
     public function __construct(
         CalendarRepository $calendarRepo,
@@ -141,7 +141,7 @@ class Calendar extends BaseService
      * @param  int  $eventId  Id of event to be checked
      * @return bool true when allowed, false otherwise
      */
-    private function userIsAllowedToUpdate($eventId): bool
+    private function userIsAllowedToUpdate(int $eventId): bool
     {
         if ($this->can(CalendarPermissions::MANAGE)) {
             return true;
@@ -174,7 +174,7 @@ class Calendar extends BaseService
                     $values['dateFrom'],
                     $timeFrom
                 )->formatDateTimeForDb();
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 // Silent exception handling
             }
         }
@@ -186,7 +186,7 @@ class Calendar extends BaseService
                     $values['dateTo'],
                     $timeTo
                 )->formatDateTimeForDb();
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 // Silent exception handling
             }
         }
@@ -246,7 +246,7 @@ class Calendar extends BaseService
     #[RequiresPermission(CalendarPermissions::EDIT)]
     public function editEvent(array $values): bool
     {
-        if (isset($values['id']) === true) {
+        if (isset($values['id'])) {
             $id = $values['id'];
 
             $row = $this->calendarRepo->getEvent($id);
@@ -271,7 +271,7 @@ class Calendar extends BaseService
                         $values['dateFrom'],
                         $timeFrom
                     )->formatDateTimeForDb();
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     // Silent exception handling
                 }
             }
@@ -283,7 +283,7 @@ class Calendar extends BaseService
                         $values['dateTo'],
                         $timeTo
                     )->formatDateTimeForDb();
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     // Silent exception handling
                 }
             }
@@ -702,7 +702,7 @@ class Calendar extends BaseService
                 try {
                     $eventStart = dtHelper()->parseDbDateTime($value['dateFrom'] ?? '');
                     $eventEnd = dtHelper()->parseDbDateTime($value['dateTo'] ?? '');
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     // Invalid stored date — skip this event rather than
                     // killing the feed. SQL audit + cleanup of zero-date
                     // rows is a separate operations task.
@@ -737,11 +737,9 @@ class Calendar extends BaseService
             $statusLabelsArray = [];
 
             foreach ($tickets as $ticket) {
-                if (! isset($statusLabelsArray[$ticket['projectId']])) {
-                    $statusLabelsArray[$ticket['projectId']] = $ticketService->getStatusLabels(
-                        $ticket['projectId']
-                    );
-                }
+                $statusLabelsArray[$ticket['projectId']] ??= $ticketService->getStatusLabels(
+                    $ticket['projectId']
+                );
 
                 if (isset($statusLabelsArray[$ticket['projectId']][$ticket['status']])) {
                     $statusName = $statusLabelsArray[$ticket['projectId']][$ticket['status']]['name'];
@@ -1196,7 +1194,7 @@ class Calendar extends BaseService
     {
         $cacheKey = 'calendar.external.'.session('userdata.id');
         $cached = Cache::get($cacheKey);
-        if (is_array($cached) && ! empty($cached)) {
+        if (is_array($cached) && $cached !== []) {
             return $cached;
         }
 

@@ -23,7 +23,7 @@ use Unit\TestCase;
  *    closing the old manager-global cross-project bypass
  *  - getFileForUser authorizes the SESSION user, never the spoofable $userId argument
  */
-class FilesServiceTest extends TestCase
+final class FilesServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -980,7 +980,7 @@ class FilesServiceTest extends TestCase
     {
         /** @var Files $service */
         $service = $this->make(Files::class, [
-            'upload' => function () {
+            'upload' => function (): void {
                 throw new AuthorizationException;
             },
         ]);

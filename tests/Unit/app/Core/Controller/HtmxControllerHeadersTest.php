@@ -13,7 +13,7 @@ use Unit\TestCase;
  * Headers queued during an htmx action (HX-Trigger events, notifications) reach the browser
  * even when the action builds its own Response instead of rendering the controller's view.
  */
-class HtmxControllerHeadersTest extends TestCase
+final class HtmxControllerHeadersTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -95,7 +95,7 @@ class HtmxControllerHeadersTest extends TestCase
      */
     private function templateWithQueuedEvents(array $events): Template
     {
-        $headers = empty($events) ? [] : ['HX-Trigger' => $events];
+        $headers = $events === [] ? [] : ['HX-Trigger' => $events];
 
         return $this->make(Template::class, ['headers' => $headers]);
     }

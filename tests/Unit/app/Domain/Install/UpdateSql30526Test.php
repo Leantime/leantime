@@ -19,7 +19,7 @@ use Unit\TestCase;
  * first, then orphans) and one chunked whereIn-delete on the plain table; the
  * fake serves them in that order.
  */
-class UpdateSql30526Test extends TestCase
+final class UpdateSql30526Test extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
@@ -47,7 +47,7 @@ class UpdateSql30526Test extends TestCase
                 {
                     private array $whereInIds = [];
 
-                    public function __construct(private \ArrayObject $pluckQueue, private array &$deleted) {}
+                    public function __construct(private readonly \ArrayObject $pluckQueue, private array &$deleted) {}
 
                     public function join(...$a): static
                     {
@@ -99,7 +99,6 @@ class UpdateSql30526Test extends TestCase
 
         $install = (new \ReflectionClass(Install::class))->newInstanceWithoutConstructor();
         $prop = new \ReflectionProperty(Install::class, 'connection');
-        $prop->setAccessible(true);
         $prop->setValue($install, $conn);
 
         return ['result' => $install->update_sql_30526(), 'deleted' => $deleted];

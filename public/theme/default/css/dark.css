@@ -139,7 +139,7 @@
     --dark-red-text-color:#fff;
 
     --red: #F76C5E;
-    --color-text-danger: var(--red);
+    --color-text-danger: var(--color-text-red);
     --red-text-color: #000;
 
     --green: #32965D;
@@ -175,22 +175,32 @@
     --dark-grey: #707070;
     --dark-grey-text-color: #fff;
 
+    /* The label colours as words on the page or a card (a group title, a column count, an outline
+       button). A colour that is too dark to read as text here gets a lighter shade of the same
+       hue (4.5:1 or more on #334155, the lightest dark surface); the others are the colour itself.
+       On a fill, text uses the matching *-text-color above. */
+    --color-text-dark-red: #fca5a5;
+    --color-text-red: #ff8a80;
+    --color-text-green: #6fcf93;
+    --color-text-dark-green: #8bc89f;
+    --color-text-yellow: var(--yellow);
+    --color-text-blue: #6bbeff;
+    --color-text-dark-blue: #83bef2;
+    --color-text-darker-blue: #9ebbd6;
+    --color-text-purple: #f196c4;
+    --color-text-pink: #ff85bd;
+    --color-text-brown: #dda6af;
+    --color-text-grey: var(--grey);
+    --color-text-dark-grey: #b7b7b7;
+
+    /* Green for a small shape that is the only sign of a status or priority: the fill is enough here (3.9:1). */
+    --color-shape-green: var(--green);
+
     --fc-page-bg-color: var(--secondary-background);
     --fc-border-color: var(--main-border-color);
 
     --transparencyLayer: rgba(15, 23, 42, 1);
 
-    /* Priority Colors (Dark Mode) */
-    --priority-critical: #ef4444;      /* Red-500 */
-    --priority-critical-bg: #7f1d1d;   /* Red-900 */
-    --priority-high: #f97316;          /* Orange-500 */
-    --priority-high-bg: #7c2d12;       /* Orange-900 */
-    --priority-medium: #facc15;        /* Yellow-400 */
-    --priority-medium-bg: #713f12;     /* Yellow-900 */
-    --priority-low: #22c55e;           /* Green-500 */
-    --priority-low-bg: #14532d;        /* Green-900 */
-    --priority-lowest: #9ca3af;        /* Gray-400 */
-    --priority-lowest-bg: #1f2937;     /* Gray-800 */
 
     /* Swimlane Header Design Tokens (Dark Mode) */
     --swimlane-header-bg: var(--layered-background);
@@ -205,11 +215,6 @@
     --progress-bar-height: 4px;
     --progress-bar-bg: var(--main-border-color);
     --progress-bar-radius: 2px;
-
-    /* Status Colors for Progress Bars (Dark Mode) */
-    --status-new-color: #3b82f6;          /* Blue-500 */
-    --status-in-progress-color: #f59e0b;  /* Amber-500 */
-    --status-done-color: #10b981;         /* Emerald-500 */
 
     /* Feedback Colors (Dark Mode) */
     /* Strongest text end (black on light, white on dark): tinted text mixes its tone toward it to stay readable. */
@@ -453,19 +458,6 @@ body .btn.btn-outline {
     color: var(--accent1-text);
 }
 
-/* A board column's count is written in its status colour. Dark statuses (dark blue, purple,
-   brown, dark red) don't read on the dark surfaces, so the count gets the same lighter text
-   version of its colour as links do. */
-[class*="title-border-"] .count {
-    color: color-mix(in srgb, var(--status-color) 30%, #f1f5f9);
-}
-
-@supports (color: oklch(from red l c h)) {
-    [class*="title-border-"] .count {
-        color: oklch(from var(--status-color) max(l, 0.78) min(c, 0.17) h);
-    }
-}
-
 /* Old-style message boxes (.alert) were white with grey text. Some plugins still use them. */
 .alert {
     background-color: var(--secondary-background);
@@ -494,6 +486,16 @@ body .btn.btn-outline {
 .overlay,
 .row .regLeft:before {
     background: rgba(0,0,0, 0.6);
+}
+
+/* The top bar paints the page's backdrop itself (structure.css), so it needs the same dark layer
+   the .overlay puts over the gradient, and the texture at the same opacity as .rightpanel::before. */
+.mainwrapper .header {
+    background-image: linear-gradient(rgba(0,0,0, 0.6), rgba(0,0,0, 0.6)), var(--header-gradient);
+}
+
+.mainwrapper .header::before {
+    opacity:0.9;
 }
 
 .mainwrapper.menuopen .header {
@@ -532,7 +534,7 @@ body .chzn-container-active .chzn-single-with-drop {
     border-bottom: 7px solid var(--secondary-background);
 }
 
-.maincontentinner .table th, .maincontentinner .table.table-bordered th, .maincontentinner .table tr.dtrg-group td {
+.maincontentinner .table th, .maincontentinner .table.table-bordered th {
     border-color:var(--neutral);
 }
 
@@ -608,32 +610,11 @@ body .gantt .bar-label.big {
     fill: var(--primary-font-color);
 }
 
-body .fc-widget-header,
-body .fc-widget-content {
-    border-color:var(--neutral);
-}
-
-body .fc-content {
-    background:var(--col-content-bg);
-}
-
-body .fc-state-highlight {
-    background:var(--col-hover-bg);
-}
-
-body .fc-state-down,
-body .fc-state-active,
-body .fc-state-default,
-body  .fc-header .fc-button-prev,
-body .fc-header .fc-button-next,
-body .fc-header .fc-button-today
-{
+/* The calendar view menus (dashboard calendar widget, calendar view select)
+   still carry this old FullCalendar class, so this rule still colours them. */
+body .fc-state-default {
     background:var(--accent2);
     color:var(--accent2-color);
-}
-
-body .fc-state-active {
-    background:var(--accent2-hover);
 }
 
 body .modal {
@@ -695,7 +676,7 @@ body .ticketDropdown ul::after {
 }
 
 .ss-option:hover {
-    color: white;
+    color: var(--main-action-label-color, var(--main-action-color));
     background-color: var(--accent1) !important;
 }
 .popover-content,
@@ -871,4 +852,32 @@ input[type="time"]:focus-visible {
 /* Select caret in this theme's font color (see forms.css --select-caret). */
 :root {
     --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M10,30 L50,70 L90,30' fill='none' stroke='%23a3b0c3' stroke-width='18' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+/* Entry pages (login, sign-up, password reset, two-factor, install, update): the mobile app's
+   dark colours. Everything else in dark mode is unchanged. */
+body.loginpage {
+    --secondary-background: #0f172a;
+    --primary-background: #0f172a;
+    --main-bg: #0f172a;
+    --input-background: #1e293b;
+    --tab-background: #1e293b;
+    --col-hover-bg: #334155;
+    --neutral-background: #1e293b;
+    --color-surface-inset: #1e293b;
+    --main-border-color: #475569;
+    --main-border-color-hover: #64748b;
+    --primary-font-color: #f1f5f9;
+    --color-text-muted: #94a3b8;
+    --tab-color: #f1f5f9;
+    --main-menu-link-active-color: #f1f5f9;
+}
+
+body.loginpage .regRight a:not(.btn) {
+    color: #22d3ee;
+}
+
+/* No dark veil on the entry pages' gradient panel: the scheme's colours keep the white text readable. */
+body.loginpage .row .regLeft:before {
+    background: transparent;
 }

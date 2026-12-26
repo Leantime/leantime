@@ -14,7 +14,7 @@ use Unit\TestCase;
  * quickAddTicket() reports validation failures as an array; the bulk tool must count those as
  * failures instead of "success" with an array id.
  */
-class BulkAddTasksToolTest extends TestCase
+final class BulkAddTasksToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -179,6 +179,28 @@ class BulkAddTasksToolTest extends TestCase
             // Line breaks are kept by quickAddTicket() itself, for JSON-RPC callers too.
             $this->assertSame("Agenda:\n- budget\n- hiring", $params['description']);
         }
+    }
+
+    public function test_bulk_creation_passes_each_milestone_field_name_on(): void
+    {
+        $created = [];
+        $tickets = $this->make(Tickets::class, [
+            'quickAddTicket' => function ($params) use (&$created) {
+                $created[] = $params;
+
+                return 42;
+            },
+        ]);
+
+        (new BulkAddTasksTool($tickets))->handle(new Request(['tasks' => [
+            ['headline' => 'A', 'projectId' => 9, 'milestone' => 786],
+            ['headline' => 'B', 'projectId' => 9, 'milestoneId' => 12],
+            ['headline' => 'C', 'projectId' => 9, 'milestoneid' => 5],
+        ]]));
+
+        $this->assertSame(786, $created[0]['milestone']);
+        $this->assertSame(12, $created[1]['milestoneId']);
+        $this->assertSame(5, $created[2]['milestoneid']);
     }
 
     public function test_find_tasks_passes_tags_and_open_status_to_service(): void

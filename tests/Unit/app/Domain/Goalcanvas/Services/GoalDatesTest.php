@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Goal start and end dates sent to createGoal and patchGoalItem are in the person's timezone and
  * stored in UTC, and a plain day keeps its day in the person's timezone.
  */
-class GoalDatesTest extends TestCase
+final class GoalDatesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

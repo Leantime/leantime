@@ -25,7 +25,7 @@ class GetAllProjectsTool extends Tool
 {
     public function __construct(
         private Projects $projectService,
-        private Comments $commentsService,
+        private readonly Comments $commentsService,
     ) {}
 
     /**
@@ -70,7 +70,7 @@ class GetAllProjectsTool extends Tool
 
         $response = "## All Projects Overview\n";
 
-        if (empty($projects)) {
+        if ($projects === []) {
             return Response::text('No projects found.');
         }
 
@@ -110,7 +110,7 @@ class GetAllProjectsTool extends Tool
                         $result['ragStatus'] = 'Not set';
                         $result['lastUpdate'] = 'No updates available';
                     }
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     // Fallback to basic progress info if detailed fetch fails
                     $result['ragStatus'] = 'Unable to fetch';
                     $result['lastUpdate'] = 'Unable to fetch';

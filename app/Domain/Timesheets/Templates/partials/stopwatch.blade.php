@@ -9,11 +9,11 @@
 
     @if ($onTheClock !== false)
         <x-global::actions.dropdown variant="panel" as="li" menu-as="ul" class="timerHeadMenu" id="timerHeadMenu" hx-get="{{ BASE_URL }}/timesheets/stopwatch/get-status" hx-trigger="{{ $timerRefreshTrigger }}" hx-swap="outerHTML">
-            <x-slot:trigger>{!! sprintf(
+            <x-slot:trigger><span class="lt-timer-label">{!! sprintf(
                 __('text.timer_on_todo'),
                 $onTheClock['totalTime'],
                 e(mb_substr((string) $onTheClock['headline'], 0, 10))
-            ) !!}</x-slot:trigger>
+            ) !!}</span><span class="lt-timer-time" aria-hidden="true">{{ $onTheClock['totalTime'] }}</span></x-slot:trigger>
             <li>
                 <a href="#/tickets/showTicket/{{ $onTheClock['id'] }}">
                     {!! __('links.view_todo') !!}

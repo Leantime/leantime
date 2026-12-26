@@ -21,7 +21,7 @@ use Unit\TestCase;
  * another browser session must not dead-end: the login page resumes it, and the last step
  * never runs without the password it needs to log the person in.
  */
-class OnboardingResumeTest extends TestCase
+final class OnboardingResumeTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -120,7 +120,7 @@ class OnboardingResumeTest extends TestCase
     public function test_last_step_in_a_new_session_changes_nothing_instead_of_failing(): void
     {
         $userService = $this->make(UserService::class, [
-            'editUser' => function () {
+            'editUser' => function (): void {
                 $this->fail('the account must stay pending when nobody can be logged in');
             },
         ]);

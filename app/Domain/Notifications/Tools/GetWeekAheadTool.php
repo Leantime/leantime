@@ -24,7 +24,7 @@ class GetWeekAheadTool extends Tool
     use ToolErrors;
 
     public function __construct(
-        private Reminders $reminders,
+        private readonly Reminders $reminders,
     ) {}
 
     public function name(): string

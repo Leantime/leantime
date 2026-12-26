@@ -8,7 +8,7 @@ use Unit\TestCase;
 /**
  * The status report's Needs attention goal metrics use the same units as the goal board.
  */
-class NeedsAttentionRenderTest extends TestCase
+final class NeedsAttentionRenderTest extends TestCase
 {
     protected function setUp(): void
     {

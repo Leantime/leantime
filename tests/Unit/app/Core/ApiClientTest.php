@@ -5,7 +5,7 @@ namespace Test\Unit;
 use GuzzleHttp\HandlerStack;
 use Leantime\Core\Http\Client\ApiClient;
 
-class ApiClientTest extends \Unit\TestCase
+final class ApiClientTest extends \Unit\TestCase
 {
     public function test_o_auth2(): void
     {

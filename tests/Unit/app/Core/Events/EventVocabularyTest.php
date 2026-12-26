@@ -19,7 +19,7 @@ use Leantime\Core\Events\EventVerb;
  * LeantimeEvent or LeantimeFilter. Failing this test means a synonym crept in — use an
  * existing verb or (rarely) add one to EventVerb.
  */
-class EventVocabularyTest extends Unit
+final class EventVocabularyTest extends Unit
 {
     public function test_event_class_names_end_with_central_vocabulary_verb(): void
     {

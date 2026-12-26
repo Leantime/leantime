@@ -58,7 +58,7 @@ class KanbanViewSettings extends BaseService
     public const DEFAULT_SORT = 'manual';
 
     public function __construct(
-        private SettingService $settingService,
+        private readonly SettingService $settingService,
     ) {}
 
     /**
@@ -157,7 +157,7 @@ class KanbanViewSettings extends BaseService
      */
     public static function fieldsFromVisibleList(mixed $visibleFieldNames): array
     {
-        $visibleFieldNames = is_array($visibleFieldNames) ? array_map('strval', $visibleFieldNames) : [];
+        $visibleFieldNames = is_array($visibleFieldNames) ? array_map(strval(...), $visibleFieldNames) : [];
 
         $fields = [];
         foreach (array_keys(self::FIELD_DEFAULTS) as $fieldName) {

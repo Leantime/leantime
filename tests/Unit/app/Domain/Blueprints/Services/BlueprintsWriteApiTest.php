@@ -24,7 +24,7 @@ use Unit\TestCase;
  * against their board's type, all-or-nothing adds, and boards the caller can't see reading as
  * missing.
  */
-class BlueprintsWriteApiTest extends TestCase
+final class BlueprintsWriteApiTest extends TestCase
 {
     use Stub;
 
@@ -106,10 +106,10 @@ class BlueprintsWriteApiTest extends TestCase
 
                 return ($params['description'] ?? '') !== 'Same as stored';
             },
-            'touchCanvasItem' => function (int $id) {
+            'touchCanvasItem' => function (int $id): void {
                 $this->touched[] = $id;
             },
-            'delCanvasItem' => function (int $id) {
+            'delCanvasItem' => function (int $id): void {
                 $this->deleted[] = $id;
             },
         ]);
@@ -133,7 +133,7 @@ class BlueprintsWriteApiTest extends TestCase
         };
         $service->setPermissionService($this->make(PermissionService::class, [
             'currentUserCan' => $can,
-            'authorize' => function (string $permission, ?int $projectId = null) use ($can) {
+            'authorize' => function (string $permission, ?int $projectId = null) use ($can): void {
                 if (! $can($permission, $projectId)) {
                     throw new AuthorizationException;
                 }

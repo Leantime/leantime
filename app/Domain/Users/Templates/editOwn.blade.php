@@ -214,6 +214,20 @@
                                         @endforeach
                                     </x-global::forms.select>
                                 </x-global::forms.field>
+                                <x-global::forms.field for="workStart" :label="__('label.work_day_start')">
+                                    <x-global::forms.select name="workStart" id="workStart" width="sm">
+                                        @foreach (range(0, 23) as $hour)
+                                            <option value="{{ $hour }}" @selected($workStart === $hour)>{{ format($hour.':00', null, \Leantime\Core\Support\FromFormat::User24hTime)->time() }}</option>
+                                        @endforeach
+                                    </x-global::forms.select>
+                                </x-global::forms.field>
+                                <x-global::forms.field for="workEnd" :label="__('label.work_day_end')" :help="__('text.work_hours_help')">
+                                    <x-global::forms.select name="workEnd" id="workEnd" width="sm" aria-describedby="workEnd-help">
+                                        @foreach (range(0, 23) as $hour)
+                                            <option value="{{ $hour }}" @selected($workEnd === $hour)>{{ format($hour.':00', null, \Leantime\Core\Support\FromFormat::User24hTime)->time() }}</option>
+                                        @endforeach
+                                    </x-global::forms.select>
+                                </x-global::forms.field>
                             </div>
                             <input type="hidden" name="saveSettings" value="1" />
                             <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="save" id="saveSettings" />
@@ -317,41 +331,10 @@
                                 </div>
                                 <x-global::forms.field for="messagesfrequency" :label="__('label.messages_frequency')">
                                     <x-global::forms.select enhanced name="messagesfrequency" class="input" id="messagesfrequency">
-                                        <option value="">--{{ __('label.choose_option') }}--</option>
-                                         <option value="60"
-                                                 @if ($values['messagesfrequency'] == "60" )
-                                             selected="selected"
-                                         @endif>{{ __('label.1min') }}</option>
-                                        <option value="300" @if ($values['messagesfrequency'] == "300" )
-                                            selected="selected"
-                                                            @endif>{{ __('label.5min') }}</option>
-                                        <option value="900" @if ($values['messagesfrequency'] == "900" )
-                                            selected="selected"
-                                                            @endif>{{ __('label.15min') }}</option>
-                                        <option value="1800" @if ($values['messagesfrequency'] == "1800" )
-                                            selected="selected"
-                                                             @endif>{{ __('label.30min') }}</option>
-                                        <option value="3600" @if ($values['messagesfrequency'] == "3600" )
-                                            selected="selected"
-                                                             @endif>{{ __('label.1h') }}</option>
-                                        <option value="10800" @if ($values['messagesfrequency'] == "10800" )
-                                            selected="selected"
-                                                              @endif>{{ __('label.3h') }}</option>
-                                        <option value="36000" @if ($values['messagesfrequency'] == "36000" )
-                                            selected="selected"
-                                                              @endif>{{ __('label.6h') }}</option>
-                                        <option value="43200" @if ($values['messagesfrequency'] == "43200" )
-                                            selected="selected"
-                                                              @endif>{{ __('label.12h') }}</option>
-                                        <option value="86400" @if ($values['messagesfrequency'] == "86400" )
-                                            selected="selected"
-                                                              @endif>{{ __('label.24h') }}</option>
-                                        <option value="172800" @if ($values['messagesfrequency'] == "172800" )
-                                            selected="selected"
-                                                               @endif>{{ __('label.48h') }}</option>
-                                        <option value="604800" @if ($values['messagesfrequency'] == "604800" )
-                                            selected="selected"
-                                                               @endif>{{ __('label.1w') }}</option>
+                                        <option value="">{{ sprintf(__('label.company_email_frequency'), \Leantime\Domain\Notifications\Models\EmailFrequency::label($emailFrequency['company'])) }}</option>
+                                        @foreach ($emailFrequency['choices'] as $seconds => $label)
+                                            <option value="{{ $seconds }}" @if ($emailFrequency['chosen'] === $seconds) selected="selected" @endif>{{ __($label) }}</option>
+                                        @endforeach
                                     </x-global::forms.select>
                                 </x-global::forms.field>
                             </div>

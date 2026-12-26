@@ -23,8 +23,8 @@ class ProjectModules
     private ?array $allOverrides = null;
 
     public function __construct(
-        private ModuleRegistry $registry,
-        private StoresProjectModules $store,
+        private readonly ModuleRegistry $registry,
+        private readonly StoresProjectModules $store,
     ) {}
 
     /**
@@ -229,9 +229,7 @@ class ProjectModules
      */
     private function overridesFor(int $projectId): array
     {
-        if (! isset($this->overridesByProject[$projectId])) {
-            $this->overridesByProject[$projectId] = $this->store->getModuleOverrides($projectId);
-        }
+        $this->overridesByProject[$projectId] ??= $this->store->getModuleOverrides($projectId);
 
         return $this->overridesByProject[$projectId];
     }

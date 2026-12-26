@@ -44,7 +44,7 @@ class Jsonrpc extends Controller
         }
 
         // If params is empty, maybe it was in the body, get body
-        if (empty($params)) {
+        if ($params === []) {
 
             try {
                 $params = $this->getJsonFromBody();
@@ -443,7 +443,7 @@ class Jsonrpc extends Controller
             // explanatory prose mention (e.g. "@internal not exposed via JSON-RPC, unlike @api
             // methods") can never accidentally re-expose a deliberately-internal method.
             return (bool) preg_match('/^\s*\*\s*@api\b/m', $docComment);
-        } catch (\ReflectionException $e) {
+        } catch (\ReflectionException) {
             return false;
         }
     }
@@ -461,16 +461,16 @@ class Jsonrpc extends Controller
         try {
             $method = new ReflectionMethod($serviceName, $methodName);
             $attrs = $method->getAttributes(RequiresPlugin::class);
-            if (! empty($attrs)) {
+            if ($attrs !== []) {
                 return $attrs[0]->newInstance()->pluginName;
             }
 
             $class = new ReflectionClass($serviceName);
             $classAttrs = $class->getAttributes(RequiresPlugin::class);
-            if (! empty($classAttrs)) {
+            if ($classAttrs !== []) {
                 return $classAttrs[0]->newInstance()->pluginName;
             }
-        } catch (\ReflectionException $e) {
+        } catch (\ReflectionException) {
             return null;
         }
 
@@ -537,9 +537,7 @@ class Jsonrpc extends Controller
                 continue;
             }
 
-            if (! isset($filtered_parameters[$position])) {
-                $filtered_parameters[$position] = $params[$name];
-            }
+            $filtered_parameters[$position] ??= $params[$name];
         }
 
         // make sure it is in the right order

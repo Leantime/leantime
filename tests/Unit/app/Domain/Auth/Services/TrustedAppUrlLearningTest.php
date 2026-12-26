@@ -17,7 +17,7 @@ use Unit\TestCase;
  * The trusted app URL is only learned from a completed sign-in: accounts with two-factor
  * authentication teach it after the second factor is verified, never from the password step.
  */
-class TrustedAppUrlLearningTest extends TestCase
+final class TrustedAppUrlLearningTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -30,7 +30,7 @@ class TrustedAppUrlLearningTest extends TestCase
 
         $this->learnedRoles = [];
         app()->instance(TrustedAppUrl::class, $this->make(TrustedAppUrl::class, [
-            'learnFromAdminLogin' => function (mixed $role) {
+            'learnFromAdminLogin' => function (mixed $role): void {
                 $this->learnedRoles[] = $role;
             },
         ]));

@@ -40,7 +40,7 @@
         <input type="hidden" name="milestoneId" value="{{ $canvasItem['milestoneId'] }}"/>
         <input type="hidden" name="changeItem" value="1"/>
 
-        <x-global::forms.text-input width="full" name="description" variant="headline" value="{{ $tpl->escape($canvasItem['description']) }}"
+        <x-global::forms.text-input width="full" name="description" variant="headline" value="{{ $canvasItem['description'] }}"
                placeholder="{{ __('input.placeholders.short_name') }}" /><br/>
 
         <x-global::forms.tags :value="$canvasItem['tags']" />
@@ -56,10 +56,11 @@
         @if ($id !== '')
             <br/>
             <hr>
-            <input type="hidden" name="comment" value="1"/>
 
             <x-global::elements.section-header icon="fa fa-comments">{!! __('subtitles.discussion') !!}</x-global::elements.section-header>
-            @include('comments::submodules.generalComment', ['formUrl' => BASE_URL . '/ideas/ideaDialog/' . $id, 'commentProjectId' => $canvasItem['projectId'] ?? null])
+            {{-- These comments sit inside the idea form; their own form is printed after it,
+                 so posting a comment doesn't post the idea, and saving the idea doesn't post a comment. --}}
+            @include('comments::submodules.generalComment', ['formUrl' => BASE_URL . '/ideas/ideaDialog/' . $id, 'commentProjectId' => $canvasItem['projectId'] ?? null, 'insideItemForm' => true])
         @endif
 
     </div>
@@ -136,7 +137,7 @@
                                 {!! __('label.loading_milestone') !!}
                             </div>
                         </div>
-                        {{-- The comment form above closes this form early in the browser, so target it by id. --}}
+                        {{-- Posts the idea form by id. --}}
                         <a href="javascript:void(0);" data-post-form="ideaItemForm" data-post-field="removeMilestone" data-post-value="{{ $canvasItem['milestoneId'] }}" class="delete"><i class="fa fa-close"></i> {!! __('links.remove') !!}</a>
 
                     </li>
@@ -150,6 +151,10 @@
 </div>
 
 </form>
+
+@if ($id !== '')
+    @include('comments::submodules.commentForm')
+@endif
 
 <div class="showDialogOnLoad" >
 </div>

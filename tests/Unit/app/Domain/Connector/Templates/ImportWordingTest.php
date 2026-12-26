@@ -7,7 +7,7 @@ use Unit\TestCase;
 /**
  * The import's English text promises only what the import does.
  */
-class ImportWordingTest extends TestCase
+final class ImportWordingTest extends TestCase
 {
     /**
      * Reads one key of the English language file.

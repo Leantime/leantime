@@ -15,6 +15,7 @@ use Illuminate\View\Engines\PhpEngine;
 use Illuminate\View\Factory;
 use Illuminate\View\FileViewFinder;
 use Illuminate\View\ViewServiceProvider as LaravelViewServiceProvider;
+use Leantime\Core\Files\CompiledPhp;
 use Leantime\Core\Sessions\PathManifestRepository;
 
 class ViewsServiceProvider extends LaravelViewServiceProvider
@@ -46,7 +47,10 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         // without a usable database still render (with default states).
         $this->app->scoped(UiState::class, fn () => new UiState);
 
-        $this->app->terminating(static function () {
+        // The apps on the right-hand rail (core domains and plugins register into it).
+        $this->app->singleton(SideApps\SideAppRegistry::class);
+
+        $this->app->terminating(static function (): void {
             \Illuminate\View\Component::flushCache();
         });
     }
@@ -95,7 +99,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
                 }
             }
 
-            $app->terminating(static function () {
+            $app->terminating(static function (): void {
                 \Illuminate\View\Component::forgetFactory();
             });
 
@@ -144,7 +148,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
     {
         $this->app->singleton('blade.compiler', function ($app) {
             $compiler = new BladeCompiler(
-                $app['files'],
+                $app->make(CompiledPhp::class),
                 $app['config']['view.compiled'],
                 $app->basePath(),
                 $app['config']->get('view.cache', true),
@@ -172,7 +176,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
                 }
             }
 
-            return tap($compiler, function ($blade) {
+            return tap($compiler, function ($blade): void {
                 $blade->component('dynamic-component', DynamicComponent::class);
             });
         });
@@ -267,7 +271,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
                 $app->make('files'),
             );
 
-            $app->terminating(static function () use ($compiler) {
+            $app->terminating(static function () use ($compiler): void {
                 $compiler->forgetCompiledOrNotExpired();
             });
 
@@ -345,7 +349,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
                         }
 
                         return $composers;
-                    } catch (\Exception $e) {
+                    } catch (\Exception) {
                         return [];
                     }
                 }
@@ -430,6 +434,17 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         return $viewPaths;
     }
 
+    /**
+     * The plugin folders, without the files that are there too. A plugin's zip has no templates, and with
+     * open_basedir PHP stops with an error when it is asked for a path inside a file.
+     *
+     * @return array<int, string>
+     */
+    private function pluginFolders(string $directory): array
+    {
+        return glob($directory.'/*', GLOB_ONLYDIR) ?: [];
+    }
+
     private function discoverViewPaths()
     {
         $domainPaths = collect(glob($this->app->basePath().'/app/Domain/*'))
@@ -447,7 +462,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
 
         // Get all plugin paths (both enabled and disabled) since views are discovered at service provider registration
         // For view paths we need to include all plugins, not just enabled ones, to avoid database calls during registration
-        $pluginPaths = collect(glob($this->app->basePath().'/app/Plugins/*'))
+        $pluginPaths = collect($this->pluginFolders($this->app->basePath().'/app/Plugins'))
             ->mapWithKeys(function ($path) {
 
                 $pluginFolder = basename($path);

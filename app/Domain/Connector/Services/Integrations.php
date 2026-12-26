@@ -13,14 +13,14 @@ use Leantime\Domain\Connector\Repositories\LeantimeEntities;
 
 class Integrations
 {
-    private IntegrationsRepo $integrationRepo;
+    private readonly IntegrationsRepo $integrationRepo;
 
-    private LeantimeEntities $leantimeEntities;
+    private readonly LeantimeEntities $leantimeEntities;
 
     /**
      * Initializes the service dependencies.
      */
-    private ReviewedRows $reviewedRows;
+    private readonly ReviewedRows $reviewedRows;
 
     public function __construct(IntegrationsRepo $integrationRepo, LeantimeEntities $leantimeEntities, ?ReviewedRows $reviewedRows = null)
     {
@@ -201,7 +201,7 @@ class Integrations
             // Stored as a JSON list (headings may contain commas), or comma-separated by older uploads.
             $decoded = json_decode((string) $currentIntegration->fields, true);
             if (is_array($decoded)) {
-                return array_values(array_map('strval', $decoded));
+                return array_values(array_map(strval(...), $decoded));
             }
 
             return explode(',', $currentIntegration->fields);

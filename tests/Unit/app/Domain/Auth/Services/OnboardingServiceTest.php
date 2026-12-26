@@ -14,7 +14,7 @@ use Unit\TestCase;
  * Unit tests for the onboarding/invite business logic extracted from the
  * UserInvite controller during the thin-controller refactor.
  */
-class OnboardingServiceTest extends TestCase
+final class OnboardingServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -47,7 +47,7 @@ class OnboardingServiceTest extends TestCase
     {
         $userService = $this->make(UserService::class, [
             'checkPasswordStrength' => fn () => false,
-            'editUser' => function () {
+            'editUser' => function (): void {
                 $this->fail('editUser must not be called for a weak password');
             },
         ]);

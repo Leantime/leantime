@@ -18,7 +18,7 @@ use Unit\TestCase;
  * project-scoped; mutations and single-entity reads authorize against the entity's REAL project
  * (entityScoped), closing the IDORs where the id alone identified the row.
  */
-class WikiServiceTest extends TestCase
+final class WikiServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -186,6 +186,137 @@ class WikiServiceTest extends TestCase
     }
 
     // ---------------------------------------------------------------------
+    // By-id reads for the Docs save paths: the article's own project, never the session's, and
+    // never another (featured) article.
+    // ---------------------------------------------------------------------
+
+    private const SESSION_PROJECT = 5;
+
+    private const ARTICLE_PROJECT = 9;
+
+    /** @var list<array{0: int, 1: int}> getArticle($id,) calls the repository saw */
+    private array $articleReads = [];
+
+    /** @var list<array{0: string, 1: int|null}> authorize($permission,) calls */
+    private array $authorized = [];
+
+    /**
+     * Article 42 lives in ARTICLE_PROJECT. The session project has a featured article (77), the
+     * one getArticle() falls back to when an id isn't found there.
+     */
+    private function twoProjectService(Article $article, bool $allow = true): WikiService
+    {
+        $featured = $this->article(77, 'published', 3);
+        $featured->projectId = self::SESSION_PROJECT;
+
+        $this->articleReads = [];
+        $this->authorized = [];
+
+        $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
+            'getArticleProjectId' => fn (int $id) => $id === (int) $article->id ? self::ARTICLE_PROJECT : null,
+            'getArticle' => function (int $id, int $projectId) use ($article, $featured) {
+                $this->articleReads[] = [$id, $projectId];
+                if ($id === (int) $article->id && $projectId === self::ARTICLE_PROJECT) {
+                    return $article;
+                }
+
+                return $id === -1 && $projectId === self::SESSION_PROJECT ? $featured : false;
+            },
+        ]));
+        $service->setPermissionService($this->make(PermissionService::class, [
+            'authorize' => function (string $permission, ?int $projectId = null) use ($allow): void {
+                $this->authorized[] = [$permission, $projectId];
+                if (! $allow) {
+                    throw new AuthorizationException;
+                }
+            },
+        ]));
+
+        return $service;
+    }
+
+    public function test_get_editable_article_reads_from_the_articles_own_project(): void
+    {
+        session(['userdata.id' => 7, 'currentProject' => self::SESSION_PROJECT]);
+        $article = $this->article(42, 'published', 3);
+        $service = $this->twoProjectService($article);
+
+        $this->assertSame($article, $service->getEditableArticle(42));
+        $this->assertSame([[42, self::ARTICLE_PROJECT]], $this->articleReads);
+        $this->assertSame([['wiki.edit', self::ARTICLE_PROJECT]], $this->authorized);
+    }
+
+    public function test_get_editable_article_does_not_fall_back_to_the_featured_article(): void
+    {
+        session(['userdata.id' => 7, 'currentProject' => self::SESSION_PROJECT]);
+        $service = $this->twoProjectService($this->article(42, 'published', 3));
+
+        $this->assertFalse($service->getEditableArticle(999));
+        $this->assertSame([], $this->articleReads, 'An unknown id must not load any article');
+        $this->assertSame([], $this->authorized);
+    }
+
+    public function test_get_editable_article_is_refused_without_edit_rights_in_its_project(): void
+    {
+        session(['userdata.id' => 7, 'currentProject' => self::SESSION_PROJECT]);
+        $service = $this->twoProjectService($this->article(42, 'published', 3), allow: false);
+
+        try {
+            $service->getEditableArticle(42);
+            $this->fail('Expected an AuthorizationException');
+        } catch (AuthorizationException) {
+            $this->assertSame([['wiki.edit', self::ARTICLE_PROJECT]], $this->authorized);
+            $this->assertSame([], $this->articleReads, 'Nothing is loaded without edit rights');
+        }
+    }
+
+    public function test_get_editable_article_refuses_another_users_draft(): void
+    {
+        session(['userdata.id' => 7, 'currentProject' => self::SESSION_PROJECT]);
+        $service = $this->twoProjectService($this->article(42, 'draft', 3));
+
+        $this->assertFalse($service->getEditableArticle(42));
+    }
+
+    public function test_get_article_by_id_reads_from_the_articles_own_project(): void
+    {
+        session(['userdata.id' => 7, 'currentProject' => self::SESSION_PROJECT]);
+        $article = $this->article(42, 'published', 3);
+        $service = $this->twoProjectService($article);
+
+        $this->assertSame($article, $service->getArticleById(42));
+        $this->assertSame([[42, self::ARTICLE_PROJECT]], $this->articleReads);
+        $this->assertSame([['wiki.view', self::ARTICLE_PROJECT]], $this->authorized);
+    }
+
+    public function test_get_article_by_id_does_not_fall_back_to_the_featured_article(): void
+    {
+        session(['userdata.id' => 7, 'currentProject' => self::SESSION_PROJECT]);
+        $service = $this->twoProjectService($this->article(42, 'published', 3));
+
+        $this->assertFalse($service->getArticleById(999));
+        $this->assertSame([], $this->articleReads);
+    }
+
+    public function test_get_article_by_id_is_refused_without_access_to_its_project(): void
+    {
+        session(['userdata.id' => 7, 'currentProject' => self::SESSION_PROJECT]);
+        $service = $this->twoProjectService($this->article(42, 'published', 3), allow: false);
+
+        $this->expectException(AuthorizationException::class);
+
+        $service->getArticleById(42);
+    }
+
+    public function test_get_article_by_id_hides_another_users_draft(): void
+    {
+        session(['userdata.id' => 7, 'currentProject' => self::SESSION_PROJECT]);
+        $service = $this->twoProjectService($this->article(42, 'draft', 3));
+
+        $this->assertFalse($service->getArticleById(42));
+    }
+
+    // ---------------------------------------------------------------------
     // Mutations: authorize against the entity's real project before writing.
     // ---------------------------------------------------------------------
 
@@ -194,7 +325,7 @@ class WikiServiceTest extends TestCase
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
             // createArticle resolves the project from the target wiki (canvasId) to authorize.
             'getWiki' => fn () => $this->make(WikiModel::class, ['id' => 3, 'projectId' => 9]),
-            'createArticle' => function () {
+            'createArticle' => function (): void {
                 throw new \RuntimeException('create must not be reached when denied');
             },
         ]));
@@ -233,7 +364,7 @@ class WikiServiceTest extends TestCase
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
             'getArticleProjectId' => fn () => 9,
-            'updateArticle' => function () {
+            'updateArticle' => function (): void {
                 throw new \RuntimeException('update must not be reached when denied');
             },
         ]));
@@ -249,7 +380,7 @@ class WikiServiceTest extends TestCase
     public function test_create_wiki_is_denied_without_create_permission(): void
     {
         $service = $this->makeService(wikiRepo: $this->make(WikiRepository::class, [
-            'createWiki' => function () {
+            'createWiki' => function (): void {
                 throw new \RuntimeException('create must not be reached when denied');
             },
         ]));
@@ -346,7 +477,7 @@ class WikiServiceTest extends TestCase
             auditRepo: $this->make(AuditRepository::class, [
                 // Accept the full storeEvent signature (variadic) — deleteArticle calls it with
                 // several named args; only the action is asserted.
-                'storeEvent' => function (string $action, ...$rest) use (&$auditedAction) {
+                'storeEvent' => function (string $action, ...$rest) use (&$auditedAction): void {
                     $auditedAction = $action;
                 },
             ]),
@@ -504,7 +635,7 @@ class WikiServiceTest extends TestCase
         $history = [];
         session(['currentProject' => 0]);
         $service = $this->makeService(wikiRepo: $repo, auditRepo: $this->make(AuditRepository::class, [
-            'storeEvent' => function (string $action, $values, $entity, $entityId, $userId, $projectId) use (&$history) {
+            'storeEvent' => function (string $action, $values, $entity, $entityId, $userId, $projectId) use (&$history): void {
                 $history[] = [$action, $projectId];
             },
         ]));
@@ -678,7 +809,7 @@ class WikiServiceTest extends TestCase
                 },
             ]),
             auditRepo: $this->make(AuditRepository::class, [
-                'storeEvent' => function (string $action, ...$rest) use (&$history) {
+                'storeEvent' => function (string $action, ...$rest) use (&$history): void {
                     $history[] = $action;
                 },
             ]),

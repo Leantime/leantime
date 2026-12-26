@@ -11,7 +11,7 @@ use Leantime\Domain\Plugins\Services\Plugins as PluginService;
 
 class Details extends HtmxController
 {
-    protected static string $view = 'plugins::plugindetails';
+    protected static string $view = 'plugins::partials.installForm';
 
     private PluginService $pluginService;
 
@@ -36,12 +36,15 @@ class Details extends HtmxController
         $this->tpl->assign('plugin', $pluginModel);
         $this->tpl->assign('isBundle', $this->pluginService->isBundle($pluginModel));
 
+        $this->tpl->assign('licenseKeyStored', $this->pluginService->hasStoredLicenseKey((string) $pluginModel->identifier));
+        $this->tpl->assign('licenseKeysUrl', $this->pluginService->licenseKeysUrl());
+
         try {
             $this->pluginService->installMarketplacePlugin($pluginModel, $version);
         } catch (RequestException $e) {
             report($e);
 
-            $this->tpl->assign('formError', $this->pluginService->parseMarketplaceError($e));
+            $this->tpl->assign('formError', $this->withHelp($this->pluginService->parseMarketplaceError($e)));
 
             return 'plugin-installation';
         } catch (\Exception $e) {
@@ -49,7 +52,7 @@ class Details extends HtmxController
             // meant for the admin; without this they ended in an error response and no message.
             report($e);
 
-            $this->tpl->assign('formError', $e->getMessage());
+            $this->tpl->assign('formError', $this->withHelp($e->getMessage()));
 
             return 'plugin-installation';
         }
@@ -60,8 +63,19 @@ class Details extends HtmxController
             return 'plugin-installation';
         }
 
-        $this->tpl->assign('formNotification', sprintf(__('marketplace.installed'), '/plugins/myapps'));
+        $this->tpl->assign('formNotification', sprintf(__('marketplace.installed'), BASE_URL.'/plugins/myapps'));
 
         return 'plugin-installation';
+    }
+
+    /**
+     * The install error with a link to its help page when the marketplace can't be reached. Its own
+     * refusals say what to do themselves.
+     */
+    private function withHelp(string $message): string
+    {
+        return $message === __('notification.marketplace_unreachable')
+            ? $message.self::dispatch_filter('problemHelp', '', ['problem' => 'marketplace-unreachable'])
+            : $message;
     }
 }

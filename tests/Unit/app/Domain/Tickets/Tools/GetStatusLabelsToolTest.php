@@ -11,14 +11,14 @@ use Unit\TestCase;
 /**
  * The MCP tool must not expose the status configuration of a project the caller cannot view.
  */
-class GetStatusLabelsToolTest extends TestCase
+final class GetStatusLabelsToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
     public function test_refuses_a_project_the_caller_cannot_view(): void
     {
         $tickets = $this->make(Tickets::class, [
-            'getStatusLabels' => function () {
+            'getStatusLabels' => function (): void {
                 throw new \RuntimeException('must not read labels of a foreign project');
             },
         ]);

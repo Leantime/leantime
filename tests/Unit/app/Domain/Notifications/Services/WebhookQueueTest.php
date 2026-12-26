@@ -6,6 +6,7 @@ use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\SQLiteConnection;
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Domain\Notifications\Jobs\DeliverPersonalWebhooks;
@@ -25,7 +26,7 @@ use Unit\TestCase;
  * Runs the real WebhookQueue over a faked zp_queue table and a recording job stub; the races
  * between two runs use the real repository over an in-memory SQLite zp_queue instead.
  */
-class WebhookQueueTest extends TestCase
+final class WebhookQueueTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -147,7 +148,7 @@ class WebhookQueueTest extends TestCase
 
     private function recordWarnings(): void
     {
-        Log::shouldReceive('warning')->andReturnUsing(function ($message, $context = []) {
+        Log::shouldReceive('warning')->andReturnUsing(function ($message, $context = []): void {
             $this->warnings[] = $message.' '.json_encode($context);
         });
     }
@@ -210,6 +211,23 @@ class WebhookQueueTest extends TestCase
         ]);
 
         return new WebhookQueue($queueRepo, $job);
+    }
+
+    public function test_each_delivery_reads_the_recipients_access_again(): void
+    {
+        $forgets = 0;
+        app()->instance(PermissionService::class, $this->make(PermissionService::class, [
+            'forgetResolvedProjects' => function () use (&$forgets): void {
+                $forgets++;
+            },
+        ]));
+        $this->queueRow('a', '2026-09-30 10:00:00', ['n' => 1]);
+        $this->queueRow('b', '2026-09-30 10:00:01', ['n' => 2]);
+
+        $this->makeRunner()->processQueue();
+
+        $this->assertCount(2, $this->handledPayloads);
+        $this->assertSame(2, $forgets, 'A role changed after the first delivery counts for the second');
     }
 
     public function test_every_queued_row_runs_through_the_personal_webhook_job_and_leaves_the_queue(): void
@@ -320,7 +338,7 @@ class WebhookQueueTest extends TestCase
 
         // The second run goes the moment the first is about to delete: both hold the same listing.
         $secondRunWent = false;
-        $connection->beforeExecuting(function (string $query) use (&$secondRunWent, $secondRun) {
+        $connection->beforeExecuting(function (string $query) use (&$secondRunWent, $secondRun): void {
             if ($secondRunWent || ! str_starts_with(strtolower($query), 'delete')) {
                 return;
             }
@@ -341,7 +359,7 @@ class WebhookQueueTest extends TestCase
         $connection = $this->sqliteQueueTable(['row-1' => ['n' => 1], 'row-2' => ['n' => 2]]);
         $secondRun = $this->makeSqliteRunner($connection);
         $secondRunWent = false;
-        $firstRun = $this->makeSqliteRunner($connection, function () use (&$secondRunWent, $secondRun) {
+        $firstRun = $this->makeSqliteRunner($connection, function () use (&$secondRunWent, $secondRun): void {
             if ($secondRunWent) {
                 return;
             }
@@ -384,7 +402,7 @@ class WebhookQueueTest extends TestCase
 
         $runs = 0;
         app()->instance(WebhookQueue::class, $this->make(WebhookQueue::class, [
-            'processQueue' => function () use (&$runs) {
+            'processQueue' => function () use (&$runs): void {
                 $runs++;
             },
         ]));

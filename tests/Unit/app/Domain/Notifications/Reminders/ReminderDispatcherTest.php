@@ -29,7 +29,7 @@ use Unit\TestCase;
  * The queue is synchronous here, so a run's queued summaries are sent before run() returns;
  * the tests that use Queue::fake() send them later, as the queue would.
  */
-class ReminderDispatcherTest extends TestCase
+final class ReminderDispatcherTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use ReminderDatabase;
@@ -91,7 +91,7 @@ class ReminderDispatcherTest extends TestCase
         $settings = $this->make(ReminderSettings::class, [
             'forUsers' => fn (array $ids) => array_intersect_key($this->userSettings, array_flip($ids)),
             'workspaceEnabled' => fn () => $this->workspaceEnabled,
-            'recordHeartbeat' => function (string $now) {
+            'recordHeartbeat' => function (string $now): void {
                 $this->heartbeat = $now;
             },
         ]);
@@ -108,14 +108,14 @@ class ReminderDispatcherTest extends TestCase
         // The real notifier writes its inbox row (recordSummary), then emails and pushes
         // (deliverSummary); this stand-in writes the same row and notes the delivery.
         $notifier = $this->make(ReminderNotifier::class, [
-            'recordSummary' => function (array $user, array $summary, CarbonImmutable $now) {
+            'recordSummary' => function (array $user, array $summary, CarbonImmutable $now): void {
                 if ($this->inboxFails) {
                     $this->inboxFails = false;
                     throw new \RuntimeException('inbox row not written');
                 }
                 $this->addSummaryRow($user['id'], $now->format('Y-m-d H:i:s'));
             },
-            'deliverSummary' => function (array $user, array $summary) {
+            'deliverSummary' => function (array $user, array $summary): void {
                 $this->summariesSent[] = ['user' => $user['id'], 'items' => array_column($summary['items'], 'id')];
             },
         ]);

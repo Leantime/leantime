@@ -52,17 +52,21 @@ use Leantime\Domain\Users\Repositories\Users;
  * on its tickets (log, add, edit, timer start/stop all go through
  * {@see authorizeTicketForTimeEntry()}). Existing entries stay readable, deletable and
  * invoiceable: they are payroll and billing records.
+ *
+ * General work (ticket id -1, {@see TimesheetRepository::GENERAL_WORK_TICKET_ID}) belongs to no
+ * to-do and no project, so logging and editing it needs the timesheets.* capabilities and the
+ * ownership rules above, nothing more ({@see authorizeTimeEntryTarget()}). Timers need a to-do.
  */
 class Timesheets extends BaseService
 {
     /** The fields patchTime() changes. */
     public const PATCHABLE_TIME_FIELDS = ['hours', 'date', 'kind', 'description'];
 
-    private TimesheetRepository $timesheetsRepo;
+    private readonly TimesheetRepository $timesheetsRepo;
 
     private Users $userRepo;
 
-    private TicketRepository $ticketRepo;
+    private readonly TicketRepository $ticketRepo;
 
     /**
      * The placeholder date returned from the database when no date has been set.
@@ -220,10 +224,13 @@ class Timesheets extends BaseService
     /**
      * logTime, will always add hours or increment existing values
      *
-     *
+     * @param  int  $ticketId  The to-do the time is for.
+     * @param  array  $params  date (or dateString / timestamp), hours, kind (a key of the
+     *                         repository's kind list), description, and userId for managers.
      *
      * @throws BindingResolutionException
      * @throws MissingParameterException
+     * @throws ValidationException When kind is not a known type of work.
      *
      * @api
      */
@@ -233,7 +240,7 @@ class Timesheets extends BaseService
         // Editor+ to log any time; non-managers are pinned to their own account (cannot log for
         // another user — that needs timesheets.manage).
         $this->authorize(TimesheetsPermissions::CREATE);
-        $projectId = $this->authorizeTicketForTimeEntry($ticketId);
+        $projectId = $this->authorizeTimeEntryTarget($ticketId);
         if (! $this->can(TimesheetsPermissions::MANAGE)) {
             $params['userId'] = $this->currentUserId();
         }
@@ -274,6 +281,8 @@ class Timesheets extends BaseService
             throw new MissingParameterException('Timesheet type is a required field');
         }
 
+        $this->refuseUnknownKind($params['kind']);
+
         $values['hours'] = $params['hours'];
         $values['description'] = $params['description'] ?? '';
 
@@ -298,6 +307,7 @@ class Timesheets extends BaseService
      * @return array|bool Returns true if the time entry was successfully upserted.
      *
      * @throws MissingParameterException If any of the required parameters are missing.
+     * @throws ValidationException When kind is not a known type of work.
      * @throws BindingResolutionException
      *
      * @api
@@ -307,7 +317,7 @@ class Timesheets extends BaseService
     {
         // Editor+ to log any time; non-managers are pinned to their own account.
         $this->authorize(TimesheetsPermissions::CREATE);
-        $projectId = $this->authorizeTicketForTimeEntry($ticketId);
+        $projectId = $this->authorizeTimeEntryTarget($ticketId);
         if (! $this->can(TimesheetsPermissions::MANAGE)) {
             $params['userId'] = $this->currentUserId();
         }
@@ -340,6 +350,14 @@ class Timesheets extends BaseService
             throw new MissingParameterException('Timesheet type is a required field');
         }
 
+        // An entry that already has an unknown type (older API and assistant calls could store one)
+        // stays editable: the week grid sends every row's own type back.
+        $isStoredKind = is_string($params['kind']) && ! array_key_exists($params['kind'], $this->timesheetsRepo->kind)
+            && $this->timesheetsRepo->hasTimeOfKind((int) $values['userId'], (int) $ticketId, $params['kind']);
+        if (! $isStoredKind) {
+            $this->refuseUnknownKind($params['kind']);
+        }
+
         if (! empty($params['dateString'])) {
             $values['date'] = dtHelper()->parseUserDateTime($params['dateString'], 'start')->formatDateTimeForDb();
         } elseif (! empty($params['timestamp'])) {
@@ -366,7 +384,7 @@ class Timesheets extends BaseService
      * @param  bool  $isNewEntry  Whether the repository inserted a new row.
      * @param  int|null  $ticketId  The ticket the time was booked on.
      * @param  mixed  $hours  The booked hours (as submitted).
-     * @param  int|null  $projectId  The ticket's project.
+     * @param  int|null  $projectId  The ticket's project, null for general work.
      */
     private function dispatchTimeEntryCreated(bool $isNewEntry, ?int $ticketId, mixed $hours, ?int $projectId): void
     {
@@ -471,9 +489,7 @@ class Timesheets extends BaseService
         }
 
         if (array_key_exists('kind', $params)) {
-            if (! is_string($params['kind']) || ! array_key_exists($params['kind'], $this->timesheetsRepo->kind)) {
-                self::refuse('kind', 'The kind is one of: '.implode(', ', array_keys($this->timesheetsRepo->kind)).'.');
-            }
+            $this->refuseUnknownKind($params['kind']);
             $fields['kind'] = $params['kind'];
         }
 
@@ -492,7 +508,7 @@ class Timesheets extends BaseService
         }
 
         // The entry's to-do must be accessible, and another user's entry needs timesheets.manage.
-        $this->authorizeTicketForTimeEntry($existing['ticketId'] ?? null);
+        $this->authorizeTimeEntryTarget($existing['ticketId'] ?? null);
         if ((int) $existing['userId'] !== $this->currentUserId() && ! $this->can(TimesheetsPermissions::MANAGE)) {
             return false;
         }
@@ -585,6 +601,19 @@ class Timesheets extends BaseService
     }
 
     /**
+     * Refuses a type of work that isn't in the repository's kind list. An unknown type would be
+     * saved as is and shown as General, billable.
+     *
+     * @throws ValidationException
+     */
+    private function refuseUnknownKind(mixed $kind): void
+    {
+        if (! is_string($kind) || ! array_key_exists($kind, $this->timesheetsRepo->kind)) {
+            self::refuse('kind', 'The kind is one of: '.implode(', ', array_keys($this->timesheetsRepo->kind)).'.');
+        }
+    }
+
+    /**
      * @throws ValidationException
      */
     private static function refuse(string $field, string $message): never
@@ -632,7 +661,7 @@ class Timesheets extends BaseService
     public function addTime(array $values): void
     {
         $this->authorize(TimesheetsPermissions::CREATE);
-        $projectId = $this->authorizeTicketForTimeEntry($values['ticket'] ?? null);
+        $projectId = $this->authorizeTimeEntryTarget($values['ticket'] ?? null);
 
         // Non-managers can only add time entries for themselves.
         if (! $this->can(TimesheetsPermissions::MANAGE)) {
@@ -659,7 +688,7 @@ class Timesheets extends BaseService
         $this->authorize(TimesheetsPermissions::EDIT);
 
         // The write sets ticketId from the payload, so the (possibly new) ticket must be accessible.
-        $this->authorizeTicketForTimeEntry($values['ticket'] ?? null);
+        $this->authorizeTimeEntryTarget($values['ticket'] ?? null);
 
         $currentUserId = $this->currentUserId();
 
@@ -673,7 +702,7 @@ class Timesheets extends BaseService
 
             // The entry's CURRENT ticket must be accessible too — otherwise an entry booked on
             // another project's ticket could be rewritten (or moved) by id.
-            $this->authorizeTicketForTimeEntry($existing['ticketId'] ?? null);
+            $this->authorizeTimeEntryTarget($existing['ticketId'] ?? null);
 
             if ((int) $existing['userId'] !== $currentUserId && ! $this->can(TimesheetsPermissions::MANAGE)) {
                 return;
@@ -761,7 +790,8 @@ class Timesheets extends BaseService
 
             // Only canonical positive integer ticket ids are logged: a malformed key such as
             // '12abc' must not be silently cast onto ticket 12. Placeholder rows have nothing to log.
-            if (! ctype_digit((string) $ticketId) || (int) $ticketId <= 0) {
+            // The user's general-work rows are in the grid too, keyed '-1|...'.
+            if (! self::isGeneralWork($ticketId) && (! ctype_digit((string) $ticketId) || (int) $ticketId <= 0)) {
                 continue;
             }
 
@@ -785,6 +815,30 @@ class Timesheets extends BaseService
         $this->authorizeTicketView($ticketId);
 
         return $this->timesheetsRepo->getLoggedHoursForTicket($ticketId);
+    }
+
+    /**
+     * Whether a ticket id is the one for general work: -1 exactly, as a number or as text.
+     */
+    private static function isGeneralWork(mixed $ticketId): bool
+    {
+        return $ticketId === TimesheetRepository::GENERAL_WORK_TICKET_ID
+            || $ticketId === (string) TimesheetRepository::GENERAL_WORK_TICKET_ID;
+    }
+
+    /**
+     * Authorizes what a time entry is booked on: a to-do in a project the caller can view, or
+     * general work, which has no project to check. The caller checks the timesheets.* capability
+     * and whose time it is.
+     *
+     * @param  mixed  $ticketId  The ticket id from the payload.
+     * @return int|null The ticket's project id, null for general work.
+     *
+     * @throws AuthorizationException See {@see authorizeTicketForTimeEntry()}.
+     */
+    private function authorizeTimeEntryTarget(mixed $ticketId): ?int
+    {
+        return self::isGeneralWork($ticketId) ? null : $this->authorizeTicketForTimeEntry($ticketId);
     }
 
     /**
@@ -1120,7 +1174,7 @@ class Timesheets extends BaseService
         return $timesheets;
     }
 
-    private function prepareDatesForApiResponse($timesheet)
+    private function prepareDatesForApiResponse(array $timesheet)
     {
 
         if (dtHelper()->isValidDateString($timesheet['workDate'])) {

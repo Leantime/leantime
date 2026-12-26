@@ -19,7 +19,7 @@ use Unit\TestCase;
  * binds to the real id. These tests assert that binding via the real route table —
  * no DB/session/browser needed.
  */
-class CanvasRouteBindingTest extends TestCase
+final class CanvasRouteBindingTest extends TestCase
 {
     /** Routed Blueprints actions that take an {id?} segment, by action name. */
     public static function canvasActionProvider(): array

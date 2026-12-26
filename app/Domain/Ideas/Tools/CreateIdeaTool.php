@@ -21,7 +21,7 @@ use Leantime\Domain\Ideas\Services\Ideas;
 class CreateIdeaTool extends Tool
 {
     public function __construct(
-        private Ideas $ideasService,
+        private readonly Ideas $ideasService,
     ) {}
 
     /**
@@ -39,7 +39,7 @@ class CreateIdeaTool extends Tool
             'details' => $schema->string()
                 ->description('More about the idea: notes, links, why it matters.'),
             'stage' => $schema->string()
-                ->description('Board column: idea (default), research, prototype, validation, implemented or deferred.'),
+                ->description('Board column: the name the board shows (getIdeas lists them) or its key: idea (default), research, prototype, validation, implemented or deferred. A key is matched first.'),
         ];
     }
 

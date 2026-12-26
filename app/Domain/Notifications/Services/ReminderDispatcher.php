@@ -41,11 +41,11 @@ class ReminderDispatcher implements ScheduledSummary
     public const LAST_RUN_TIME = '23:55';
 
     public function __construct(
-        private ReminderRepository $reminders,
-        private ReminderSettings $settings,
-        private SummaryBuilder $builder,
-        private ReminderNotifier $notifier,
-        private ScheduledSummaries $summaries,
+        private readonly ReminderRepository $reminders,
+        private readonly ReminderSettings $settings,
+        private readonly SummaryBuilder $builder,
+        private readonly ReminderNotifier $notifier,
+        private readonly ScheduledSummaries $summaries,
     ) {}
 
     /**
@@ -162,7 +162,7 @@ class ReminderDispatcher implements ScheduledSummary
 
     private static function minutesOfDay(string $time): int
     {
-        [$hours, $minutes] = array_map('intval', explode(':', $time));
+        [$hours, $minutes] = array_map(intval(...), explode(':', $time));
 
         return $hours * 60 + $minutes;
     }

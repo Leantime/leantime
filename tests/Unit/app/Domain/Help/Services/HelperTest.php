@@ -13,7 +13,7 @@ use Unit\TestCase;
  * Unit tests for the onboarding / modal orchestration extracted from the
  * Help FirstLogin and ShowOnboardingDialog controllers into the Helper service.
  */
-class HelperTest extends TestCase
+final class HelperTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -122,18 +122,18 @@ class HelperTest extends TestCase
             },
         ]));
         app()->instance(Tickets::class, $this->make(Tickets::class, [
-            'quickAddTicket' => function ($values) use (&$seeded) {
+            'quickAddTicket' => function ($values) use (&$seeded): void {
                 $seeded[] = $values;
             },
-            'quickAddMilestone' => function ($values) use (&$seeded) {
+            'quickAddMilestone' => function ($values) use (&$seeded): void {
                 $seeded[] = $values;
             },
         ]));
         app()->instance(Goalcanvas::class, $this->make(Goalcanvas::class, [
-            'addCanvas' => function ($values) use (&$seeded) {
+            'addCanvas' => function ($values) use (&$seeded): void {
                 $seeded[] = $values;
             },
-            'createGoal' => function ($values) use (&$seeded) {
+            'createGoal' => function ($values) use (&$seeded): void {
                 $seeded[] = $values;
             },
         ]));

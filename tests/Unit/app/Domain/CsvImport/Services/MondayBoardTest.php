@@ -2,14 +2,18 @@
 
 namespace Unit\app\Domain\CsvImport\Services;
 
+use Leantime\Core\Language;
 use Leantime\Domain\CsvImport\Services\MondayBoard;
+use Leantime\Domain\CsvImport\Services\TableBuilder;
 use Unit\TestCase;
 
 /**
  * A monday.com board export read as one table: groups, repeated headings, subitems, summaries.
  */
-class MondayBoardTest extends TestCase
+final class MondayBoardTest extends TestCase
 {
+    use \Codeception\Test\Feature\Stub;
+
     /** A board as monday.com writes it, cleaned (no empty cells or rows), by sheet row number. */
     private function board(): array
     {
@@ -77,6 +81,85 @@ class MondayBoardTest extends TestCase
         $this->assertSame([0 => 'Label SKU', 1 => 'Subitems', 2 => 'Designer', 6 => 'Owner', 7 => 'Group', 8 => 'Board', 9 => 'Parent item'], $table[3], 'no second Name column; new columns after a note right of the headings');
         $this->assertSame('a note', $table[4][5]);
         $this->assertSame([0 => 'Proof', 6 => 'Priya Nair', 7 => 'New designs', 8 => 'Labels', 9 => 'CL3860'], $table[6], '"Designer" isn\'t a usual person name: Owner is a column of its own');
+    }
+
+    public function test_a_subitem_column_named_like_the_renamed_item_column_keeps_the_subitem_name(): void
+    {
+        $grid = [
+            1 => [0 => 'Labels'], 2 => [0 => 'New designs'],
+            3 => [0 => 'Label SKU', 1 => 'Subitems'],
+            4 => [0 => 'CL3860', 1 => 'Proof'],
+            5 => [0 => 'Subitems', 1 => 'Name', 2 => 'Label SKU'],
+            6 => [1 => 'Proof', 2 => 'CL3860-proof'],
+        ];
+
+        $table = MondayBoard::table($grid);
+
+        $this->assertSame('Proof', $table[6][0], 'the subitem\'s name stays in the item column');
+        $this->assertSame('CL3860-proof', $table[6][array_search('Label SKU', array_slice($table[3], 1, null, true), true)], 'its own Label SKU gets a column of its own');
+    }
+
+    public function test_a_column_named_like_an_added_one_with_invisible_characters_is_renamed_too(): void
+    {
+        $table = MondayBoard::table([
+            1 => [0 => 'Garden club'], 2 => [0 => 'Spring'],
+            3 => [0 => 'Name', 1 => 'Subitems', 2 => "Parent\u{00A0}item", 3 => "Bo\u{200B}ard"],
+            4 => [0 => 'Fix the fence', 2 => 'Something else', 3 => 'Wood'],
+        ]);
+
+        $this->assertSame(['Name', 'Subitems', 'Parent item (column)', 'Board (column)', 'Group', 'Board', 'Parent item'], array_values($table[3]));
+    }
+
+    public function test_subitems_with_the_other_item_id_heading_fill_the_items_id_column(): void
+    {
+        $grid = [
+            1 => [0 => 'Garden club'], 2 => [0 => 'Spring'],
+            3 => [0 => 'Name', 1 => 'Subitems', 2 => 'Item ID (auto generated)'],
+            4 => [0 => 'Fix the fence', 1 => 'Buy posts', 2 => '101'],
+            5 => [0 => 'Subitems', 1 => 'Name', 2 => 'Item ID'],
+            6 => [1 => 'Buy posts', 2 => '102'],
+        ];
+
+        $table = MondayBoard::table($grid);
+
+        $this->assertNotContains('Item ID', $table[3], 'one ID column');
+        $this->assertSame(['101', '102'], [$table[4][2], $table[6][2]]);
+    }
+
+    public function test_a_subitem_cell_right_of_its_last_heading_is_kept(): void
+    {
+        $grid = [
+            1 => [0 => 'Garden club'], 2 => [0 => 'Spring'],
+            3 => [0 => 'Name', 1 => 'Subitems', 2 => 'Person', 3 => 'Status', 4 => 'Date'],
+            4 => [0 => 'Fix the fence', 1 => 'Buy posts', 2 => 'Sam Rivera'],
+            5 => [0 => 'Subitems', 1 => 'Name', 2 => 'Owner'],
+            6 => [1 => 'Buy posts', 2 => 'Priya Nair', 3 => 'ask for a discount', 5 => 'by Friday'],
+        ];
+
+        $table = MondayBoard::table($grid);
+
+        $this->assertSame('Buy posts', $table[6][0]);
+        $this->assertSame('by Friday', $table[6][5], 'no board heading there: the same column, as an item\'s note');
+        $noteColumn = array_search('ask for a discount', $table[6], true);
+        $this->assertNotFalse($noteColumn, 'under the board\'s Status heading: a column of its own');
+        $this->assertNotSame(3, $noteColumn);
+        $this->assertArrayNotHasKey($noteColumn, $table[3], 'a note has no heading, as an item\'s note');
+    }
+
+    public function test_an_item_wider_than_the_board_headings_is_not_taken_for_them(): void
+    {
+        $grid = [
+            1 => [0 => 'Garden club'], 2 => [0 => 'Spring'],
+            3 => [0 => 'Name', 1 => 'Subitems'],
+            4 => [0 => 'Fix the fence', 2 => 'posts', 3 => 'paint', 4 => 'nails', 5 => 'gate', 6 => 'hinges', 7 => 'lock'],
+            5 => [0 => 'Order seeds'],
+        ];
+        $language = $this->make(Language::class, ['__' => fn (string $index) => $index]);
+
+        $table = (new TableBuilder($language))->build($grid, 'xlsx');
+
+        $this->assertSame('Name', $table->headers[0], 'the board\'s heading row, not its widest item');
+        $this->assertSame(['Fix the fence', 'Order seeds'], array_column($table->rows, 'Name'));
     }
 
     public function test_a_row_without_a_name_is_kept_unless_it_ends_a_group(): void

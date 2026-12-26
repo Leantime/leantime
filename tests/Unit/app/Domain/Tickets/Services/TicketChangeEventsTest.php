@@ -34,7 +34,7 @@ use Unit\TestCase;
  * only on a persisted transition INTO a DONE-type status from a status that was not DONE;
  * TicketScheduled / TicketAssigned only when the work window / assignee actually changed.
  */
-class TicketChangeEventsTest extends TestCase
+final class TicketChangeEventsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -113,22 +113,22 @@ class TicketChangeEventsTest extends TestCase
         $this->milestonesCreated = [];
         $this->milestonesUpdated = [];
         $this->updateTicketResult = true;
-        EventDispatcher::add_event_listener(TicketCompleted::class, function (TicketCompleted $event) {
+        EventDispatcher::add_event_listener(TicketCompleted::class, function (TicketCompleted $event): void {
             $this->completed[] = $event;
         });
-        EventDispatcher::add_event_listener(TicketScheduled::class, function (TicketScheduled $event) {
+        EventDispatcher::add_event_listener(TicketScheduled::class, function (TicketScheduled $event): void {
             $this->scheduled[] = $event;
         });
-        EventDispatcher::add_event_listener(TicketAssigned::class, function (TicketAssigned $event) {
+        EventDispatcher::add_event_listener(TicketAssigned::class, function (TicketAssigned $event): void {
             $this->assigned[] = $event;
         });
-        EventDispatcher::add_event_listener(TicketCreated::class, function (TicketCreated $event) {
+        EventDispatcher::add_event_listener(TicketCreated::class, function (TicketCreated $event): void {
             $this->created[] = $event;
         });
-        EventDispatcher::add_event_listener(MilestoneCreated::class, function (MilestoneCreated $event) {
+        EventDispatcher::add_event_listener(MilestoneCreated::class, function (MilestoneCreated $event): void {
             $this->milestonesCreated[] = $event;
         });
-        EventDispatcher::add_event_listener(MilestoneUpdated::class, function (MilestoneUpdated $event) {
+        EventDispatcher::add_event_listener(MilestoneUpdated::class, function (MilestoneUpdated $event): void {
             $this->milestonesUpdated[] = $event;
         });
     }
@@ -177,6 +177,7 @@ class TicketChangeEventsTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
+                'canHoldTodos' => true,
                 'isUserAssignedToProject' => fn () => true,
                 'notifyProjectUsers' => fn () => null,
             ]),

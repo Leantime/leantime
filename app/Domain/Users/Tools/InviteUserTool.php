@@ -23,7 +23,7 @@ use Leantime\Domain\Users\Services\Users;
 class InviteUserTool extends Tool
 {
     public function __construct(
-        private Users $usersService,
+        private readonly Users $usersService,
         private Language $language,
     ) {}
 

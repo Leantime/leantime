@@ -12,7 +12,7 @@ use Unit\TestCase;
 /**
  * The check step's table: values as they will be saved, where they came from, problems per cell.
  */
-class ReviewTableTest extends TestCase
+final class ReviewTableTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

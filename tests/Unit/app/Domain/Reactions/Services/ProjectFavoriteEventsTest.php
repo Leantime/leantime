@@ -15,7 +15,7 @@ use Unit\TestCase;
  * reported there (ProjectFavoriteAdded / ProjectFavoriteRemoved → lt:projects:favorite.added /
  * .removed), whether the htmx project card or a JSON-RPC client changed it.
  */
-class ProjectFavoriteEventsTest extends TestCase
+final class ProjectFavoriteEventsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -44,10 +44,10 @@ class ProjectFavoriteEventsTest extends TestCase
         }
 
         $this->events = [];
-        EventDispatcher::add_event_listener(ProjectFavoriteAdded::class, function (ProjectFavoriteAdded $event) {
+        EventDispatcher::add_event_listener(ProjectFavoriteAdded::class, function (ProjectFavoriteAdded $event): void {
             $this->events[] = $event;
         });
-        EventDispatcher::add_event_listener(ProjectFavoriteRemoved::class, function (ProjectFavoriteRemoved $event) {
+        EventDispatcher::add_event_listener(ProjectFavoriteRemoved::class, function (ProjectFavoriteRemoved $event): void {
             $this->events[] = $event;
         });
     }

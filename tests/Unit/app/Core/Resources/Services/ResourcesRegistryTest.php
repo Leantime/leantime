@@ -21,7 +21,7 @@ use Unit\TestCase;
  *     functionally interchangeable — deliberately NOT idempotent)
  *   - a DIFFERENT provider class trying to register is refused (first wins)
  */
-class ResourcesRegistryTest extends TestCase
+final class ResourcesRegistryTest extends TestCase
 {
     public function test_resolve_returns_null_when_no_provider_registered(): void
     {

@@ -20,7 +20,7 @@ use Unit\TestCase;
  * are user settings: a choice for one to-do is stored only when it differs from "inherit".
  * Runs the real settings repository on SQLite.
  */
-class RemindersServiceTest extends TestCase
+final class RemindersServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use ReminderDatabase;
@@ -74,7 +74,7 @@ class RemindersServiceTest extends TestCase
                 },
             ]),
             $this->make(PermissionService::class, [
-                'authorize' => function (string $permission, ?int $projectId = null, ?bool $forceGlobal = null) {
+                'authorize' => function (string $permission, ?int $projectId = null, ?bool $forceGlobal = null): void {
                     if ($permission === 'company.settings.edit' && $forceGlobal === true && $this->companyEditor) {
                         return;
                     }

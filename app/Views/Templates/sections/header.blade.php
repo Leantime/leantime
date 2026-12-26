@@ -1,4 +1,4 @@
-<title>@dispatchFilter('page_title', $sitename)</title>
+<title>{{ $tpl->dispatchTplFilter('page_title', $pageTitle, ['sitename' => $sitename]) }}</title>
 
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="requestId" content="{{ \Illuminate\Support\Str::random(4) }}">
@@ -11,7 +11,29 @@
 <meta name="color-scheme" content="{{ $themeColorMode }}">
 @if ($themeColorMode === 'dark')
 {{-- The editor, Docs and the reverse wizard keep their dark styles under [data-theme="dark"]. --}}
-<script>document.documentElement.setAttribute('data-theme', 'dark');</script>
+{{-- Paper is always light, so the dark markers come off while the page is printed. --}}
+<script>
+    document.documentElement.setAttribute('data-theme', 'dark');
+    (function () {
+        var pageTheme = null, darkParts = [];
+        window.addEventListener('beforeprint', function () {
+            pageTheme = document.documentElement.getAttribute('data-theme');
+            document.documentElement.removeAttribute('data-theme');
+            ['rd-dark', 'ra-dark'].forEach(function (name) {
+                document.querySelectorAll('.' + name).forEach(function (el) {
+                    el.classList.remove(name);
+                    darkParts.push([el, name]);
+                });
+            });
+        });
+        window.addEventListener('afterprint', function () {
+            if (pageTheme) {
+                document.documentElement.setAttribute('data-theme', pageTheme);
+            }
+            darkParts.splice(0).forEach(function (part) { part[0].classList.add(part[1]); });
+        });
+    })();
+</script>
 @endif
 <meta name="theme" content="{{ $theme }}">
 <meta name="identifier-URL" content="{!! BASE_URL !!}">
@@ -23,59 +45,52 @@
 <link rel="shortcut icon" href="{!! BASE_URL !!}/dist/images/favicon.png"/>
 <link rel="apple-touch-icon" href="{!! BASE_URL !!}/dist/images/apple-touch-icon.png">
 
-@php
-    // Cache-buster: the filenames only change per app version, so rebuilds of
-    // the SAME version were served stale from browser cache (no query hash in
-    // the mix manifest — core mix does not version() the css). The bundle's
-    // mtime changes on every build, which busts exactly when needed.
-    $mainCssPath = APP_ROOT.'/public/dist/css/main.'.$version.'.min.css';
-    $cssBust = is_file($mainCssPath) ? filemtime($mainCssPath) : $version;
-@endphp
-<link rel="stylesheet" href="{!! BASE_URL !!}/dist/css/main.{!! $version !!}.min.css?v={!! $cssBust !!}"/>
-<link rel="stylesheet" href="{!! BASE_URL !!}/dist/css/app.{!! $version !!}.min.css?v={!! $cssBust !!}"/>
+{{-- distUrl() adds the build time ("?v="), so browsers never pair a new page with an old file. --}}
+<link rel="stylesheet" href="{!! \Leantime\Core\UI\AssetVersion::distUrl('css/main.'.$version.'.min.css', $version) !!}"/>
+<link rel="stylesheet" href="{!! \Leantime\Core\UI\AssetVersion::distUrl('css/app.'.$version.'.min.css', $version) !!}"/>
 @if($tpl->needsComponent('tiptap'))
-<link rel="stylesheet" href="{!! BASE_URL !!}/dist/css/tiptap-editor.{!! $version !!}.min.css?v={!! $cssBust !!}"/>
-<link rel="stylesheet" href="{!! BASE_URL !!}/dist/css/katex.min.css?v={!! $cssBust !!}"/>
+<link rel="stylesheet" href="{!! \Leantime\Core\UI\AssetVersion::distUrl('css/tiptap-editor.'.$version.'.min.css', $version) !!}"/>
+<link rel="stylesheet" href="{!! \Leantime\Core\UI\AssetVersion::distUrl('css/katex.min.css', $version) !!}"/>
 @endif
 
 @dispatchEvent('afterLinkTags')
 
-<script src="{!! BASE_URL !!}/api/i18n?v={!! $version !!}"></script>
+<script src="{!! BASE_URL !!}/api/i18n?v={!! $i18nVersion ?? $version !!}"></script>
 
-<script src="{!! BASE_URL !!}/dist/js/compiled-htmx.{!! $version !!}.min.js"></script>
-<script src="{!! BASE_URL !!}/dist/js/compiled-htmx-extensions.{!! $version !!}.min.js"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-htmx.'.$version.'.min.js', $version) !!}"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-htmx-extensions.'.$version.'.min.js', $version) !!}"></script>
 
 <!-- libs -->
-<script src="{!! BASE_URL !!}/dist/js/compiled-frameworks.{!! $version !!}.min.js"></script>
-<script src="{!! BASE_URL !!}/dist/js/compiled-framework-plugins.{!! $version !!}.min.js"></script>
-<script src="{!! BASE_URL !!}/dist/js/compiled-global-component.{!! $version !!}.min.js"></script>
-<script src="{!! BASE_URL !!}/dist/js/compiled-mermaid.{!! $version !!}.min.js"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-frameworks.'.$version.'.min.js', $version) !!}"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-framework-plugins.'.$version.'.min.js', $version) !!}"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-global-component.'.$version.'.min.js', $version) !!}"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-mermaid.'.$version.'.min.js', $version) !!}"></script>
 {{-- Feature-component libraries are leaf bundles used only inside controller
      functions that run on/after DOMContentLoaded (e.g. initCalendar()), never at
      module-load. Deferring them keeps these heavy bundles (the tiptap editor alone
      is ~6.8MB) from blocking first render; deferred scripts still execute before
      DOMContentLoaded, so the init handlers find them ready. --}}
 @if($tpl->needsComponent('calendar'))
-<script defer src="{!! BASE_URL !!}/dist/js/compiled-calendar-component.{!! $version !!}.min.js"></script>
+<script defer src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-calendar-component.'.$version.'.min.js', $version) !!}"></script>
 @endif
 @if($tpl->needsComponent('table'))
-<script defer src="{!! BASE_URL !!}/dist/js/compiled-table-component.{!! $version !!}.min.js"></script>
+<script defer src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-table-component.'.$version.'.min.js', $version) !!}"></script>
 @endif
 @if($tpl->needsComponent('tiptap'))
-<script defer src="{!! BASE_URL !!}/dist/js/compiled-tiptap-toolbar.{!! $version !!}.min.js"></script>
-<script defer src="{!! BASE_URL !!}/dist/js/compiled-tiptap-editor.{!! $version !!}.min.js"></script>
+<script defer src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-tiptap-toolbar.'.$version.'.min.js', $version) !!}"></script>
+<script defer src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-tiptap-editor.'.$version.'.min.js', $version) !!}"></script>
 @endif
 @if($tpl->needsComponent('gantt'))
-<script defer src="{!! BASE_URL !!}/dist/js/compiled-gantt-component.{!! $version !!}.min.js"></script>
+<script defer src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-gantt-component.'.$version.'.min.js', $version) !!}"></script>
 @endif
 @if($tpl->needsComponent('chart'))
-<script defer src="{!! BASE_URL !!}/dist/js/compiled-chart-component.{!! $version !!}.min.js"></script>
+<script defer src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-chart-component.'.$version.'.min.js', $version) !!}"></script>
 @endif
 
 @dispatchEvent('afterScriptLibTags')
 
 <!-- app -->
-<script src="{!! BASE_URL !!}/dist/js/compiled-app.{!! $version !!}.min.js"></script>
+<script src="{!! \Leantime\Core\UI\AssetVersion::distUrl('js/compiled-app.'.$version.'.min.js', $version) !!}"></script>
 @dispatchEvent('afterMainScriptTag')
 
 <!--
@@ -97,7 +112,7 @@
 
 @foreach ($themeStyles as $style)
     @if(! empty($style['url']))
-        <link rel="stylesheet" @isset($style['id']) id="{{{ $style['id'] }}}" @endisset href="{!! $style['url'] !!}"/>
+        <link rel="stylesheet" @isset($style['id']) id="{{{ $style['id'] }}}" @endisset @isset($style['media']) media="{{ $style['media'] }}" @endisset href="{!! $style['url'] !!}"/>
     @endif
 @endforeach
 
@@ -148,12 +163,24 @@
         }
     }
 
-    // Both stops of the tour gradient need to work with the same label color.
+    // Both stops of the accent gradient (the tour header, and the nav in the default theme's light
+    // mode) need to work with the same label color.
     $secondaryLum = $accentLuminance($accents[1] ?? null);
     $tourHeaderNeedsContrast = $primaryLum !== null && $secondaryLum !== null
         && 1.05 / (max($primaryLum, $secondaryLum) + 0.05) < 4.5;
-    $tourHeaderCanUseDarkLabel = $tourHeaderNeedsContrast
-        && (min($primaryLum, $secondaryLum) + 0.05) / ($darkLabelLuminance + 0.05) >= 4.5;
+    // The dark label has to read along the whole gradient, not only at its two stops: between two
+    // light but different colours (green to magenta, say) the sRGB blend can be much darker.
+    $gradientDarkestLum = null;
+    if ($tourHeaderNeedsContrast) {
+        $stops = array_map(static fn ($color) => sscanf(ltrim($color, '#'), '%02x%02x%02x'), [$accents[0], $accents[1]]);
+        for ($step = 0; $step <= 10; $step++) {
+            $mix = array_map(static fn ($a, $b) => (int) round($a + ($b - $a) * $step / 10), $stops[0], $stops[1]);
+            $lum = $accentLuminance(sprintf('#%02x%02x%02x', ...$mix));
+            $gradientDarkestLum = $gradientDarkestLum === null ? $lum : min($gradientDarkestLum, $lum);
+        }
+    }
+    $tourHeaderCanUseDarkLabel = $gradientDarkestLum !== null
+        && ($gradientDarkestLum + 0.05) / ($darkLabelLuminance + 0.05) >= 4.5;
 @endphp
 <style id="colorSchemeSetter">
     :root { --nav-scrim: {{ $navNeedsScrim ? '0.22' : '0' }}; }
@@ -161,7 +188,7 @@
         :root { --main-action-label-color: {{ $mainActionLabelColor }}; }
     @endif
     @if($tourHeaderCanUseDarkLabel)
-        :root { --tour-header-color: #1a1a1a; }
+        :root { --tour-header-color: #1a1a1a; --accent-gradient-label-color: #1a1a1a; }
     @elseif($tourHeaderNeedsContrast)
         :root {
             --tour-header-bg: var(--main-action-bg);
@@ -175,6 +202,14 @@
             }
         @endif
     @endforeach
+    @if($themeColorMode === 'dark')
+        @media print {
+            :root { color-scheme: light; }
+            @if(! empty($printAccents))
+                :root { --accent1: {{{ $printAccents[0] }}}; --accent2: {{{ $printAccents[1] }}}; }
+            @endif
+        }
+    @endif
 </style>
 
 <style id="fontStyleSetter">

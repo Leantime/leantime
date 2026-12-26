@@ -12,13 +12,13 @@ use Unit\TestCase;
 /**
  * createGoal and editGoal report a date the service can't read as an error that names the field.
  */
-class GoalDateErrorToolsTest extends TestCase
+final class GoalDateErrorToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
     private function goalsRefusingTheDate(): Goalcanvas
     {
-        $refuse = function () {
+        $refuse = function (): void {
             throw new ValidationException(['endDate' => ['endDate is not a date. Use YYYY-MM-DD or ISO 8601.']], 'endDate is not a date. Use YYYY-MM-DD or ISO 8601.');
         };
 

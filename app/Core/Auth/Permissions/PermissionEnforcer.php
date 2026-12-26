@@ -30,7 +30,7 @@ class PermissionEnforcer
     /** @var array<string, bool> Memoized "is this param mandatory" lookups per class::method::param. */
     private array $mandatoryParamCache = [];
 
-    public function __construct(private PermissionService $permissions) {}
+    public function __construct(private readonly PermissionService $permissions) {}
 
     /**
      * Enforce the permission required by $class::$method, if any.

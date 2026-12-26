@@ -25,7 +25,7 @@ class Installation
 
         try {
             return app()->make(SettingRepository::class)->checkIfInstalled();
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             // No usable database configuration yet (e.g. before install): treat as not installed.
             return false;
         }
@@ -43,7 +43,7 @@ class Installation
     {
         try {
             $dbVersion = app()->make(SettingRepository::class)->getSetting('db-version');
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return true;
         }
 
@@ -54,5 +54,14 @@ class Installation
         $codeVersion = app()->make(\Leantime\Core\Configuration\AppSettings::class)->dbVersion;
 
         return version_compare($dbVersion, $codeVersion, '<');
+    }
+
+    /**
+     * Whether a database error says that a table doesn't exist (MySQL/MariaDB 42S02, PostgreSQL
+     * 42P01), as every query does before Leantime is installed.
+     */
+    public static function isMissingTable(\Throwable $error): bool
+    {
+        return in_array((string) $error->getCode(), ['42S02', '42P01'], true);
     }
 }

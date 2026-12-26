@@ -8,11 +8,13 @@ use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Language;
 use Leantime\Core\Modules\Module;
 use Leantime\Core\Modules\ModuleRegistry;
+use Leantime\Core\UI\SideApps\SideApp;
+use Leantime\Core\UI\SideApps\SideAppRegistry;
 
 class Registration
 {
     // Plugin Id: folder name of the plugin
-    private string $pluginId;
+    private readonly string $pluginId;
 
     private bool $distFolderRegistered = false;
 
@@ -44,11 +46,11 @@ class Registration
     {
         $pluginId = $this->pluginId;
 
-        if (empty($languages)) {
+        if ($languages === []) {
             $languages = $this->findLanguageFiles();
         }
 
-        EventDispatcher::add_event_listener('leantime.core.middleware.loadplugins.handle.pluginsEvents', function () use ($languages) {
+        EventDispatcher::add_event_listener('leantime.core.middleware.loadplugins.handle.pluginsEvents', function () use ($languages): void {
 
             $language = app()->make(Language::class);
             $config = app()->make(Environment::class);
@@ -95,7 +97,7 @@ class Registration
         }
 
         // Check phar if no files found in regular directory (only when the on-disk archive exists)
-        if (empty($languageFiles) && is_file($pharFile) && is_dir($pharPath)) {
+        if ($languageFiles === [] && is_file($pharFile) && is_dir($pharPath)) {
             $files = scandir($pharPath);
             foreach ($files as $file) {
                 if (substr($file, -4) === '.ini') {
@@ -104,7 +106,7 @@ class Registration
             }
         }
 
-        return ! empty($languageFiles) ? $languageFiles : [];
+        return $languageFiles !== [] ? $languageFiles : [];
 
     }
 
@@ -211,6 +213,31 @@ class Registration
         ));
     }
 
+    /**
+     * Add an app to the rail on the right edge of the screen. Its body is the htmx fragment at
+     * `endpoint` and opens in the panel next to the page content.
+     *
+     * `id` defaults to the plugin id; `title` may be a language key. See {@see SideApp} for what
+     * each key does. The panel is rebuilt on every page load: the fragment has to restore its own
+     * state each time it renders.
+     *
+     * @param  array{id?: string, title?: string, icon?: string, endpoint: string, order?: int, permission?: string|null, refreshOn?: array<int, string>, href?: string|null, visibleWhen?: (\Closure(): bool)|null}  $app
+     */
+    public function registerSideApp(array $app): void
+    {
+        app()->make(SideAppRegistry::class)->register(new SideApp(
+            id: $app['id'] ?? $this->pluginId,
+            title: $app['title'] ?? $this->pluginId,
+            icon: $app['icon'] ?? 'fa fa-puzzle-piece',
+            endpoint: $app['endpoint'],
+            order: $app['order'] ?? 100,
+            permission: $app['permission'] ?? null,
+            refreshOn: $app['refreshOn'] ?? [],
+            href: $app['href'] ?? null,
+            visibleWhen: $app['visibleWhen'] ?? null,
+        ));
+    }
+
     public function addMenuItem(array $item, string $section, array $location)
     {
 
@@ -265,7 +292,7 @@ class Registration
     public function addHeaderJs(array $jsFiles)
     {
 
-        EventDispatcher::add_event_listener('leantime.*.afterLinkTags', function () use ($jsFiles) {
+        EventDispatcher::add_event_listener('leantime.*.afterLinkTags', function () use ($jsFiles): void {
 
             $mix = app()->make(\Leantime\Core\Support\Mix::class);
             $basePath = $this->getPluginBasePath();
@@ -311,7 +338,7 @@ class Registration
     public function addFooterJs(array $paths)
     {
 
-        EventDispatcher::add_event_listener('leantime.*.beforeBodyClose', function () use ($paths) {
+        EventDispatcher::add_event_listener('leantime.*.beforeBodyClose', function () use ($paths): void {
 
             $mix = app()->make(\Leantime\Core\Support\Mix::class);
             $basePath = $this->getPluginBasePath();
@@ -332,7 +359,7 @@ class Registration
     public function addCss(array $paths)
     {
 
-        EventDispatcher::add_event_listener('leantime.*.afterLinkTags', function () use ($paths) {
+        EventDispatcher::add_event_listener('leantime.*.afterLinkTags', function () use ($paths): void {
 
             $mix = app()->make(\Leantime\Core\Support\Mix::class);
             $basePath = $this->getPluginBasePath();

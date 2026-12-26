@@ -19,7 +19,7 @@ use Unit\TestCase;
  * The doc tools wrap the Wiki service's @api methods. Permission, drafts and the article's real
  * project are the service's job.
  */
-class DocToolsTest extends TestCase
+final class DocToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

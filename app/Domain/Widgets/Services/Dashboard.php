@@ -93,7 +93,7 @@ class Dashboard extends BaseService
         $showSettingsIndicator = false;
         if (session()->exists('userdata')) {
             $newWidgets = $this->widgetService->getNewWidgets($userId);
-            $showSettingsIndicator = ! empty($newWidgets);
+            $showSettingsIndicator = $newWidgets !== [];
         }
 
         $totalTickets = $this->ticketsService->simpleTicketCounter(
@@ -242,7 +242,7 @@ class Dashboard extends BaseService
             $decodedGroupChanges[] = json_decode($value, true);
         }
 
-        if (! empty($decodedGroupChanges)) {
+        if ($decodedGroupChanges !== []) {
             [$successCount, $errorCount] = $this->processGroupChanges($decodedGroupChanges, $groupBy);
         }
 
@@ -274,8 +274,8 @@ class Dashboard extends BaseService
         // The widget shows one page, so the post holds only the to-dos on screen. Every other
         // to-do goes after them, in the order the widget shows it now.
         $posted = array_values(array_filter($taskList));
-        $postedIds = array_map('intval', array_column($posted, 'id'));
-        $nextOrder = max([0, ...array_map('intval', array_column($posted, 'order'))]);
+        $postedIds = array_map(intval(...), array_column($posted, 'id'));
+        $nextOrder = max([0, ...array_map(intval(...), array_column($posted, 'order'))]);
         foreach ($this->unseenTodosInShownOrder($userId, $postedIds, $groupBy) as $task) {
             $nextOrder += 10;
             $posted[] = ['order' => $nextOrder] + $task;
@@ -462,7 +462,7 @@ class Dashboard extends BaseService
 
             $fieldsToUpdate = $this->mapGroupToFields($groupBy, $toGroup);
 
-            if (! empty($fieldsToUpdate)) {
+            if ($fieldsToUpdate !== []) {
                 try {
                     $result = $this->ticketsService->patch($taskId, $fieldsToUpdate);
 

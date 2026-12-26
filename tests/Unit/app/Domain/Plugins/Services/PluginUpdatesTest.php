@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Plugins\Services;
 
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
@@ -14,7 +15,7 @@ use Unit\TestCase;
  * Update discovery (newest compatible marketplace release) and the one-row-per-plugin rule for
  * installs and updates.
  */
-class PluginUpdatesTest extends TestCase
+final class PluginUpdatesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -50,11 +51,13 @@ class PluginUpdatesTest extends TestCase
         ]);
 
         return $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, $repositoryCalls + ['getAllPlugins' => fn () => $installed]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
+                'getCompanyId' => 'instance-1',
                 // Already notified about each version, so no notification queries run.
                 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default,
                 'saveSetting' => function ($key, $value) {
@@ -139,7 +142,7 @@ class PluginUpdatesTest extends TestCase
 
                 return '99';
             },
-            'replacePluginRows' => function (int $id, InstalledPlugin $plugin, array $duplicateIds) use (&$calls) {
+            'replacePluginRows' => function (int $id, InstalledPlugin $plugin, array $duplicateIds) use (&$calls): void {
                 $calls['replaced'][] = [$id, $plugin->version, $duplicateIds];
             },
         ]);
@@ -169,10 +172,12 @@ class PluginUpdatesTest extends TestCase
         \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response('Unavailable', 503)]);
 
         $plugins = $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->marketplacePlugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => new AppSettings,
             'compatibility' => new PluginCompatibility(new AppSettings),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
+                'getCompanyId' => 'instance-1',
                 'getSetting' => fn ($key, $default = false) => $key === 'plugins.availableUpdates' ? json_encode(['Notes' => '1.5.0']) : $default,
                 'saveSetting' => function ($key, $value) {
                     $this->savedSettings[$key] = $value;

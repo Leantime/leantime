@@ -5,10 +5,17 @@ namespace Leantime\Domain\Setting\Repositories;
 use Exception;
 use Illuminate\Database\ConnectionInterface;
 use Leantime\Core\Db\Db as DbCore;
+use Leantime\Core\Support\Installation;
 use Leantime\Domain\Setting\Services\SettingCache;
 
 class Setting
 {
+    /** The setting holding this installation's id ({@see \Leantime\Domain\Setting\Services\Setting::getCompanyId()}). */
+    public const INSTALL_ID = 'companysettings.telemetry.anonymousId';
+
+    /** Settings whose absence is never cached: a stale "not set" must not hide a stored value. */
+    private const NEVER_CACHED_AS_MISSING = [self::INSTALL_ID];
+
     private ConnectionInterface $db;
 
     private SettingCache $cache;
@@ -55,13 +62,50 @@ class Setting
             }
 
             // value is not in the db, which is fine. Let's cache that too
-            $this->cache->set($type, false);
+            $this->cacheMissing($type);
 
             return $default;
         } catch (Exception $e) {
             report($e);
 
             return false;
+        }
+    }
+
+    /**
+     * Reads a setting from the database, whatever the cache holds, and caches the value found.
+     *
+     * Unlike {@see getSetting()} it tells "no such row" (null) apart from a database that can't
+     * answer (throws), for callers that create the setting when it doesn't exist.
+     *
+     * @param  string  $type  The setting key.
+     * @return string|null The stored value; null when there is no row (or it holds NULL).
+     *
+     * @throws Exception When the database can't be read.
+     */
+    public function getStoredSetting(string $type): ?string
+    {
+        $value = $this->db->table('zp_settings')
+            ->where('key', $type)
+            ->limit(1)
+            ->first()?->value;
+
+        if ($value === null) {
+            return null;
+        }
+
+        $this->cache->set($type, $value);
+
+        return (string) $value;
+    }
+
+    /**
+     * Remembers that a setting has no row, so the next read doesn't ask the database again.
+     */
+    private function cacheMissing(string $type): void
+    {
+        if (! in_array($type, self::NEVER_CACHED_AS_MISSING, true)) {
+            $this->cache->set($type, false);
         }
     }
 
@@ -137,7 +181,7 @@ class Setting
      */
     public function getSettingsForKeys(array $keys, bool $useCache = true): array
     {
-        if (empty($keys) || $this->checkIfInstalled() === false) {
+        if ($keys === [] || $this->checkIfInstalled() === false) {
             return [];
         }
 
@@ -167,7 +211,7 @@ class Setting
             }
         }
 
-        if (empty($uncachedKeys)) {
+        if ($uncachedKeys === []) {
             return $results;
         }
 
@@ -185,7 +229,7 @@ class Setting
 
             // Cache misses as false
             foreach (array_diff($uncachedKeys, $foundKeys) as $missingKey) {
-                $this->cache->set($missingKey, false);
+                $this->cacheMissing($missingKey);
             }
         } catch (Exception $e) {
             report($e);
@@ -221,7 +265,10 @@ class Setting
 
             return true;
         } catch (Exception $e) {
-            report($e);
+            // No users table is what a new install looks like, not an error.
+            if (! Installation::isMissingTable($e)) {
+                report($e);
+            }
 
             return false;
         }

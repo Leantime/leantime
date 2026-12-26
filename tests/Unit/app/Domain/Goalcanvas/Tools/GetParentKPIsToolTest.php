@@ -11,14 +11,14 @@ use Unit\TestCase;
 /**
  * The MCP tool must not expose the KPIs of a project the caller cannot view.
  */
-class GetParentKPIsToolTest extends TestCase
+final class GetParentKPIsToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
     public function test_refuses_a_project_the_caller_cannot_view(): void
     {
         $goalcanvas = $this->make(Goalcanvas::class, [
-            'getParentKPIs' => function () {
+            'getParentKPIs' => function (): void {
                 throw new \RuntimeException('must not read KPIs of a foreign project');
             },
         ]);

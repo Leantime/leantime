@@ -16,7 +16,7 @@ use Leantime\Domain\Ideas\Repositories\Ideas as IdeasRepository;
  */
 class Ideas
 {
-    private IdeasRepository $ideasRepository;
+    private readonly IdeasRepository $ideasRepository;
 
     public function __construct(IdeasRepository $ideasRepository)
     {

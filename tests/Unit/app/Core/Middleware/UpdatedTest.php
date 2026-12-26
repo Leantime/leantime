@@ -19,7 +19,7 @@ use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
  * middleware re-reads the real version from the database first — one extra
  * query, only on the would-redirect path.
  */
-class UpdatedTest extends \Unit\TestCase
+final class UpdatedTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

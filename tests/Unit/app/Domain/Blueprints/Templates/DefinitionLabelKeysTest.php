@@ -12,7 +12,7 @@ use Unit\TestCase;
  * label.valueCanvas.assumptions/data/conclusion; the Strategy Message dialog showed
  * label.sm.description).
  */
-class DefinitionLabelKeysTest extends TestCase
+final class DefinitionLabelKeysTest extends TestCase
 {
     /**
      * Keys of en-US.ini, parsed the way Leantime's Language class reads it.
@@ -30,7 +30,7 @@ class DefinitionLabelKeysTest extends TestCase
     private function layoutTitles(array $layout): array
     {
         $titles = [];
-        array_walk_recursive($layout, function ($value, $key) use (&$titles) {
+        array_walk_recursive($layout, function ($value, $key) use (&$titles): void {
             if ($key === 'title' && is_string($value) && $value !== '') {
                 $titles[] = $value;
             }

@@ -17,7 +17,7 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  * the login inserted the account again, failed on the unique username and showed the database
  * error on the login page.
  */
-class OidcLoginAccountStatusTest extends \Unit\TestCase
+final class OidcLoginAccountStatusTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -49,7 +49,7 @@ class OidcLoginAccountStatusTest extends \Unit\TestCase
         ]);
 
         $authService = $this->make(AuthService::class, [
-            'setUserSession' => function () use (&$sessionsStarted) {
+            'setUserSession' => function () use (&$sessionsStarted): void {
                 $sessionsStarted++;
             },
             'learnTrustedAppUrl' => fn () => null,

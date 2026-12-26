@@ -151,7 +151,7 @@ class UiState
 
         try {
             return $this->db = app(DbCore::class)->getConnection();
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return null;
         }
     }

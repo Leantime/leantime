@@ -7,7 +7,8 @@
 
 @endif
 
-<form name="progressForm" id="progressForm">
+{{-- Every tick sends and redraws the whole form, so a second tick takes over from one still on its way. --}}
+<form name="progressForm" id="progressForm" hx-sync="this:replace">
     <div class="projectSteps">
         <div class="progressWrapper">
             <div class="progress">
@@ -32,32 +33,18 @@
                             @else
                                 <i class="fa-regular fa-circle"></i>
                             @endif
-                                {{ __("text.step_".$loop->index + 1) }}: {{ __($step['title']) }}
+                                {{ __("text.step_".$loop->index + 1) }}: {{ __($step['title']) }}@if ($step['status'] == 'done') <span class="sr-only">({{ __('status.done') }})</span>@endif
+
                             <i class="fa fa-caret-down" aria-hidden="true"></i>
                         </span>
                     </x-slot:trigger>
                     @foreach ($step['tasks'] as $key => $task)
                         <li @if ($task['status'] == 'done') class="done" @endif>
-                            <input
-                                type="checkbox"
-                                name="{{ $key }}"
-                                id="progress_{{ $key }}"
+                            @php $isLocked = ! in_array($step['stepType'], ['complete', 'current']); @endphp
+                            <x-global::forms.checkbox :name="$key" :id="'progress_'.$key" :checked="$task['status'] == 'done'" :disabled="$isLocked"
                                 hx-patch="{{ BASE_URL }}/hx/projects/checklist/update-subtask/"
                                 hx-target="#progressForm"
-                                hx-swap="outerHTML"
-                                @if ($task['status'] == 'done') checked @endif
-                                @if (! in_array($step['stepType'], ['complete', 'current']))
-                                    disabled
-
-                                @endif
-                            />
-                            <label for="progress_{{ $key }}"
-                                   @if (! in_array($step['stepType'], ['complete', 'current']))
-                                       data-tippy-content="{{ __('text.finish_previous_steps') }}"
-
-                                   @endif
-
-                            >{{ __($task['title'] ?? '') }}</label>
+                                hx-swap="outerHTML"><span @if ($isLocked) data-tippy-content="{{ __('text.finish_previous_steps') }}" @endif>{{ __($task['title'] ?? '') }}</span></x-global::forms.checkbox>
                             <span class="clearall"></span>
                             <span class="taskDescription">
                             {{ __($task['description'] ?? '') }}<br />

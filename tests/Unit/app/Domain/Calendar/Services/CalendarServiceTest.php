@@ -13,7 +13,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
 use Spatie\IcalendarGenerator\Components\Calendar as IcalCalendar;
 use Unit\TestCase;
 
-class CalendarServiceTest extends TestCase
+final class CalendarServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -560,7 +560,7 @@ class CalendarServiceTest extends TestCase
     public function test_load_ical_url_reports_a_refused_url(): void
     {
         $sentRequests = new \ArrayObject;
-        $calendar = $this->calendarWithOutboundClient($sentRequests, function () {
+        $calendar = $this->calendarWithOutboundClient($sentRequests, function (): void {
             throw new \InvalidArgumentException('refused');
         });
 
@@ -574,7 +574,7 @@ class CalendarServiceTest extends TestCase
         $handlerCalls = new \ArrayObject;
         $handler = new class($handlerCalls) extends \GuzzleHttp\Handler\CurlHandler
         {
-            public function __construct(private \ArrayObject $calls) {}
+            public function __construct(private readonly \ArrayObject $calls) {}
 
             public function __invoke($request, array $options): never
             {

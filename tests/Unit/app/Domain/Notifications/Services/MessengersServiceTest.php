@@ -14,7 +14,7 @@ use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Unit\TestCase;
 
-class MessengersServiceTest extends TestCase
+final class MessengersServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -148,7 +148,7 @@ class MessengersServiceTest extends TestCase
     public function test_telegram_webhook_catches_guzzle_exception_and_returns_false(): void
     {
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function () {
+            'post' => function (): void {
                 throw new RequestException('API connection error', new Request('POST', 'test'));
             },
         ]);
@@ -166,7 +166,6 @@ class MessengersServiceTest extends TestCase
         $messengers = new Messengers($client, $settingRepo, $language);
 
         $reflectedMethod = new \ReflectionMethod($messengers, 'telegramWebhook');
-        $reflectedMethod->setAccessible(true);
         $result = $reflectedMethod->invoke($messengers, $this->makeNotification());
 
         $this->assertFalse($result);
@@ -240,7 +239,7 @@ class MessengersServiceTest extends TestCase
         $handlerCalls = new \ArrayObject;
         $handler = new class($handlerCalls) extends CurlHandler
         {
-            public function __construct(private \ArrayObject $calls) {}
+            public function __construct(private readonly \ArrayObject $calls) {}
 
             public function __invoke($request, array $options): never
             {

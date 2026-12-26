@@ -20,7 +20,7 @@ use Unit\TestCase;
  * check on SQLite. The queue is synchronous here, so each run's summaries are sent before it
  * returns. 2026-11-23 is a Monday.
  */
-class WeeklySummaryDispatcherTest extends TestCase
+final class WeeklySummaryDispatcherTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use ReminderDatabase;
@@ -108,11 +108,11 @@ class WeeklySummaryDispatcherTest extends TestCase
         ]);
         $notifier = $this->make(ReminderNotifier::class, [
             'recordSummary' => fn (array $user, array $summary, CarbonImmutable $at) => $this->addSummaryRow($user['id'], $at->format('Y-m-d H:i:s')),
-            'deliverSummary' => function (array $user) {
+            'deliverSummary' => function (array $user): void {
                 $this->sent[] = ['morning', $user['id']];
             },
             'recordWeekly' => fn (array $user, array $week, CarbonImmutable $at) => $this->addSummaryRow($user['id'], $at->format('Y-m-d H:i:s'), 'weekly_summary', $week['today'] !== null ? 1 : 0),
-            'deliverWeekly' => function (array $user, array $week) {
+            'deliverWeekly' => function (array $user, array $week): void {
                 $this->sent[] = ['weekly', $user['id'], $week['today'] !== null];
             },
         ]);
@@ -302,10 +302,10 @@ class WeeklySummaryDispatcherTest extends TestCase
     {
         $delivered = [];
         $notifier = $this->make(ReminderNotifier::class, [
-            'recordWeekly' => function () {
+            'recordWeekly' => function (): void {
                 throw new \RuntimeException('inbox write failed');
             },
-            'deliverWeekly' => function (array $user, array $week) use (&$delivered) {
+            'deliverWeekly' => function (array $user, array $week) use (&$delivered): void {
                 $delivered[] = $week['sections'];
             },
         ]);

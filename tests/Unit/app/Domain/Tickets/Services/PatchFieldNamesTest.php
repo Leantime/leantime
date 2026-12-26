@@ -28,7 +28,7 @@ use Unit\TestCase;
  * patch() field names are matched case-insensitively when written, so every check in patch()
  * (target project, parent, events) must see them the same way, whatever case the caller used.
  */
-class PatchFieldNamesTest extends TestCase
+final class PatchFieldNamesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -75,7 +75,7 @@ class PatchFieldNamesTest extends TestCase
 
         $this->notifiedParents = [];
         $this->authorizations = [];
-        EventDispatcher::add_event_listener(SubtasksUpdated::class, function (SubtasksUpdated $event) {
+        EventDispatcher::add_event_listener(SubtasksUpdated::class, function (SubtasksUpdated $event): void {
             $this->notifiedParents[] = $event->parentTicketId;
         });
     }
@@ -139,6 +139,7 @@ class PatchFieldNamesTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
+                'canHoldTodos' => true,
                 'isUserAssignedToProject' => fn () => true,
                 'getProjectRole' => fn () => '',
                 'notifyProjectUsers' => fn () => null,
@@ -154,7 +155,7 @@ class PatchFieldNamesTest extends TestCase
         );
         $service->setPermissionService($this->make(PermissionService::class, [
             'currentUserCan' => fn () => true,
-            'authorize' => function (...$arguments) {
+            'authorize' => function (...$arguments): void {
                 $this->authorizations[] = $arguments;
             },
         ]));

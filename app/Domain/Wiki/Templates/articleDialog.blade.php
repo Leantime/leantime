@@ -157,7 +157,7 @@
             <div class="btn-group inlineDropDownContainerLeft">
                 <button data-selected="graduation-cap" type="button"
                         class="icp icp-dd btn btn-default dropdown-toggle iconpicker-container titleIconPicker"
-                        data-toggle="dropdown">
+                        data-toggle="dropdown" aria-label="{{ __('label.choose_icon') }}">
                     <span class="iconPlaceholder">
                         <i class="fa fa-file"></i>
                     </span>
@@ -167,7 +167,7 @@
             </div>
             <input type="hidden" class="articleIcon" value="{{ $currentArticle->data }}" name="articleIcon"/>
 
-            <x-global::forms.text-input variant="headline" name="title" value="{{ $tpl->escape($currentArticle->title) }}" placeholder="{{ __('input.placeholders.wiki_title') }}" style="width:80%" />
+            <x-global::forms.text-input variant="headline" name="title" value="{{ $currentArticle->title }}" placeholder="{{ __('input.placeholders.wiki_title') }}" style="width:80%" />
 
             <br />
             <x-global::forms.tags :value="$currentArticle->tags" />
@@ -198,16 +198,21 @@
 
     jQuery(document).ready(function(){
 
+        @if (isset($_GET['closeModal']))
+            // Saved: the window closes, so there is nothing to set up.
+            jQuery.nmTop().close();
+            return;
+        @endif
+
         // Initialize Tiptap complex editor
         if (window.leantime && window.leantime.tiptapController) {
             leantime.tiptapController.initComplexEditor();
         }
 
-        @if (isset($_GET['closeModal']))
-            jQuery.nmTop().close();
-        @endif
+        // Only this window's icon: the doc page behind it has its own picker.
+        var iconPicker = jQuery('.nyroModalCont .iconpicker-container');
 
-        jQuery('.iconpicker-container').iconpicker({
+        iconPicker.iconpicker({
             component:'.btn > .iconPlaceholder',
             input:'.articleIcon',
             inputSearch: true,
@@ -284,7 +289,7 @@
             ]
 
         });
-        jQuery('.iconpicker-container').on('iconpickerSelected', function(event){
+        iconPicker.on('iconpickerSelected', function(event){
            jQuery(".articleIcon").val(event.iconpickerValue);
         });
 

@@ -473,7 +473,7 @@
 
 .wiki-activity-icon.comment {
     background: var(--green-bg, rgba(40, 167, 69, 0.1));
-    color: var(--green);
+    color: var(--color-text-green);
 }
 
 .wiki-activity-content {
@@ -736,7 +736,8 @@
 }
 
 [data-theme="dark"] .wiki-document mark {
-    background: rgba(255, 230, 0, 0.3);
+    background: rgba(255, 230, 0, 0.22);
+    color: var(--primary-font-color);
 }
 
 /* Dark mode status colors handled by theme CSS variables */

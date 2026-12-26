@@ -83,8 +83,6 @@ class Mailer
 
     /**
      * __construct - get configurations
-     *
-     * @return void
      */
     public function __construct(Environment $config, Language $language)
     {
@@ -106,7 +104,7 @@ class Mailer
         if (filter_var($config->useSMTP, FILTER_VALIDATE_BOOLEAN) === true) {
             if ($config->debug) {
                 $this->mailAgent->SMTPDebug = 4;                // ensure all aspects (connection, TLS, SMTP, etc) are covered
-                $this->mailAgent->Debugoutput = function ($str, $level) {
+                $this->mailAgent->Debugoutput = function ($str, $level): void {
 
                     Log::debug($level.' '.$str);
                 };
@@ -268,7 +266,7 @@ class Mailer
         if ($parts === false) {
             $parts = preg_split('/\r\n|\n|\r/', $text) ?: [$text];
         }
-        $lines = array_map('trim', $parts);
+        $lines = array_map(trim(...), $parts);
         $text = preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)) ?? '';
 
         return trim($text);
@@ -309,6 +307,19 @@ class Mailer
     }
 
     /**
+     * The email's HTML in a wrapper that says which language it is in, so screen readers read it
+     * with the right voice and mail apps offer translation only when it's needed. A wrapper and not
+     * <html lang>: most mail apps drop the html tag. A code that isn't one (a language file
+     * without it) leaves the HTML as it is.
+     */
+    public static function withLanguage(string $html, string $code): string
+    {
+        return preg_match('/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i', $code) === 1
+            ? '<div lang="'.$code.'">'.$html.'</div>'
+            : $html;
+    }
+
+    /**
      * setHTML - set Mail html (no function yet)
      */
     public function setHtml($html, bool $hideWrapper = false): void
@@ -345,7 +356,7 @@ class Mailer
     /**
      * dispatchMailerEvent - dispatches a mailer event
      */
-    private function dispatchMailerEvent($hookname, $payload, array $additional_params = []): void
+    private function dispatchMailerEvent(string $hookname, $payload, array $additional_params = []): void
     {
         $this->dispatchMailerHook('event', $hookname, $payload, $additional_params);
     }
@@ -353,7 +364,7 @@ class Mailer
     /**
      * dispatchMailerFilter - dispatches a mailer filter
      */
-    private function dispatchMailerFilter($hookname, $payload, array $additional_params = []): mixed
+    private function dispatchMailerFilter(string $hookname, $payload, array $additional_params = []): mixed
     {
         return $this->dispatchMailerHook('filter', $hookname, $payload, $additional_params);
     }
@@ -363,7 +374,7 @@ class Mailer
      *
      * @throws BindingResolutionException
      */
-    private function dispatchMailerHook($type, $hookname, $payload, array $additional_params = []): mixed
+    private function dispatchMailerHook(string $type, $hookname, $payload, array $additional_params = []): mixed
     {
         if ($type !== 'filter' && $type !== 'event') {
             return false;
@@ -503,7 +514,7 @@ class Mailer
             ]
         );
 
-        $this->mailAgent->Body = $mailBody;
+        $this->mailAgent->Body = self::withLanguage($mailBody, (string) $this->language->__('language.code'));
 
         // A plain-text part next to the HTML one. Strict mail filters score HTML-only mail as
         // spam, so when the caller set no text, it is built from the HTML actually sent (with or

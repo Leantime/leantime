@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
  * the CLI use different domain keys, so a setting changed from the CLI (e.g. turning the
  * login form back on) kept being served stale to the site for up to an hour.
  */
-class ClearAllDomainCachesTest extends TestCase
+final class ClearAllDomainCachesTest extends TestCase
 {
     private string $root;
 
@@ -48,6 +48,20 @@ class ClearAllDomainCachesTest extends TestCase
 
         $this->assertFileExists($this->root.'/avatars/user.png');
         $this->assertFileExists($this->root.'/installation/data/entry');
+    }
+
+    public function test_the_saved_paths_and_bootstrap_files_are_deleted(): void
+    {
+        mkdir($this->root.'/framework');
+        mkdir($this->root.'/bootstrap');
+        foreach (['framework/viewPaths.php', 'framework/maintenance.php', 'bootstrap/services.php', 'bootstrap/packages.php', 'bootstrap/.gitignore'] as $file) {
+            touch($this->root.'/'.$file);
+        }
+
+        $this->assertSame([], (new ClearAll)->deleteBootstrapFiles($this->root.'/framework', $this->root.'/bootstrap'));
+
+        $this->assertSame(['maintenance.php'], array_values(array_diff(scandir($this->root.'/framework'), ['.', '..'])));
+        $this->assertSame(['.gitignore'], array_values(array_diff(scandir($this->root.'/bootstrap'), ['.', '..'])));
     }
 
     public function test_a_missing_cache_root_clears_nothing(): void

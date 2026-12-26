@@ -12,7 +12,7 @@ use Unit\TestCase;
 /**
  * Preference resolution for the kanban board view menu: card fields (#1859) and sort (#1536).
  */
-class KanbanViewSettingsTest extends TestCase
+final class KanbanViewSettingsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -145,7 +145,7 @@ class KanbanViewSettingsTest extends TestCase
     public function test_save_fails_closed_for_a_project_the_user_cannot_view(): void
     {
         $settingService = $this->make(SettingService::class, [
-            'saveSetting' => function () {
+            'saveSetting' => function (): void {
                 throw new \RuntimeException('must not save a preference for a forbidden project');
             },
         ]);
@@ -162,7 +162,7 @@ class KanbanViewSettingsTest extends TestCase
     public function test_save_rejects_a_missing_project(): void
     {
         $service = new KanbanViewSettings($this->make(SettingService::class, [
-            'saveSetting' => function () {
+            'saveSetting' => function (): void {
                 throw new \RuntimeException('must not save without a project');
             },
         ]));

@@ -21,7 +21,7 @@ use Leantime\Domain\Comments\Services\Comments;
 class LogWorkSummaryTool extends Tool
 {
     public function __construct(
-        private Comments $commentsService,
+        private readonly Comments $commentsService,
     ) {}
 
     /**

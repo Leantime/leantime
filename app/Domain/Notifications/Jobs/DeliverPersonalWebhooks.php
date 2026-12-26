@@ -24,7 +24,7 @@ use Leantime\Domain\Notifications\Services\Webhooks;
 class DeliverPersonalWebhooks
 {
     public function __construct(
-        private Webhooks $webhookService,
+        private readonly Webhooks $webhookService,
     ) {}
 
     /**
@@ -44,7 +44,7 @@ class DeliverPersonalWebhooks
             'subject' => $notification->subject ?? '',
             'message' => $notification->message ?? '',
             'url' => is_array($notification->url ?? null) && isset($notification->url['url']) ? (string) $notification->url['url'] : null,
-            'recipientIds' => array_values(array_map('intval', $recipientIds)),
+            'recipientIds' => array_values(array_map(intval(...), $recipientIds)),
         ];
     }
 

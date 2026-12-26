@@ -17,7 +17,7 @@ use Unit\TestCase;
  * Unit tests for the CSV upload processing extracted from the
  * CsvImport Upload controller into the CsvImport service.
  */
-class CsvImportTest extends TestCase
+final class CsvImportTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -347,7 +347,7 @@ class CsvImportTest extends TestCase
         };
         $id = $service->processUpload($this->makeCsvUpload("Report,Q4\nTitle,Owner\nOne,Ada\n"));
         $before = $service->tableVersion();
-        $reader->onRead = function () use (&$reads) {
+        $reader->onRead = function () use (&$reads): void {
             $reads++;
         };
 

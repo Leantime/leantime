@@ -10,6 +10,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Blueprints\Services\Blueprints;
 
 /**
@@ -21,7 +22,7 @@ use Leantime\Domain\Blueprints\Services\Blueprints;
 class GetBlueprintTool extends Tool
 {
     public function __construct(
-        private Blueprints $blueprints,
+        private readonly Blueprints $blueprints,
     ) {}
 
     /**
@@ -96,8 +97,11 @@ class GetBlueprintTool extends Tool
                 if ($type['relates'] !== []) {
                     $text .= '  - Relates to: '.($label($type['relates'], $item['relates']) ?: 'none')."\n";
                 }
+                // The type's text fields hold longer text people wrote: in a marked block, as the
+                // other tools return descriptions and comments. Titles and names stay one line.
                 foreach ($type['fields'] as $field => $title) {
-                    $text .= '  - '.$title.' ('.$field.'): '.Str::sanitizeForLLM($item[$field] ?? '')."\n";
+                    $written = PeopleText::wrap((string) ($item[$field] ?? ''));
+                    $text .= '  - '.$title.' ('.$field.'):'.($written === '' ? " empty\n" : "\n".$written."\n");
                 }
                 $text .= '  - By '.Str::sanitizeForLLM($item['author'], true).', '.$item['comments'].' comments, created '
                     .$item['created'].' UTC, changed '.$item['modified']." UTC\n";

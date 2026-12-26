@@ -12,7 +12,7 @@ use Unit\TestCase;
  * client's RFC 8707 `resource` must name one of them. Clients send the URL the user typed, so
  * harmless spelling differences must match while anything pointing elsewhere must not.
  */
-class ProtectedResourcesTest extends TestCase
+final class ProtectedResourcesTest extends TestCase
 {
     private function mcpUrl(): string
     {

@@ -19,7 +19,7 @@ use Unit\TestCase;
  * Unit tests for the Blueprints service: label translation helpers and the
  * board-progress calculation (filled boxes / total boxes, max across boards).
  */
-class BlueprintsServiceTest extends TestCase
+final class BlueprintsServiceTest extends TestCase
 {
     use Stub;
 
@@ -480,7 +480,7 @@ class BlueprintsServiceTest extends TestCase
 
                 return 9;
             },
-            'editCanvasItem' => function () use (&$wrote) {
+            'editCanvasItem' => function () use (&$wrote): void {
                 $wrote++;
             },
         ]);
@@ -499,7 +499,7 @@ class BlueprintsServiceTest extends TestCase
         $writtenIds = [];
         $repo = $this->make(BlueprintsRepository::class, [
             'getCanvasItemProjectId' => fn () => 9,
-            'editCanvasItem' => function ($values) use (&$writtenIds) {
+            'editCanvasItem' => function ($values) use (&$writtenIds): void {
                 $writtenIds[] = [$values['itemId'], $values['id']];
             },
         ]);
@@ -542,7 +542,7 @@ class BlueprintsServiceTest extends TestCase
         $deleted = 0;
         $repo = $this->make(BlueprintsRepository::class, [
             'getCanvasItemProjectId' => fn () => null,
-            'delCanvasItem' => function () use (&$deleted) {
+            'delCanvasItem' => function () use (&$deleted): void {
                 $deleted++;
             },
         ]);
@@ -561,7 +561,7 @@ class BlueprintsServiceTest extends TestCase
         $deleted = 0;
         $repo = $this->make(BlueprintsRepository::class, [
             'getCanvasProjectId' => fn () => null,
-            'deleteCanvas' => function () use (&$deleted) {
+            'deleteCanvas' => function () use (&$deleted): void {
                 $deleted++;
             },
         ]);
@@ -1006,7 +1006,7 @@ XML;
         ]);
         $registry = new class($blueprint) extends TemplateRegistry
         {
-            public function __construct(private CanvasTemplate $bp) {}
+            public function __construct(private readonly CanvasTemplate $bp) {}
 
             public function get(string $slug): ?CanvasTemplate
             {

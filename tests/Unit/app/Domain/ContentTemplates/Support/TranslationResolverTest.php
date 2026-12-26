@@ -11,7 +11,7 @@ use Unit\TestCase;
  * content templates carry t:KEY translation references through to
  * consumers without each consumer learning the convention.
  */
-class TranslationResolverTest extends TestCase
+final class TranslationResolverTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

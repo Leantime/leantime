@@ -28,9 +28,9 @@ class EmailDigest
     public function __construct(
         private Setting $settingsRepo,
         private Language $language,
-        private UserLocales $locales,
-        private ?ProjectRepository $projects = null,
-        private ?TrustedAppUrl $trustedAppUrl = null,
+        private readonly UserLocales $locales,
+        private readonly ?ProjectRepository $projects = null,
+        private readonly ?TrustedAppUrl $trustedAppUrl = null,
     ) {}
 
     /**
@@ -84,7 +84,7 @@ class EmailDigest
             .$this->e($this->sinceLine($lastSentAt, $reader, $now)).'</p>';
 
         if ($seen !== []) {
-            $outputHTML .= '<h3 style="margin: 12px 0 3px 0; font-size: 15px; color: '.self::TEXT.';">'.$this->e($this->language->__('email_notifications.digest_new_heading')).'</h3>';
+            $outputHTML .= '<h2 style="margin: 12px 0 3px 0; font-size: 15px; color: '.self::TEXT.';">'.$this->e($this->language->__('email_notifications.digest_new_heading')).'</h2>';
         }
 
         foreach ($this->groups($new) as $group) {
@@ -92,7 +92,7 @@ class EmailDigest
         }
 
         if ($seen !== []) {
-            $outputHTML .= '<h3 style="margin: 18px 0 0 0; font-size: 15px; color: '.self::MUTED.';">'.$this->e($this->language->__('email_notifications.digest_seen_heading')).'</h3>';
+            $outputHTML .= '<h2 style="margin: 18px 0 0 0; font-size: 15px; color: '.self::MUTED.';">'.$this->e($this->language->__('email_notifications.digest_seen_heading')).'</h2>';
             $outputHTML .= '<p style="margin: 0 0 3px 0; color: '.self::MUTED.'; font-size: 14px;">'.$this->e($this->language->__('email_notifications.digest_seen_hint')).'</p>';
             foreach ($seen as $chunk) {
                 // One quiet line: when, and what it was about. Plain text; the body, with its
@@ -108,7 +108,7 @@ class EmailDigest
         $openUrl = $this->openUrl();
         if ($openUrl !== '') {
             $color = $this->e($this->accentColor());
-            $outputHTML .= '<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top: 24px;"><tr><td style="border-radius: 8px; background: '.$color.';">'
+            $outputHTML .= '<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top: 24px;"><tr><td bgcolor="'.$color.'" style="border-radius: 8px; background: '.$color.';">'
                 .'<a href="'.$this->e($openUrl).'" style="display: inline-block; padding: 13px 22px; font-size: 16px; line-height: 20px; font-weight: 600; color: #ffffff; text-decoration: none; border-radius: 8px;">'
                 .$this->e($this->language->__('email_notifications.digest_open_leantime')).'</a>'
                 .'</td></tr></table>';

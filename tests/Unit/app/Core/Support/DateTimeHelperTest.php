@@ -11,7 +11,7 @@ use Leantime\Core\Support\CarbonMacros;
 use Leantime\Core\Support\DateTimeHelper;
 use Unit\TestCase;
 
-class DateTimeHelperTest extends TestCase
+final class DateTimeHelperTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -255,12 +255,20 @@ class DateTimeHelperTest extends TestCase
      */
     public function test_impossible_days(): void
     {
-        foreach (['2026-02-30', '2026-02-30T09:00:00Z', '2026-13-01', '02/30/2026'] as $value) {
+        foreach (['2026-02-30', '2026-02-30T09:00:00Z', '20260230T090000Z', '20261301T090000', '2026-13-01', '02/30/2026'] as $value) {
             $this->assertTrue($this->dateTimeHelper->isImpossibleDay($value), $value);
         }
-        foreach (['2026-02-28', '2028-02-29', '02/28/2026', 'next week', ''] as $value) {
+        foreach (['2026-02-28', '2028-02-29', '20280229T090000Z', '02/28/2026', 'next week', ''] as $value) {
             $this->assertFalse($this->dateTimeHelper->isImpossibleDay($value), $value);
         }
+    }
+
+    /** The compact form iCal writes is UTC when it ends in Z, and the person's time without it. */
+    public function test_compact_iso_dates_keep_their_zone(): void
+    {
+        $this->assertSame('2026-12-22 14:00:00 UTC', $this->dateTimeHelper->parseUserDateTime('20261222T140000Z')->setToDbTimezone()->format('Y-m-d H:i:s e'));
+        $local = $this->dateTimeHelper->parseUserDateTime('20261222T140000');
+        $this->assertSame('14:00', $local->format('H:i'));
     }
 
     public function test_invalid_date_string(): void

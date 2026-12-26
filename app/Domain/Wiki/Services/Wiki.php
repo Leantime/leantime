@@ -61,9 +61,7 @@ class Wiki extends BaseService
     #[RequiresPermission(WikiPermissions::VIEW, projectIdParam: 'projectId')]
     public function getArticle(?int $id, ?int $projectId = null): Article|false
     {
-        if ($projectId === null) {
-            $projectId = session('currentProject');
-        }
+        $projectId ??= session('currentProject');
 
         if ($id !== null) {
             $article = $this->wikiRepository->getArticle($id, $projectId);
@@ -508,6 +506,42 @@ class Wiki extends BaseService
         // Another user's draft is not found for this user (getArticle()), so it can't be changed
         // either, whatever the caller sends.
         return $this->loadVisibleArticle($articleId);
+    }
+
+    /**
+     * The article with this id, read from its own project (not the session's), when the current
+     * user may view it there. Unlike getArticle(), an unknown id never falls back to another
+     * (featured) article, so a page or window that writes back by id always gets this article.
+     *
+     * @param  int  $id  Article id
+     * @return Article|false False for an unknown id and for another user's draft
+     *
+     * @throws AuthorizationException When the user may not view the article's project.
+     */
+    #[RequiresPermission(WikiPermissions::VIEW, entityScoped: true)]
+    public function getArticleById(int $id): Article|false
+    {
+        if ($this->getArticleProjectId($id) === null) {
+            return false;
+        }
+
+        return $this->loadVisibleArticle($id) ?? false;
+    }
+
+    /**
+     * The article with this id, read from its own project (not the session's), when the current
+     * user may edit it there. For save paths: an unknown id never falls back to another
+     * (featured) article.
+     *
+     * @param  int  $id  Article id
+     * @return Article|false False for an unknown id and for another user's draft
+     *
+     * @throws AuthorizationException When the user may not edit in the article's project.
+     */
+    #[RequiresPermission(WikiPermissions::EDIT, entityScoped: true)]
+    public function getEditableArticle(int $id): Article|false
+    {
+        return $this->editableArticle($id) ?? false;
     }
 
     /**

@@ -16,7 +16,7 @@ use Unit\TestCase;
  * The background service: Unsplash only works with a configured access key, photos are resolved
  * on the server by id, and the background type is validated.
  */
-class BackgroundsTest extends TestCase
+final class BackgroundsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -57,10 +57,10 @@ class BackgroundsTest extends TestCase
         $config->unsplashAccessKey = $accessKey;
 
         $theme = $this->make(Theme::class, [
-            'setBackgroundImage' => function (string $url) {
+            'setBackgroundImage' => function (string $url): void {
                 $this->storedImages[] = $url;
             },
-            'setBackgroundType' => function (string $type) {
+            'setBackgroundType' => function (string $type): void {
                 $this->storedTypes[] = $type;
             },
         ]);
@@ -85,7 +85,7 @@ class BackgroundsTest extends TestCase
 
                 return true;
             },
-            'deleteSetting' => function ($key) {
+            'deleteSetting' => function ($key): void {
                 unset($this->settings[$key]);
             },
         ]);

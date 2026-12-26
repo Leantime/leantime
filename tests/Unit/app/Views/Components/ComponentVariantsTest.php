@@ -17,7 +17,7 @@ use Unit\TestCase;
  * so the contracts are pinned here: icon-only buttons are named and never submit by accident,
  * and stat tiles accept the danger / warning / success tones.
  */
-class ComponentVariantsTest extends TestCase
+final class ComponentVariantsTest extends TestCase
 {
     /**
      * Renders a Blade snippet through an isolated Blade stack (see StatTileEscapingTest for why:
@@ -78,6 +78,15 @@ class ComponentVariantsTest extends TestCase
         $html = $this->render('<x-global::forms.button contentRole="primary">Save</x-global::forms.button>');
 
         $this->assertStringNotContainsString('type=', $html);
+    }
+
+    public function test_aria_label_names_a_slot_button_without_adding_a_tooltip(): void
+    {
+        $html = $this->render('<x-global::forms.button tag="a" link="#" contentRole="link" ariaLabel="Update Dashboard"><i class="fa fa-cogs"></i><span class="new-indicator"></span></x-global::forms.button>');
+
+        $this->assertStringContainsString('aria-label="Update Dashboard"', $html);
+        $this->assertStringNotContainsString('data-tippy-content', $html, 'only icon-only buttons get the name as tooltip');
+        $this->assertStringNotContainsString('btn-icon', $html, 'the slot button keeps its look');
     }
 
     public function test_stat_tile_danger_is_the_risk_tone(): void

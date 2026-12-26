@@ -10,7 +10,7 @@ use Unit\TestCase;
  * lists once stored as HTML. The services (quick add, patch, comments) use it, so JSON-RPC and
  * every MCP tool get the same result.
  */
-class TextToHtmlTest extends TestCase
+final class TextToHtmlTest extends TestCase
 {
     public function test_line_breaks_and_paragraphs_are_kept(): void
     {

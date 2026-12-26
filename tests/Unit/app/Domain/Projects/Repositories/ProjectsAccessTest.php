@@ -25,7 +25,7 @@ use Unit\TestCase;
  * non-admin non-member (case b), and the client-scope must use the intended
  * key (case c).
  */
-class ProjectsAccessTest extends TestCase
+final class ProjectsAccessTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -91,7 +91,7 @@ class ProjectsAccessTest extends TestCase
         {
             public ?\Closure $accessClosure = null;
 
-            private object $test;
+            private readonly object $test;
 
             public function __construct(object $test)
             {
@@ -146,11 +146,9 @@ class ProjectsAccessTest extends TestCase
         $repo = $this->make(ProjectRepository::class, []);
 
         $connProp = new \ReflectionProperty(ProjectRepository::class, 'connection');
-        $connProp->setAccessible(true);
         $connProp->setValue($repo, $connection);
 
         $helperProp = new \ReflectionProperty(ProjectRepository::class, 'dbHelper');
-        $helperProp->setAccessible(true);
         $helperProp->setValue($repo, $this->make(DatabaseHelper::class, [
             'wrapColumn' => fn ($column) => '`'.$column.'`',
         ]));
@@ -163,7 +161,6 @@ class ProjectsAccessTest extends TestCase
         $repo = $this->make(ProjectRepository::class, []);
 
         $method = new \ReflectionMethod(ProjectRepository::class, 'accessibleProjectPredicate');
-        $method->setAccessible(true);
 
         $q = $this->clauseSpy();
         $clientClause = fn ($q2) => null;

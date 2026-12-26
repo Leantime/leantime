@@ -33,7 +33,7 @@ use Unit\TestCase;
  * Project 7 ("Customer Service") has users 1 (the caller) and 2 on its team; user 64 exists but
  * isn't on it; user 999 doesn't exist.
  */
-class AssigneeTeamCheckTest extends TestCase
+final class AssigneeTeamCheckTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -246,6 +246,51 @@ class AssigneeTeamCheckTest extends TestCase
      * A comma list was only parsed for the check: patch() then cleared the collaborators and
      * the create paths handed the repository a string. The parsed ids are what gets written.
      */
+    /**
+     * Both add paths read the milestone under each name the API uses (milestoneid wins) and
+     * refuse a value that isn't a milestone ID instead of casting it: 12.9 would land in
+     * milestone 12, a word in no milestone.
+     */
+    public function test_the_milestone_of_a_new_to_do_is_read_and_checked_on_both_add_paths(): void
+    {
+        $service = $this->buildService();
+
+        $service->quickAddTicket(['headline' => 'A', 'projectId' => 7, 'milestone' => '786']);
+        $service->addTicket(['headline' => 'B', 'projectId' => 7, 'editorId' => 1, 'milestoneId' => 12]);
+        $service->quickAddTicket(['headline' => 'C', 'projectId' => 7, 'milestone' => 3, 'milestoneid' => 5]);
+        $service->addTicket(['headline' => 'D', 'projectId' => 7, 'editorId' => 1]);
+        $this->assertSame([786, 12, 5, ''], array_column($this->adds, 'milestoneid'));
+
+        foreach (['12.9', 'not-a-milestone', -1, [4]] as $bad) {
+            foreach (['quickAddTicket', 'addTicket'] as $method) {
+                try {
+                    $service->$method(['headline' => 'E', 'projectId' => 7, 'editorId' => 1, 'milestoneId' => $bad]);
+                    $this->fail($method.' refuses '.json_encode($bad));
+                } catch (ValidationException $e) {
+                    $this->assertStringContainsString('milestone ID', $e->getMessage());
+                }
+            }
+        }
+        $this->assertCount(4, $this->adds, 'nothing more was written');
+    }
+
+    /**
+     * The list and board quick-add forms copy the milestone filter, which can hold several IDs.
+     * They send the first, as quick add always saved it, so the to-do is still added.
+     */
+    public function test_quick_add_from_a_list_filtered_by_several_milestones_uses_the_first(): void
+    {
+        $this->assertSame('786', TicketsService::milestoneFromQuickAddFilter('786,12'));
+        $this->assertSame('786', TicketsService::milestoneFromQuickAddFilter(['786', '12']));
+        $this->assertSame('0', TicketsService::milestoneFromQuickAddFilter('0'));
+        $this->assertSame('', TicketsService::milestoneFromQuickAddFilter(''));
+        $this->assertSame('', TicketsService::milestoneFromQuickAddFilter(null));
+
+        $service = $this->buildService();
+        $service->quickAddTicket(['headline' => 'From the list', 'projectId' => 7, 'milestone' => TicketsService::milestoneFromQuickAddFilter('786,12')]);
+        $this->assertSame(786, $this->adds[0]['milestoneid']);
+    }
+
     public function test_a_comma_list_of_collaborators_is_saved_on_every_path(): void
     {
         $service = $this->buildService();
@@ -494,6 +539,7 @@ class AssigneeTeamCheckTest extends TestCase
             timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => false]),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
+                'canHoldTodos' => true,
                 'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $projectId === 7 && in_array((int) $userId, self::TEAM, true),
                 'getProject' => fn ($id) => ['id' => (int) $id, 'name' => 'Customer Service'],
                 'getProjectRole' => fn () => '',

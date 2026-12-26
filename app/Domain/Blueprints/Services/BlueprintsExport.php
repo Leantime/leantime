@@ -19,8 +19,8 @@ class BlueprintsExport
      * @param  TemplateRegistry  $templateRegistry  Canvas template registry
      */
     public function __construct(
-        private Blueprints $blueprintsService,
-        private TemplateRegistry $templateRegistry,
+        private readonly Blueprints $blueprintsService,
+        private readonly TemplateRegistry $templateRegistry,
     ) {}
 
     /**
@@ -46,7 +46,7 @@ class BlueprintsExport
         // missing/foreign/unauthorized board — so a foreign id is indistinguishable from a
         // non-existent one (no cross-project existence oracle).
         $canvasAry = $this->blueprintsService->getBoard($canvasId, $canvasType);
-        if ($canvasAry === false || empty($canvasAry)) {
+        if ($canvasAry === false || $canvasAry === []) {
             return null;
         }
 

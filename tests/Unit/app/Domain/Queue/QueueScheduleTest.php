@@ -13,7 +13,7 @@ use Unit\TestCase;
  * Laravel's job queue runs wherever the scheduler runs: every minute the scheduler works through
  * it in its own process, one run at a time, on one server.
  */
-class QueueScheduleTest extends TestCase
+final class QueueScheduleTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

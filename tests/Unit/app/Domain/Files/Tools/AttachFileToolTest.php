@@ -11,7 +11,7 @@ use Unit\TestCase;
  * attachFile maps to-do/project onto the Files modules and wraps attachFileContent() or
  * attachFileFromUrl(); size, types, rights and safe downloading are the service's.
  */
-class AttachFileToolTest extends TestCase
+final class AttachFileToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

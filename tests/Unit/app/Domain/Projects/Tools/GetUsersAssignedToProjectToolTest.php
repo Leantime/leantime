@@ -11,7 +11,7 @@ use Unit\TestCase;
  * MCP tools call services directly (no RPC permission gate), so the tool must refuse a project
  * the caller cannot view instead of listing its members, emails and roles.
  */
-class GetUsersAssignedToProjectToolTest extends TestCase
+final class GetUsersAssignedToProjectToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -19,7 +19,7 @@ class GetUsersAssignedToProjectToolTest extends TestCase
     {
         $projects = $this->make(Projects::class, [
             'getProject' => fn () => false,
-            'getUsersAssignedToProject' => function () {
+            'getUsersAssignedToProject' => function (): void {
                 throw new \RuntimeException('must not list members of a foreign project');
             },
         ]);

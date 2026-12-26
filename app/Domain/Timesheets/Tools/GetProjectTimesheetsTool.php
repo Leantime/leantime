@@ -22,7 +22,7 @@ use Leantime\Domain\Timesheets\Services\Timesheets;
 class GetProjectTimesheetsTool extends Tool
 {
     public function __construct(
-        private Timesheets $timesheetsService,
+        private readonly Timesheets $timesheetsService,
     ) {}
 
     /**
@@ -35,10 +35,10 @@ class GetProjectTimesheetsTool extends Tool
                 ->description('Project ID to get timesheets for.')
                 ->required(),
             'dateFrom' => $schema->string()
-                ->description('Start date in ISO8601 format.')
+                ->description('First day, YYYY-MM-DD or in your date format (from the start of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'dateTo' => $schema->string()
-                ->description('End date in ISO8601 format.')
+                ->description('Last day, YYYY-MM-DD or in your date format (to the end of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'userId' => $schema->integer()
                 ->description('Only this person\'s entries. Without it, everyone\'s.'),
@@ -69,8 +69,11 @@ class GetProjectTimesheetsTool extends Tool
 
         $projectId = (int) ($arguments['projectId'] ?? 0);
 
-        $fromDate = dtHelper()->parseUserDateTime($arguments['dateFrom']);
-        $toDate = dtHelper()->parseUserDateTime($arguments['dateTo']);
+        $range = TimesheetDateRange::fromArguments($arguments['dateFrom'] ?? null, $arguments['dateTo'] ?? null);
+        if ($range === null) {
+            return Response::error(TimesheetDateRange::ERROR);
+        }
+        [$fromDate, $toDate] = $range;
         $userId = ($arguments['userId'] ?? null);
 
         // The service checks it: timesheets.manage for everyone's or someone else's time,
@@ -111,25 +114,19 @@ class GetProjectTimesheetsTool extends Tool
 
             $totalHours += $hours;
 
-            if (! isset($userTotals[$entryUserId])) {
-                $userTotals[$entryUserId] = [
-                    'name' => $userName,
-                    'hours' => 0,
-                ];
-            }
+            $userTotals[$entryUserId] ??= [
+                'name' => $userName,
+                'hours' => 0,
+            ];
             $userTotals[$entryUserId]['hours'] += $hours;
 
-            if (! isset($ticketTotals[$ticketId])) {
-                $ticketTotals[$ticketId] = [
-                    'title' => $ticketTitle,
-                    'hours' => 0,
-                ];
-            }
+            $ticketTotals[$ticketId] ??= [
+                'title' => $ticketTitle,
+                'hours' => 0,
+            ];
             $ticketTotals[$ticketId]['hours'] += $hours;
 
-            if (! isset($kindTotals[$kind])) {
-                $kindTotals[$kind] = 0;
-            }
+            $kindTotals[$kind] ??= 0;
             $kindTotals[$kind] += $hours;
         }
 

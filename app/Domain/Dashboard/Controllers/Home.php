@@ -33,7 +33,7 @@ class Home extends Controller
     public function get(array $params): Response
     {
         // Debug param to reset dashboard
-        if (isset($params['resetDashboard']) === true) {
+        if (isset($params['resetDashboard'])) {
             $this->widgetService->resetDashboard(session('userdata.id'));
         }
 

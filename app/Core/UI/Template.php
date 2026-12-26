@@ -74,18 +74,18 @@ class Template
         public IncomingRequest $incomingRequest,
 
         /** @var Environment */
-        private Environment $config,
+        private readonly Environment $config,
 
         /** @var AppSettings */
-        private AppSettings $settings,
+        private readonly AppSettings $settings,
 
         /** @var AuthService */
-        private AuthService $login,
+        private readonly AuthService $login,
 
         /** @var Roles */
-        private Roles $roles,
+        private readonly Roles $roles,
 
-        private Filesystem $files,
+        private readonly Filesystem $files,
 
     ) {
 
@@ -132,7 +132,7 @@ class Template
     public function needsComponent(string $component): bool
     {
         // If no components were explicitly required, load everything for backward compatibility
-        if (empty($this->requiredComponents)) {
+        if ($this->requiredComponents === []) {
             return true;
         }
 
@@ -559,13 +559,14 @@ class Template
      * here (no scripts, event handlers or javascript: links) and passed with html: true, since growl
      * shows plain text otherwise. The style becomes a class name, so it keeps only class-safe
      * characters. Both values are JSON-encoded so a quote or "</script>" can't end the string or
-     * the script.
+     * the script. data-lt-notification (the style) lets a script that refreshes only part of a page
+     * still show the notification, and tell an error (commentsController.js).
      */
     public function growlScript(string $message, string $style): string
     {
         $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 
-        return '<script type="text/javascript">jQuery.growl({message: '
+        return '<script type="text/javascript" data-lt-notification="'.self::growlStyle($style).'">jQuery.growl({message: '
             .json_encode($this->escapeMinimal($message), $flags)
             .', style: '.json_encode(self::growlStyle($style), $flags).', html: true});</script>';
     }
@@ -601,7 +602,7 @@ class Template
             $note
         );
 
-        if (! empty($note) && $note['msg'] != '' && $note['type'] != '') {
+        if ($note !== [] && $note['msg'] != '' && $note['type'] != '') {
             $notification .= $this->growlScript((string) $message, (string) $note['type']);
 
             self::dispatchEvent('notification_displayed', $note);
@@ -652,7 +653,7 @@ class Template
             $note
         );
 
-        if (! empty($note) && $note['msg'] != '' && $note['type'] != '') {
+        if ($note !== [] && $note['msg'] != '' && $note['type'] != '') {
             $notification = app('blade.compiler')::render(
                 '<div class="inputwrapper login-alert login-{{ $type }}" style="position: relative;">
                     <div class="alert alert-{{ $type }}" style="padding:15px;" >
@@ -971,7 +972,7 @@ class Template
         }
 
         // Close any open tags.
-        while (! empty($tags)) {
+        while ($tags !== []) {
             $truncate .= sprintf('</%s>', array_pop($tags));
         }
 
@@ -1068,9 +1069,6 @@ class Template
         }
     }
 
-    /**
-     * @return null|mixed
-     */
     private function dispatchTplHook(string $type, string $hookName, mixed $payload, array $available_params = []): mixed
     {
         if (! in_array($type, ['event', 'filter'])) {

@@ -7,8 +7,8 @@
         <div class="row sortableTicketList">
             @if (count($plugins) == 0)
                 <div class="tw-w-full htmx-loaded-content">
-                    <x-global::elements.empty-state image="undraw_no_data_re_kwbl.svg" titleAs="h3" :title="__('headlines.plugins_out_of_stock')"
-                        :description="__('text.plugins_out_of_stock')" />
+                    <x-global::elements.empty-state image="undraw_no_data_re_kwbl.svg" titleAs="h3" :title="__('headlines.no_plugins_listed')"
+                        :description="__('text.no_plugins_listed')" />
                 </div>
             @else
 
@@ -20,7 +20,9 @@
                             <p style="">{!! $pluginCategory['description'] !!}</p> <br />
 
                         </div>
-                        @each('plugins::partials.plugin', $pluginCategory['plugins'], 'plugin')
+                        @foreach ($pluginCategory['plugins'] as $plugin)
+                            @include('plugins::partials.plugin', ['plugin' => $plugin])
+                        @endforeach
                         <div class="col-md-12" style="margin-bottom:20px;">
 
                         </div>

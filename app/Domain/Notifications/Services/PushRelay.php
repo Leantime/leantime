@@ -8,9 +8,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Configuration\AppSettings;
 use Leantime\Core\Http\TrustedAppUrl;
+use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Services\Plugins as PluginService;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
-use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Users\Services\Users as UserService;
 
 /**
@@ -65,13 +65,12 @@ class PushRelay
     private const MAX_MESSAGES_PER_REQUEST = 100;
 
     public function __construct(
-        private Client $httpClient,
+        private readonly Client $httpClient,
         private SettingRepository $settingsRepo,
-        private SettingService $settingsService,
-        private PluginService $pluginService,
-        private UserService $userService,
-        private AppSettings $appSettings,
-        private TrustedAppUrl $trustedAppUrl,
+        private readonly PluginService $pluginService,
+        private readonly UserService $userService,
+        private readonly AppSettings $appSettings,
+        private readonly TrustedAppUrl $trustedAppUrl,
     ) {}
 
     /**
@@ -190,9 +189,16 @@ class PushRelay
      */
     public function send(iterable $rows, string $title, string $body, array $data): void
     {
-        $license = $this->license();
-        if ($license === null) {
+        $plugin = $this->licensePlugin();
+        if ($plugin === null) {
             Log::warning('Push relay: no '.self::LICENSE_PLUGIN.' license key found; skipping send.');
+
+            return;
+        }
+
+        $instanceId = $this->pluginService->activatedInstallId((int) ($plugin->id ?? 0));
+        if ($instanceId === null) {
+            Log::error('Push relay request not sent: the install ID could not be read.');
 
             return;
         }
@@ -221,15 +227,18 @@ class PushRelay
         }
 
         foreach (array_chunk($messages, self::MAX_MESSAGES_PER_REQUEST) as $chunk) {
-            $this->post($chunk, $license, $rowsByToken);
+            $this->post($chunk, trim((string) $plugin->license), $instanceId, $rowsByToken);
         }
     }
 
     /**
+     * Posts one batch of messages to the relay.
+     *
      * @param  array<int, array<string, mixed>>  $messages
+     * @param  string  $instanceId  The install ID the license is activated with.
      * @param  array<string, array<int, int>>  $rowsByToken  push_token → every zp_access_tokens.id holding it
      */
-    private function post(array $messages, string $license, array $rowsByToken): void
+    private function post(array $messages, string $license, string $instanceId, array $rowsByToken): void
     {
         $url = (string) env('LEAN_PUSH_RELAY_URL', '') ?: self::DEFAULT_RELAY_URL;
 
@@ -239,7 +248,7 @@ class PushRelay
                     'Authorization' => 'Bearer '.$license,
                     // The same identity the marketplace license check carries, so the relay
                     // can verify the license exactly as core does in Plugins::validLicense.
-                    'X-Instance-Id' => $this->settingsService->getCompanyId(),
+                    'X-Instance-Id' => $instanceId,
                     'X-User-Count' => (string) $this->userService->getNumberOfUsers(activeOnly: true, includeApi: false),
                     'X-Leantime-Version' => $this->appSettings->appVersion,
                     'Content-Type' => 'application/json',
@@ -350,19 +359,18 @@ class PushRelay
     }
 
     /**
-     * The AdvancedAuth marketplace license key, or null when the plugin isn't
-     * an installed marketplace plugin with a key.
+     * The AdvancedAuth plugin whose marketplace license key the relay verifies, or null when it
+     * isn't an installed marketplace plugin with a key.
      */
-    private function license(): ?string
+    private function licensePlugin(): ?InstalledPlugin
     {
         $plugins = $this->pluginService->getAllPlugins(true) ?: [];
         foreach ($plugins as $plugin) {
             if (strcasecmp((string) $plugin->foldername, self::LICENSE_PLUGIN) !== 0) {
                 continue;
             }
-            $key = trim((string) ($plugin->license ?? ''));
 
-            return $key !== '' ? $key : null;
+            return trim((string) ($plugin->license ?? '')) !== '' ? $plugin : null;
         }
 
         return null;

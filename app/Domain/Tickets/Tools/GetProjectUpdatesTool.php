@@ -22,7 +22,7 @@ use Leantime\Domain\Tickets\Services\Standup;
 class GetProjectUpdatesTool extends Tool
 {
     public function __construct(
-        private Standup $standup,
+        private readonly Standup $standup,
     ) {}
 
     /**

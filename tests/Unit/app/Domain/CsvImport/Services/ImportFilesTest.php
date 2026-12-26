@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Uploaded import files are kept on the installation's file storage for a day, so every step
  * of an import finds them, whichever server it runs on.
  */
-class ImportFilesTest extends TestCase
+final class ImportFilesTest extends TestCase
 {
     /** Folders of the stand-in remote disks, removed after each test. */
     private array $remoteRoots = [];
@@ -114,7 +114,7 @@ class ImportFilesTest extends TestCase
 
         $copy = '';
         try {
-            $files->withSource($id, function (string $path) use (&$copy) {
+            $files->withSource($id, function (string $path) use (&$copy): void {
                 $copy = $path;
                 throw new \RuntimeException('unreadable');
             });

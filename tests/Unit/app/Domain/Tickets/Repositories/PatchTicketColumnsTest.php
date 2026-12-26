@@ -19,7 +19,7 @@ use Unit\TestCase;
  * These call patchTicket() for real against a faked connection and assert on the payload
  * it would have written — no DB.
  */
-class PatchTicketColumnsTest extends TestCase
+final class PatchTicketColumnsTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
@@ -53,7 +53,6 @@ class PatchTicketColumnsTest extends TestCase
 
         $repo = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
         $prop = new \ReflectionProperty(Tickets::class, 'connection');
-        $prop->setAccessible(true);
         $prop->setValue($repo, $conn);
 
         $result = $repo->patchTicket(42, $params);
@@ -72,6 +71,15 @@ class PatchTicketColumnsTest extends TestCase
         );
         $this->assertSame(7, $run['updates']['milestoneid']);
         $this->assertTrue($run['result']);
+    }
+
+    public function test_sort_index_is_written_to_the_real_column(): void
+    {
+        $run = $this->runPatch(['sortIndex' => 4, 'kanbanSortIndex' => 2]);
+
+        $this->assertSame(4, $run['updates']['sortindex'] ?? null, 'the timeline sends sortIndex; the column is sortindex');
+        $this->assertArrayNotHasKey('sortIndex', $run['updates']);
+        $this->assertSame(2, $run['updates']['kanbanSortIndex'] ?? null);
     }
 
     public function test_lowercase_milestoneid_still_works(): void

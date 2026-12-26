@@ -27,7 +27,7 @@ use Unit\TestCase;
  * they kept email on, push when they kept push on. Self-assignments, deactivated assignees and
  * unreadable to-dos send nothing.
  */
-class AssignmentNotifierTest extends TestCase
+final class AssignmentNotifierTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -136,7 +136,7 @@ class AssignmentNotifierTest extends TestCase
                 },
             ]),
             $this->make(QueueRepository::class, [
-                'queueMessageToUsers' => function (array $recipients, string $message, string $subject = '', int $projectId = 0, ?string $module = null, ?int $moduleId = null) {
+                'queueMessageToUsers' => function (array $recipients, string $message, string $subject = '', int $projectId = 0, ?string $module = null, ?int $moduleId = null): void {
                     $this->emails[] = compact('recipients', 'message', 'subject', 'projectId', 'module', 'moduleId');
                 },
             ]),
@@ -146,7 +146,7 @@ class AssignmentNotifierTest extends TestCase
             ]),
             $this->make(LanguageCore::class, ['__' => fn ($key) => self::STRINGS[$key] ?? $key]),
             $this->make(Push::class, [
-                'send' => function (array $userIds, string $title, string $body, array $data = []) {
+                'send' => function (array $userIds, string $title, string $body, array $data = []): void {
                     if ($this->pushBehaviour !== null) {
                         ($this->pushBehaviour)();
                     }
@@ -475,7 +475,7 @@ class AssignmentNotifierTest extends TestCase
 
     public function test_a_push_outage_never_loses_the_inbox_row_or_the_email(): void
     {
-        $this->pushBehaviour = function () {
+        $this->pushBehaviour = function (): void {
             throw new \RuntimeException('FCM down');
         };
 
@@ -505,7 +505,7 @@ class AssignmentNotifierTest extends TestCase
     {
         $received = [];
         app()->instance(AssignmentNotifier::class, $this->make(AssignmentNotifier::class, [
-            'notify' => function (TicketAssigned $event) use (&$received) {
+            'notify' => function (TicketAssigned $event) use (&$received): void {
                 $received[] = $event;
                 if ($event->assigneeId === 99) {
                     throw new \RuntimeException('boom');

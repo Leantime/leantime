@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Mondays from 08:00): the service itself knows nothing about days. The morning summary's own
  * behaviour is covered by ReminderDispatcherTest.
  */
-class ScheduledSummariesTest extends TestCase
+final class ScheduledSummariesTest extends TestCase
 {
     private WeeklyTestSummary $kind;
 
@@ -174,7 +174,7 @@ class WeeklyTestSummary implements ScheduledSummary
     /**
      * @param  list<int>  $users
      */
-    public function __construct(private array $users) {}
+    public function __construct(private readonly array $users) {}
 
     public function startRun(CarbonImmutable $nowUtc): bool
     {
@@ -190,7 +190,7 @@ class WeeklyTestSummary implements ScheduledSummary
 
     public function settingsFor(array $userIds): array
     {
-        return array_fill_keys(array_map('intval', $userIds), ['weekly' => true]);
+        return array_fill_keys(array_map(intval(...), $userIds), ['weekly' => true]);
     }
 
     public function periodStartIfDue(array $mine, CarbonImmutable $nowUtc): ?string

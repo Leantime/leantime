@@ -22,7 +22,7 @@ use Leantime\Domain\Projects\Services\Projects;
 class GetParentKPIsTool extends Tool
 {
     public function __construct(
-        private Goalcanvas $goalcanvasService,
+        private readonly Goalcanvas $goalcanvasService,
         private Projects $projectService,
     ) {}
 
@@ -70,7 +70,7 @@ class GetParentKPIsTool extends Tool
 
         $parentKPIs = $this->goalcanvasService->getParentKPIs($projectId);
 
-        if (empty($parentKPIs)) {
+        if ($parentKPIs === []) {
             return Response::text("No parent KPIs found for project ID: {$projectId}");
         }
 

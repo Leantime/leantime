@@ -10,7 +10,7 @@ use Unit\TestCase;
  * The shared definition of Planned and Time-boxed, read from a to-do's Work Start. Work Starts
  * are stored in UTC, so every case is checked in timezones far from UTC as well.
  */
-class WorkStartTest extends TestCase
+final class WorkStartTest extends TestCase
 {
     private const LA = 'America/Los_Angeles';      // UTC-8 in November
 
@@ -181,6 +181,84 @@ class WorkStartTest extends TestCase
 
         foreach (['2026-02-30', '2026-13-01', '24.11.2026', '2026-11-24 10:00', '', "2026-11-24\0"] as $bad) {
             $this->assertNull(WorkStart::startOfLocalDay($bad, self::LA), $bad);
+        }
+    }
+
+    /** The last moment of a local day (what a saved end date stores), as stored (UTC). */
+    private static function storedEndOfDay(string $day, string $timezone): string
+    {
+        return CarbonImmutable::createFromFormat('!Y-m-d', $day, $timezone)->endOfDay()->setTimezone('UTC')->format('Y-m-d H:i:s');
+    }
+
+    public function test_all_day_range_spans_weeks_and_ends_the_day_after_the_last_day(): void
+    {
+        // A milestone from Dec 7 to Dec 23, saved as start of day and end of day.
+        foreach ([self::LA, self::KIRITIMATI, self::PAGO_PAGO, 'UTC'] as $timezone) {
+            $range = WorkStart::allDayRange(
+                self::storedMidnight('2026-12-07', $timezone),
+                self::storedEndOfDay('2026-12-23', $timezone),
+                $timezone
+            );
+
+            $this->assertSame(['start' => '2026-12-07', 'end' => '2026-12-24'], $range, $timezone);
+        }
+    }
+
+    public function test_all_day_range_for_a_single_day(): void
+    {
+        $start = self::storedMidnight('2026-12-16', self::LA);
+
+        // Start and end on the same day, an end equal to the start, or an end before it.
+        foreach ([self::storedEndOfDay('2026-12-16', self::LA), $start, self::storedMidnight('2026-12-10', self::LA)] as $end) {
+            $this->assertSame(['start' => '2026-12-16', 'end' => '2026-12-17'], WorkStart::allDayRange($start, $end, self::LA), $end);
+        }
+    }
+
+    public function test_all_day_range_without_an_end_date_is_the_start_day_only(): void
+    {
+        $start = self::storedMidnight('2026-12-10', self::LA);
+
+        foreach ([null, '', '0000-00-00 00:00:00', '1969-12-31 00:00:00'] as $end) {
+            $this->assertSame(['start' => '2026-12-10', 'end' => '2026-12-11'], WorkStart::allDayRange($start, $end, self::LA), (string) $end);
+        }
+    }
+
+    public function test_all_day_range_matches_the_planned_days(): void
+    {
+        // A span between local midnights leaves its end day out, as plannedDays() does.
+        $start = self::storedMidnight('2026-12-01', self::LA);
+        $end = self::storedMidnight('2027-01-09', self::LA);
+
+        $days = WorkStart::plannedDays($start, $end, self::LA);
+        $range = WorkStart::allDayRange($start, $end, self::LA);
+
+        $this->assertSame($days[0], $range['start']);
+        $this->assertSame(CarbonImmutable::parse(end($days))->addDay()->format('Y-m-d'), $range['end']);
+        $this->assertSame('2027-01-09', $range['end']);
+    }
+
+    public function test_all_day_range_is_not_capped_like_planned_days(): void
+    {
+        $start = self::storedMidnight('2026-01-01', 'UTC');
+        $end = self::storedEndOfDay('2027-12-31', 'UTC');
+
+        $this->assertSame(['start' => '2026-01-01', 'end' => '2028-01-01'], WorkStart::allDayRange($start, $end, 'UTC'));
+    }
+
+    public function test_all_day_range_across_a_skipped_midnight(): void
+    {
+        // On 2026-09-06 America/Santiago jumps from 00:00 to 01:00.
+        $tz = 'America/Santiago';
+        $start = self::storedMidnight('2026-09-05', $tz);
+        $end = self::storedEndOfDay('2026-09-06', $tz);
+
+        $this->assertSame(['start' => '2026-09-05', 'end' => '2026-09-07'], WorkStart::allDayRange($start, $end, $tz));
+    }
+
+    public function test_all_day_range_without_a_start_is_null(): void
+    {
+        foreach ([null, '', '0000-00-00 00:00:00'] as $start) {
+            $this->assertNull(WorkStart::allDayRange($start, self::storedEndOfDay('2026-12-23', self::LA), self::LA));
         }
     }
 }

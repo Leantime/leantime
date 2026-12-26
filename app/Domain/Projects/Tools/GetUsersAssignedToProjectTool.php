@@ -71,7 +71,7 @@ class GetUsersAssignedToProjectTool extends Tool
 
         $users = $this->projectService->getUsersAssignedToProject($projectId, $teamOnly);
 
-        if (empty($users)) {
+        if ($users === []) {
             return Response::text('No users assigned to this project.');
         }
 

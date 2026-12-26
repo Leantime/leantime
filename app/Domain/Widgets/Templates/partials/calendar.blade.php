@@ -6,7 +6,7 @@
 @dispatchEvent('beforeCalendar')
 
 
-<x-global::actions.dropdown variant="filter" menu-class="pull-right" class="clear minCalendar" style="position:absolute; top:10px; right:35px;">
+<x-global::actions.dropdown variant="filter" menu-class="pull-right" class="clear minCalendar" style="position:absolute; top:10px; right:35px;" :ariaLabel="__('text.calendar_view')">
     <x-slot:trigger class="btn-link btn-round-icon f-right" data-tippy-content="{{ __('text.calendar_view') }}"><i class="fa-solid fa-calendar-week"></i></x-slot:trigger>
     <li>
         <a class="fc-agendaDay-button fc-button fc-state-default fc-corner-right calendarViewSelect" href="javascript:void(0);"
@@ -59,6 +59,7 @@
                     }
                 @endphp
                 @foreach($week as $day)
+                    {{-- raw-html: a day in the week strip, two lines in a square; used only here --}}
                     <button class="day-button tw-rounded-md tw-w-12 tw-h-12 tw-flex tw-flex-col tw-items-center tw-justify-center tw-text-sm {{ $day->format('Y-m-d') === $today->format('Y-m-d') ? 'today active' : '' }}" data-date="{{ $day->format('Y-m-d') }}">
                         <span class="tw-text-xs">{{ $day->format('D') }}</span>
                         <span class="tw-font-medium">{{ $day->format('d') }}</span>
@@ -93,6 +94,7 @@
                     allDay: false,
                 @endif
                 enitityId: {{ $event['id'] }},
+                dateContext: '{{ $event['dateContext'] ?? '' }}',
                 @if (isset($event['eventType']) && $event['eventType'] == 'calendar')
                     url: '#/calendar/editEvent/{{ $event['id'] }}',
                     backgroundColor: '{{ $event['backgroundColor'] ?? "var(--accent2)" }}',

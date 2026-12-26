@@ -93,11 +93,11 @@ class Menu
         /** @var LanguageCore */
         private LanguageCore $language,
         /** @var EnvironmentCore */
-        private EnvironmentCore $config,
+        private readonly EnvironmentCore $config,
         /** @var TicketService */
-        private TicketService $ticketsService,
+        private readonly TicketService $ticketsService,
         private ProjectModules $projectModules,
-        private PermissionService $permissions,
+        private readonly PermissionService $permissions,
     ) {}
 
     /**
@@ -283,6 +283,58 @@ class Menu
     }
 
     /**
+     * Every item in the My Work, company and project menus that the current user may see, with the
+     * group it is in. Switched-off project modules don't matter here: it is about where an item is,
+     * not about one project's menu.
+     *
+     * @return array<int, array{menu: string, group: string|null, title: string, href: string, module: string}> Titles as plain text.
+     */
+    public function listItems(): array
+    {
+        $items = [];
+        $structures = self::dispatch_filter('menuStructures', $this->menuStructures, ['menuType' => ''], 'getMenuStructure');
+
+        $add = function (string $menu, ?array $group, array $item) use (&$items): void {
+            if (($item['type'] ?? '') !== 'item' || ! $this->mayShow($item)) {
+                return;
+            }
+
+            // Without the icon or emoji in front of the words.
+            $text = fn (string $title): string => (string) preg_replace('/^[^\p{L}\p{N}]+|\s+$/u', '', html_entity_decode(strip_tags($this->language->__($title))));
+            $items[] = [
+                'menu' => $menu,
+                'group' => $group === null ? null : $text((string) ($group['title'] ?? '')),
+                'title' => $text((string) ($item['title'] ?? '')),
+                'href' => (string) ($item['href'] ?? ''),
+                'module' => (string) ($item['module'] ?? ''),
+            ];
+        };
+
+        foreach (['personal', 'company', self::DEFAULT_MENU] as $menu) {
+            $structure = self::dispatch_filter("menuStructures.$menu", $structures[$menu] ?? [], ['menuType' => $menu], 'getMenuStructure');
+
+            foreach ($structure as $element) {
+                if (($element['type'] ?? '') === 'submenu') {
+                    foreach ($this->mayShow($element) ? $element['submenu'] ?? [] : [] as $item) {
+                        // As in the menu: an item without its own permission or role needs its group's.
+                        if (isset($element['itemRole']) && ! isset($item['permission']) && ! isset($item['role'])) {
+                            $item['role'] = $element['itemRole'];
+                        }
+
+                        $add($menu, $element, $item);
+                    }
+
+                    continue;
+                }
+
+                $add($menu, null, $element);
+            }
+        }
+
+        return $items;
+    }
+
+    /**
      * Whether the current user may see a menu item or submenu. `permission` names the permission
      * the item's page needs. `role` (still used by plugins) is a minimum role level, checked against
      * the global role and the role in the current project.
@@ -381,6 +433,16 @@ class Menu
      */
     private static array $sectionMenuTypeCache = [];
 
+    /**
+     * The left menu a page shows: 'personal' (My Work), 'company', or $default (the current
+     * project's menu) for pages that belong to a project.
+     *
+     * The map takes a route ("module.action") or a whole module ("module.*"). The route wins over
+     * its module, and case does not matter: links use both /twoFA/edit and /twofa/edit.
+     *
+     * @param  string  $currentRoute  The current route, "module.action".
+     * @param  string  $default  The menu for routes the map doesn't name.
+     */
     public function getSectionMenuType($currentRoute, $default = 'default')
     {
         // Cache key includes both route and default since the result depends on both.
@@ -393,34 +455,37 @@ class Menu
         $sections = [
             'dashboard.home' => 'personal',
             'projects.showMy' => 'personal',
+            'projects.newProject' => 'personal',
             'timesheets.showMy' => 'personal',
-            'calendar.showMyCalendar' => 'personal',
-            'calendar.showMyList' => 'personal',
+            'timesheets.showMyList' => 'personal',
+            'calendar.*' => 'personal',
             'tickets.roadmapAll' => 'personal',
             'notes.showNotes' => 'personal',
             'notes.showNotesList' => 'personal',
             'tickets.showAllMilestonesOverview' => 'personal',
             'users.editOwn' => 'personal',
+            'twofa.*' => 'personal',
+            'search.*' => 'personal',
             'setting.editCompanySettings' => 'company',
+            'api.delAPIKey' => 'company',
             'timesheets.showAll' => 'company',
             'projects.showAll' => 'company',
-            'clients.showAll' => 'company',
-            'clients.newClient' => 'company',
-            'clients.showClient' => 'company',
-            'users.showAll' => 'company',
-            'users.editUser' => 'company',
-            'plugins.show' => 'company',
-            'plugins.marketplace' => 'company',
-            'plugins.myapps' => 'company',
-            'connector.show' => 'company',
-            'connector.integration' => 'company',
+            'clients.*' => 'company',
+            'users.*' => 'company',
+            'plugins.*' => 'company',
+            'connector.*' => 'company',
+            'csvImport.*' => 'company',
             'billing.subscriptions' => 'company',
             'llamadorian.statusCollector' => 'personal',
         ];
 
         $sections = self::dispatch_filter('menuSections', $sections, ['currentRoute' => $currentRoute, 'default' => $default]);
 
-        $result = $sections[$currentRoute] ?? $default;
+        $sections = array_change_key_case($sections, CASE_LOWER);
+        $route = strtolower((string) $currentRoute);
+        $module = explode('.', $route)[0];
+
+        $result = $sections[$route] ?? $sections[$module.'.*'] ?? $default;
 
         self::$sectionMenuTypeCache[$cacheKey] = $result;
 

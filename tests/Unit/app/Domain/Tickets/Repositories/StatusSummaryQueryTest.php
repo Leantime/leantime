@@ -18,7 +18,7 @@ use Unit\TestCase;
  * access scope as getAllBySearchCriteria() and the summary filters. Compiled with a real query
  * builder against a faked connection — no DB.
  */
-class StatusSummaryQueryTest extends TestCase
+final class StatusSummaryQueryTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
@@ -32,11 +32,9 @@ class StatusSummaryQueryTest extends TestCase
 
         $repo = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
         $property = new \ReflectionProperty(Tickets::class, 'connection');
-        $property->setAccessible(true);
         $property->setValue($repo, $connection);
 
         $method = new \ReflectionMethod(Tickets::class, 'statusSummaryBaseQuery');
-        $method->setAccessible(true);
 
         return $method->invoke($repo, $projectId, '', $includeSubtasks);
     }

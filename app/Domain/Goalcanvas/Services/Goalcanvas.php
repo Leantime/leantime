@@ -35,7 +35,7 @@ class Goalcanvas extends BaseService
     /** Database canvas type for goal boards (CANVAS_NAME "goal" + "canvas"). */
     private const CANVAS_TYPE = 'goalcanvas';
 
-    private GoalcanvaRepository $goalRepository;
+    private readonly GoalcanvaRepository $goalRepository;
 
     private ProjectService $projectService;
 
@@ -294,19 +294,17 @@ class Goalcanvas extends BaseService
             }
 
             // Added Child already? Look for child of child
-            if (! isset($goals[$child['id']])) {
-                $goals[$child['id']] = [
-                    'id' => $child['id'],
-                    'title' => $child['title'],
-                    'startValue' => $child['startValue'],
-                    'endValue' => $child['endValue'],
-                    'currentValue' => $child['currentValue'],
-                    'metricType' => $child['metricType'],
-                    'boardTitle' => $child['boardTitle'],
-                    'canvasId' => $child['canvasId'],
-                    'projectName' => $child['projectName'],
-                ];
-            }
+            $goals[$child['id']] ??= [
+                'id' => $child['id'],
+                'title' => $child['title'],
+                'startValue' => $child['startValue'],
+                'endValue' => $child['endValue'],
+                'currentValue' => $child['currentValue'],
+                'metricType' => $child['metricType'],
+                'boardTitle' => $child['boardTitle'],
+                'canvasId' => $child['canvasId'],
+                'projectName' => $child['projectName'],
+            ];
 
             if ($child['childId'] != '' && $this->goalsEnabledIn((int) ($child['childProjectId'] ?? 0))) {
                 if (isset($goals[$child['childId']]) === false) {
@@ -391,6 +389,23 @@ class Goalcanvas extends BaseService
         }
 
         return $this->goalRepository->getGoalsByMilestone($milestoneId);
+    }
+
+    /**
+     * Goals linked to any of the given milestones, each goal once, kept only in projects where
+     * the caller may view goals. Same goals as calling {@see getGoalsByMilestone()} for each
+     * milestone, with one read for all of them and one check per project.
+     *
+     * Not @api: for callers that already have many milestones, such as the My Work header.
+     *
+     * @param  array<int, int>  $milestoneIds
+     * @return array<int, array<string, mixed>> Goal rows, each with its `projectId`.
+     */
+    public function getGoalsByMilestones(array $milestoneIds): array
+    {
+        return $this->withViewableProjects(
+            $this->withoutSwitchedOffProjects($this->goalRepository->getGoalsByMilestones($milestoneIds))
+        );
     }
 
     /**
@@ -1208,7 +1223,7 @@ class Goalcanvas extends BaseService
         return $goals;
     }
 
-    private function prepareDatesForApiResponse($goal)
+    private function prepareDatesForApiResponse(array $goal)
     {
         if (dtHelper()->isValidDateString($goal['created'])) {
             $goal['created'] = dtHelper()->parseDbDateTime($goal['created'])->toIso8601ZuluString();

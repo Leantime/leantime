@@ -48,7 +48,7 @@ namespace Unit\app\Domain\Notifications\Services {
      * above) and the handler records and answers instead of connecting, so nothing here touches
      * the network.
      */
-    class WebhookTransportTest extends TestCase
+    final class WebhookTransportTest extends TestCase
     {
         private const SECRET_ENDPOINT = 'https://hooks.example.test/hooks/secret-token?sig=secret-sig';
 
@@ -151,7 +151,7 @@ namespace Unit\app\Domain\Notifications\Services {
 
             $recordingCurlHandler = new class($outcomes, $record) extends CurlHandler
             {
-                public function __construct(private array $outcomes, private \Closure $record) {}
+                public function __construct(private array $outcomes, private readonly \Closure $record) {}
 
                 public function __invoke(RequestInterface $request, array $options): PromiseInterface
                 {
@@ -622,7 +622,7 @@ namespace Unit\app\Domain\Notifications\Services {
         {
             $logged = [];
             foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'] as $level) {
-                Log::shouldReceive($level)->andReturnUsing(function ($message, $context = []) use (&$logged) {
+                Log::shouldReceive($level)->andReturnUsing(function ($message, $context = []) use (&$logged): void {
                     $logged[] = $message.' '.json_encode($context, JSON_UNESCAPED_SLASHES);
                 });
             }

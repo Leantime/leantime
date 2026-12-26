@@ -8,7 +8,7 @@ use Unit\TestCase;
 /**
  * Only active accounts may authenticate; invited, deactivated and missing users may not.
  */
-class AccountStatusTest extends TestCase
+final class AccountStatusTest extends TestCase
 {
     public function test_active_statuses_are_active(): void
     {

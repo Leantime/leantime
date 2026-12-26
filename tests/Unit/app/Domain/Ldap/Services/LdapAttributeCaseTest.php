@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
  * configured spelling, so an Active Directory setup with userPrincipalName / memberOf got an
  * empty email (login failed) and never matched a group (everyone got the default role).
  */
-class LdapAttributeCaseTest extends TestCase
+final class LdapAttributeCaseTest extends TestCase
 {
     private function ldap(string $groupAssignments = '{}', int $defaultRole = 20): Ldap
     {
@@ -32,14 +32,12 @@ class LdapAttributeCaseTest extends TestCase
     private function set(object $object, string $property, mixed $value): void
     {
         $reflectionProperty = new \ReflectionProperty($object, $property);
-        $reflectionProperty->setAccessible(true);
         $reflectionProperty->setValue($object, $value);
     }
 
     private function call(object $object, string $method, mixed ...$arguments): mixed
     {
         $reflectionMethod = new \ReflectionMethod($object, $method);
-        $reflectionMethod->setAccessible(true);
 
         return $reflectionMethod->invoke($object, ...$arguments);
     }

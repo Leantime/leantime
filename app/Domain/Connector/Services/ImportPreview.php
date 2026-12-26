@@ -20,10 +20,17 @@ class ImportPreview
     /** @var array<int, array<int|string, mixed>> Status labels by project id. */
     private array $statusLabels = [];
 
+    /**
+     * The status and project of each to-do the import updates, as stored now (see Connector::storedStatuses()).
+     *
+     * @var array<int, array{status: int, projectId: int}>
+     */
+    private array $storedStatuses = [];
+
     public function __construct(
-        private Tickets $ticketService,
-        private ReviewTable $reviewTable,
-        private Connector $connector,
+        private readonly Tickets $ticketService,
+        private readonly ReviewTable $reviewTable,
+        private readonly Connector $connector,
         private Language $language,
     ) {}
 
@@ -91,6 +98,12 @@ class ImportPreview
         // Parents an earlier import made (the file names them by id, not by a row of its own), and
         // the projects of milestones an earlier import made, read for all of them at once.
         $parentById = $this->parentsById($rowsByIndex);
+        // The status each updated to-do has now, read for all of them at once: an update that sets
+        // none keeps it, and its milestone's progress counts it.
+        $this->storedStatuses = $this->connector->storedStatuses(array_map(
+            fn (array $row) => is_numeric($id = trim((string) ($row['reviewed'][$idColumn] ?? $row['reviewed'][Connector::IMPORTED_ID] ?? ''))) ? (int) $id : 0,
+            $rowsByIndex,
+        ));
         $milestoneProjectById = $this->connector->projectsOfItems(array_map(fn (array $row) => (int) ($row['raw'][Connector::MILESTONE_ID] ?? 0), $rowsByIndex));
         $keyOf = fn (array $raw): string => (string) ($raw[Connector::MILESTONE_KEY] ?? '');
 
@@ -177,6 +190,12 @@ class ImportPreview
             $children = array_column(array_filter($milestoneTodos[$milestone['key']] ?? [], fn (array $child) => $child['project'] !== 0 && $child['project'] === $milestone['project']), 'todo');
             $milestone['todos'] = array_slice($children, 0, self::SHOWN);
             $milestone['todoCount'] = count($children);
+            // How far along it starts, as its progress bar will show it: Leantime's own milestone
+            // progress (effort and priority weighted, see Tickets::getMilestoneProgress()) of its to-dos.
+            $milestone['percentDone'] = (int) round(Tickets::progressOf(
+                array_map(fn (array $todo) => ['storypoints' => $todo['storypoints'], 'priority' => $todo['priority'], 'status' => $todo['done'] ? 'done' : 'open'], $children),
+                ['done' => ['statusType' => 'DONE']],
+            ));
             unset($milestone['project']);
         }
         unset($milestone);
@@ -226,7 +245,7 @@ class ImportPreview
      * @param  array<string, array{source: string, position: int}>  $columnOf  The check table's column of each Leantime field.
      * @param  array<string, int>  $projectByKey  The project of each keyed row.
      * @param  array<int, array{title: string, projectId: int}>  $parentById  Parents an earlier import made.
-     * @return array{title: string, status: string, statusClass: ?string, person: string, effort: string, subtask: bool, parent: string}
+     * @return array{title: string, status: string, statusClass: ?string, done: bool, storypoints: float, priority: int, person: string, effort: string, subtask: bool, parent: string}
      */
     private function todo(array $row, callable $cell, array $titleByKey, ?string $effortColumn, array $columnOf = [], array $projectByKey = [], array $parentById = []): array
     {
@@ -239,6 +258,7 @@ class ImportPreview
         // Effort by its label ("M"), as the to-do shows it.
         $points = $effortColumn !== null ? trim((string) ($row['reviewed'][$effortColumn] ?? '')) : '';
         $effort = $points !== '' ? (string) ($this->ticketService->getEffortLabels()[$points] ?? $points) : '';
+        $priority = isset($columnOf['priority']) ? trim((string) ($row['reviewed'][$columnOf['priority']['source']] ?? '')) : '';
         $reviewed = $row['reviewed'];
         $projectId = (int) ($reviewed['projectId'] ?? $reviewed[Connector::STORED_PROJECT] ?? 0);
         $statusId = $reviewed['status'] ?? null;
@@ -260,6 +280,16 @@ class ImportPreview
         if ($keeps('status')) {
             [$label, $status] = [null, $this->language->__('text.import_value_keeps')];
         }
+        // A kept status still counts in its milestone's progress: the one the to-do has now.
+        $keptDone = false;
+        if (! is_array($label) && $isUpdate && ($keeps('status') || ($newStatus === null && ($reviewed['status'] ?? null) === null))) {
+            $updateId = trim((string) ($reviewed[$idColumn] ?? $reviewed[Connector::IMPORTED_ID] ?? ''));
+            $stored = is_numeric($updateId) ? ($this->storedStatuses[(int) $updateId] ?? null) : null;
+            if ($stored !== null && $stored['projectId'] === $projectId) {
+                $storedLabel = $this->statusLabels($projectId)[$stored['status']] ?? null;
+                $keptDone = is_array($storedLabel) && strtoupper((string) ($storedLabel['statusType'] ?? '')) === 'DONE';
+            }
+        }
         if ($keeps('storypoints')) {
             $effort = '';
         }
@@ -279,6 +309,15 @@ class ImportPreview
             'title' => $row['title'],
             'status' => $status,
             'statusClass' => is_array($label) ? (string) ($label['class'] ?? '') : null,
+            // Whether it comes in with a done status (a milestone's progress counts it). A status the
+            // import adds has no label yet: its kind tells.
+            'done' => $keptDone || (is_array($label)
+                ? strtoupper((string) ($label['statusType'] ?? '')) === 'DONE'
+                : $newStatus !== null && ! $keeps('status') && $newStatus['kind'] === 'done'),
+            // Its effort points and priority (1-5) as the import saves them, 0 when it has none: they
+            // weigh it in its milestone's progress.
+            'storypoints' => ! $keeps('storypoints') && is_numeric($points) ? (float) $points : 0.0,
+            'priority' => ! $keeps('priority') && is_numeric($priority) ? (int) $priority : 0,
             'person' => $keeps('editorId') ? $this->language->__('text.import_value_keeps') : $this->person($row['reviewed'], $cell($row['number'], 'editorId')),
             'effort' => $effort,
             'subtask' => $isSubtask,

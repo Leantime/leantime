@@ -23,7 +23,7 @@ use Unit\TestCase;
  * getStandup(): a project's standup or weekly summary in one read. The clock is fixed at
  * Wednesday 2026-11-25 14:00 in New York (19:00 UTC).
  */
-class StandupTest extends TestCase
+final class StandupTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -387,7 +387,7 @@ class StandupTest extends TestCase
 
         $service->setPermissionService($this->make(PermissionService::class, [
             'currentUserCan' => fn (string $permission) => $test->allows($permission),
-            'authorize' => function (string $permission) use ($test) {
+            'authorize' => function (string $permission) use ($test): void {
                 if (! $test->allows($permission)) {
                     throw new AuthorizationException;
                 }

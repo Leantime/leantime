@@ -82,7 +82,7 @@
 
                 {{-- Title --}}
                 <x-global::forms.text-input width="full" name="description" variant="headline"
-                    value="{{ $tpl->escape($canvasItem['description']) }}"
+                    value="{{ $canvasItem['description'] }}"
                     placeholder="{{ $tpl->__('input.placeholders.short_name') }}" /><br /><br />
 
                 @if ($dataLabels[1]['active'])
@@ -118,37 +118,32 @@
 
                 @if ($showWhy)
                     <x-global::forms.field for="whyThisMatters" :label="__('logicmodel.field.why_this_matters')">
-                        <textarea id="whyThisMatters" style="width:100%" rows="3" name="why_this_matters"
+                        <x-global::forms.textarea id="whyThisMatters" style="width:100%" rows="3" name="why_this_matters"
                             maxlength="500"
                             placeholder="{{ $tpl->__('logicmodel.field.why_this_matters.placeholder') }}"
-                            class="modalTextArea">{{ $canvasItem['why_this_matters'] }}</textarea>
+                            class="modalTextArea">{{ $canvasItem['why_this_matters'] }}</x-global::forms.textarea>
                         @if (! $isImpact)
                             {{-- Suggest affordance for Outputs/Outcomes only. Impact
                                  deliberately has none — no draft, no pre-fill. --}}
-                            <div style="margin-top:4px;font-size:12px;color:var(--rd-text-3,#7a8790);">
-                                <button type="button"
-                                        class="lm-suggest-why"
-                                        data-source-title="{{ $tpl->escape($canvasItem['description'] ?? '') }}"
-                                        data-source-body="{{ $tpl->escape($canvasItem['conclusion'] ?? '') }}"
-                                        style="background:none;border:0;padding:0;color:var(--main-titles-color,#004666);cursor:pointer;font-size:12px;font-weight:600;">
-                                    <i class="fa fa-lightbulb"></i> {{ $tpl->__('logicmodel.field.why_this_matters.suggest') }}
-                                </button>
-                            </div>
+                            <x-global::forms.button inputType="button" contentRole="link" leadingVisual="fa fa-lightbulb"
+                                class="lm-suggest-why"
+                                data-source-title="{{ $canvasItem['description'] ?? '' }}"
+                                data-source-body="{{ $canvasItem['conclusion'] ?? '' }}">{{ $tpl->__('logicmodel.field.why_this_matters.suggest') }}</x-global::forms.button>
                         @endif
                     </x-global::forms.field>
                 @else
-                    <input type="hidden" name="why_this_matters" value="{{ $tpl->escape($canvasItem['why_this_matters'] ?? '') }}" />
+                    <input type="hidden" name="why_this_matters" value="{{ $canvasItem['why_this_matters'] ?? '' }}" />
                 @endif
 
                 @if ($showStart)
                     <x-global::forms.field for="startingPicture" :label="__('logicmodel.field.starting_picture')">
-                        <textarea id="startingPicture" style="width:100%" rows="3" name="starting_picture"
+                        <x-global::forms.textarea id="startingPicture" style="width:100%" rows="3" name="starting_picture"
                             maxlength="500"
                             placeholder="{{ $tpl->__('logicmodel.field.starting_picture.placeholder') }}"
-                            class="modalTextArea">{{ $canvasItem['starting_picture'] }}</textarea>
+                            class="modalTextArea">{{ $canvasItem['starting_picture'] }}</x-global::forms.textarea>
                     </x-global::forms.field>
                 @else
-                    <input type="hidden" name="starting_picture" value="{{ $tpl->escape($canvasItem['starting_picture'] ?? '') }}" />
+                    <input type="hidden" name="starting_picture" value="{{ $canvasItem['starting_picture'] ?? '' }}" />
                 @endif
 
                 {{-- Suggest handler — pure client-side draft that copies from
@@ -198,11 +193,12 @@
                         <div class="lm-details-row">
                             <span class="lm-details-label"><i class="fas fa-fw fa-circle-dot"></i> {{ $tpl->__('label.status') }}</span>
                             <span class="lm-details-value">
-                                @php $statusColorMap = ['blue' => '#1B75BB', 'orange' => '#fdab3d', 'green' => '#75BB1B', 'red' => '#BB1B25', 'grey' => '#c3ccd4']; @endphp
+                                {{-- Status colours as the label palette tokens (label-blue, label-green, ...); the old hex codes were their values in the minimal light theme --}}
+                                @php $statusColorMap = ['blue' => 'var(--blue)', 'orange' => 'var(--yellow)', 'green' => 'var(--green)', 'red' => 'var(--red)', 'grey' => 'var(--grey)']; @endphp
                                 <x-global::forms.select name="status" id="statusCanvas" enhanced :search="false" aria-label="{{ $tpl->__('label.status') }}">
                                     @foreach ($statusLabels as $key => $data)
                                         @if ($data['active'])
-                                            <x-global::forms.select.option :value="$key" :selected="$canvasItem['status'] == $key" icon="fas {{ $data['icon'] }}" :color="$statusColorMap[$data['color']] ?? '#666'">{{ $tpl->__($data['title']) }}</x-global::forms.select.option>
+                                            <x-global::forms.select.option :value="$key" :selected="$canvasItem['status'] == $key" icon="fas {{ $data['icon'] }}" :color="$statusColorMap[$data['color']] ?? 'var(--grey)'">{{ $tpl->__($data['title']) }}</x-global::forms.select.option>
                                         @endif
                                     @endforeach
                                 </x-global::forms.select>
@@ -212,16 +208,16 @@
                         <input type="hidden" name="status" value="{{ $canvasItem['status'] ?? array_key_first($hiddenStatusLabels) }}" />
                     @endif
 
-                    {{-- Priority --}}
+                    {{-- Priority: the same colour tokens as the to-do priority chips (priority-bg-1 to 4) --}}
                     <div class="lm-details-row">
                         <span class="lm-details-label"><i class="fas fa-fw fa-flag"></i> {{ $tpl->__('logicmodel.priority.label') }}</span>
                         <span class="lm-details-value">
                             <x-global::forms.select name="impact" id="priorityCanvas" enhanced :search="false" aria-label="{{ $tpl->__('logicmodel.priority.label') }}">
                                 <option value="" @selected($currentImpact === '')>{{ $tpl->__('logicmodel.priority.none') }}</option>
-                                <x-global::forms.select.option value="1" :selected="$currentImpact === '1'" icon="fas fa-thermometer-full" color="#C73E5C">{{ $tpl->__('logicmodel.priority.critical') }}</x-global::forms.select.option>
-                                <x-global::forms.select.option value="2" :selected="$currentImpact === '2'" icon="fas fa-thermometer-three-quarters" color="#E85A5A">{{ $tpl->__('logicmodel.priority.high') }}</x-global::forms.select.option>
-                                <x-global::forms.select.option value="3" :selected="$currentImpact === '3'" icon="fas fa-thermometer-half" color="#F5A623">{{ $tpl->__('logicmodel.priority.medium') }}</x-global::forms.select.option>
-                                <x-global::forms.select.option value="4" :selected="$currentImpact === '4'" icon="fas fa-thermometer-quarter" color="#2ECC71">{{ $tpl->__('logicmodel.priority.low') }}</x-global::forms.select.option>
+                                <x-global::forms.select.option value="1" :selected="$currentImpact === '1'" icon="fas fa-thermometer-full" color="var(--dark-red)">{{ $tpl->__('logicmodel.priority.critical') }}</x-global::forms.select.option>
+                                <x-global::forms.select.option value="2" :selected="$currentImpact === '2'" icon="fas fa-thermometer-three-quarters" color="var(--red)">{{ $tpl->__('logicmodel.priority.high') }}</x-global::forms.select.option>
+                                <x-global::forms.select.option value="3" :selected="$currentImpact === '3'" icon="fas fa-thermometer-half" color="var(--yellow)">{{ $tpl->__('logicmodel.priority.medium') }}</x-global::forms.select.option>
+                                <x-global::forms.select.option value="4" :selected="$currentImpact === '4'" icon="fas fa-thermometer-quarter" color="var(--green)">{{ $tpl->__('logicmodel.priority.low') }}</x-global::forms.select.option>
                             </x-global::forms.select>
                         </span>
                     </div>

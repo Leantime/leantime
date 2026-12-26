@@ -23,7 +23,7 @@ use Leantime\Domain\Timesheets\Services\Timesheets;
 class LogTimeTool extends Tool
 {
     public function __construct(
-        private Timesheets $timesheetsService,
+        private readonly Timesheets $timesheetsService,
     ) {}
 
     /**
@@ -39,10 +39,11 @@ class LogTimeTool extends Tool
                 ->description('Number of hours to log.')
                 ->required(),
             'date' => $schema->string()
-                ->description('Date for the time entry in ISO8601 format.')
+                ->description('The day the time was worked, YYYY-MM-DD or in your date format, or an ISO 8601 datetime.')
                 ->required(),
             'kind' => $schema->string()
-                ->description('Type of work (e.g., GENERAL_BILLABLE, DEVELOPMENT).')
+                ->enum(array_keys($this->timesheetsService->getLoggableHourTypes()))
+                ->description('Type of work. Ask the person when it isn\'t clear which one, and whether the work is billable.')
                 ->required(),
             'description' => $schema->string()
                 ->description('Description of the work performed.'),

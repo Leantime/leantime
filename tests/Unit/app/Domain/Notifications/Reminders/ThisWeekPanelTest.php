@@ -17,7 +17,7 @@ use Unit\TestCase;
  * planned count under it, then the routine and "still open" lines), Last week (a count and the named to-dos), then plugin sections, and a
  * footer naming the person's day and time.
  */
-class ThisWeekPanelTest extends TestCase
+final class ThisWeekPanelTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -84,7 +84,7 @@ class ThisWeekPanelTest extends TestCase
         $this->assertSame([], $wednesday['items']);
         $this->assertSame('2 planned (1 with a set time)', $wednesday['planned'], 'the planned count sits under its day');
         $this->assertSame(['Milestone ends · Eastside pantry'], array_column($friday['items'], 'why'));
-        $this->assertSame(['Routine tasks this week: 1', '3 still open from earlier'], $ahead['notes']);
+        $this->assertSame(['Repeating to-dos this week: 1', '3 still open from earlier'], $ahead['notes']);
 
         $this->assertSame('Last week', $lookBack['label']);
         $this->assertSame(['You finished 1 to-do last week.'], $lookBack['notes']);
@@ -127,7 +127,7 @@ class ThisWeekPanelTest extends TestCase
     {
         $assigned = [];
         $tpl = $this->make(Template::class, [
-            'assign' => function ($name, $value) use (&$assigned) {
+            'assign' => function ($name, $value) use (&$assigned): void {
                 $assigned[$name] = $value;
             },
             'displayPartial' => fn (string $template, int $responseCode = 200) => new Response($template, $responseCode),
@@ -173,7 +173,7 @@ class ThisWeekPanelTest extends TestCase
     public function test_only_for_a_signed_in_person(): void
     {
         $this->expectException(AuthorizationException::class);
-        $this->openPanel([], function () {
+        $this->openPanel([], function (): void {
             throw new AuthorizationException;
         });
     }

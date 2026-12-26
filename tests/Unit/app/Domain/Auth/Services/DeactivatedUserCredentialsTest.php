@@ -25,7 +25,7 @@ use Unit\TestCase;
  * `lt_` API keys (x-api-key / jsonRpc guard), personal access tokens on the Bearer fallback in
  * AuthCheck (Auth::getUserByToken) and on the Sanctum guard (AccessToken::findToken).
  */
-class DeactivatedUserCredentialsTest extends TestCase
+final class DeactivatedUserCredentialsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

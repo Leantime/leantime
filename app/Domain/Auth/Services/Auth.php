@@ -9,10 +9,12 @@ use Illuminate\Session\SessionManager;
 use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\HasApiTokens;
 use Leantime\Core\Auth\AccountStatus;
+use Leantime\Core\Auth\IdleTimeout;
 use Leantime\Core\Auth\PasswordFingerprint;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
 use Leantime\Core\Events\DispatchesEvents;
+use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer as MailerCore;
@@ -391,6 +393,8 @@ class Auth implements Authenticatable
         $currentUser['pwfp'] = PasswordFingerprint::of($passwordHash);
 
         session(['userdata' => $currentUser]);
+        // A new login starts with a fresh idle time.
+        session()->forget(IdleTimeout::SESSION_KEY);
         session(['usersettings' => $currentUser['settings']]);
 
         // The login page itself ran the Localization middleware without a user and cached that,
@@ -549,6 +553,32 @@ class Auth implements Authenticatable
         }
 
         return (string) $user['pwReset'];
+    }
+
+    /**
+     * sendResetLinkAfterResponse - emails a password reset link once the page has been answered.
+     *
+     * Reaching a mail server can take many seconds. A failure is logged; the person gets the same
+     * answer either way.
+     *
+     * @param  string  $username  The email address someone entered.
+     *
+     * @internal Not exposed over JSON-RPC.
+     */
+    public function sendResetLinkAfterResponse(string $username): void
+    {
+        EventDispatcher::add_event_listener(
+            'leantime.core.http.httpkernel.terminate.request_terminated',
+            function () use ($username): void {
+                ignore_user_abort(true);
+
+                try {
+                    $this->generateLinkAndSendEmail($username);
+                } catch (\Throwable $e) {
+                    Log::error($e);
+                }
+            }
+        );
     }
 
     /**
@@ -815,8 +845,10 @@ class Auth implements Authenticatable
     }
 
     /**
-     * shouldHideLoginForm - determines whether the default login form should be hidden,
+     * shouldHideLoginForm - whether this installation asks for the default login form to be hidden,
      * combining the admin setting with the configured disableLoginForm flag.
+     *
+     * The login page only does so while it shows another way to sign in ({@see offersSignIn()}).
      *
      * @return bool returns true if the default login form should be hidden
      *
@@ -831,6 +863,36 @@ class Auth implements Authenticatable
         }
 
         return (bool) $this->config->disableLoginForm;
+    }
+
+    /**
+     * offersSignIn - whether what plugins add to the login page has something to click to sign in: a
+     * link or a button. Read from the page itself, because only that says whether a plugin's buttons
+     * are really there: its settings stay saved while it is off.
+     *
+     * Not @api: only the login page needs it.
+     *
+     * @param  string  $html  What the listeners of the login page's events printed.
+     */
+    public static function offersSignIn(string $html): bool
+    {
+        if (trim($html) === '') {
+            return false;
+        }
+
+        $page = new \DOMDocument;
+        $previous = libxml_use_internal_errors(true);
+        $page->loadHTML('<?xml encoding="utf-8"?><body>'.$html.'</body>');
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        // Comments, hidden inputs, switched-off buttons and anything inside a hidden part offer nothing.
+        return (new \DOMXPath($page))->query(
+            '//*[self::a[normalize-space(@href) != "" or @onclick]'
+            .' or self::button[not(@disabled)]'
+            .' or self::input[@type="submit" or @type="button" or @type="image"][not(@disabled)]]'
+            .'[not(ancestor-or-self::*[@hidden or self::template])]'
+        )->length > 0;
     }
 
     /**
@@ -981,8 +1043,6 @@ class Auth implements Authenticatable
 
     /**
      * Not implemented yet: the Auth service is never used as the authenticated user object.
-     *
-     * @return null
      */
     public function getAuthIdentifier()
     {

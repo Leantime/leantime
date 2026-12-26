@@ -7,6 +7,7 @@ use Laravel\Mcp\Response;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Core\Language;
+use Leantime\Core\Support\LLMStringSanitizer;
 use Leantime\Domain\Connector\Services\Connector;
 use Leantime\Domain\Connector\Services\ImportReview;
 use Leantime\Domain\CsvImport\Exceptions\ImportFileException;
@@ -46,7 +47,7 @@ trait ImportToolSupport
                 ->enum(['tickets', 'milestones', 'projects', 'users', 'ideas', 'goals'])
                 ->description('What each row becomes: tickets (to-dos, the default), milestones, projects, users, ideas or goals.'),
             'projectId' => $schema->integer()
-                ->description('The project for to-dos or milestones whose row names no project.'),
+                ->description('The project for to-dos or milestones whose row names no project. Rows with a project (a Project column, or a Trello board\'s name) go into the project of that name, or the person chooses one.'),
             'match' => $schema->object()
                 ->description('Changes to the suggested matches previewImport shows: column heading => Leantime field key from availableFields. "keepInDescription" keeps a column at the end of the description; "" leaves a column out. Columns not named keep their suggested match.'),
             'choices' => $schema->array()->items($schema->object())
@@ -57,6 +58,9 @@ trait ImportToolSupport
             'epics' => $schema->string()
                 ->enum(['milestones', 'todos'])
                 ->description('What Jira epics become: "milestones" (the issues whose parent is the epic go into it) or "todos". Required when previewImport lists structure.epics.'),
+            'lists' => $schema->string()
+                ->enum(['statuses', 'milestones'])
+                ->description('What a Trello board\'s lists are: "statuses" (steps the work moves through; each card gets its list as status) or "milestones" (groups of work; each list becomes a milestone with its cards inside, done when the card\'s due date is marked complete). Required when previewImport lists structure.lists without a choice.'),
             'newSprints' => $schema->string()
                 ->enum(['create', 'leave'])
                 ->description('For sprint names the projects don\'t have yet: "create" them (dates from their to-dos) or "leave" their to-dos out of sprints. Required when previewImport lists structure.newSprints.'),
@@ -102,6 +106,7 @@ trait ImportToolSupport
             'epics' => (string) ($arguments['epics'] ?? ''),
             'newSprints' => (string) ($arguments['newSprints'] ?? ''),
             'completed' => (string) ($arguments['completed'] ?? ''),
+            'lists' => (string) ($arguments['lists'] ?? ''),
         ];
     }
 
@@ -122,7 +127,7 @@ trait ImportToolSupport
     }
 
     /**
-     * Epics, sub-tasks, new sprints and completed rows, for the assistant: what was found and what was chosen.
+     * Epics, lists, sub-tasks, new sprints and completed rows, for the assistant: what was found and what was chosen.
      *
      * @param  array<string, mixed>  $structure  ImportReview's structure.
      * @return array<string, mixed>|null Null when the file has none of them.
@@ -131,8 +136,9 @@ trait ImportToolSupport
     {
         $epics = (int) ($structure['epics'] ?? 0);
         $newSprints = (array) ($structure['newSprints'] ?? []);
+        $lists = (array) ($structure['lists'] ?? []);
         $completed = (int) ($structure['completed'] ?? 0);
-        if ($epics === 0 && $newSprints === [] && $completed === 0 && (int) ($structure['subtasks'] ?? 0) === 0 && (int) ($structure['withoutParent'] ?? 0) === 0) {
+        if ($epics === 0 && $lists === [] && $newSprints === [] && $completed === 0 && (int) ($structure['subtasks'] ?? 0) === 0 && (int) ($structure['withoutParent'] ?? 0) === 0) {
             return null;
         }
 
@@ -141,6 +147,12 @@ trait ImportToolSupport
                 'count' => $epics,
                 'choice' => ($structure['epicChoice'] ?? '') !== '' ? $structure['epicChoice'] : 'not chosen yet: pass epics "milestones" or "todos"',
                 'toDosInMilestones' => (int) ($structure['inMilestones'] ?? 0),
+            ],
+            'lists' => $lists === [] ? null : [
+                // Names from the file, for the assistant to read as data.
+                'names' => array_map(fn ($name) => LLMStringSanitizer::sanitizeForLLM($name, true), $lists),
+                'choice' => ($structure['listChoice'] ?? '') !== '' ? $structure['listChoice'] : 'not chosen yet: ask the person whether the lists are steps of the work or groups of work, then pass lists "statuses" or "milestones"',
+                'toDosInMilestones' => (int) ($structure['inLists'] ?? 0),
             ],
             'subtasks' => (int) ($structure['subtasks'] ?? 0),
             'subTasksWithoutParent' => (int) ($structure['withoutParent'] ?? 0),

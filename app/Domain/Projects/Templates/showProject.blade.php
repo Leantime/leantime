@@ -15,14 +15,11 @@
 
         {!! $tpl->displayNotification() !!}
 
-        <div class="inlineDropDownContainer" style="float:right; z-index:9; padding-top:2px;">
-
-            <x-global::forms.button tag="a" link="{{ BASE_URL }}/projects/duplicateProject/{{ $project['id'] }}" contentRole="default" class="duplicateProjectModal" data-tippy-content="{{ __('link.duplicate_project') }}"><i class="fa-regular fa-copy"></i> {{ __('buttons.clone') }}</x-global::forms.button>
-            <x-global::forms.button tag="a" state="danger" variant="outline" class="delete" link="{{ BASE_URL }}/projects/delProject/{{ $project['id'] }}" data-tippy-content="{{ __('label.deleteProject') }}"><i class="fa fa-trash"></i> {{ __('buttons.delete') }}</x-global::forms.button>
-
-
-        </div>
         <x-global::navigation.section-tabs class="projectTabs" :label="__('tabs.projectdetails')" remember="hash">
+            <x-slot:actions>
+                <x-global::forms.button tag="a" link="{{ BASE_URL }}/projects/duplicateProject/{{ $project['id'] }}" contentRole="default" class="duplicateProjectModal" data-tippy-content="{{ __('link.duplicate_project') }}"><i class="fa-regular fa-copy" aria-hidden="true"></i> {{ __('buttons.clone') }}</x-global::forms.button>
+                <x-global::forms.button tag="a" state="danger" variant="outline" class="delete" link="{{ BASE_URL }}/projects/delProject/{{ $project['id'] }}" data-tippy-content="{{ __('label.deleteProject') }}"><i class="fa fa-trash" aria-hidden="true"></i> {{ __('buttons.delete') }}</x-global::forms.button>
+            </x-slot:actions>
             <x-slot:tabs>
                 <x-global::navigation.section-tabs.tab for="projectdetails" icon="fa-leaf">{!! __('tabs.projectdetails') !!}</x-global::navigation.section-tabs.tab>
                 <x-global::navigation.section-tabs.tab for="team" icon="fa-group">{!! __('tabs.team') !!}</x-global::navigation.section-tabs.tab>
@@ -188,7 +185,7 @@
                     <div class="col-md-4">
                         <strong>{!! __('label.webhook_url') !!}</strong><br />
                         <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post">
-                            <x-global::forms.text-input name="mattermostWebhookURL" id="mattermostWebhookURL" value="{{ e($mattermostWebhookURL) }}" />
+                            <x-global::forms.text-input name="mattermostWebhookURL" id="mattermostWebhookURL" value="{{ $mattermostWebhookURL }}" />
                             <br />
                             <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="mattermostSave" />
                         </form>
@@ -207,7 +204,7 @@
                     <div class="col-md-4">
                         <strong>{!! __('label.webhook_url') !!}</strong><br />
                         <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post">
-                            <x-global::forms.text-input name="slackWebhookURL" id="slackWebhookURL" value="{{ e($slackWebhookURL) }}" />
+                            <x-global::forms.text-input name="slackWebhookURL" id="slackWebhookURL" value="{{ $slackWebhookURL }}" />
                             <br />
                             <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="slackSave" />
                         </form>
@@ -230,16 +227,16 @@
                             <x-global::forms.text-input name="zulipURL" id="zulipURL" placeholder="{{ __('input.placeholders.zulip_url') }}" value="{{ $zulipHook['zulipURL'] }}" />
                             <br />
                             <strong>{!! __('label.bot_email') !!}</strong><br />
-                            <x-global::forms.text-input name="zulipEmail" id="zulipEmail" placeholder="" value="{{ $tpl->escape($zulipHook['zulipEmail']) }}" />
+                            <x-global::forms.text-input name="zulipEmail" id="zulipEmail" placeholder="" value="{{ $zulipHook['zulipEmail'] }}" />
                             <br />
                             <strong>{!! __('label.botkey') !!}</strong><br />
-                            <x-global::forms.text-input name="zulipBotKey" id="zulipBotKey" placeholder="" value="{{ $tpl->escape($zulipHook['zulipBotKey']) }}" />
+                            <x-global::forms.text-input name="zulipBotKey" id="zulipBotKey" placeholder="" value="{{ $zulipHook['zulipBotKey'] }}" />
                             <br />
                             <strong>{!! __('label.stream') !!}</strong><br />
-                            <x-global::forms.text-input name="zulipStream" id="zulipStream" placeholder="" value="{{ $tpl->escape($zulipHook['zulipStream']) }}" />
+                            <x-global::forms.text-input name="zulipStream" id="zulipStream" placeholder="" value="{{ $zulipHook['zulipStream'] }}" />
                             <br />
                             <strong>{!! __('label.topic') !!}</strong><br />
-                            <x-global::forms.text-input name="zulipTopic" id="zulipTopic" placeholder="" value="{{ $tpl->escape($zulipHook['zulipTopic']) }}" />
+                            <x-global::forms.text-input name="zulipTopic" id="zulipTopic" placeholder="" value="{{ $zulipHook['zulipTopic'] }}" />
                             <br />
                             <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="zulipSave" />
                         </form>
@@ -258,13 +255,13 @@
                     <div class="col-md-4">
                         <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post">
                             <strong>{!! __('label.botkey') !!}</strong><br />
-                            <x-global::forms.text-input name="telegramBotToken" id="telegramBotToken" placeholder="" value="{{ $tpl->escape($telegramHook['telegramBotToken']) }}" />
+                            <x-global::forms.text-input name="telegramBotToken" id="telegramBotToken" placeholder="" value="{{ $telegramHook['telegramBotToken'] }}" />
                             <br />
                             <strong>{!! __('label.telegram_chat_id') !!}</strong><br />
-                            <x-global::forms.text-input name="telegramChatId" id="telegramChatId" placeholder="{{ __('input.placeholders.telegram_chat_id') }}" value="{{ $tpl->escape($telegramHook['telegramChatId']) }}" />
+                            <x-global::forms.text-input name="telegramChatId" id="telegramChatId" placeholder="{{ __('input.placeholders.telegram_chat_id') }}" value="{{ $telegramHook['telegramChatId'] }}" />
                             <br />
                             <strong>{!! __('label.telegram_topic_id') !!}</strong><br />
-                            <x-global::forms.text-input name="telegramTopicId" id="telegramTopicId" placeholder="{{ __('input.placeholders.telegram_topic_id') }}" value="{{ $tpl->escape($telegramHook['telegramTopicId']) }}" />
+                            <x-global::forms.text-input name="telegramTopicId" id="telegramTopicId" placeholder="{{ __('input.placeholders.telegram_topic_id') }}" value="{{ $telegramHook['telegramTopicId'] }}" />
                             <br />
                             <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="telegramSave" />
                         </form>
@@ -286,7 +283,7 @@
                         <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post">
                             @for ($i = 1; $i <= 3; $i++)
                             @php $discordVarName = 'discordWebhookURL'.$i; $discordVarVal = $$discordVarName ?? ''; @endphp
-                            <input type="text" name="discordWebhookURL{{ $i }}" id="discordWebhookURL{{ $i }}" placeholder="{{ __('input.placeholders.discord_url') }}" value="{{ e($discordVarVal) }}"/><br/>
+                            <input type="text" name="discordWebhookURL{{ $i }}" id="discordWebhookURL{{ $i }}" placeholder="{{ __('input.placeholders.discord_url') }}" value="{{ $discordVarVal }}"/><br/>
                             @endfor
                             <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="discordSave" />
                         </form>
@@ -356,7 +353,7 @@
                                         <div class="remove">
                                             <br />
                                             @if ($key != -1)
-                                                <a href="javascript:void(0);" onclick="leantime.projectsController.removeStatus({{ $key }})" class="delete"><span class="fa fa-trash"></span></a>
+                                                <a href="javascript:void(0);" onclick="leantime.projectsController.removeStatus({{ $key }})" class="delete" aria-label="{{ __('buttons.remove') }}"><span class="fa fa-trash" aria-hidden="true"></span></a>
                                             @endif
                                         </div>
                                     </div>
@@ -432,7 +429,7 @@
         </div>
         <div class="remove">
             <br />
-            <a href="javascript:void(0);" onclick="leantime.projectsController.removeStatus('XXNEWKEYXX')" class="delete"><span class="fa fa-trash"></span></a>
+            <a href="javascript:void(0);" onclick="leantime.projectsController.removeStatus('XXNEWKEYXX')" class="delete" aria-label="{{ __('buttons.remove') }}"><span class="fa fa-trash" aria-hidden="true"></span></a>
         </div>
     </div>
 </x-global::elements.card>

@@ -140,7 +140,7 @@
                                     <div class="form-group wiki-title-field" id="wikiTitleWrapper">
                                         <div class="btn-group inlineDropDownContainerLeft">
                                             <button data-selected="graduation-cap" type="button"
-                                                    class="icp icp-dd btn btn-default dropdown-toggle iconpicker-container titleIconPicker"
+                                                    class="icp icp-dd btn btn-default dropdown-toggle iconpicker-container titleIconPicker" aria-label="{{ __('label.choose_icon') }}"
                                                     data-toggle="dropdown">
                                                 <span class="iconPlaceholder"><i class="{{ e($currentArticle->data ?: 'fa fa-file-alt') }}"></i></span>
                                                 <span class="caret"></span>
@@ -151,8 +151,8 @@
                                         <x-global::forms.text-input
                                                id="wikiTitleEditable"
                                                variant="headline"
-                                               value="{{ e($currentArticle->title) }}"
-                                               data-original="{{ e($currentArticle->title) }}"
+                                               value="{{ $currentArticle->title }}"
+                                               data-original="{{ $currentArticle->title }}"
                                                placeholder="{{ __('input.placeholders.wiki_title') }}"
                                                autocomplete="off" />
                                     </div>

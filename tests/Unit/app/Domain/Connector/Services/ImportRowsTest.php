@@ -15,7 +15,7 @@ use Unit\TestCase;
  * ImportReview::reviewRows() and importRows(): the one import entry point for the MCP tools and
  * JSON-RPC.
  */
-class ImportRowsTest extends TestCase
+final class ImportRowsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

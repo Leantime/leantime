@@ -1,6 +1,6 @@
 # A Trello board export (Board menu → Print, export and share → Export as JSON), as the file
-# reader turns it into rows (see TrelloBoard): a row per open card, then a row per item of its
-# checklists. Labels repeat once per label (Labels, Labels (2) …).
+# reader turns it into rows (see TrelloBoard): a row per open list, then a row per open card in
+# it, then a row per item of the card's checklists. Labels repeat once per label (Labels, Labels (2) …).
 id: trello
 name: Trello
 
@@ -24,6 +24,8 @@ columns:
   Created: date
   Type: type
   Labels: tags
+  # The board's name: the check step finds the project of that name or offers to create it.
+  Board: projectName
 
 # Trello's id for each card and checklist item. Leantime remembers it with the to-do, so importing
 # the same board again updates the to-dos instead of adding them twice.
@@ -54,10 +56,20 @@ values:
     Card: task
     Checklist item: task
 
+# Yes for an archived card (or a card of an archived list): it gets the project's Archived status,
+# whatever its list.
+archived: [Archived]
+
 # Columns the import doesn't use yet, so the matching step can say why.
 leftovers: [Checklist, Other members, Comments, Link]
 
-# A checklist item becomes a subtask of its card (Parent holds the card's id).
+# A checklist item becomes a subtask of its card (Parent holds the card's id). A card's Parent is
+# its list: the check step asks what the board's lists are, unless every list has a name the
+# status values above know. Steps of the work: each list is a status (List rows aren't imported).
+# Groups of work: each list becomes a milestone with its cards inside, and a card is done when its
+# due date is marked complete (the "done" column); otherwise a new to-do is new and an existing one keeps its status.
 structure:
   parent: [Parent]
   subtasks: [Checklist item]
+  lists: [List]
+  done: [Due complete]

@@ -16,7 +16,7 @@ use Unit\TestCase;
  * elements.status-dot's priority option: core's priority colour class and, without a label,
  * the priority's name as accessible name. Values outside 1-5 keep the tone.
  */
-class StatusDotTest extends TestCase
+final class StatusDotTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string

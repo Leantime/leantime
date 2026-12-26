@@ -412,7 +412,7 @@ Leantime uses a dual template system actively migrating from PHP to Blade:
 
 **Shared View Folder** (`app/Views/`):
 - `Templates/layouts/` - Layout skeletons: `app.blade.php` (main), `entry.blade.php` (login), `blank.blade.php`, `error.blade.php`, `registration.blade.php`
-- `Templates/components/` - Shared Blade components: accordion, badge, button, dropdownPill, emojiinput, inlineLinks, inlineSelect, loader, loadingText, pageheader, selectable, tabs, undrawSvg, plus kanban sub-components
+- `Templates/components/` - Shared Blade components: accordion, badge, button, dropdownPill, inlineLinks, inlineSelect, loader, loadingText, pageheader, selectable, tabs, undrawSvg, plus kanban sub-components
 - `Templates/sections/` - header, footer, pageBottom, appAnnouncement
 - `Composers/` - App, Header, Footer, Entry, PageBottom
 
@@ -480,7 +480,7 @@ class MyController extends HtmxController
 
 **Data events come from domain events** (the `ShouldBroadcast` idea, delivered over `HX-Trigger`). A class-based domain event that implements `EmitsClientEvent` declares its wire name in a `CLIENT_EVENT` constant. When it is dispatched during an **htmx request**, `EventDispatcher` queues the name (plus `#{id}` when `clientScope()` returns one) on the response via `HtmxEvents::queueFor()`. JSON-RPC, MCP, full page loads and queue jobs never get the header. Controllers don't emit data events by hand. `EventVocabularyTest` enforces the `lt:{domain}:{entity}.{verb}` format.
 
-**Self-refresh rule** (`app.js`, `htmx:confirm`): a component doesn't refetch on a data event that its own request caused (the request's element sits inside it), because that response already rendered the change. Other components on the page still refresh. That is why emitting from the service is safe for widgets with inline edits. A control whose response doesn't render everything it affects opts back in with `data-lt-refresh-container` (e.g. the to-do widget's due-date picker, where the task has to move to its new date group). Only `lt:{domain}:{entity}.{verb}(#id)` events are affected, never `lt:ui:*` or client-only events like `lt:chip:changed`.
+**Self-refresh rule** (`app.js`, `htmx:confirm`): a component doesn't refetch on a data event that its own request caused (the request's element sits inside it), because that response already rendered the change. Other components on the page still refresh. That is why emitting from the service is safe for widgets with inline edits. A control whose response doesn't render everything it affects opts back in with `data-lt-refresh-container` (e.g. the to-do widget's due-date picker, where the task has to move to its new date group). Only `lt:{domain}:{entity}.{verb}(#id)` events are affected, never `lt:ui:*` or client-only events like `lt:chip:changed`. The same handler also skips the refetch (for any event) when the response that carries the event is about to replace the component with an `outerHTML` swap: starting a timer on a to-do redraws `#timerHeadMenu`, so the header timer doesn't ask for itself as well. A control that redraws a component which can also refresh itself needs `hx-sync="#component:replace"`, and the component's own triggers need `queue:none`, so neither a refresh on its way nor a waiting one can take the component off the page first.
 
 UI commands stay an enum: `HtmxUiEvents` implements `HtmxEvent` via `InteractsWithHtmxEvents` (`event()`→wire value, `scoped($id)`, `trigger()`). PHP enums can't implement `__toString`, so use `event()`/`->value` in PHP; Blade `{{ Events::Case }}` renders the value via Laravel's `e()`. `$this->tpl->emit(...)` / `$this->setHTMXEvent(...)` accept an `HtmxEvent` case, an `EmitsClientEvent` class name or a raw string (all resolved by `HtmxEvents::name()`).
 
@@ -564,6 +564,15 @@ Admins switch features on or off per project (Project settings → Modules). It 
 - **Global-permission domains** (Timesheets) can't use the permission hook, since their permissions carry no project. The service enforces the switch itself: `Timesheets::authorizeTicketForTimeEntry()` refuses to book time on a switched-off project's tickets, and the ticket screens wrap the timer and time tab in `@module('timesheets', $ticket->projectId)`. Existing entries stay readable, deletable and invoiceable.
 - Cross-project reads that services serve in-process (MCP tools, polling) filter rows with `ProjectModules::withoutSwitchedOffProjects()`, which bulk-loads the switches in one query.
 - The old per-project `menuType` column is retired: core no longer reads or writes it. It stays in the schema until the plugins that still select it are updated.
+
+#### Side Apps (right-hand rail + panel)
+An icon rail on the right edge of every screen that uses the main layout; clicking an icon opens that app in a panel between the page content and the rail (one app at a time). No apps registered → no rail.
+- **Infra in Core** (`app/Core/UI/SideApps`): `SideApp` (id, title, icon, `endpoint`, order, `permission`, `refreshOn`, `href`, `visibleWhen`) and `SideAppRegistry`. The `App` view composer passes the apps the user may see to `sections/sideApps.blade.php`; behaviour is `public/assets/js/app/core/sideApps.js`, styles `css/components/side-apps.css`.
+- **Registering**: core domains in their `register.php` (`app()->make(SideAppRegistry::class)->register(new SideApp(...))`, see `Domain/Calendar/register.php`); plugins with `$registration->registerSideApp(['endpoint' => 'myplugin/sideApp/get', ...])`.
+- **An app is an htmx fragment** (an `HxController` + partial) rendered at `/hx/{endpoint}`. `refreshOn` lists the client events (event classes or raw names) that re-fetch it while open. Its action carries its own `#[RequiresPermission]`: the registry's `permission` and `visibleWhen` only hide the icon. `icon` takes Font Awesome classes or an image path.
+- **State**: open app (`sideApps.open`) and panel width (`sideApps.width`) are per-user `UiState` rows; the layout renders the panel open server-side. Phones start closed on every page and don't save open/close.
+- **The panel is rebuilt on every full page load** (it survives dialog soft reloads). An app must restore itself each time it renders, from the server or `localStorage`; it can't keep state in memory across pages. An app's script must not rely on page globals or page-wide selectors: it shares the page with whatever screen is showing.
+- **Layout**: rail and panel are sticky columns of the shell row (`.mainwrapper > .overlay`: left menu | `.rightpanel` content | panel | rail); the window stays the scroll container. Below 768px the open panel takes the content's place.
 
 ## Frontend Architecture
 
@@ -810,7 +819,7 @@ Leantime has a comprehensive plugin system that allows extending core functional
    - Marketplace: From marketplace.leantime.io. Delivered as phar packages, require license key validation
    - Custom Folders: Regular plugins or plugins in development
 
-5. **Plugin Lifecycle**: `discoverNewPlugins()` -> `installPlugin()` -> `enablePlugin()` -> `disablePlugin()` -> `removePlugin()`. Each plugin service class can implement `install()`, `uninstall()`, `enable()`, `disable()` hooks.
+5. **Plugin Lifecycle**: `discoverNewPlugins()` -> `installPlugin()` -> `enablePlugin()` -> `disablePlugin()` -> `removePlugin()`. Each plugin service class can implement `install()`, `uninstall()`, `enable()`, `disable()` hooks. A plugin has to be turned off before `removePlugin()`, which deletes its files too. With `LEAN_PLUGINS_READ_ONLY` (off by default, for installs that share one `app/Plugins`) everything that writes to the plugin folder throws `PluginChangeRefusedException` (`Plugins::refuseWhenReadOnly()`); turning plugins on and off still works.
 
 6. **Plugin license keys and validation**:
    - Plugins can be purchased from the marketplace (marketplace.leantime.io).
@@ -819,6 +828,7 @@ Leantime has a comprehensive plugin system that allows extending core functional
    - Leantime checks number of active users in the system regularly and against the server.
    - If a system has more users than allowed for a plugin the plugin is disabled. Data remains in the database
    - Daily cron validates all marketplace plugin licenses
+   - The install ID (`Setting::getCompanyId()`) never changes once stored; it returns null when the database can't be read, and the caller then skips its marketplace or telemetry call. `zp_plugins.activatedInstallId` holds the ID a plugin was activated with; deactivation releases that one
 
 7. **Compatibility and failure guard** (`app/Core/Plugins`):
    - Plugins declare the Leantime versions they support in composer.json: `"extra": {"leantime": {"requires": ">=3.12 <4.0"}}` (Composer constraint, checked with composer/semver). Plugins that declare nothing count as `>=3.0 <4.0` (`PluginCompatibility::UNDECLARED_RANGE`).

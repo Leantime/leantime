@@ -60,13 +60,9 @@
                     <option class="fc-dayGridMonth-button fc-button fc-state-default fc-corner-right" value="dayGridMonth" {{ $myCalendarView == 'dayGridMonth' ? 'selected' : '' }}>{{ __('buttons.month') }}</option>
                     <option class="fc-multiMonthYear-button fc-button fc-state-default fc-corner-right" value="multiMonthYear" {{ $myCalendarView == 'multiMonthYear' ? 'selected' : '' }}>{{ __('label.year') }}</option>
                 </x-global::forms.select>
-                <button class="fc-today-button btn btn-default" type="button">{{ __('label.today_lowercase') }}</button>
-                <button class="fc-prev-button btn btn-default" type="button">
-                    <span class="fc-icon fc-icon-chevron-left"></span>
-                </button>
-                <button class="fc-next-button btn btn-default" type="button">
-                    <span class="fc-icon fc-icon-chevron-right"></span>
-                </button>
+                <x-global::forms.button inputType="button" contentRole="default" class="fc-today-button">{{ __('label.today_lowercase') }}</x-global::forms.button>
+                <x-global::forms.button icon="fa fa-chevron-left" :ariaLabel="__('datatables.previous')" contentRole="default" class="fc-prev-button" />
+                <x-global::forms.button icon="fa fa-chevron-right" :ariaLabel="__('datatables.next')" contentRole="default" class="fc-next-button" />
                 <x-global::forms.button tag="a" link="#/calendar/export" contentRole="default">{{ __('links.export') }}</x-global::forms.button>
             </div>
         </div>
@@ -149,7 +145,7 @@
                 timeZone: leantime.i18n.__("usersettings.timezone"),
                 height: '100%',
                 stickyHeaderDates: true,
-                initialView: '{{ $myCalendarView }}',
+                initialView: leantime.calendarController.viewForScreen('{{ $myCalendarView }}'),
                 eventSources:eventSources,
                 eventDidMount: leantime.calendarController.setEventHoverTitle,
                 editable: true,
@@ -303,6 +299,7 @@
             );
         calendar.setOption('locale', leantime.i18n.__("language.code"));
         calendar.render();
+        leantime.calendarController.followScreenWidth(calendar, function () { return jQuery("#my-select").val(); });
         calendar.scrollToTime( Date.now() );
         jQuery("#calendarTitle h2").text(calendar.getCurrentData().viewTitle);
 
@@ -321,7 +318,8 @@
         });
         jQuery("#my-select").on("change", function(e){
 
-            calendar.changeView(jQuery("#my-select option:selected").val());
+            calendar.changeView(leantime.calendarController.viewForScreen(jQuery("#my-select option:selected").val()));
+            jQuery("#calendarTitle h2").text(calendar.getCurrentData().viewTitle);
 
             leantime.rpc('Api.Api.setSubmenuState', {
                 submenu: "myCalendarView",

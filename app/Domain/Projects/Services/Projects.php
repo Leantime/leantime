@@ -10,11 +10,13 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Leantime\Core\Auth\Contracts\ChecksProjectAccess;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
+use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Events\EventDispatcher as EventCore;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer;
@@ -49,6 +51,7 @@ use Leantime\Domain\Users\Permissions\UsersPermissions;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 use Leantime\Domain\Wiki\Repositories\Wiki;
 use SVG\SVG;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -70,6 +73,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class Projects extends BaseService implements ChecksProjectAccess
 {
+    /** Project types that group projects and never hold to-dos or milestones themselves (#4015). */
+    private const CONTAINER_TYPES = ['program', 'strategy'];
+
     /**
      * The fields editProject() saves, so fields that aren't sent keep their stored value.
      */
@@ -83,23 +89,23 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     private array $assignedProjectsMemo = [];
 
-    private Client $httpClient;
+    private readonly Client $httpClient;
 
     public function __construct(
         private ProjectRepository $projectRepository,
         private TicketRepository $ticketRepository,
         private SettingRepository $settingsRepo,
         private LanguageCore $language,
-        private Messengers $messengerService,
-        private NotificationService $notificationService,
+        private readonly Messengers $messengerService,
+        private readonly NotificationService $notificationService,
         protected Files $fileService,
         protected Avatarcreator $avatarcreator,
-        private QueueRepository $queueRepo,
+        private readonly QueueRepository $queueRepo,
         private UserRepository $userRepo,
-        private CommentRepository $commentRepo,
-        private ClientRepository $clientRepo,
+        private readonly CommentRepository $commentRepo,
+        private readonly ClientRepository $clientRepo,
         Client $httpClient,
-        private Webhooks $webhookService,
+        private readonly Webhooks $webhookService,
     ) {
         $this->httpClient = $httpClient;
     }
@@ -730,7 +736,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             }
         }
 
-        $known = array_map('intval', $notification->involvedUserIds);
+        $known = array_map(intval(...), $notification->involvedUserIds);
         foreach ($people as $userId) {
             if (! in_array($userId, $known, true)) {
                 $notification->involvedUserIds[] = $userId;
@@ -774,7 +780,7 @@ class Projects extends BaseService implements ChecksProjectAccess
     private function isUserInvolvedInNotification(int $userId, Notification $notification): bool
     {
         // People the notification names apart from its entity (e.g. a ticket comment's ticket people).
-        if (in_array($userId, array_map('intval', $notification->involvedUserIds), true)) {
+        if (in_array($userId, array_map(intval(...), $notification->involvedUserIds), true)) {
             return true;
         }
 
@@ -785,7 +791,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             if (isset($entity['editorId']) && (int) $entity['editorId'] === $userId) {
                 return true;
             }
-            if (isset($entity['collaborators']) && is_array($entity['collaborators']) && in_array($userId, array_map('intval', $entity['collaborators']), true)) {
+            if (isset($entity['collaborators']) && is_array($entity['collaborators']) && in_array($userId, array_map(intval(...), $entity['collaborators']), true)) {
                 return true;
             }
             if (isset($entity['userId']) && (int) $entity['userId'] === $userId) {
@@ -802,7 +808,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             if (isset($entity->editorId) && (int) $entity->editorId === $userId) {
                 return true;
             }
-            if (isset($entity->collaborators) && is_array($entity->collaborators) && in_array($userId, array_map('intval', $entity->collaborators), true)) {
+            if (isset($entity->collaborators) && is_array($entity->collaborators) && in_array($userId, array_map(intval(...), $entity->collaborators), true)) {
                 return true;
             }
             if (isset($entity->userId) && (int) $entity->userId === $userId) {
@@ -984,7 +990,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         // Only keep scalar, numeric values so non-scalars can't become bogus IDs (e.g. intval([]) === 0).
         $scalarNumeric = array_filter($collaborators, fn ($c) => is_scalar($c) && is_numeric($c));
-        $ids = array_filter(array_map('intval', $scalarNumeric), fn ($id) => $id > 0);
+        $ids = array_filter(array_map(intval(...), $scalarNumeric), fn ($id) => $id > 0);
 
         return array_values(array_unique($ids));
     }
@@ -1030,7 +1036,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             return [];
         }
 
-        return array_values(array_filter(array_unique(array_map('intval', $userIds)), function (int $userId) use ($projectId): bool {
+        return array_values(array_filter(array_unique(array_map(intval(...), $userIds)), function (int $userId) use ($projectId): bool {
             $user = $this->userRepo->getUser($userId);
             if ($user === false || strtolower((string) ($user['status'] ?? '')) !== 'a') {
                 return false;
@@ -1570,6 +1576,76 @@ class Projects extends BaseService implements ChecksProjectAccess
     }
 
     /**
+     * Whether a project can hold to-dos, subtasks and milestones.
+     *
+     * Strategies and programs group projects: they can show their projects' to-dos, but never
+     * own any (#4015). A project that can't be found answers true, so the caller's own
+     * not-found or access check decides.
+     *
+     * @param  int  $projectId  The project to check.
+     */
+    public function canHoldTodos(int $projectId): bool
+    {
+        $project = $this->projectRepository->getProject($projectId);
+
+        return ! is_array($project) || $this->holdsTodos($project);
+    }
+
+    /**
+     * Narrows a project list to the projects a to-do can be put in, for project pickers.
+     *
+     * Leaves out strategies and programs (#4015). $keepProjectId stays in the list even when
+     * it is one, so an item already there keeps its project when its form is saved.
+     *
+     * @param  array|false  $projects  Project rows with 'id' and 'type'.
+     * @param  int|null  $keepProjectId  The project the edited item is in now, if any.
+     * @return array The remaining rows, reindexed.
+     */
+    public function todoProjects(array|false $projects, ?int $keepProjectId = null): array
+    {
+        return array_values(array_filter(
+            $projects ?: [],
+            fn ($project) => is_array($project)
+                && ($this->holdsTodos($project) || ($keepProjectId !== null && (int) ($project['id'] ?? 0) === $keepProjectId))
+        ));
+    }
+
+    /**
+     * Narrows a list of the signed-in user's own projects to those where they have a permission.
+     *
+     * People have few different roles, so one project per role is checked instead of every project.
+     *
+     * @param  array  $projects  Rows with 'id' of projects the user is assigned to.
+     * @param  string  $permission  A project-scoped permission key that no project module can switch off.
+     * @return array The remaining rows, reindexed.
+     */
+    public function whereAllowed(array $projects, string $permission): array
+    {
+        $roles = [];
+        foreach ($projects === [] ? [] : $this->projectRepository->getUserProjectRelation($this->currentUserId()) as $relation) {
+            $roles[(int) $relation['projectId']] ??= (string) $relation['projectRole'];
+        }
+
+        $allowed = [];
+
+        return array_values(array_filter($projects, function (array $project) use ($roles, $permission, &$allowed): bool {
+            $role = 'role '.($roles[(int) $project['id']] ?? '');
+
+            return $allowed[$role] ??= $this->can($permission, (int) $project['id']);
+        }));
+    }
+
+    /**
+     * Whether a project row is a type that holds to-dos (not a strategy or program).
+     *
+     * @param  array  $project  A project row with 'type'.
+     */
+    private function holdsTodos(array $project): bool
+    {
+        return ! in_array($project['type'] ?? null, self::CONTAINER_TYPES, true);
+    }
+
+    /**
      * @api
      *
      * Returns the user's accessible projects ordered by the user's OWN
@@ -1602,7 +1678,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         $projectIds = array_filter(array_map(fn ($p) => (int) ($p['id'] ?? 0), $projects));
-        if (empty($projectIds)) {
+        if ($projectIds === []) {
             return $projects;
         }
 
@@ -1613,7 +1689,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             ->select('projectId')
             ->selectRaw('MAX(modified) AS user_last_activity')
             ->whereIn('projectId', $projectIds)
-            ->where(function ($q) use ($userId) {
+            ->where(function ($q) use ($userId): void {
                 $q->where('editorId', (string) $userId)
                     ->orWhere('userId', $userId);
             })
@@ -1665,7 +1741,7 @@ class Projects extends BaseService implements ChecksProjectAccess
     public function setCurrentProject(): void
     {
 
-        if (isset($_GET['projectId']) === true) {
+        if (isset($_GET['projectId'])) {
             $projectId = filter_var($_GET['projectId'], FILTER_SANITIZE_NUMBER_INT);
 
             if ($this->changeCurrentSessionProject($projectId) === true) {
@@ -1692,7 +1768,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         $allProjects = $this->getProjectsAssignedToUser(session('userdata.id'));
-        if (empty($allProjects)) {
+        if ($allProjects === []) {
             return;
         }
 
@@ -1737,6 +1813,12 @@ class Projects extends BaseService implements ChecksProjectAccess
             session('currentProject') == $projectId
         ) {
             return true;
+        }
+
+        // Nobody is signed in on the command line (installing with db:migrate), so there is no
+        // project to open.
+        if (session('userdata.id') === null) {
+            return false;
         }
 
         session(['currentProjectName' => '']);
@@ -1822,6 +1904,74 @@ class Projects extends BaseService implements ChecksProjectAccess
         } else {
             return false;
         }
+    }
+
+    /**
+     * Opens an item's project when the item is opened as a page.
+     *
+     * The rule: opening an item as a page (a link, a bookmark, the address bar) makes the item's
+     * project the current project, so the menu, project switcher and page all show that project.
+     * A window (modal), an htmx request or any other background request never switches: the page
+     * behind it keeps its project.
+     *
+     * The CALLER must load the item and check that the user may see it BEFORE calling this. This
+     * method only decides whether to switch; it is not an access check for the item. Typical use:
+     *
+     *     $item = $service->getItem($id);   // checks access against the item's own project
+     *     if (! $item) { return 404; }
+     *     if ($redirect = $projectService->openForPageLoad($item->projectId, $this->incomingRequest)) {
+     *         return $redirect;
+     *     }
+     *     // ...show the page
+     *
+     * It switches only when all of these hold: the request is a page load
+     * ({@see IncomingRequest::isPageLoad()}), the project differs from the current one, and
+     * {@see self::changeCurrentSessionProject()} (which checks project access) really switched.
+     *
+     * The redirect reloads the same URL once, so the whole page, including the per-project module
+     * check that runs before the controller, runs in the item's project. It drops `projectId` from
+     * the query string: the CurrentProject middleware would switch back to it before the
+     * controller runs, and the two would redirect forever. Every other query parameter is kept:
+     * it belongs to the page, and the redirect goes to the same path on this app's own URL. The
+     * caller returns the redirect before it changes anything, so the page acts on them once,
+     * after the reload.
+     *
+     * Returns null when nothing switched (not a page load, already current, no access, or the
+     * switch failed). The caller then shows the page as it is. So a failed switch never
+     * redirects, and the reload can't loop.
+     *
+     * @param  int  $projectId  The item's own project.
+     * @param  IncomingRequest  $request  The current request.
+     * @return RedirectResponse|null A redirect to reload the page in the item's project, or null.
+     */
+    public function openForPageLoad(int $projectId, IncomingRequest $request): ?RedirectResponse
+    {
+        if ($projectId <= 0 || ! $request->isPageLoad()) {
+            return null;
+        }
+
+        if ((int) session('currentProject') === $projectId) {
+            return null;
+        }
+
+        // Only a switch that really made the project current may redirect; anything else would
+        // load the same page again and again.
+        if ($this->changeCurrentSessionProject($projectId) !== true || (int) session('currentProject') !== $projectId) {
+            return null;
+        }
+
+        // The query string the browser sent, from the request URI. The query bag and QUERY_STRING
+        // also hold what routing added (act, id), which must not end up in the URL.
+        [, $queryString] = array_pad(explode('?', (string) $request->server->get('REQUEST_URI', ''), 2), 2, '');
+        parse_str($queryString, $query);
+        unset($query['projectId']);
+
+        $url = BASE_URL.$request->getPathInfo();
+        if ($query !== []) {
+            $url .= '?'.http_build_query($query);
+        }
+
+        return Frontcontroller::redirect($url);
     }
 
     /**
@@ -2046,7 +2196,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         $parent = null;
         if (! empty($values['parent'])) {
             $parentProject = $this->projectRepository->getProject((int) $values['parent']);
-            if (is_array($parentProject) && in_array($parentProject['type'] ?? '', ['program', 'strategy'], true)) {
+            if (is_array($parentProject) && in_array($parentProject['type'] ?? '', self::CONTAINER_TYPES, true)) {
                 $parent = (int) $values['parent'];
             }
         }
@@ -2111,7 +2261,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
             try {
                 $startDate = dtHelper()->parseUserDateTime($userStartDate)->startOfDay();
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 $startDate = dtHelper()->userNow()->startOfDay();
             }
 
@@ -2162,52 +2312,36 @@ class Projects extends BaseService implements ChecksProjectAccess
         // Duplicate all todos without dependent Ticket set
         $allTickets = $this->ticketRepository->getAllByProjectId($projectId);
 
-        // Checks the oldest editFrom date and makes this the start date
-        $oldestTicket = dtHelper()->now();
-
+        // Only work starts and due dates can anchor the copy, even if they are all in the future.
+        $oldestTicket = null;
         foreach ($allTickets as $ticket) {
-
-            if (dtHelper()->isValidDateString($ticket->editFrom)) {
-                $ticketDateTimeObject = dtHelper()->parseDbDateTime($ticket->editFrom);
-                if ($oldestTicket > $ticketDateTimeObject) {
-                    $oldestTicket = $ticketDateTimeObject;
-                }
-            }
-
-            if (dtHelper()->isValidDateString($ticket->dateToFinish)) {
-                $ticketDateTimeObject = dtHelper()->parseDbDateTime($ticket->dateToFinish);
-                if ($oldestTicket > $ticketDateTimeObject) {
-                    $oldestTicket = $ticketDateTimeObject;
+            foreach ([$ticket->editFrom, $ticket->dateToFinish] as $date) {
+                if (dtHelper()->isValidDateString($date)) {
+                    $candidate = dtHelper()->parseDbDateTime($date);
+                    if ($oldestTicket === null || $candidate < $oldestTicket) {
+                        $oldestTicket = $candidate;
+                    }
                 }
             }
         }
 
-        $projectStart = $startDate ?? dtHelper()->now()->startOfDay();
+        $projectStart = $startDate ?? dtHelper()->userNow()->startOfDay();
+        $firstDay = $oldestTicket?->setToUserTimezone()->startOfDay() ?? $projectStart;
 
-        // Get interval from oldest ticket to project start date
-        $interval = $oldestTicket->diff($projectStart);
+        // Keep the diff for projectDuplicated. Adding its months to each To-Do would change the gaps.
+        $interval = $firstDay->diff($projectStart);
+        $daysToShift = (int) round($firstDay->diffInDays($projectStart, false));
 
         // oldId = > newId
         $ticketIdList = [];
 
         // Create all tickets first
         foreach ($allTickets as $ticket) {
-            $dateToFinishValue = '';
-            if (dtHelper()->isValidDateString($ticket->dateToFinish)) {
-                $dateToFinish = dtHelper()->parseDbDateTime($ticket->dateToFinish);
-                $dateToFinishValue = $dateToFinish->add($interval)->formatDateTimeForDb();
-            }
-
-            $editFromValue = '';
-            if (dtHelper()->isValidDateString($ticket->editFrom)) {
-                $editFrom = dtHelper()->parseDbDateTime($ticket->editFrom);
-                $editFromValue = $editFrom->add($interval)->formatDateTimeForDb();
-            }
-
-            $editToValue = '';
-            if (dtHelper()->isValidDateString($ticket->editTo)) {
-                $editTo = dtHelper()->parseDbDateTime($ticket->editTo);
-                $editToValue = $editTo->add($interval)->formatDateTimeForDb();
+            $dates = [];
+            foreach (['dateToFinish', 'editFrom', 'editTo'] as $field) {
+                $dates[$field] = dtHelper()->isValidDateString($ticket->$field)
+                    ? dtHelper()->parseDbDateTime($ticket->$field)->setToUserTimezone()->addDays($daysToShift)->formatDateTimeForDb()
+                    : '';
             }
 
             $ticketValues = [
@@ -2218,7 +2352,7 @@ class Projects extends BaseService implements ChecksProjectAccess
                 'editorId' => $ticket->editorId,
                 'userId' => session('userdata.id'),
                 'date' => dtHelper()->dbNow()->formatDateTimeForDb(),
-                'dateToFinish' => $dateToFinishValue,
+                'dateToFinish' => $dates['dateToFinish'],
                 'status' => $ticket->status,
                 'storypoints' => $ticket->storypoints,
                 'hourRemaining' => $ticket->hourRemaining,
@@ -2227,8 +2361,8 @@ class Projects extends BaseService implements ChecksProjectAccess
                 'sprint' => '',
                 'acceptanceCriteria' => $ticket->acceptanceCriteria,
                 'tags' => $ticket->tags,
-                'editFrom' => $editFromValue,
-                'editTo' => $editToValue,
+                'editFrom' => $dates['editFrom'],
+                'editTo' => $dates['editTo'],
                 'dependingTicketId' => '',
                 'milestoneid' => '',
             ];
@@ -2271,7 +2405,7 @@ class Projects extends BaseService implements ChecksProjectAccess
                 }
             }
 
-            if (! empty($values)) {
+            if ($values !== []) {
                 $this->ticketRepository->patchTicket($copiedTicketId, $values);
             }
         }
@@ -2697,7 +2831,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         $accessibleProjects = $this->getProjectsUserHasAccessTo() ?: [];
-        $accessibleIds = array_flip(array_map('intval', array_column($accessibleProjects, 'id')));
+        $accessibleIds = array_flip(array_map(intval(...), array_column($accessibleProjects, 'id')));
 
         return array_values(array_filter(
             $projects,
@@ -2917,10 +3051,16 @@ class Projects extends BaseService implements ChecksProjectAccess
             $stepsDoneArray = $stepsComplete;
         }
 
-        $this->settingsRepo->saveSetting(
-            "projectsettings.$projectId.stepsComplete",
-            serialize($stepsDoneArray)
-        );
+        $settingKey = "projectsettings.$projectId.stepsComplete";
+        $stepsDone = serialize($stepsDoneArray);
+
+        // Two quick first ticks save at the same time: only one of them may create the row.
+        $isFirstTick = $this->settingsRepo->getSetting($settingKey) === false;
+        if ($isFirstTick && $this->settingsRepo->addSettingIfAbsent($settingKey, $stepsDone)) {
+            return;
+        }
+
+        $this->settingsRepo->saveSetting($settingKey, $stepsDone);
     }
 
     /**
@@ -2942,7 +3082,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $result = $this->projectRepository->editUserProjectRelations($id, $projects);
 
-        foreach (array_unique(array_map('intval', (array) $projects)) as $projectId) {
+        foreach (array_unique(array_map(intval(...), (array) $projects)) as $projectId) {
             if ($projectId > 0 && ! in_array($projectId, $previousProjectIds, true)) {
                 ProjectMemberAdded::dispatch(projectId: $projectId, userId: (int) $id);
             }
@@ -3140,7 +3280,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         // Update tickets (milestones) using the Tickets service
-        if (! empty($ticketUpdates)) {
+        if ($ticketUpdates !== []) {
             $ticketService = app()->make(\Leantime\Domain\Tickets\Services\Tickets::class);
             if (! $ticketService->updateTicketSorting($ticketUpdates)) {
                 return false;
@@ -3317,7 +3457,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $this->projectRepository->editProjectRelations($values, $projectId);
 
-        foreach (array_unique(array_map('intval', $assignedUsers)) as $userId) {
+        foreach (array_unique(array_map(intval(...), $assignedUsers)) as $userId) {
             if ($userId > 0 && ! in_array($userId, $previousUserIds, true)) {
                 ProjectMemberAdded::dispatch(projectId: $projectId, userId: $userId);
             }
@@ -4236,7 +4376,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * @internal
      */
-    private function prepareDatesForApiResponse($project)
+    private function prepareDatesForApiResponse(array $project)
     {
 
         if (dtHelper()->isValidDateString($project['modified'])) {

@@ -50,7 +50,7 @@ class CharacterizationSecondSibling extends CharacterizationBaseEmitter {}
  * class-based event bridge is added. These tests document the string-event contract
  * that existing plugins rely on; they must keep passing unchanged.
  */
-class EventDispatcherCharacterizationTest extends TestCase
+final class EventDispatcherCharacterizationTest extends TestCase
 {
     private array $staticSnapshot = [];
 
@@ -124,7 +124,7 @@ class EventDispatcherCharacterizationTest extends TestCase
         $received = null;
         EventDispatcher::add_event_listener(
             'unit.app.core.events.characterizationemitter.updateThing.thing_updated',
-            function ($params) use (&$received) {
+            function ($params) use (&$received): void {
                 $received = $params;
             }
         );
@@ -176,7 +176,7 @@ class EventDispatcherCharacterizationTest extends TestCase
     public function test_wildcard_listener_matches_full_event_name(): void
     {
         $called = 0;
-        EventDispatcher::add_event_listener('leantime.domain.*.services.*', function () use (&$called) {
+        EventDispatcher::add_event_listener('leantime.domain.*.services.*', function () use (&$called): void {
             $called++;
         });
 
@@ -191,13 +191,13 @@ class EventDispatcherCharacterizationTest extends TestCase
     public function test_event_listeners_run_in_priority_order(): void
     {
         $order = [];
-        EventDispatcher::add_event_listener('char.priority.event', function () use (&$order) {
+        EventDispatcher::add_event_listener('char.priority.event', function () use (&$order): void {
             $order[] = 30;
         }, 30);
-        EventDispatcher::add_event_listener('char.priority.event', function () use (&$order) {
+        EventDispatcher::add_event_listener('char.priority.event', function () use (&$order): void {
             $order[] = 10;
         }, 10);
-        EventDispatcher::add_event_listener('char.priority.event', function () use (&$order) {
+        EventDispatcher::add_event_listener('char.priority.event', function () use (&$order): void {
             $order[] = 20;
         }, 20);
 
@@ -214,7 +214,7 @@ class EventDispatcherCharacterizationTest extends TestCase
     public function test_plain_object_event_fires_fqcn_string_listener(): void
     {
         $received = null;
-        EventDispatcher::add_event_listener(StructureRegistered::class, function ($params) use (&$received) {
+        EventDispatcher::add_event_listener(StructureRegistered::class, function ($params) use (&$received): void {
             $received = $params;
         });
 
@@ -234,12 +234,12 @@ class EventDispatcherCharacterizationTest extends TestCase
         $first = 0;
         $second = 0;
 
-        EventDispatcher::add_event_listener('char.cache.*', function () use (&$first) {
+        EventDispatcher::add_event_listener('char.cache.*', function () use (&$first): void {
             $first++;
         });
         EventDispatcher::dispatch_event('char.cache.bust', [], '');
 
-        EventDispatcher::add_event_listener('char.cache.*', function () use (&$second) {
+        EventDispatcher::add_event_listener('char.cache.*', function () use (&$second): void {
             $second++;
         });
         EventDispatcher::dispatch_event('char.cache.bust', [], '');

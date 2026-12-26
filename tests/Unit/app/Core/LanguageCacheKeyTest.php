@@ -11,7 +11,7 @@ use Unit\TestCase;
  * flush. The key must change with every release, otherwise strings added by a release without a
  * migration render as raw keys until the cache is cleared by hand.
  */
-class LanguageCacheKeyTest extends TestCase
+final class LanguageCacheKeyTest extends TestCase
 {
     public function test_cache_key_contains_language_and_app_version(): void
     {
@@ -80,5 +80,53 @@ class LanguageCacheKeyTest extends TestCase
 
         $this->assertFalse($store->has('languages.langlist'));
         $this->assertFalse($store->has(Language::languageListCacheKey()));
+    }
+
+    /**
+     * Another request can clear the cache at any moment, also right after this one saw that the
+     * strings are there. They then come from the language files again.
+     */
+    public function test_a_cache_cleared_while_it_is_read_loads_the_language_files(): void
+    {
+        $store = new class(new \Illuminate\Cache\ArrayStore) extends \Illuminate\Cache\Repository
+        {
+            public function has($key): bool
+            {
+                $found = parent::has($key);
+                $this->forget($key);
+
+                return $found;
+            }
+
+            public function get($key, $default = null): mixed
+            {
+                $value = parent::get($key, $default);
+                $this->forget($key);
+
+                return $value;
+            }
+        };
+        \Illuminate\Support\Facades\Cache::shouldReceive('store')->with('installation')->andReturn($store);
+
+        $language = (new \ReflectionClass(Language::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Language::class, 'language'))->setValue($language, 'en-US');
+
+        $store->put(Language::cacheKeyFor('en-US'), ['cached' => 'text']);
+        $this->assertNotEmpty($language->readIni());
+
+        $store->put(Language::languageListCacheKey(), ['en-US' => 'English (US)']);
+        $this->assertArrayHasKey('en-US', $language->getLanguageList());
+    }
+
+    public function test_cached_strings_are_used_while_they_are_there(): void
+    {
+        $store = new \Illuminate\Cache\Repository(new \Illuminate\Cache\ArrayStore);
+        $store->put(Language::cacheKeyFor('en-US'), ['cached' => 'text']);
+        \Illuminate\Support\Facades\Cache::shouldReceive('store')->with('installation')->andReturn($store);
+
+        $language = (new \ReflectionClass(Language::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Language::class, 'language'))->setValue($language, 'en-US');
+
+        $this->assertSame('text', $language->readIni()['cached'] ?? null);
     }
 }

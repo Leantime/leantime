@@ -23,7 +23,7 @@ use Unit\TestCase;
  * decision log, and shown in the project feed, but kept out of the project's status (its colour
  * and latest update).
  */
-class CommentRecordsTest extends TestCase
+final class CommentRecordsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -110,7 +110,7 @@ class CommentRecordsTest extends TestCase
     public function test_a_summary_is_a_marked_comment_and_a_project_record_is_not_a_status_update(): void
     {
         $posted = [];
-        \Illuminate\Support\Facades\Event::listen(ProjectStatusUpdatePosted::class, function ($event) use (&$posted) {
+        \Illuminate\Support\Facades\Event::listen(ProjectStatusUpdatePosted::class, function ($event) use (&$posted): void {
             $posted[] = $event;
         });
 
@@ -214,7 +214,7 @@ class CommentRecordsTest extends TestCase
         ]);
         $engine = new \Leantime\Domain\Reports\Repositories\ReportEngine(
             $this->make(DbCore::class, ['getConnection' => fn () => $connection]),
-            $this->make(\Leantime\Core\Db\DatabaseHelper::class),
+            new \Leantime\Core\Db\DatabaseHelper($connection),
         );
 
         $latest = $engine->getLatestStatusUpdateForProjects([9]);
@@ -258,11 +258,11 @@ class CommentRecordsTest extends TestCase
         $repo = new CommentRepository($this->make(DbCore::class, ['getConnection' => fn () => $connection]));
 
         $feed = $repo->getComments('project', 9);
-        $this->assertSame([3, 2, 1], array_map('intval', array_column($feed, 'id')), 'the feed shows the decision with the updates (Marcel, d2)');
-        $this->assertSame([3, 2, 1], array_map('intval', array_column($repo->getCommentsBetween('project', 9, '2026-12-01 00:00:00', '2026-12-31 00:00:00'), 'id')), 'same in a period');
+        $this->assertSame([3, 2, 1], array_map(intval(...), array_column($feed, 'id')), 'the feed shows the decision with the updates (Marcel, d2)');
+        $this->assertSame([3, 2, 1], array_map(intval(...), array_column($repo->getCommentsBetween('project', 9, '2026-12-01 00:00:00', '2026-12-31 00:00:00'), 'id')), 'same in a period');
         $this->assertSame(2, (int) CommentKind::latestStatusUpdate($feed)['id'], 'the latest status update skips the decision');
-        $this->assertSame([4, 3], array_map('intval', array_column($repo->getRecordComments(9, ['decision'], null, null, 10), 'id')), 'the project and its to-dos, not another project');
+        $this->assertSame([4, 3], array_map(intval(...), array_column($repo->getRecordComments(9, ['decision'], null, null, 10), 'id')), 'the project and its to-dos, not another project');
         $this->assertSame('Pick a host', $repo->getRecordComments(9, ['decision'], '2026-12-04 00:00:00', null, 10)[0]['entityHeadline']);
-        $this->assertSame([6, 4], array_map('intval', array_column($repo->getComments('ticket', 1), 'id')), 'to-do comments keep their records');
+        $this->assertSame([6, 4], array_map(intval(...), array_column($repo->getComments('ticket', 1), 'id')), 'to-do comments keep their records');
     }
 }

@@ -7,7 +7,7 @@
             {{ $slot }}
         </div>
 
-        <input type="{{ $type ?? 'radio' }}"  name="{{ $name }}" {!!  $selected == "true" ? "checked='checked'" : ""  !!} id="selectable-{{ $id }}" value="{{ $value }}" class="selectableRadio tw-hidden"/>
+        <input type="{{ $type ?? 'radio' }}"  name="{{ $name }}" {!!  $selected == "true" ? "checked='checked'" : ""  !!} id="selectable-{{ $id }}" value="{{ $value }}" class="selectableRadio tw-sr-only"/>
         <label for="selectable-{{ $id }}" class="selectable-label" >
             {{ $label }}
         </label>

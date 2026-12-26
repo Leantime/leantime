@@ -2,7 +2,7 @@
 
 namespace Test\Unit;
 
-class ExampleTest extends \Unit\TestCase
+final class ExampleTest extends \Unit\TestCase
 {
     public function test_example(): void
     {
@@ -14,7 +14,7 @@ class ExampleTest extends \Unit\TestCase
     {
         // A slightly more complex test
         $string = 'Hello, Leantime!';
-        $this->assertEquals('Hello, Leantime!', $string);
+        $this->assertSame('Hello, Leantime!', $string);
         $this->assertStringContainsString('Leantime', $string);
         $this->assertStringStartsWith('Hello', $string);
         $this->assertStringEndsWith('!', $string);

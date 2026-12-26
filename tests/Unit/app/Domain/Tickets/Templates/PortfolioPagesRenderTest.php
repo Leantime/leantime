@@ -26,7 +26,7 @@ use Unit\TestCase;
  * These render both pages with the data their controllers assign so a missing
  * partial or variable fails here instead of in production.
  */
-class PortfolioPagesRenderTest extends TestCase
+final class PortfolioPagesRenderTest extends TestCase
 {
     protected function setUp(): void
     {

@@ -27,7 +27,7 @@ use Unit\TestCase;
 /**
  * Contract tests for the ticket write/read paths used by JSON-RPC and MCP clients.
  */
-class TicketsApiContractTest extends TestCase
+final class TicketsApiContractTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -67,6 +67,7 @@ class TicketsApiContractTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
+                'canHoldTodos' => true,
                 'isUserAssignedToProject' => fn () => true,
                 'notifyProjectUsers' => fn () => null,
             ]),
@@ -366,7 +367,7 @@ class TicketsApiContractTest extends TestCase
     {
         $service = $this->service([
             'getTicket' => fn () => false,
-            'getAllSubtasks' => function () {
+            'getAllSubtasks' => function (): void {
                 throw new \RuntimeException('must not list children of an invisible parent');
             },
         ]);
@@ -382,7 +383,7 @@ class TicketsApiContractTest extends TestCase
     {
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'patchTicket' => function () {
+            'patchTicket' => function (): void {
                 throw new \RuntimeException('nothing should be written');
             },
         ]);
@@ -400,7 +401,7 @@ class TicketsApiContractTest extends TestCase
     {
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'patchTicket' => function () {
+            'patchTicket' => function (): void {
                 throw new \RuntimeException('strict mode must not write a partially unknown patch');
             },
         ]);
@@ -457,6 +458,69 @@ class TicketsApiContractTest extends TestCase
 
         $this->assertSame('2026-07-27 00:00:00', $criteria['modifiedAfter'], 'ISO input is converted to a UTC database datetime');
         $this->assertSame('INPROGRESS,NOT_DONE', $criteria['statusType']);
+    }
+
+    /**
+     * overdue uses the app's rule (DueDate::isOverdue): due before the start of the person's
+     * today, in UTC, and not done.
+     */
+    public function test_get_all_overdue_is_due_before_the_start_of_the_persons_day(): void
+    {
+        $criteria = null;
+        $service = $this->service([
+            'getAllBySearchCriteria' => function ($searchCriteria) use (&$criteria) {
+                $criteria = $searchCriteria;
+
+                return [];
+            },
+        ]);
+
+        session(['usersettings.timezone' => 'America/Los_Angeles']);
+        app()->forgetInstance(DateTimeHelper::class);
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-23 10:00:00', 'America/Los_Angeles'));
+
+        try {
+            $service->getAll(['overdue' => true]);
+            $this->assertSame('2026-12-23 08:00:00', $criteria['dueBefore'], 'midnight in Los Angeles, as UTC');
+            $this->assertSame('NOT_DONE', $criteria['statusType'], 'a done to-do is never overdue');
+            $this->assertArrayNotHasKey('overdue', $criteria);
+
+            $service->getAll(['overdue' => 'true', 'statusType' => 'INPROGRESS', 'dueBefore' => '2026-12-01T00:00:00Z']);
+            $this->assertSame('2026-12-01 00:00:00', $criteria['dueBefore'], 'an earlier dueBefore wins');
+            $this->assertSame('INPROGRESS', $criteria['statusType']);
+
+            $service->getAll(['overdue' => true, 'dueBefore' => '2027-01-11T00:00:00Z']);
+            $this->assertSame('2026-12-23 08:00:00', $criteria['dueBefore'], 'a later dueBefore can\'t widen overdue');
+
+            $service->getAll(['overdue' => false, 'dueBefore' => '2027-01-11T12:00:00-05:00']);
+            $this->assertSame('2027-01-11 17:00:00', $criteria['dueBefore'], 'dueBefore alone is converted to UTC');
+            $this->assertArrayNotHasKey('statusType', $criteria);
+        } finally {
+            CarbonImmutable::setTestNow();
+            session(['usersettings.timezone' => 'UTC']);
+            app()->forgetInstance(DateTimeHelper::class);
+        }
+    }
+
+    public function test_get_all_refuses_overdue_with_done_and_unreadable_values(): void
+    {
+        $service = $this->service(['getAllBySearchCriteria' => fn () => []]);
+
+        foreach ([
+            ['overdue' => true, 'statusType' => 'DONE'],
+            ['overdue' => true, 'status' => 'all', 'statusType' => 'new,done'],
+            ['overdue' => 'sometimes'],
+            ['dueBefore' => 'next-ish'],
+            ['dueBefore' => '2026-02-30T00:00:00Z'],
+            ['dueBefore' => '2026-12-23T25:00:00Z'],
+        ] as $criteria) {
+            try {
+                $service->getAll($criteria);
+                $this->fail('refused: '.json_encode($criteria));
+            } catch (ValidationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     public function test_get_all_rejects_an_unparseable_modified_after(): void
@@ -708,12 +772,12 @@ class TicketsApiContractTest extends TestCase
     {
         $denying = $this->make(PermissionService::class, [
             'currentUserCan' => fn () => false,
-            'authorize' => function () {
+            'authorize' => function (): void {
                 throw new \Leantime\Core\Exceptions\AuthorizationException;
             },
         ]);
         $service = $this->service([
-            'countTicketsByProjectAndStatus' => function () {
+            'countTicketsByProjectAndStatus' => function (): void {
                 throw new \RuntimeException('must not query a project the caller cannot view');
             },
         ], $denying);
@@ -777,10 +841,10 @@ class TicketsApiContractTest extends TestCase
     {
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('must not write a status the project does not define');
             },
-            'patchTicket' => function () {
+            'patchTicket' => function (): void {
                 throw new \RuntimeException('must not write a status the project does not define');
             },
         ]);
@@ -807,7 +871,7 @@ class TicketsApiContractTest extends TestCase
         ]);
         $service = $this->service([
             'getTicket' => fn () => $this->storedSubtask(),
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('must not move a ticket into a project without edit rights');
             },
         ], $editOnlyInProject9);
@@ -821,10 +885,10 @@ class TicketsApiContractTest extends TestCase
     {
         $service = $this->service([
             'getTicket' => fn ($id) => (int) $id === 977 ? $this->storedSubtask() : false,
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('must not link under an invisible parent');
             },
-            'patchTicket' => function () {
+            'patchTicket' => function (): void {
                 throw new \RuntimeException('must not link under an invisible parent');
             },
         ]);
@@ -913,10 +977,10 @@ class TicketsApiContractTest extends TestCase
                 500 => $this->make(TicketModel::class, ['id' => 500, 'projectId' => 12, 'headline' => 'Foreign']),
                 default => false,
             },
-            'addTicket' => function () {
+            'addTicket' => function (): void {
                 throw new \RuntimeException('must not create a subtask under a foreign-project parent');
             },
-            'patchTicket' => function () {
+            'patchTicket' => function (): void {
                 throw new \RuntimeException('must not re-parent under a foreign-project parent');
             },
         ]);
@@ -1043,7 +1107,7 @@ class TicketsApiContractTest extends TestCase
                 55 => $this->make(TicketModel::class, ['id' => 55, 'projectId' => 9, 'type' => 'milestone']),
                 default => $this->storedSubtask(),
             },
-            'patchTicket' => function () {
+            'patchTicket' => function (): void {
                 throw new \RuntimeException('must not move with links from another project');
             },
         ], null, [12 => [$this->make(\Leantime\Domain\Sprints\Models\Sprints::class, ['id' => 40])]]);
@@ -1056,5 +1120,44 @@ class TicketsApiContractTest extends TestCase
                 $this->assertArrayHasKey(array_key_first($link), $e->getErrorData());
             }
         }
+    }
+
+    /**
+     * The milestone column is milestoneid, while addTask and bulkAddTasks call the field
+     * "milestone". Edits and new to-dos take milestone, milestoneId and milestoneid alike.
+     */
+    public function test_milestone_field_names_all_reach_milestoneid(): void
+    {
+        $patched = [];
+        $added = [];
+        $service = $this->service([
+            'getTicket' => fn () => $this->storedSubtask(),
+            'patchTicket' => function ($id, $params) use (&$patched) {
+                $patched[] = $params;
+
+                return true;
+            },
+            'addTicket' => function ($values) use (&$added) {
+                $added[] = $values['milestoneid'];
+
+                return 101;
+            },
+        ]);
+
+        $this->assertSame([], $service->getIgnoredPatchFields(['milestone' => 786]));
+        $this->assertSame(['milestone'], $service->getIgnoredPatchFields(['milestone' => 786, 'milestoneId' => 12]), 'milestoneid named too: it wins');
+
+        $service->patchTicket(977, ['Milestone' => 786]);
+        $service->patchTicket(977, ['milestoneId' => 12]);
+        $this->assertSame(786, $patched[0]['milestoneid'] ?? null);
+        $this->assertArrayNotHasKey('Milestone', $patched[0]);
+        $this->assertSame(12, $patched[1]['milestoneId'] ?? $patched[1]['milestoneid'] ?? null);
+
+        $service->addTicket(['headline' => 'A', 'projectId' => 9, 'milestone' => 786]);
+        $service->addTicket(['headline' => 'B', 'projectId' => 9, 'milestoneId' => 12]);
+        $service->quickAddTicket(['headline' => 'C', 'projectId' => 9, 'milestoneId' => 5]);
+        $service->quickAddTicket(['headline' => 'D', 'projectId' => 9, 'milestone' => null, 'milestoneid' => 6]);
+        $service->quickAddTicket(['headline' => 'E', 'projectId' => 9]);
+        $this->assertSame([786, 12, 5, 6, ''], $added);
     }
 }

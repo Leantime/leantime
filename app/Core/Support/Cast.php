@@ -37,7 +37,7 @@ class Cast
 
         if (
             ! empty($reflectedConstructParams = $classRef->getConstructor()?->getParameters() ?? [])
-            && empty($constructParams)
+            && $constructParams === []
         ) {
             foreach ($reflectedConstructParams as $param) {
                 if (isset($sourceObj->{$param->getName()})) {

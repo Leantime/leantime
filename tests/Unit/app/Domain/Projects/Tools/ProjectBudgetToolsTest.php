@@ -13,7 +13,7 @@ use Unit\TestCase;
  * addProject and editProject take the money budget, and editProject sends only the fields it is
  * given (Projects::editProject() keeps the stored value of every other field).
  */
-class ProjectBudgetToolsTest extends TestCase
+final class ProjectBudgetToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -33,7 +33,7 @@ class ProjectBudgetToolsTest extends TestCase
         $saved = null;
         $projects = $this->make(Projects::class, [
             'getProject' => fn ($id) => (int) $id === 9 ? self::STORED : false,
-            'editProject' => function ($values, $id) use (&$saved) {
+            'editProject' => function ($values, $id) use (&$saved): void {
                 $saved = [$values, $id];
             },
         ]);

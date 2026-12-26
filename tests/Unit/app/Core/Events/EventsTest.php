@@ -5,7 +5,7 @@ namespace Unit\app\Core\Events;
 use Codeception\Test\Unit;
 use Leantime\Core\Events\EventDispatcher;
 
-class EventsTest extends Unit
+final class EventsTest extends Unit
 {
     /**
      * This test will check the dispatch_event method of the EventDispatcher class.
@@ -38,7 +38,7 @@ class EventsTest extends Unit
         $context = 'testContext';
         $eventListeners = [$listenerName => [$payload]];
 
-        EventDispatcher::add_event_listener($listenerName, function () {}, 10);
+        EventDispatcher::add_event_listener($listenerName, function (): void {}, 10);
         // Test that the event listener has been found
         $this->assertEquals([$payload], EventDispatcher::findEventListeners($listenerName, $eventListeners));
     }
@@ -54,10 +54,10 @@ class EventsTest extends Unit
         $filterName = 'filter.test.name';
 
         // Add an event listener
-        EventDispatcher::add_event_listener($eventName, function () {}, 10);
+        EventDispatcher::add_event_listener($eventName, function (): void {}, 10);
 
         // Add a filter listener
-        EventDispatcher::add_filter_listener($filterName, function () {}, 10);
+        EventDispatcher::add_filter_listener($filterName, function (): void {}, 10);
 
         // Get registries
         $registries = EventDispatcher::get_registries();

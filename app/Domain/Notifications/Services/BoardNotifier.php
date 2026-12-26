@@ -26,10 +26,10 @@ class BoardNotifier
 {
     public function __construct(
         private ProjectService $projectService,
-        private ProjectRepository $projectRepository,
-        private QueueRepository $queueRepository,
+        private readonly ProjectRepository $projectRepository,
+        private readonly QueueRepository $queueRepository,
         private LanguageCore $language,
-        private TrustedAppUrl $trustedAppUrl,
+        private readonly TrustedAppUrl $trustedAppUrl,
     ) {}
 
     /**
@@ -47,7 +47,7 @@ class BoardNotifier
         // id read back as a string would be dropped without a word.
         $actorId = (int) session('userdata.id');
         $recipients = array_values(array_filter(
-            array_map('intval', $this->projectService->getUsersToNotify($projectId)),
+            array_map(intval(...), $this->projectService->getUsersToNotify($projectId)),
             fn (int $id) => $id > 0 && $id !== $actorId
         ));
         if ($recipients === []) {

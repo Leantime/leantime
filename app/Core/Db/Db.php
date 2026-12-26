@@ -23,14 +23,13 @@ class Db
     /**
      * @var DatabaseManager Laravel's database manager
      */
-    private DatabaseManager $dbManager;
+    private readonly DatabaseManager $dbManager;
 
     /**
      * __construct - connect to database and select database
      *
      * @param  object  $app  Application container
      * @param  string|null  $connection  Connection name (defaults to configured default connection)
-     * @return void
      */
     public function __construct($app, ?string $connection = null)
     {

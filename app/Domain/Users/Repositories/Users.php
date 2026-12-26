@@ -82,15 +82,18 @@ class Users
     }
 
     /**
-     * getUser - get on user from db
+     * The user a calendar feed address belongs to: its hash is the SHA-1 of the user's id and the
+     * session password. Compared here because not every database has a SHA1 function.
      */
     public function getUserBySha($hash): array|false
     {
-        $result = $this->connection->table('zp_user')
-            ->whereRaw('SHA1(CONCAT(id, ?)) = ?', [$this->config->sessionPassword, $hash])
-            ->first();
+        foreach ($this->connection->table('zp_user')->orderBy('id')->pluck('id') as $id) {
+            if (hash_equals(sha1($id.$this->config->sessionPassword), (string) $hash)) {
+                return $this->getUser((int) $id);
+            }
+        }
 
-        return $result ? (array) $result : false;
+        return false;
     }
 
     /**
@@ -160,7 +163,7 @@ class Users
         }
 
         if ($includeApi) {
-            $query->where(function ($q) {
+            $query->where(function ($q): void {
                 $q->where('source', '!=', 'api')
                     ->orWhereNull('source');
             });
@@ -217,7 +220,7 @@ class Users
             ])
             ->selectRaw("CASE WHEN firstname <> '' THEN firstname ELSE username END AS firstname")
             ->leftJoin('zp_clients', 'zp_clients.id', '=', 'zp_user.clientId')
-            ->where(function ($q) {
+            ->where(function ($q): void {
                 $q->whereNull('source')
                     ->orWhere('source', '!=', 'api');
             });
@@ -601,7 +604,7 @@ class Users
             }
 
             return $settings;
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             // If there's an error unserializing, return empty array
             return [];
         }

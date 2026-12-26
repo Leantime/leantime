@@ -17,7 +17,7 @@ use Unit\TestCase;
  * floating and keyboard menus are marked for core/menus.js, and a dialog's title is a heading with
  * an id the dialog is labelled by (core/modals.js).
  */
-class DropdownA11yTest extends TestCase
+final class DropdownA11yTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string
@@ -64,6 +64,16 @@ class DropdownA11yTest extends TestCase
         $filter = $this->render('<x-global::actions.dropdown variant="filter" label="Group by"><li></li></x-global::actions.dropdown>');
         $this->assertStringNotContainsString('aria-haspopup', $filter);
         $this->assertStringNotContainsString('aria-label', $filter);
+    }
+
+    public function test_an_icon_only_panel_trigger_is_named_and_says_whether_it_is_open(): void
+    {
+        $html = $this->render('<x-global::actions.dropdown variant="panel" ariaLabel="Help"><x-slot:trigger data-tippy-content="Help"><i class="fa fa-question-circle" aria-hidden="true"></i></x-slot:trigger><li></li></x-global::actions.dropdown>');
+
+        $this->assertStringContainsString('aria-label="Help"', $html, 'ariaLabel names a trigger slot too');
+        $this->assertStringContainsString('data-tippy-content="Help"', $html, 'the tooltip stays');
+        $this->assertStringNotContainsString('aria-haspopup', $html, 'a panel is not a menu');
+        $this->assertStringContainsString('aria-expanded="false"', $html);
     }
 
     public function test_floating_and_keyboard_menus_are_marked_for_the_menu_script(): void

@@ -15,7 +15,7 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketsRepo;
 use PHPUnit\Framework\MockObject\MockObject;
 use Unit\TestCase;
 
-class CapacityAnalyzerTest extends TestCase
+final class CapacityAnalyzerTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -208,7 +208,7 @@ class CapacityAnalyzerTest extends TestCase
     {
         $this->ticketsRepo->expects($this->once())
             ->method('getAllByProjectIds')
-            ->with($this->equalTo([10, 20, 30]))
+            ->with([10, 20, 30])
             ->willReturn([
                 10 => [['id' => 1, 'status' => 3, 'planHours' => 10.0, 'storypoints' => 0]],
                 20 => [['id' => 2, 'status' => 3, 'planHours' => 20.0, 'storypoints' => 0]],
@@ -245,7 +245,7 @@ class CapacityAnalyzerTest extends TestCase
     {
         $this->ticketsRepo->expects($this->once())
             ->method('getAllByProjectIds')
-            ->with($this->equalTo([10])) // 20 is not in $projectNames → excluded
+            ->with([10]) // 20 is not in $projectNames → excluded
             ->willReturn([10 => [['id' => 1, 'status' => 3, 'planHours' => 10.0, 'storypoints' => 0]]]);
 
         $this->analyzer->analyzeProjects(

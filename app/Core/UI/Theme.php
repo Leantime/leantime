@@ -100,15 +100,15 @@ class Theme
      */
     public const CUSTOM_JS = 'custom';
 
-    private Environment $config;
+    private readonly Environment $config;
 
     private Setting $settingsRepo;
 
     private Language $language;
 
-    private AppSettings $appSettings;
+    private readonly AppSettings $appSettings;
 
-    private FileManager $fileManager;
+    private readonly FileManager $fileManager;
 
     private array|false $iniData;
 
@@ -807,6 +807,16 @@ class Theme
     }
 
     /**
+     * The light style file of the theme for a page shown in dark mode, so it prints dark on white.
+     *
+     * @return string|false URL to the light style file, or false when the page is light already or the theme has none
+     */
+    public function getPrintStyleUrl(): string|false
+    {
+        return $this->getColorMode() === 'dark' ? $this->getAssetPath('light', 'css') : false;
+    }
+
+    /**
      * getCustomStyleUrl - Return URL that allows loading the customized part of the style file of the theme
      *
      * @return string|false URL to the customized part of the css style file of the current theme or false, if it does not exist
@@ -849,12 +859,17 @@ class Theme
             return false;
         }
 
-        if (file_exists($this->getDir().'/'.$assetType.'/'.$fileName.'.min.'.$assetType)) {
-            return $this->getUrl().'/'.$assetType.'/'.$fileName.'.min.'.$assetType.'?v='.$this->appSettings->appVersion;
+        // One value for all themes: the page switches between their files and keeps the "?v=".
+        $version = AssetVersion::ofNewest(ROOT.'/theme/*/'.$assetType.'/*.'.$assetType, $this->appSettings->appVersion);
+
+        $file = '/'.$assetType.'/'.$fileName.'.min.'.$assetType;
+        if (file_exists($this->getDir().$file)) {
+            return $this->getUrl().$file.'?v='.$version;
         }
 
-        if (file_exists($this->getDir().'/'.$assetType.'/'.$fileName.'.'.$assetType)) {
-            return $this->getUrl().'/'.$assetType.'/'.$fileName.'.'.$assetType.'?v='.$this->appSettings->appVersion;
+        $file = '/'.$assetType.'/'.$fileName.'.'.$assetType;
+        if (file_exists($this->getDir().$file)) {
+            return $this->getUrl().$file.'?v='.$version;
         }
 
         return false;
@@ -1052,6 +1067,23 @@ class Theme
             session(['usersettings.colors.secondaryColor' => $secondary]);
         }
 
+    }
+
+    /**
+     * The current scheme's own colours, before the dark-mode lightening (DARK_MODE_COLOR_SCHEMES).
+     * The entry pages paint their gradient panel with them, so white text stays readable there in
+     * dark mode. Null when the scheme isn't one of the predefined ones (those aren't lightened).
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public function getBaseAccentColors(): ?array
+    {
+        $scheme = $this->colorSchemes[$this->getColorScheme()] ?? null;
+        if (! is_array($scheme) || ! isset($scheme['primaryColor'], $scheme['secondaryColor'])) {
+            return null;
+        }
+
+        return [(string) $scheme['primaryColor'], (string) $scheme['secondaryColor']];
     }
 
     /**

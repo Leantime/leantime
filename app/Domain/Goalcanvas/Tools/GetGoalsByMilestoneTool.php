@@ -21,7 +21,7 @@ use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 class GetGoalsByMilestoneTool extends Tool
 {
     public function __construct(
-        private Goalcanvas $goalcanvasService,
+        private readonly Goalcanvas $goalcanvasService,
     ) {}
 
     /**
@@ -61,7 +61,7 @@ class GetGoalsByMilestoneTool extends Tool
         $milestoneId = (int) ($arguments['milestoneId'] ?? 0);
         $goals = $this->goalcanvasService->getGoalsByMilestone($milestoneId);
 
-        if (empty($goals)) {
+        if ($goals === []) {
             return Response::text("No goals found for milestone ID: {$milestoneId}");
         }
 

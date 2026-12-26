@@ -13,7 +13,7 @@ use Unit\TestCase;
  * (Users\Controllers\ProfileImage, Projects\Controllers\ProjectImage). It is returned
  * directly from controllers and converted by Laravel's router via the Responsable contract.
  */
-class ImageResponseTest extends TestCase
+final class ImageResponseTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

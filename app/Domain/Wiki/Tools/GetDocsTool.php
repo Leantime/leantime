@@ -22,7 +22,7 @@ use Leantime\Domain\Wiki\Services\Wiki;
 class GetDocsTool extends Tool
 {
     public function __construct(
-        private Wiki $wikiService,
+        private readonly Wiki $wikiService,
     ) {}
 
     /**

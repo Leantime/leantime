@@ -14,7 +14,7 @@ use Unit\TestCase;
 /**
  * addStatus, editStatus and renameStatus pass what they're given to the service and report its refusals.
  */
-class ProjectStatusToolsTest extends TestCase
+final class ProjectStatusToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -39,7 +39,7 @@ class ProjectStatusToolsTest extends TestCase
     public function test_add_status_defaults_and_refusals(): void
     {
         $called = null;
-        $tickets = $this->make(Tickets::class, ['addStatusLabel' => function (...$args) use (&$called) {
+        $tickets = $this->make(Tickets::class, ['addStatusLabel' => function (...$args) use (&$called): void {
             $called = $args;
 
             throw new ValidationException(['name' => ['taken']], 'This project already has a status called "Done" (ID 0).');
@@ -173,7 +173,7 @@ class ProjectStatusToolsTest extends TestCase
 
     public function test_edit_status_reports_a_refusal(): void
     {
-        $tickets = $this->make(Tickets::class, ['editStatusLabel' => function () {
+        $tickets = $this->make(Tickets::class, ['editStatusLabel' => function (): void {
             throw new ValidationException(['showOnBoard' => ['last']], 'The board needs at least one status. Show another status first, then hide this one.');
         }]);
 
@@ -185,7 +185,7 @@ class ProjectStatusToolsTest extends TestCase
 
     public function test_rename_status_reports_a_refusal(): void
     {
-        $settings = $this->make(Setting::class, ['saveProjectLabel' => function () {
+        $settings = $this->make(Setting::class, ['saveProjectLabel' => function (): void {
             throw new ValidationException(['labelKey' => ['missing']], 'This project has no status with ID 99. getStatusLabels lists its statuses.');
         }]);
 

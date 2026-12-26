@@ -11,7 +11,7 @@ use Unit\TestCase;
  * so an assistant doesn't have to look up every project's status labels first. Status ids are per
  * project: by default 3 is "New" and 0 is "Done".
  */
-class TicketFormatterStatusTest extends TestCase
+final class TicketFormatterStatusTest extends TestCase
 {
     private const LABELS = [
         3 => ['name' => 'New', 'statusType' => 'NEW'],

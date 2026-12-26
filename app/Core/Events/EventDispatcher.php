@@ -242,7 +242,7 @@ class EventDispatcher implements Dispatcher
             }
         }
 
-        if (empty($legacyHooks)) {
+        if ($legacyHooks === []) {
             return;
         }
 
@@ -614,7 +614,7 @@ class EventDispatcher implements Dispatcher
         // User plugin routes will be loaded via event after plugins are enabled
         RouteLoader::loadRoutes();
 
-        EventDispatcher::add_event_listener('leantime.core.middleware.loadplugins.handle.pluginsStart', function () {
+        EventDispatcher::add_event_listener('leantime.core.middleware.loadplugins.handle.pluginsStart', function (): void {
 
             if (! session('isInstalled')) {
                 return;
@@ -756,7 +756,7 @@ class EventDispatcher implements Dispatcher
 
         if ($events instanceof \Closure) {
             collect($this->firstClosureParameterTypes($events))
-                ->each(function ($event) use ($events) {
+                ->each(function ($event) use ($events): void {
                     $this->listen($event, $events);
                 });
 
@@ -919,7 +919,6 @@ class EventDispatcher implements Dispatcher
      *
      * @param  string|object  $event
      * @param  mixed  $payload
-     * @return null
      */
     public function until($event, $payload = [])
     {

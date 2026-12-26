@@ -16,7 +16,7 @@ use Unit\TestCase;
  * ORDER BY produced for the ticket search sort keys the kanban card sort (#1536) maps to.
  * Exercised against a real query builder (MySQL grammar) — no DB.
  */
-class SearchSortTest extends TestCase
+final class SearchSortTest extends TestCase
 {
     private function orderSqlFor(string $sort): string
     {

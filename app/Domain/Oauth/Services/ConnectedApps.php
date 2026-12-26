@@ -10,7 +10,7 @@ use Leantime\Core\Auth\OAuth\OAuthTokenStore;
  */
 class ConnectedApps
 {
-    public function __construct(private OAuthTokenStore $tokenStore) {}
+    public function __construct(private readonly OAuthTokenStore $tokenStore) {}
 
     /**
      * The signed-in user's connected apps: one entry per app that can still act for them.

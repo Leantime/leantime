@@ -17,7 +17,7 @@ use Unit\TestCase;
  * Unit tests for the Widgets Dashboard service that backs the Welcome and
  * "My To-Dos" dashboard widgets.
  */
-class DashboardServiceTest extends TestCase
+final class DashboardServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -393,7 +393,7 @@ class DashboardServiceTest extends TestCase
     public function test_update_ticket_dependencies_skips_tickets_the_caller_cannot_edit(): void
     {
         $tickets = $this->ticketsResolvingEveryId([
-            'patch' => function () {
+            'patch' => function (): void {
                 $this->fail('patch must not be called for a ticket the caller cannot edit');
             },
         ]);
@@ -415,7 +415,7 @@ class DashboardServiceTest extends TestCase
     public function test_update_ticket_dependencies_requires_edit_not_just_view(): void
     {
         $tickets = $this->ticketsResolvingEveryId([
-            'patch' => function () {
+            'patch' => function (): void {
                 $this->fail('patch must not be called with VIEW-only rights');
             },
         ]);

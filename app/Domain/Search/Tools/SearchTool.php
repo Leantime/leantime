@@ -29,7 +29,7 @@ class SearchTool extends Tool
 
     private const MAX_LIMIT = 50;
 
-    public function __construct(private Search $searchService) {}
+    public function __construct(private readonly Search $searchService) {}
 
     public function name(): string
     {
@@ -90,7 +90,7 @@ class SearchTool extends Tool
         $limit = max(1, min(self::MAX_LIMIT, (int) ($arguments['limit'] ?? self::DEFAULT_LIMIT)));
 
         $providers = $this->searchService->getProviders();
-        $requestedTypes = is_array($arguments['types'] ?? null) ? array_map('strval', $arguments['types']) : [];
+        $requestedTypes = is_array($arguments['types'] ?? null) ? array_map(strval(...), $arguments['types']) : [];
         $unknownTypes = array_diff($requestedTypes, array_keys($providers));
         if ($unknownTypes !== []) {
             return Response::error('Unknown result types: '.implode(', ', $unknownTypes).'. Available: '.implode(', ', array_keys($providers)).'.');

@@ -266,9 +266,10 @@
     color:var(--primary-font-color);
 }
 
-.progressWrapper .step .dropdown-menu li input {
-    float:left;
-    margin-right:4px;
+/* The task's title: in line with its description, and bold like a heading. */
+.progressWrapper .step .dropdown-menu > li > label.lt-check {
+    padding-left: 0;
+    font-weight: 600;
 }
 
 .progressWrapper .step li.checklistDescription {
@@ -377,7 +378,7 @@
     transform-origin: left center;
     transform: translateX(-40%) scaleX(0.4);
     will-change: transform;
-    background: var(--element-gradient, var(--accent1, #006d9f));
+    background: var(--element-gradient, var(--accent1, #004666));
     animation: lt-htmx-progress-slide 1.1s infinite ease-in-out;
 }
 

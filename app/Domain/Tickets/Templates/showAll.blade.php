@@ -9,7 +9,26 @@
     $newField = $newField ?? [];
     $numberofColumns = count($allTicketStates) - 1;
     $size = floor(100 / $numberofColumns);
+
+    // Phones get the List view in place of the table, with this address's own query (filters,
+    // project, sprint). fromTable=1 tells the list page to keep the table as the remembered view.
+    $phoneListUrl = $boardTabs['list']['url'] ?? BASE_URL.'/tickets/showList';
+    // The router adds act/request_parts/id to the query; they belong to this page, not the list.
+    $phoneListQuery = array_diff_key(request()->query(), array_flip(['act', 'request_parts', 'id']));
+    $phoneListUrl .= (str_contains($phoneListUrl, '?') ? '&' : '?')
+        .http_build_query($phoneListQuery + ['fromTable' => 1]);
 @endphp
+
+{{-- In the head, so a phone leaves before the table is drawn. 575.98px is mobile.css's phone width.
+     The #fragment goes along, so a #/tickets/showTicket/… link still opens its to-do. --}}
+@push('styles')
+    <script>
+        if (window.matchMedia('(max-width: 575.98px)').matches) {
+            document.documentElement.style.visibility = 'hidden';
+            window.location.replace(@json($phoneListUrl) + window.location.hash);
+        }
+    </script>
+@endpush
 
 {!! $tpl->displayNotification() !!}
 
@@ -72,7 +91,7 @@
                     @dispatchEvent('allTicketsTable.beforeHeadRow', ['tickets' => $allTickets])
                     <tr>
                         <th class="id-col">{!! __('label.id') !!}</th>
-                        <th style="max-width: 350px;">{!! __('label.title') !!}</th>
+                        <th class="title-col">{!! __('label.title') !!}</th>
                         <th class="status-col">{!! __('label.todo_status') !!}</th>
                         <th class="milestone-col">{!! __('label.milestone') !!}</th>
                         <th class="effort-col">{!! __('label.effort') !!}</th>
@@ -123,9 +142,14 @@
                                 $name = 'new';
                                 $sortKey = 0;
                             }
+
+                            // One printed menu per kind for the whole table (forms.chip). Statuses belong to a
+                            // project; a milestone's own menu leaves itself out, so it prints its own.
+                            $isMilestoneRow = ($row['type'] ?? '') === 'milestone';
+                            $statusMenu = 'status-'.(isset($statusLabelsByProject[$row['projectId']]) ? $row['projectId'] : 'all');
                             @endphp
                             <td data-order="{{ $name }}">
-                                <x-tickets::chip-status :ticket-id="$row['id']" :status="$row['status']" :labels="$rowStatusLabels" />
+                                <x-tickets::chip-status :shared-menu="$statusMenu" :ticket-id="$row['id']" :status="$row['status']" :labels="$rowStatusLabels" />
                             </td>
 
                             @php
@@ -137,19 +161,19 @@
                             @endphp
 
                             <td data-order="{{ $milestoneHeadline }}">
-                                <x-tickets::chip-milestone :ticket-id="$row['id']" :milestone-id="$row['milestoneid']" :headline="$row['milestoneHeadline'] ?? ''" :color="$row['milestoneColor'] ?? ''" :milestones="$milestones" />
+                                <x-tickets::chip-milestone :shared-menu="$isMilestoneRow ? '' : 'milestone'" :ticket-id="$row['id']" :milestone-id="$row['milestoneid']" :headline="$row['milestoneHeadline'] ?? ''" :color="$row['milestoneColor'] ?? ''" :milestones="$milestones" />
                             </td>
                             {{-- Sort by effort SIZE, not its label (L/M/S/XL sorted alphabetically); unknown last. --}}
                             <td data-order="{{ $row['storypoints'] ? (float) $row['storypoints'] : 999 }}" data-export="{{ $row['storypoints'] ? $efforts[''.$row['storypoints'].''] ?? '?' : __('label.story_points_unkown') }}">
-                                <x-tickets::chip-effort :ticket-id="$row['id']" :storypoints="$row['storypoints']" :efforts="$efforts" />
+                                <x-tickets::chip-effort shared-menu="effort" :ticket-id="$row['id']" :storypoints="$row['storypoints']" :efforts="$efforts" />
                             </td>
 
                             {{-- Sort by the priority NUMBER (1 = Critical), not its label, which sorted alphabetically (#1715); unknown last. The label is the CSV value. --}}
                             <td data-order="{{ ($row['priority'] != '' && $row['priority'] > 0) ? (int) $row['priority'] : 99 }}" data-export="@php if ($row['priority'] != '' && $row['priority'] > 0) { echo $priorities[$row['priority']] ?? __('label.priority_unkown'); } else { echo __('label.priority_unkown'); } @endphp">
-                                <x-tickets::chip-priority :ticket-id="$row['id']" :priority="$row['priority']" :priorities="$priorities" />
+                                <x-tickets::chip-priority shared-menu="priority" :ticket-id="$row['id']" :priority="$row['priority']" :priorities="$priorities" />
                             </td>
                             <td data-order="{{ $row['editorFirstname'] != '' ? $tpl->escape($row['editorFirstname']) : __('dropdown.not_assigned') }}">
-                                <x-tickets::chip-user class="f-left" :ticket-id="$row['id']" :editor-id="$row['editorId']" :editor-name="$row['editorFirstname'] ?? ''" :users="$users" :collaborators="$row['collaboratorPreview'] ?? []" :collaborator-overflow="$row['collaboratorOverflow'] ?? 0" />
+                                <x-tickets::chip-user class="f-left" shared-menu="user" :ticket-id="$row['id']" :editor-id="$row['editorId']" :editor-name="$row['editorFirstname'] ?? ''" :users="$users" :collaborators="$row['collaboratorPreview'] ?? []" :collaborator-overflow="$row['collaboratorOverflow'] ?? 0" />
                             </td>
                             @php
                             if ($row['sprint'] != '' && $row['sprint'] != 0 && $row['sprint'] != -1) {
@@ -161,7 +185,7 @@
 
                             <td  data-order="{{ $sprintHeadline }}">
 
-                                <x-tickets::chip-sprint :ticket-id="$row['id']" :sprint-id="$row['sprint']" :sprint-name="$row['sprintName'] ?? ''" :sprints="$sprints" />
+                                <x-tickets::chip-sprint shared-menu="sprint" :ticket-id="$row['id']" :sprint-id="$row['sprint']" :sprint-name="$row['sprintName'] ?? ''" :sprints="$sprints" />
                             </td>
 
                             <td data-order="{{ $row['tags'] }}">
@@ -213,7 +237,8 @@
             </x-tickets::group-section>
         @endforeach
 
-
+        {{-- The chips' menus, printed once for all rows; core/chips.js fills a menu when it opens. --}}
+        @stack('chip-menus')
 
 
     </x-global::layout.content-box>

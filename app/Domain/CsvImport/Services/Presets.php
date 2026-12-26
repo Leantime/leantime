@@ -130,6 +130,21 @@ class Presets
     }
 
     /**
+     * What a recognised tool's rows are when its preset can import only one thing (every tool's
+     * export is to-dos), so the File step can start on it, saying so; null for no preset, or one
+     * that imports more than one kind of row.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @return string|null An entity key (tickets).
+     */
+    public function defaultEntity(?array $preset): ?string
+    {
+        $entities = array_values(array_filter(array_map(strval(...), (array) ($preset['entities'] ?? [])), fn (string $entity) => $entity !== ''));
+
+        return count($entities) === 1 ? $entities[0] : null;
+    }
+
+    /**
      * Suggested column matches: the preset's columns first, then the entity's own field names,
      * then headings that usually mean a field (common.yaml, only for the entities its field keys
      * belong to). Only the entity's fields are suggested. Each field gets one column, except
@@ -194,15 +209,6 @@ class Presets
             }
             $suggested[(string) $heading] = $field;
             $taken[$field] = true;
-        }
-
-        // A tool whose title column is named by its owner (Notion's first column): that column is
-        // the title when no other column is, even when its name ("Summary", "Notes") suggested
-        // another field.
-        $first = (string) ($headings[array_key_first($headings)] ?? '');
-        if (! empty($preset['titleFirstColumn']) && $first !== '' && ! in_array('headline', $suggested, true)
-            && isset($leantimeFields['headline'])) {
-            $suggested[$first] = 'headline';
         }
 
         // In the file's column order, as the matching page lists them.
@@ -307,147 +313,46 @@ class Presets
     }
 
     /**
-     * A link Notion writes after a linked page's title: a Notion address (notion.so, a workspace's
-     * notion.site, notion.com) or an exported page (.html, or .md in older exports).
-     */
-    private const PAGE_LINK = '/\s*\((?:https?:\/\/(?:[\w-]+\.)*notion\.(?:so|site|com)\/[^)\s]*|[^()\s]*\.(?:html|md))\)/u';
-
-    /**
-     * A date as Notion writes it ("July 30, 2024", "Jul 30, 2024", "July 30, 2024 1:30 PM
-     * (GMT+5:30)", "July 30, 2024 13:30 (EST)", a range "August 12, 2024 10:30 AM → 10:45 AM" or
-     * "August 12, 2024 → August 14, 2024"), as a date Leantime reads: a day "2024-07-30"; a time
-     * with its zone "2024-07-30T13:30:00+05:30"; a time without a zone "2024-07-30 13:30", which is
-     * read in the importing person's time zone like any file's. A JavaScript date, as Linear
-     * writes them ("Sun May 11 2025 07:39:40 GMT+0000 (GMT)"), keeps its offset; a due or end
-     * date at midnight (how Linear writes one) is the day. Null when the
-     * text isn't a date.
+     * A date as JavaScript writes it ("Sun May 11 2025 07:39:40 GMT+0000 (GMT)", Linear's export),
+     * as a date Leantime reads: the moment with its offset ("2025-05-11T07:39:40+00:00"). A due or
+     * end date written as midnight, in the offset or in UTC, is that day ("2023-02-28"), so it stays
+     * a whole day. Null when the text isn't such a date, or names a day that doesn't exist
+     * ("Feb 30", a wrong weekday), so the check step flags it instead of moving it to another day.
      *
      * @param  string  $text  The cell.
-     * @param  bool  $end  Whether the range's end is wanted (a due or end date), else its start.
+     * @param  bool  $end  Whether the column is a due or end date.
      */
     public static function writtenDate(string $text, bool $end): ?string
     {
-        // A JavaScript date (Linear's export): "Sun May 11 2025 07:39:40 GMT+0000 (GMT)". The
-        // offset is the zone; the name in brackets after it says the same.
-        if (preg_match('/^[A-Za-z]{3} [A-Za-z]{3} \d{2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4}/', $text, $match)) {
-            $format = 'D M d Y H:i:s \G\M\TO';
-            try {
-                $date = CarbonImmutable::createFromFormat('!'.$format, $match[0]);
-            } catch (\Exception) {
-                return null;
-            }
-            // "Feb 30" or a wrong weekday would roll over to another day: not a date.
-            if ($date === null || $date->format($format) !== $match[0]) {
-                return null;
-            }
-            // A due or end date is written as midnight, in UTC or in the export's offset: a day.
-            if ($end) {
-                foreach ([$date, $date->utc()] as $moment) {
-                    if ($moment->format('H:i:s') === '00:00:00') {
-                        return $moment->format('Y-m-d');
-                    }
-                }
-            }
-
-            return $date->format('Y-m-d\TH:i:sP');
-        }
-
-        $zone = null;
-        if (preg_match('/\(((?:GMT|UTC)(?:[+-]\d{1,2}(?::\d{2})?)?|[A-Z]{2,5})\)/', $text, $match)) {
-            $zone = self::zone($match[1]);
-            if ($zone === null) {
-                return null;
-            }
-            $text = trim(str_replace($match[0], '', $text));
-        }
-        $parts = array_map('trim', explode('→', $text, 2));
-        $start = $parts[0];
-        $hasEnd = $end && isset($parts[1]) && $parts[1] !== '';
-        $part = $hasEnd ? $parts[1] : $start;
-        // "→ 10:45 AM" or "→ 14:45": the end is a time on the start's day.
-        $timeOnly = (bool) preg_match('/^\d{1,2}:\d{2}(?:\s*[AP]M)?$/i', $part);
-        if ($timeOnly && preg_match('/^([A-Za-z]+ \d{1,2}, \d{4})/', $start, $day)) {
-            $part = $day[1].' '.$part;
-        }
-
-        $date = self::writtenMoment($part, $zone);
-        if ($date === null) {
+        // The offset is the zone; the name in brackets after it says the same.
+        if (! preg_match('/^[A-Za-z]{3} [A-Za-z]{3} \d{2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4}/', $text, $match)) {
             return null;
         }
-        [$moment, $hasTime] = $date;
-        // "11:30 PM → 12:15 AM" ends the next day.
-        if ($hasEnd && $timeOnly && $hasTime && ($from = self::writtenMoment($start, $zone)) !== null && $moment < $from[0]) {
-            $moment = $moment->addDay();
-        }
 
-        return ! $hasTime ? $moment->format('Y-m-d') : ($zone !== null ? $moment->format('Y-m-d\TH:i:sP') : $moment->format('Y-m-d H:i'));
-    }
-
-    /**
-     * A day or a moment in Notion's written form, and whether it has a time.
-     *
-     * @return array{0: CarbonImmutable, 1: bool}|null
-     */
-    private static function writtenMoment(string $part, ?string $zone): ?array
-    {
-        $formats = ['F j, Y g:i A' => true, 'F j, Y G:i' => true, 'F j, Y H:i' => true, 'F j, Y' => false,
-            'M j, Y g:i A' => true, 'M j, Y G:i' => true, 'M j, Y H:i' => true, 'M j, Y' => false];
-        foreach ($formats as $format => $hasTime) {
-            try {
-                $date = CarbonImmutable::createFromFormat('!'.$format, $part, $zone ?? 'UTC');
-            } catch (\Exception) {
-                continue;
-            }
-            if ($date !== null && strcasecmp($date->format($format), $part) === 0) {
-                return [$date, $hasTime];
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * The day a range's time-only end falls on ("08/12/2024 10:30 AM", "11:15 AM" → "08/12/2024";
-     * "2024-08-12 23:30", "00:15" → "2024-08-13"). Null when the end isn't only a time or the
-     * start has no time after its day.
-     */
-    private static function rangeEndDay(string $start, string $end): ?string
-    {
-        $time = '\d{1,2}:\d{2}(?:\s*[AP]M)?';
-        if (! preg_match('/^'.$time.'$/i', $end) || ! preg_match('/^(\S+)\s+('.$time.')$/i', $start, $match)) {
-            return null;
-        }
-        [, $day, $from] = $match;
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && strtotime('2000-01-01 '.$end) < strtotime('2000-01-01 '.$from)) {
-            // Only a real day moves on: "2024-02-30" stays, for the check step to flag.
-            $date = CarbonImmutable::createFromFormat('!Y-m-d', $day);
-
-            return $date !== null && $date->format('Y-m-d') === $day ? $date->addDay()->format('Y-m-d') : $day;
-        }
-
-        return $day;
-    }
-
-    /**
-     * A time zone Notion writes after a time ("GMT+5:30", "UTC", "EST") as an offset ("+05:30"),
-     * or a zone name PHP knows. Null when it isn't one.
-     */
-    private static function zone(string $name): ?string
-    {
-        if (preg_match('/^(?:GMT|UTC)(?:([+-])(\d{1,2})(?::(\d{2}))?)?$/', $name, $match)) {
-            return isset($match[1]) ? sprintf('%s%02d:%02d', $match[1], (int) $match[2], (int) ($match[3] ?? 0)) : '+00:00';
-        }
+        $format = 'D M d Y H:i:s \G\M\TO';
         try {
-            new \DateTimeZone($name);
-
-            return $name;
+            $date = CarbonImmutable::createFromFormat('!'.$format, $match[0]);
         } catch (\Exception) {
             return null;
         }
+        // "Feb 30" or a wrong weekday would roll over to another day: not a date.
+        if ($date === null || $date->format($format) !== $match[0]) {
+            return null;
+        }
+        if ($end) {
+            foreach ([$date, $date->utc()] as $moment) {
+                if ($moment->format('H:i:s') === '00:00:00') {
+                    return $moment->format('Y-m-d');
+                }
+            }
+        }
+
+        return $date->format('Y-m-d\TH:i:sP');
     }
 
     /**
-     * The rows with a tool's own way of writing values read as plain ones (ClickUp, Notion, Linear):
+     * The rows with a tool's own way of writing values read as plain ones (ClickUp's and Linear's
+     * exports):
      * - "empty": cells that say nothing ("null", "NaN") are empty; given per column ({Priority:
      *   [No priority]}), only in that column;
      * - "lists": a list in brackets ("[Ada Park, Sam Rivera]", "[]") loses its brackets;
@@ -455,13 +360,9 @@ class Presets
      *   becomes a date. Created On keeps the moment ("2024-12-02T12:40:52Z"); a due, start or end
      *   date is the day it falls on for the person importing ("2024-12-02"), so it stays a whole
      *   day, not a time box. Matched to anything else, it stays (see inHours() for estimates).
-     * - "pageLinks": the links Notion adds after a linked page's title ("Garden (https://www.
-     *   notion.so/…)", "Garden (Garden%20a1b2….html)") are left out of every cell but those of a
-     *   column matched to the description, where a link is part of the text;
-     * - "writtenDates": dates written out, as Notion writes them ("July 30, 2024 1:30 PM
-     *   (GMT+5:30) → 3:00 PM") or as JavaScript does (Linear), in a column matched to a date
-     *   field, become a date (see writtenDate()): a due or end date takes a range's end, other
-     *   dates its start.
+     * - "writtenDates": a date written out by JavaScript in a column matched to a date field
+     *   becomes a date (see writtenDate()). Other dates stay as they are.
+     * - "sharedProject": see withSharedProject().
      * Other cells, and rows of files no preset recognises, stay as they are.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
@@ -487,21 +388,14 @@ class Presets
                 $milliseconds[$field['sourceField']] = $field['leantimeField'];
             }
         }
-        $pageLinks = ! empty($preset['pageLinks']);
-        $description = [];
-        foreach ($pageLinks ? $fields : [] as $field) {
-            if ($field['leantimeField'] === 'description') {
-                $description[$field['sourceField']] = true;
-            }
-        }
         $writtenDates = [];
         foreach (! empty($preset['writtenDates']) ? $fields : [] as $field) {
             if (in_array($field['leantimeField'], Connector::DATE_FIELDS, true)) {
                 $writtenDates[$field['sourceField']] = $field['leantimeField'];
             }
         }
-        if ($empty === [] && $emptyIn === [] && $lists === [] && $milliseconds === [] && ! $pageLinks && $writtenDates === []) {
-            return $rows;
+        if ($empty === [] && $emptyIn === [] && $lists === [] && $milliseconds === [] && $writtenDates === []) {
+            return $this->withSharedProject($preset, $rows, $fields);
         }
 
         foreach ($rows as &$row) {
@@ -510,7 +404,8 @@ class Presets
                     continue;
                 }
                 $cell = trim($value);
-                if (in_array(mb_strtolower($cell), $empty, true) || in_array(mb_strtolower($cell), $emptyIn[mb_strtolower(self::baseHeading((string) $heading))] ?? [], true)) {
+                $lowerCell = mb_strtolower($cell);
+                if (in_array($lowerCell, $empty, true) || in_array($lowerCell, $emptyIn[mb_strtolower(self::baseHeading((string) $heading))] ?? [], true)) {
                     $cell = '';
                 }
                 if (in_array(mb_strtolower(self::baseHeading((string) $heading)), $lists, true) && preg_match('/^\[(.*)\]$/s', $cell, $match)) {
@@ -522,32 +417,123 @@ class Presets
                         ? $moment->format('Y-m-d\TH:i:s\Z')
                         : $moment->setTimezone(dtHelper()->userNow()->getTimezone())->format('Y-m-d');
                 }
-                if ($pageLinks && ! isset($description[$heading])) {
-                    $cell = trim((string) preg_replace(self::PAGE_LINK, '', $cell));
-                }
                 if (isset($writtenDates[$heading]) && $cell !== '') {
-                    $end = in_array($writtenDates[$heading], ['dateToFinish', 'editTo'], true);
-                    $read = self::writtenDate($cell, $end);
-                    // A range in another date format ("08/12/2024 → 08/14/2024"): the end or the
-                    // start, read in the person's date format like any file's dates.
-                    if ($read === null && str_contains($cell, '→')) {
-                        $parts = array_map('trim', explode('→', $cell, 2));
-                        $read = $end && $parts[1] !== '' ? $parts[1] : $parts[0];
-                        // "08/12/2024 10:30 AM → 11:15 AM": an end that's only a time is the start's
-                        // day (the date reading takes a day, not a numeric date with a time); the
-                        // next day when the range runs past midnight and the day is an ISO date.
-                        if ($read === $parts[1] && ($day = self::rangeEndDay($parts[0], $parts[1])) !== null) {
-                            $read = $day;
-                        }
-                    }
-                    $cell = $read ?? $cell;
+                    $cell = self::writtenDate($cell, in_array($writtenDates[$heading], ['dateToFinish', 'editTo'], true)) ?? $cell;
                 }
                 $row[$heading] = $cell === trim($value) ? $value : $cell;
             }
         }
         unset($row);
 
+        return $this->withSharedProject($preset, $rows, $fields);
+    }
+
+    /**
+     * The rows with the project the file was exported from, in the preset's sharedProject column
+     * when it is matched to Project (Asana's "Projects"). A task in several projects names them
+     * all, separated by commas ("Garden, Events"), and a subtask often names none.
+     *
+     * A project name may hold a comma ("Seeds, Bulbs and Tools"), so a cell is read as every run
+     * of its comma-separated parts: "Events, Seeds, Bulbs and Tools" may be the project "Seeds,
+     * Bulbs and Tools". The runs in every row that names a project are the shared ones; a run
+     * inside a longer shared run ("Seeds" in "Seeds, Bulbs and Tools") is part of that name.
+     * When exactly one shared name is left, each row that names a project and each empty one
+     * gets it; the check table shows it. When none or several are left (tasks from many
+     * projects, or every task in the same two), the cells stay as they are, and the check step
+     * asks which project each one is. They also stay when a cell has more than MAX_PROJECT_PARTS
+     * parts, since the runs grow with the square of the parts.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int|string, array<string, mixed>>  $rows  The rows.
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @return array<int|string, array<string, mixed>>
+     */
+    private function withSharedProject(?array $preset, array $rows, array $fields): array
+    {
+        $named = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['sharedProject'] ?? []));
+        $column = null;
+        foreach ($fields as $field) {
+            if ($field['leantimeField'] === 'projectName' && in_array(mb_strtolower(self::baseHeading($field['sourceField'])), $named, true)) {
+                $column = $field['sourceField'];
+                break;
+            }
+        }
+        if ($column === null) {
+            return $rows;
+        }
+
+        $shared = null;
+        foreach ($rows as $row) {
+            $cell = trim((string) ($row[$column] ?? ''));
+            if ($cell === '') {
+                continue;
+            }
+            $runs = self::commaRuns($cell);
+            if ($runs === null) {
+                return $rows;
+            }
+            $shared = $shared === null ? $runs : array_values(array_intersect($shared, $runs));
+        }
+        if ($shared === null) {
+            return $rows;
+        }
+        // A shared run inside a longer shared run is a piece of that name.
+        $inside = [];
+        foreach ($shared as $other) {
+            foreach (self::commaRuns($other) ?? [] as $run) {
+                if ($run !== $other) {
+                    $inside[$run] = true;
+                }
+            }
+        }
+        $names = array_values(array_filter($shared, fn (string $name): bool => ! isset($inside[$name])));
+        if (count($names) !== 1) {
+            return $rows;
+        }
+
+        foreach ($rows as &$row) {
+            $row[$column] = $names[0];
+        }
+        unset($row);
+
         return $rows;
+    }
+
+    /** The most comma-separated parts a Projects cell may have for the shared project to be looked for. */
+    private const MAX_PROJECT_PARTS = 20;
+
+    /**
+     * Every run of a cell's comma-separated parts, as written between its commas with only the
+     * ends trimmed: "A, B,C" gives A, B, C, "A, B", "B,C" and "A, B,C". Null when the cell has
+     * more than MAX_PROJECT_PARTS parts.
+     *
+     * @return array<int, string>|null
+     */
+    private static function commaRuns(string $cell): ?array
+    {
+        // Counted first, so a cell of millions of commas isn't taken apart.
+        if (substr_count($cell, ',') >= self::MAX_PROJECT_PARTS) {
+            return null;
+        }
+
+        $commas = [-1];
+        for ($at = strpos($cell, ','); $at !== false; $at = strpos($cell, ',', $at + 1)) {
+            $commas[] = $at;
+        }
+        $commas[] = strlen($cell);
+
+        $between = fn (int $from, int $to): string => trim(substr($cell, $commas[$from] + 1, $commas[$to] - $commas[$from] - 1));
+        $runs = [];
+        for ($start = 0; $start < count($commas) - 1; $start++) {
+            for ($end = $start + 1; $end < count($commas); $end++) {
+                // A run starts and ends with a part that isn't empty.
+                if ($between($start, $start + 1) !== '' && $between($end - 1, $end) !== '') {
+                    $runs[] = $between($start, $end);
+                }
+            }
+        }
+
+        return array_values(array_unique($runs));
     }
 
     /** A Trello label colour at the end of a label: " (green)", " (yellow_dark)". */
@@ -618,17 +604,33 @@ class Presets
 
     /**
      * What to tell the person when the file comes from a tool whose export can name each row but
-     * this one doesn't (a monday.com board without its Item ID column): a re-import would add the
-     * rows again. The preset's "noKeyHint" language key, or null.
+     * this one doesn't, or not for every row (a monday.com board without its Item ID column, or with
+     * it on the items but not on the subitems): a re-import would add those rows again. The preset's
+     * "noKeyHint" language key, or null.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
      * @param  array<int, string>  $headings  The file's column headings.
+     * @param  array<int, array<string, string>>  $rows  The file's rows, heading => cell.
      */
-    public function missingKeyHint(?array $preset, array $headings): ?string
+    public function missingKeyHint(?array $preset, array $headings, array $rows = []): ?string
     {
         $hint = (string) ($preset['noKeyHint'] ?? '');
+        if ($hint === '') {
+            return null;
+        }
 
-        return $hint !== '' && $this->keyColumn($preset, $headings) === null ? $hint : null;
+        $keyColumn = $this->keyColumn($preset, $headings);
+        if ($keyColumn === null) {
+            return $hint;
+        }
+
+        foreach ($rows as $row) {
+            if (trim((string) ($row[$keyColumn] ?? '')) === '') {
+                return $hint;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -644,6 +646,18 @@ class Presets
     }
 
     /**
+     * The file's column that says a row was archived in the tool it came from (Trello's
+     * "Archived"), or null when the preset has none or the file lacks it.
+     *
+     * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
+     * @param  array<int, string>  $headings  The file's column headings.
+     */
+    public function archivedColumn(?array $preset, array $headings): ?string
+    {
+        return $this->presetColumn($preset, 'archived', $headings);
+    }
+
+    /**
      * The file's column with each row's id in the tool it came from (Jira's "Issue id"), or null.
      *
      * @param  array<string, mixed>|null  $preset  The recognised preset, if any.
@@ -655,21 +669,23 @@ class Presets
     }
 
     /**
-     * The file's column a preset names under $name, or null.
+     * The file's column a preset names under $name, or null. The preset may name one heading or
+     * a list of the headings the tool uses for it, the first one the file has wins.
      *
      * @param  array<string, mixed>|null  $preset
      * @param  array<int, string>  $headings
      */
     private function presetColumn(?array $preset, string $name, array $headings): ?string
     {
-        $key = mb_strtolower(trim((string) ($preset[$name] ?? '')));
-        if ($key === '') {
-            return null;
-        }
-
-        foreach ($headings as $heading) {
-            if (mb_strtolower(self::baseHeading((string) $heading)) === $key) {
-                return (string) $heading;
+        foreach ((array) ($preset[$name] ?? []) as $wanted) {
+            $wanted = mb_strtolower(trim((string) $wanted));
+            if ($wanted === '') {
+                continue;
+            }
+            foreach ($headings as $heading) {
+                if (mb_strtolower(self::baseHeading((string) $heading)) === $wanted) {
+                    return (string) $heading;
+                }
             }
         }
 
@@ -718,8 +734,8 @@ class Presets
         }
 
         $common = $this->load(__DIR__.'/../Presets/common.yaml');
-        $this->common = array_map(fn ($names) => array_map('strval', (array) $names), (array) ($common['columns'] ?? []));
-        $this->commonEntities = array_map('strval', (array) ($common['entities'] ?? []));
+        $this->common = array_map(fn ($names) => array_map(strval(...), (array) $names), (array) ($common['columns'] ?? []));
+        $this->commonEntities = array_map(strval(...), (array) ($common['entities'] ?? []));
     }
 
     /**

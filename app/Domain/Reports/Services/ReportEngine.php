@@ -31,10 +31,10 @@ class ReportEngine extends BaseService
     private const STALE_AFTER_DAYS = 30;
 
     public function __construct(
-        private ReportEngineRepository $reportEngineRepository,
+        private readonly ReportEngineRepository $reportEngineRepository,
         private TicketRepository $ticketRepository,
         private ProjectService $projectService,
-        private GoalcanvasService $goalService,
+        private readonly GoalcanvasService $goalService,
         private ProjectModules $projectModules,
     ) {}
 
@@ -391,7 +391,7 @@ class ReportEngine extends BaseService
      */
     private function filterAuthorizedProjects(array $projectIds): array
     {
-        $projectIds = array_values(array_unique(array_map('intval', $projectIds)));
+        $projectIds = array_values(array_unique(array_map(intval(...), $projectIds)));
 
         // The permission check reads each project's module switches: load them in one query.
         $this->projectModules->preload($projectIds);
@@ -728,7 +728,7 @@ class ReportEngine extends BaseService
 
         try {
             return dtHelper()->parseDbDateTime((string) $dbDate);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return null;
         }
     }

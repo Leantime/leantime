@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Lock-screen wording for project notifications: the item as the title, who did what as
  * the body, instead of the email's subject and message.
  */
-class PushTextTest extends TestCase
+final class PushTextTest extends TestCase
 {
     private const STRINGS = [
         'notification.push_task_created' => '%s added this task',

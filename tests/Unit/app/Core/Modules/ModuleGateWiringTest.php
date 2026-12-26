@@ -22,7 +22,7 @@ use Leantime\Domain\Timesheets\Services\Timesheets;
  * Unit tests have no database, so the services' other dependencies (and the module store) are
  * stubbed; ProjectModules itself is left for the container to resolve.
  */
-class ModuleGateWiringTest extends \Unit\TestCase
+final class ModuleGateWiringTest extends \Unit\TestCase
 {
     /**
      * @return array<string, array{class-string}>

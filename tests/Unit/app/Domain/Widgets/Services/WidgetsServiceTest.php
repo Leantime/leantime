@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Unit tests for the Widgets service aggregation extracted from the
  * Widgets/MyProjects HxController.
  */
-class WidgetsServiceTest extends TestCase
+final class WidgetsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -99,6 +99,46 @@ class WidgetsServiceTest extends TestCase
 
         $this->assertArrayHasKey('welcome', $active);
         $this->assertArrayHasKey('todos', $active);
+
+        \Illuminate\Support\Facades\Cache::forget('usersettings.'.$userId.'.dashboardGrid');
+    }
+
+    /**
+     * The welcome box fits its content on the page, which needs its current (lower) minimum
+     * height. A grid cached with the old minimum gets the current one.
+     */
+    public function test_active_widgets_take_current_minimum_sizes_on_a_cached_grid(): void
+    {
+        $userId = 79;
+        session(['userdata' => ['id' => $userId]]);
+        $service = new Widgets($this->make(Setting::class, ['getSetting' => fn () => false]), $this->make(ProjectService::class), $this->make(ReportService::class));
+
+        $staleWelcome = app()->make(\Leantime\Domain\Widgets\Models\Widget::class, ['id' => 'welcome', 'name' => 'widgets.title.welcome', 'description' => '', 'widgetUrl' => '', 'gridHeight' => 7, 'gridMinHeight' => 7, 'gridMinWidth' => 6]);
+        \Illuminate\Support\Facades\Cache::set('usersettings.'.$userId.'.dashboardGrid', ['welcome' => $staleWelcome], new \DateInterval('PT1H'));
+
+        $active = $service->getActiveWidgets($userId);
+
+        $this->assertSame($service->getAll()['welcome']->gridMinHeight, $active['welcome']->gridMinHeight);
+        $this->assertSame(7, $active['welcome']->gridHeight, 'the saved height itself is kept');
+
+        \Illuminate\Support\Facades\Cache::forget('usersettings.'.$userId.'.dashboardGrid');
+    }
+
+    /** A plugin's widget stayed on My Work as an empty box for as long as the grid was cached. */
+    public function test_a_cached_grid_leaves_out_the_widget_of_a_plugin_that_is_off(): void
+    {
+        $userId = 80;
+        session(['userdata' => ['id' => $userId]]);
+        $service = new Widgets($this->make(Setting::class, ['getSetting' => fn () => false]), $this->make(ProjectService::class), $this->make(ReportService::class));
+
+        $widget = fn (string $id) => app()->make(\Leantime\Domain\Widgets\Models\Widget::class, ['id' => $id, 'name' => $id, 'description' => '', 'widgetUrl' => '']);
+        \Illuminate\Support\Facades\Cache::set('usersettings.'.$userId.'.dashboardGrid', ['todos' => $widget('todos'), 'pluginNotes' => $widget('pluginNotes')], new \DateInterval('PT1H'));
+
+        $this->assertSame(['todos', 'welcome'], collect($service->getActiveWidgets($userId))->keys()->sort()->values()->all());
+
+        // The plugin is turned on again.
+        $service->availableWidgets['pluginNotes'] = $widget('pluginNotes');
+        $this->assertArrayHasKey('pluginNotes', $service->getActiveWidgets($userId));
 
         \Illuminate\Support\Facades\Cache::forget('usersettings.'.$userId.'.dashboardGrid');
     }

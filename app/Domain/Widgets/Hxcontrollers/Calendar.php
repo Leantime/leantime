@@ -4,6 +4,7 @@ namespace Leantime\Domain\Widgets\Hxcontrollers;
 
 use Leantime\Core\Controller\HtmxController;
 use Leantime\Domain\Api\Services\Api as ApiService;
+use Leantime\Domain\Calendar\Events\CalendarDisplayUpdated;
 use Leantime\Domain\Calendar\Services\Calendar as CalendarService;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -59,6 +60,7 @@ class Calendar extends HtmxController
 
         $newState = $this->hideDoneTickets() ? 'show' : 'hide';
         $this->apiService->setSubmenuState(self::HIDE_DONE_TOGGLE, $newState);
+        CalendarDisplayUpdated::dispatch(userId: (int) session('userdata.id'));
 
         $this->get();
 

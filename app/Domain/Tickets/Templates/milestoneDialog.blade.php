@@ -33,18 +33,19 @@
         <x-global::forms.text-input width="full" name="headline" id="milestoneHeadline" value="{{ $currentMilestone->headline }}" placeholder="{{ __('label.milestone_title') }}" />
     </x-global::forms.field>
 
-    <x-global::forms.field for="milestoneProject" :label="__('label.project')">
-        <x-global::forms.select width="full" name="projectId" id="milestoneProject">
+    {{-- A milestone left in a strategy or program (#4015) says how to move it out. --}}
+    <x-global::forms.field for="milestoneProject" :label="__('label.project')"
+        :help="($projectHoldsTodos ?? true) ? null : __('text.move_out_of_strategy_or_program')">
+        <x-global::forms.select width="full" name="projectId" id="milestoneProject"
+            :aria-describedby="($projectHoldsTodos ?? true) ? null : 'milestoneProject-help'">
             @foreach ($allAssignedprojects as $project)
-                @if (empty($project['type']) || $project['type'] == 'project')
                 <option value="{{ $project['id'] }}"
                     @if (!empty($currentMilestone->projectId) && $currentMilestone->projectId == $project['id'])
                         selected
-                    @elseif (session('currentProject') == $project['id'])
+                    @elseif (empty($currentMilestone->projectId) && session('currentProject') == $project['id'])
                         selected
                     @endif
                 >{{ $project['name'] }}</option>
-                @endif
             @endforeach
         </x-global::forms.select>
     </x-global::forms.field>

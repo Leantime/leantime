@@ -29,7 +29,7 @@ use Unit\TestCase;
  * "changed the due date of 'X' to <date>" for a due date (which used to notify nobody).
  * Everything else keeps the generic "updated the To-Do" line.
  */
-class TicketUpdateNotificationsTest extends TestCase
+final class TicketUpdateNotificationsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -112,6 +112,7 @@ class TicketUpdateNotificationsTest extends TestCase
             ], $storedFields)),
             'patchTicket' => fn () => true,
             'updateTicket' => fn () => true,
+            'makeRoomInKanbanColumn' => 0,
             'updateTicketStatus' => fn () => true,
             'getStateLabels' => fn () => [
                 // Saved custom labels get the protected Archived status back untranslated.
@@ -130,7 +131,7 @@ class TicketUpdateNotificationsTest extends TestCase
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn () => true,
-                'notifyProjectUsers' => function (Notification $notification) {
+                'notifyProjectUsers' => function (Notification $notification): void {
                     $this->sent[] = $notification;
                 },
             ]),

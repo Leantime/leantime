@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Plugins\Services;
 
 use Illuminate\Support\Facades\Http;
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
@@ -15,7 +16,7 @@ use Unit\TestCase;
  * Automatic plugin updates are off by default; when on, the daily job installs minor and patch
  * releases only. The update check asks the marketplace in one batch request when it can.
  */
-class PluginAutoUpdateTest extends TestCase
+final class PluginAutoUpdateTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -39,20 +40,32 @@ class PluginAutoUpdateTest extends TestCase
     /**
      * @param  array<string, string>  $available  What checkForUpdates() finds.
      */
-    private function service(array $available, bool $autoUpdate, ?callable $updatePlugin = null): Plugins
+    private function service(array $available, bool $autoUpdate, ?callable $updatePlugin = null, ?string $php = 'php'): Plugins
     {
         return $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
+            'phpCommand' => $php,
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, [
                 'getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2'), $this->plugin(2, 'PgmPro', '1.3.1')],
             ]),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
+                'getCompanyId' => 'instance-1',
                 'getSetting' => fn ($key, $default = false) => $key === 'plugins.autoUpdate' ? ($autoUpdate ? '1' : '0') : $default,
             ]),
             'checkForUpdates' => fn () => ['updates' => $available, 'failed' => []],
-            'updatePluginTo' => $updatePlugin ?? function (InstalledPlugin $plugin, string $version) {
+            'updatePluginTo' => $updatePlugin ?? function (InstalledPlugin $plugin, string $version): void {
                 $this->updatedIds[] = [$plugin->id, $version];
             },
         ]);
+    }
+
+    public function test_a_server_that_cannot_test_an_update_gets_no_automatic_ones(): void
+    {
+        $result = $this->service(['Notes' => '1.5.0'], true, php: null)->runScheduledUpdates();
+
+        $this->assertSame([], $this->updatedIds);
+        $this->assertSame(['Notes' => '1.5.0'], $result['available'], 'the page still offers it');
+        $this->assertSame([], $result['failed']);
     }
 
     public function test_minor_and_patch_versions_are_recognised(): void
@@ -100,6 +113,7 @@ class PluginAutoUpdateTest extends TestCase
         $appSettings->appVersion = '3.12.0';
 
         return $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$installed ?? $this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
@@ -291,11 +305,12 @@ class PluginAutoUpdateTest extends TestCase
         $appSettings = new AppSettings;
         $appSettings->appVersion = '3.12.0';
         $plugins = $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$keyless]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
-            'settingsService' => $this->makeEmpty(SettingsService::class, ['getSetting' => fn ($key, $default = false) => $default]),
+            'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => fn ($key, $default = false) => $default]),
             'clearCache' => null,
         ]);
 
@@ -315,11 +330,12 @@ class PluginAutoUpdateTest extends TestCase
         $appSettings = new AppSettings;
         $appSettings->appVersion = '3.12.0';
         $plugins = $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
-            'settingsService' => $this->makeEmpty(SettingsService::class, ['getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
+            'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
             'clearCache' => null,
         ]);
 
@@ -344,11 +360,12 @@ class PluginAutoUpdateTest extends TestCase
         $appSettings = new AppSettings;
         $appSettings->appVersion = '3.12.0';
         $plugins = $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
-            'settingsService' => $this->makeEmpty(SettingsService::class, ['getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
+            'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
             'clearCache' => null,
         ]);
 
@@ -368,11 +385,12 @@ class PluginAutoUpdateTest extends TestCase
         $appSettings = new AppSettings;
         $appSettings->appVersion = '3.12.0';
         $plugins = $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$this->plugin(1, 'Notes', '1.4.2')]]),
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
-            'settingsService' => $this->makeEmpty(SettingsService::class, ['getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
+            'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => fn ($key, $default = false) => str_starts_with($key, 'plugins.updateNotified.') ? '1.5.0' : $default]),
             'clearCache' => null,
         ]);
 

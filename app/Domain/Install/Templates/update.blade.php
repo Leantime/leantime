@@ -5,8 +5,8 @@
 <x-global::layout.page-header>
     {!! __('headlines.update_database') !!}
 </x-global::layout.page-header>
-{!! $tpl->displayInlineNotification() !!}
 <div class="regcontent" id="login">
+    {!! $tpl->displayInlineNotification() !!}
     <p>{!! __('text.new_db_version') !!}</p><br />
     <form action="{{ BASE_URL }}/install/update" method="post" class="registrationForm">
         <input type="hidden" name="updateDB" value="1" />

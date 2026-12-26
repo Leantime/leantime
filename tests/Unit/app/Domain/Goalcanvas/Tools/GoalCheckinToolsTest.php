@@ -17,7 +17,7 @@ use Unit\TestCase;
  * time, and each goal's progress. The rules (same project, permission) live in the service;
  * these tests cover the argument mapping and what the tools say back.
  */
-class GoalCheckinToolsTest extends TestCase
+final class GoalCheckinToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

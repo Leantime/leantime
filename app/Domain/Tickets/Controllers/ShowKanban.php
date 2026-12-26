@@ -56,6 +56,11 @@ class ShowKanban extends Controller
         $this->tpl->assign('statusBreakdown', $statusBreakdown);
         $this->tpl->assign('kanbanView', $kanbanView);
         $this->tpl->assign('kanbanViewProjectId', $kanbanViewProjectId);
+        // Columns start with their first cards and get the rest here as the person scrolls. A refresh
+        // after a dialog says how many cards each column had, so nobody loses their place.
+        $this->tpl->assign('moreCardsUrl', BASE_URL.'/hx/tickets/kanbanCards/more'.$template_assignments['searchParams']);
+        $cardsShownBefore = json_decode((string) $this->incomingRequest->headers->get('X-Kanban-Cards'), true);
+        $this->tpl->assign('cardsShownBefore', is_array($cardsShownBefore) ? $cardsShownBefore : []);
 
         return $this->tpl->display('tickets.showKanban');
     }
@@ -70,9 +75,9 @@ class ShowKanban extends Controller
             $formParams = [
                 'headline' => $_POST['headline'] ?? '',
                 'status' => $_POST['status'] ?? '',
-                'milestone' => $_POST['milestone'] ?? '',
+                'milestone' => TicketService::milestoneFromQuickAddFilter($_POST['milestone'] ?? ''),
                 'sprint' => $_POST['sprint'] ?? '',
-                'projectId' => session('currentProject'),
+                'projectId' => $this->ticketService->quickAddProjectId($_POST['projectId'] ?? null),
                 'editorId' => session('userdata.id'),
             ];
 
@@ -89,7 +94,10 @@ class ShowKanban extends Controller
                 $this->tpl->setNotification(sprintf($this->language->__('notification.task_created'), htmlspecialchars($result['headline'])), 'success');
             }
 
-            return Frontcontroller::redirect(CURRENT_URL.'#status-'.$result['status']);
+            // Back to this board for the project the form was for, even if another tab switched projects.
+            $returnUrl = $this->ticketService->quickAddReturnUrl(CURRENT_URL, $formParams['projectId'], $formParams['sprint']);
+
+            return Frontcontroller::redirect($returnUrl.'#status-'.$result['status']);
         }
 
         return Frontcontroller::redirect(CURRENT_URL);

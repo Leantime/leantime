@@ -40,7 +40,6 @@ class Widgets
      * Initializes the object and sets the available widgets and default widgets.
      *
      * @param  Setting  $settingRepo  The Setting repository object
-     * @return void
      */
     public function __construct(
         Setting $settingRepo,
@@ -57,7 +56,7 @@ class Widgets
             'widgetUrl' => BASE_URL.'/widgets/welcome/get',
             'gridHeight' => 7,
             'gridWidth' => 12,
-            'gridMinHeight' => 7,
+            'gridMinHeight' => 6,
             'gridMinWidth' => 6,
             'gridX' => 0,
             'gridY' => 0,
@@ -164,6 +163,26 @@ class Widgets
     }
 
     /**
+     * Takes each widget's minimum width and height from its current definition. A cached grid
+     * keeps the minimums it was cached with (30-day TTL); a saved grid already reads them from
+     * the definitions.
+     *
+     * @param  array  $widgets  Widgets keyed by id.
+     * @return array The same widgets with current minimum sizes.
+     */
+    private function withCurrentMinimumSizes(array $widgets): array
+    {
+        foreach ($widgets as $widget) {
+            if ($widget instanceof Widget && isset($this->availableWidgets[$widget->id])) {
+                $widget->gridMinWidth = $this->availableWidgets[$widget->id]->gridMinWidth;
+                $widget->gridMinHeight = $this->availableWidgets[$widget->id]->gridMinHeight;
+            }
+        }
+
+        return $widgets;
+    }
+
+    /**
      * Restores any always-visible widget missing from a grid and returns it sorted by position.
      *
      * The Welcome widget carries the only link to the Widget Manager; the mobile layout drops it
@@ -203,8 +222,15 @@ class Widgets
 
         if (Cache::has($activeWidgetKey) && is_array(Cache::get($activeWidgetKey)) && count(Cache::get($activeWidgetKey)) > 0) {
             // A cached grid can predate the always-visible restore below (30-day TTL), so it gets
-            // the same treatment before being returned (#3791).
-            return $this->withAlwaysVisibleWidgets(Cache::get($activeWidgetKey));
+            // the same treatment before being returned (#3791). Its minimum sizes come from the
+            // widget definitions too, as they do for a saved grid, so a lowered minimum applies.
+            // A widget of a plugin that is off now is left out, and comes back when the plugin does.
+            $cachedWidgets = array_filter(
+                Cache::get($activeWidgetKey),
+                fn ($widget) => $widget instanceof Widget && isset($this->availableWidgets[$widget->id])
+            );
+
+            return $this->withAlwaysVisibleWidgets($this->withCurrentMinimumSizes($cachedWidgets));
         }
 
         $activeWidgets = $this->settingRepo->getSetting($activeWidgetKey);
@@ -369,7 +395,7 @@ class Widgets
         $storedGrid = $this->settingRepo->getSetting(sprintf(self::ACTIVE_WIDGETS_KEY, $userId));
 
         if (! $storedGrid) {
-            return array_map('strval', array_keys($this->defaultWidgets));
+            return array_map(strval(...), array_keys($this->defaultWidgets));
         }
 
         return $this->gridWidgetIds(safe_unserialize($storedGrid, []));

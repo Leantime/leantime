@@ -10,7 +10,7 @@ use Unit\TestCase;
  * data (a name in an error), so it must not be able to end the JS string or the script, and
  * must not run as HTML. Notifications that are meant to carry a link still keep it.
  */
-class TemplateGrowlScriptTest extends TestCase
+final class TemplateGrowlScriptTest extends TestCase
 {
     private function growlScript(string $message, string $style = 'error'): string
     {
@@ -27,7 +27,7 @@ class TemplateGrowlScriptTest extends TestCase
      */
     private function decoded(string $script): array
     {
-        $this->assertSame(1, preg_match('/^<script type="text\/javascript">jQuery\.growl\(\{message: (.*), style: (.*), html: true\}\);<\/script>$/s', $script, $m));
+        $this->assertSame(1, preg_match('/^<script type="text\/javascript" data-lt-notification="[A-Za-z0-9_-]*">jQuery\.growl\(\{message: (.*), style: (.*), html: true\}\);<\/script>$/s', $script, $m));
 
         return ['message' => json_decode($m[1], true, flags: JSON_THROW_ON_ERROR), 'style' => json_decode($m[2], true, flags: JSON_THROW_ON_ERROR)];
     }
@@ -74,5 +74,6 @@ class TemplateGrowlScriptTest extends TestCase
         $this->assertStringNotContainsString('alert(1)', $script);
 
         $this->assertSame('success', $this->decoded($this->growlScript('Saved', 'success'))['style']);
+        $this->assertStringContainsString('data-lt-notification="successalert1"', $script);
     }
 }

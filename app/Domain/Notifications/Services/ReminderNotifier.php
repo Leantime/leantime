@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Log;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer as MailerCore;
+use Leantime\Core\Support\LinkEmail;
 use Leantime\Domain\Notifications\Repositories\Reminders as ReminderRepository;
 use Leantime\Domain\Notifications\Services\Notifications as NotificationService;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
@@ -33,11 +34,11 @@ class ReminderNotifier
     public const MODULE = 'reminders';
 
     public function __construct(
-        private NotificationService $notifications,
-        private SettingRepository $settings,
+        private readonly NotificationService $notifications,
+        private readonly SettingRepository $settings,
         private LanguageCore $language,
-        private Push $push,
-        private TrustedAppUrl $trustedAppUrl,
+        private readonly Push $push,
+        private readonly TrustedAppUrl $trustedAppUrl,
     ) {}
 
     /**
@@ -98,7 +99,7 @@ class ReminderNotifier
             try {
                 $this->sendMail(
                     (string) $user['username'],
-                    sprintf($this->language->__('reminders.email_subject'), $counts),
+                    $this->withWorkspace(sprintf($this->language->__('reminders.email_subject'), $counts)),
                     $this->summaryEmail($summary, $url, (string) ($user['firstname'] ?? ''), $this->timeForPerson($userId, $summaryTime))
                 );
             } catch (\Throwable $e) {
@@ -171,7 +172,7 @@ class ReminderNotifier
             try {
                 $this->sendMail(
                     (string) $user['username'],
-                    sprintf($this->language->__('reminders.weekly_email_subject'), $this->weeklyCountsLine($week)),
+                    $this->withWorkspace(sprintf($this->language->__('reminders.weekly_email_subject'), $this->weeklyCountsLine($week))),
                     $this->weeklyEmail($week, $url, (string) ($user['firstname'] ?? ''), $this->dayName($weeklyDay, false), $this->timeForPerson($userId, $weeklyTime))
                 );
             } catch (\Throwable $e) {
@@ -262,123 +263,256 @@ class ReminderNotifier
     }
 
     /**
-     * The weekly email: greeting, Today (when the morning summary is folded in), This week by
-     * day, planned days, Last week, then plugin sections, a button to the "Your week" panel and a
-     * footer naming the day and time. HTML stays on single lines; the text part mirrors it.
+     * The weekly email. With the morning summary folded in: "First up today", the rest of Today,
+     * then This week without the to-dos already shown above. Then Last week, plugin sections, a
+     * button to the "Your week" panel and a footer naming the day and time. The text part mirrors
+     * the HTML.
      *
      * @param  array<string, mixed>  $week
      * @param  string  $dayName  The weekly day as the person reads it ("Monday").
      * @param  string  $displayTime  The weekly time as the person reads times.
-     * @return array{headline: string, html: string, text: string, footer: string}
+     * @return array{html: string, text: string}
      */
     public function weeklyEmail(array $week, string $weekUrl, string $firstname, string $dayName, string $displayTime): array
     {
-        $html = '<p>'.$this->escape($this->language->__('reminders.weekly_email_intro')).'</p>';
-        $text = [$this->language->__('reminders.weekly_email_intro'), ''];
+        $blocks = new SummaryEmailBlocks($this->language);
+        $today = $week['today'] ?? null;
+        $shown = [];
 
-        $heading = function (string $label) use (&$html, &$text): void {
-            $html .= '<p style="margin: 18px 3px 4px; font-weight: bold; color: #333;">'.$this->escape($label).'</p>';
-            $text[] = $label;
-        };
-        $row = function (string $title, string $detail, string $url, string $context) use (&$html, &$text): void {
-            $link = MailerCore::notificationEmailUrl($url, $context);
-            $html .= '<div style="border-top: 1px solid #ddd; margin: 3px; padding: 6px 3px;">'
-                .'<a href="'.$this->escape($link).'"><strong>'.$this->escape($title).'</strong></a>'
-                .($detail !== '' ? '<br/><span style="color: #555;">'.$this->escape($detail).'</span>' : '').'</div>';
-            $text[] = '- '.$title.($detail !== '' ? ' ('.$detail.')' : '').': '.$link;
-        };
-        $note = function (string $line) use (&$html, &$text): void {
-            $html .= '<p style="margin: 6px 3px; color: #555;">'.$this->escape($line).'</p>';
-            $text[] = $line;
-        };
-
-        if (($week['today'] ?? null) !== null) {
-            $today = $week['today'];
-            $heading($this->language->__('reminders.email_today'));
-            foreach ($today['items'] as $item) {
-                $row($item['title'], $this->itemDetail($item, $this->whenText($item['kind'], $item['daysUntil'])), $item['url'], $item['kind'] === 'task' ? 'tickets' : 'reminders');
-            }
-            if ($today['routine']['count'] > 0) {
-                $note(sprintf($this->language->__('reminders.routine'), $today['routine']['count']));
-            }
-            if ($today['moreCount'] > 0) {
-                $note(sprintf($this->language->__('reminders.more'), $today['moreCount']));
-            }
-            $text[] = '';
+        if ($today !== null) {
+            $blocks->intro($this->language->__('reminders.weekly_email_intro_with_today'), $this->language->__('reminders.weekly_email_with_today_note'));
+            $shown = $this->todayBlocks($blocks, $today);
+        } else {
+            $blocks->intro($this->language->__('reminders.weekly_email_intro'));
         }
 
         $ahead = $week['ahead'];
-        if ($ahead['items'] !== [] || $ahead['routine']['count'] > 0 || $ahead['planned'] !== []) {
-            $heading($this->language->__('reminders.weekly_email_this_week'));
+        $rows = array_values(array_filter($ahead['items'], fn (array $item) => ! isset($shown[$this->itemKey($item)])));
+        // The morning summary also warns a week ahead (a milestone or project ending in
+        // 7 days), past the week's 7 days: keep what it has that the week doesn't.
+        if ($today !== null) {
+            $inWeek = [];
             foreach ($ahead['items'] as $item) {
-                $row($item['title'], $this->itemDetail($item, $this->dayLabel($week, $item['daysUntil'])), $item['url'], $item['kind'] === 'task' ? 'tickets' : 'reminders');
+                $inWeek[$this->itemKey($item)] = true;
             }
-            if ($ahead['moreCount'] > 0) {
-                $note(sprintf($this->language->__('reminders.more'), $ahead['moreCount']));
+            foreach ($today['items'] as $item) {
+                $key = $this->itemKey($item);
+                if ($item['daysUntil'] > 0 && ! isset($inWeek[$key]) && ! isset($shown[$key])) {
+                    $rows[] = $item;
+                    $inWeek[$key] = true;
+                }
+            }
+            usort($rows, static fn (array $a, array $b) => $a['daysUntil'] <=> $b['daysUntil']);
+        }
+        // The limit is applied here, after merging and dropping repeats, so "And N more" counts
+        // exactly what isn't listed. (Folding Today in, the dispatcher builds both lists whole.)
+        $hidden = max(0, count($rows) - SummaryBuilder::MAX_ITEMS) + $ahead['moreCount'];
+        $rows = array_slice($rows, 0, SummaryBuilder::MAX_ITEMS);
+        if ($rows !== [] || $hidden > 0 || $ahead['routine']['count'] > 0 || $ahead['planned'] !== []) {
+            $blocks->openPanel($this->language->__('reminders.weekly_email_this_week'));
+            foreach ($rows as $item) {
+                $day = $this->dayLabel($week, $item['daysUntil']);
+                $blocks->row($item, $this->rowDetail($item), $this->itemContext($item), $day, $item['daysUntil'] === 1, $this->itemDetail($item, $day));
+            }
+            if ($hidden > 0) {
+                $blocks->note(sprintf($this->language->__('reminders.more'), $hidden));
             }
             if ($ahead['routine']['count'] > 0) {
-                $note(sprintf($this->language->__('reminders.weekly_routine'), $ahead['routine']['count']));
+                $blocks->note(sprintf($this->language->__('reminders.weekly_routine'), $ahead['routine']['count']));
             }
             foreach ($ahead['planned'] as $day) {
-                $note($this->plannedLine($day));
+                $blocks->note($this->plannedLine($day));
             }
-            $text[] = '';
-        }
-        if ($ahead['overdueCount'] > 0) {
-            $note(sprintf($this->language->__('reminders.still_open'), $ahead['overdueCount']));
+            if ($ahead['overdueCount'] > 0) {
+                $blocks->note(sprintf($this->language->__('reminders.still_open'), $ahead['overdueCount']));
+            }
+            $blocks->closePanel();
+        } elseif ($ahead['overdueCount'] > 0) {
+            $blocks->note(sprintf($this->language->__('reminders.still_open'), $ahead['overdueCount']));
         }
 
         if (($week['lookBack'] ?? null) !== null) {
             $lookBack = $week['lookBack'];
-            $heading($this->language->__('reminders.weekly_email_last_week'));
-            $note($this->finishedLine($lookBack['count']));
+            $blocks->openPanel($this->language->__('reminders.weekly_email_last_week'));
+            $blocks->done($this->finishedLine($lookBack['count']));
             foreach ($lookBack['items'] as $item) {
                 $detail = $item['projectName'];
                 if ($item['closedBy'] !== null && $item['closedBy']['name'] !== '') {
                     $detail = trim($detail.' · '.sprintf($this->language->__('reminders.weekly_closed_by'), $item['closedBy']['name']), ' ·');
                 }
-                $row($item['title'], $detail, $item['url'], 'tickets');
+                $blocks->row($item, $detail, 'tickets');
             }
-            $text[] = '';
+            $blocks->closePanel();
         }
 
         foreach ($week['sections'] as $section) {
             if (! str_starts_with((string) $section['kind'], 'plugin:')) {
                 continue;
             }
-            $heading($section['title']);
+            $blocks->openPanel($section['title']);
             foreach ($section['lines'] as $line) {
-                $note($line);
+                $blocks->note($line);
             }
             if ($section['url'] !== null) {
-                $link = MailerCore::notificationEmailUrl($section['url'], 'reminders');
-                $html .= '<p style="margin: 6px 3px;"><a href="'.$this->escape($link).'">'.$this->escape($section['title']).'</a></p>';
-                $text[] = $section['title'].': '.$link;
+                $blocks->link($section['title'], $section['url'], 'reminders');
             }
-            $text[] = '';
+            $blocks->closePanel();
         }
 
-        $button = MailerCore::notificationEmailUrl($weekUrl, 'reminders');
-        $html .= '<p style="margin-top: 20px;"><a href="'.$this->escape($button).'" style="display: inline-block; padding: 10px 18px; border-radius: 4px; background: #004666; color: #ffffff; text-decoration: none; font-weight: bold;">'
-            .$this->escape($this->language->__('reminders.weekly_email_button')).'</a></p>';
-        $text[] = '';
-        $text[] = $this->language->__('reminders.weekly_email_button').': '.$button;
+        $blocks->button($this->language->__('reminders.weekly_email_button'), $weekUrl);
 
         $settingsUrl = MailerCore::notificationEmailUrl(rtrim($this->trustedAppUrl->forLinks(), '/').'/users/editOwn#notifications', 'reminders');
         $footer = sprintf($this->language->__('reminders.weekly_email_footer'), $this->escape($dayName), $this->escape($displayTime), $this->escape($settingsUrl));
+        $text = $blocks->text();
         $text[] = '';
         $text[] = sprintf($this->language->__('reminders.weekly_email_footer_text'), $dayName, $displayTime, $settingsUrl);
 
-        $headline = $firstname !== ''
-            ? sprintf($this->language->__('reminders.email_hi_name'), $this->escape($firstname))
-            : $this->language->__('email_notifications.hi');
+        return $this->assemble($blocks, $this->language->__('reminders.email_label_weekly'), $firstname, $text, $footer);
+    }
+
+    /**
+     * The morning part: "First up today" (today's first to-do), then the rest of today and the
+     * routine line. Tomorrow and later are left to This week, which follows.
+     *
+     * @param  array<string, mixed>  $today  A morning summary ({@see SummaryBuilder::build()}).
+     * @return array<string, true> The items shown, by {@see itemKey()}, so This week skips them.
+     */
+    private function todayBlocks(SummaryEmailBlocks $blocks, array $today): array
+    {
+        $items = array_values(array_filter($today['items'], fn (array $item) => $item['daysUntil'] <= 0));
+        $shown = [];
+
+        $first = $this->firstUp($items);
+        $rest = array_values(array_filter($items, fn (array $item) => $first === null || $this->itemKey($item) !== $this->itemKey($first)));
+        if ($first !== null || $rest !== [] || $today['routine']['count'] > 0) {
+            $blocks->openPanel($this->language->__('reminders.email_today'), SummaryEmailBlocks::BADGE_TODAY, $this->weekdayOf($today['date'], 0));
+            if ($first !== null) {
+                $blocks->firstUp($first, $this->dayGroupDetail($first), $this->language->__('reminders.email_open_day'), $this->myDayUrl(), $this->itemContext($first));
+                $shown[$this->itemKey($first)] = true;
+            }
+            // At most five in Today, First up included; the rest are counted, not listed
+            // again under This week.
+            $limit = SummaryBuilder::MAX_ITEMS - ($first !== null ? 1 : 0);
+            foreach (array_slice($rest, 0, $limit) as $item) {
+                $blocks->row($item, $this->dayGroupDetail($item), $this->itemContext($item));
+            }
+            foreach ($rest as $item) {
+                $shown[$this->itemKey($item)] = true;
+            }
+            $hidden = max(0, count($rest) - $limit);
+            if ($hidden > 0) {
+                $blocks->note(sprintf($this->language->__('reminders.more'), $hidden));
+            }
+            if ($today['routine']['count'] > 0) {
+                $blocks->note(sprintf($this->language->__('reminders.routine'), $today['routine']['count']));
+            }
+            $blocks->closePanel();
+        }
+
+        return $shown;
+    }
+
+    /**
+     * Today's first to-do: the first task due today, in the summary's order (due day, then
+     * priority). Milestones and projects ending today stay in the list.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array<string, mixed>|null
+     */
+    private function firstUp(array $items): ?array
+    {
+        foreach ($items as $item) {
+            if ($item['kind'] === 'task' && $item['daysUntil'] <= 0) {
+                return $item;
+            }
+        }
+
+        return null;
+    }
+
+    /** "task:12": one item, so it's listed once. */
+    private function itemKey(array $item): string
+    {
+        return $item['kind'].':'.$item['id'];
+    }
+
+    private function itemContext(array $item): string
+    {
+        return $item['kind'] === 'task' ? 'tickets' : 'reminders';
+    }
+
+    /** A This week row's detail next to its day column: the project, or what ends. */
+    private function rowDetail(array $item): string
+    {
+        return match ($item['kind']) {
+            'milestone' => trim($this->language->__('reminders.email_milestone_ends').($item['projectName'] !== '' ? ' · '.$item['projectName'] : '')),
+            'project' => $this->language->__('reminders.email_project_ends'),
+            default => $item['projectName'],
+        };
+    }
+
+    /**
+     * A row's detail under the Today or Tomorrow heading: a to-do's project (the heading says
+     * when it's due); for a milestone or project, what ends ("Ends today · Website").
+     */
+    private function dayGroupDetail(array $item): string
+    {
+        return $item['kind'] === 'task' ? $item['projectName'] : $this->itemDetail($item, $this->whenText($item['kind'], $item['daysUntil']));
+    }
+
+    /** "Monday": the weekday $offset days after $date ('Y-m-d'), or null without a date. */
+    private function weekdayOf(?string $date, int $offset): ?string
+    {
+        if ($date === null || $date === '') {
+            return null;
+        }
+
+        return $this->dayName((int) CarbonImmutable::parse($date)->addDays($offset)->dayOfWeekIso, false);
+    }
+
+    /** Where "Open my day" leads: the web home, with the person's to-dos. */
+    private function myDayUrl(): string
+    {
+        return rtrim($this->trustedAppUrl->forLinks(), '/').'/dashboard/home';
+    }
+
+    /**
+     * The whole email in the account-email frame ({@see LinkEmail::frame()}): the logo, the title
+     * ("Morning summary" / "Weekly summary"), the greeting, the blocks, and the footer as small
+     * print under the card. Sent as it is, without the notification frame.
+     *
+     * @param  array<int, string>  $text
+     * @param  string  $footer  The small print's HTML, already escaped.
+     * @return array{html: string, text: string}
+     */
+    private function assemble(SummaryEmailBlocks $blocks, string $label, string $firstname, array $text, string $footer): array
+    {
+        $plainGreeting = $firstname !== ''
+            ? sprintf($this->language->__('reminders.email_hi_name'), $firstname)
+            : trim($this->language->__('email_notifications.link_email_hi'));
+
+        $card = LinkEmail::logo()
+            .LinkEmail::title($label)
+            .'<p style="margin: 0 0 20px; font-size: 17px; line-height: 1.6; color: '.LinkEmail::TEXT.';">'.$this->escape($plainGreeting).'</p>'
+            .$blocks->html();
 
         return [
-            'headline' => $headline,
-            'html' => $html,
-            'text' => ($firstname !== '' ? sprintf($this->language->__('reminders.email_hi_name'), $firstname) : trim($this->language->__('email_notifications.hi')))."\n\n".implode("\n", $text),
-            'footer' => $footer,
+            'html' => LinkEmail::frame($card, $footer),
+            'text' => $label."\n\n".$plainGreeting."\n\n".rtrim(implode("\n", $text)),
         ];
+    }
+
+    /**
+     * The subject with the workspace name in front ("Corner Café · This week: 5 due"), so people
+     * in more than one workspace can tell them apart. Without a stored name, the subject alone.
+     */
+    private function withWorkspace(string $subject): string
+    {
+        $stored = $this->settings->getSetting('companysettings.sitename');
+        // Stored escaped (htmlspecialchars + addslashes) by the company settings form.
+        $name = is_string($stored) ? trim(stripslashes(html_entity_decode($stored, ENT_QUOTES | ENT_HTML5, 'UTF-8'))) : '';
+
+        return $name === '' ? $subject : sprintf($this->language->__('reminders.email_subject_workspace'), $name, $subject);
     }
 
     /** "Wed: 2 planned (1 with a set time)". */
@@ -399,6 +533,9 @@ class ReminderNotifier
         return match (true) {
             $daysUntil <= 0 => $this->language->__('reminders.email_today'),
             $daysUntil === 1 => $this->language->__('reminders.email_tomorrow'),
+            // A week or more away (a morning notice folded into the week): the date, so
+            // it can't be read as this week's weekday.
+            $daysUntil >= 7 => CarbonImmutable::parse($week['week']['start'])->addDays($daysUntil)->format('M j'),
             default => $this->dayName((int) CarbonImmutable::parse($week['week']['start'])->addDays($daysUntil)->dayOfWeekIso, true),
         };
     }
@@ -488,17 +625,21 @@ class ReminderNotifier
     }
 
     /**
-     * The email: a greeting by first name, the items grouped by day (today, tomorrow, the rest
-     * of the next 7 days, later), a button to the home page,
-     * and a footer that says why this email came and where to change it. HTML is kept on single
-     * lines because the mailer turns newlines into line breaks; the text part mirrors it.
+     * The morning email: "First up today" (today's first to-do), then the rest grouped by day
+     * (today, tomorrow, the rest of the next 7 days, later), a button to the home page, and a
+     * footer that says why this email came and where to change it. The text part mirrors it.
      *
      * @param  array<string, mixed>  $summary
      * @param  string  $displayTime  The summary time as the person reads times ("02:00 PM", "14:00").
-     * @return array{headline: string, html: string, text: string, footer: string}
+     * @return array{html: string, text: string}
      */
     public function summaryEmail(array $summary, string $homeUrl, string $firstname, string $displayTime): array
     {
+        $blocks = new SummaryEmailBlocks($this->language);
+        $blocks->intro($this->language->__('reminders.email_intro'));
+
+        $first = $this->firstUp($summary['items']);
+
         $groups = [
             'today' => ['heading' => $this->language->__('reminders.email_today'), 'items' => []],
             'tomorrow' => ['heading' => $this->language->__('reminders.email_tomorrow'), 'items' => []],
@@ -507,6 +648,9 @@ class ReminderNotifier
             'later' => ['heading' => $this->language->__('reminders.email_later'), 'items' => []],
         ];
         foreach ($summary['items'] as $item) {
+            if ($first !== null && $this->itemKey($item) === $this->itemKey($first)) {
+                continue;
+            }
             $group = match (true) {
                 $item['daysUntil'] <= 0 => 'today',
                 $item['daysUntil'] === 1 => 'tomorrow',
@@ -516,84 +660,65 @@ class ReminderNotifier
             $groups[$group]['items'][] = $item;
         }
 
-        $html = '<p>'.$this->escape($this->language->__('reminders.email_intro')).'</p>';
-        $text = [$this->language->__('reminders.email_intro'), ''];
-
         foreach ($groups as $key => $group) {
             $routine = $key === 'today' && $summary['routine']['count'] > 0
                 ? sprintf($this->language->__('reminders.routine'), $summary['routine']['count'])
                 : null;
-            if ($group['items'] === [] && $routine === null) {
+            $hasFirst = $key === 'today' && $first !== null;
+            if ($group['items'] === [] && $routine === null && ! $hasFirst) {
                 continue;
             }
 
-            $html .= '<p style="margin: 18px 3px 4px; font-weight: bold; color: #333;">'.$this->escape($group['heading']).'</p>';
-            $text[] = $group['heading'];
-
+            $badge = match ($key) {
+                'today' => SummaryEmailBlocks::BADGE_TODAY,
+                'tomorrow' => SummaryEmailBlocks::BADGE_TOMORROW,
+                default => null,
+            };
+            $blocks->openPanel($group['heading'], $badge, $badge !== null ? $this->weekdayOf($summary['date'], $key === 'today' ? 0 : 1) : null);
+            if ($hasFirst) {
+                $blocks->firstUp($first, $this->dayGroupDetail($first), $this->language->__('reminders.email_open_day'), $this->myDayUrl(), $this->itemContext($first));
+            }
             foreach ($group['items'] as $item) {
-                $link = MailerCore::notificationEmailUrl($item['url'], $item['kind'] === 'task' ? 'tickets' : 'reminders');
-                $detail = $this->whenText($item['kind'], $item['daysUntil'])
-                    .($item['projectName'] !== '' && $item['kind'] !== 'project' ? ' · '.$item['projectName'] : '');
-
-                $html .= '<div style="border-top: 1px solid #ddd; margin: 3px; padding: 6px 3px;">'
-                    .'<a href="'.$this->escape($link).'"><strong>'.$this->escape($item['title']).'</strong></a>'
-                    .'<br/><span style="color: #555;">'.$this->escape($detail).'</span></div>';
-                $text[] = '- '.$item['title'].' ('.$detail.'): '.$link;
+                // Under Today and Tomorrow the heading already says when a to-do is due.
+                $detail = $badge !== null ? $this->dayGroupDetail($item) : $this->itemDetail($item, $this->whenText($item['kind'], $item['daysUntil']));
+                $blocks->row($item, $detail, $this->itemContext($item));
             }
-
             if ($routine !== null) {
-                $html .= '<p style="margin: 6px 3px; color: #555;">'.$this->escape($routine).'</p>';
-                $text[] = '- '.$routine;
+                $blocks->note($routine);
             }
-            $text[] = '';
+            $blocks->closePanel();
         }
 
-        $extra = [];
         if ($summary['moreCount'] > 0) {
-            $extra[] = sprintf($this->language->__('reminders.more'), $summary['moreCount']);
+            $blocks->note(sprintf($this->language->__('reminders.more'), $summary['moreCount']));
         }
         if ($summary['overdueCount'] > 0) {
-            $extra[] = sprintf($this->language->__('reminders.still_open'), $summary['overdueCount']);
-        }
-        foreach ($extra as $line) {
-            $html .= '<p style="margin: 6px 3px; color: #666;">'.$this->escape($line).'</p>';
-            $text[] = $line;
+            $blocks->note(sprintf($this->language->__('reminders.still_open'), $summary['overdueCount']));
         }
 
-        $home = MailerCore::notificationEmailUrl($homeUrl, 'reminders');
-        $html .= '<p style="margin-top: 20px;"><a href="'.$this->escape($home).'" style="display: inline-block; padding: 10px 18px; border-radius: 4px; background: #004666; color: #ffffff; text-decoration: none; font-weight: bold;">'
-            .$this->escape($this->language->__('reminders.email_button')).'</a></p>';
-        $text[] = '';
-        $text[] = $this->language->__('reminders.email_button').': '.$home;
+        $blocks->button($this->language->__('reminders.email_button'), $homeUrl);
 
         $settingsUrl = MailerCore::notificationEmailUrl(rtrim($this->trustedAppUrl->forLinks(), '/').'/users/editOwn#notifications', 'reminders');
         $footer = sprintf($this->language->__('reminders.email_footer'), $this->escape($displayTime), $this->escape($settingsUrl));
+        $text = $blocks->text();
         $text[] = '';
         $text[] = sprintf($this->language->__('reminders.email_footer_text'), $displayTime, $settingsUrl);
 
-        $headline = $firstname !== ''
-            ? sprintf($this->language->__('reminders.email_hi_name'), $this->escape($firstname))
-            : $this->language->__('email_notifications.hi');
-
-        return [
-            'headline' => $headline,
-            'html' => $html,
-            'text' => ($firstname !== '' ? sprintf($this->language->__('reminders.email_hi_name'), $firstname) : trim($this->language->__('email_notifications.hi')))."\n\n".implode("\n", $text),
-            'footer' => $footer,
-        ];
+        return $this->assemble($blocks, $this->language->__('reminders.email_label_morning'), $firstname, $text, $footer);
     }
 
     /**
-     * @param  array{headline: string, html: string, text: string, footer: string}  $email
+     * Sends a summary email. The HTML is the whole email (the frame included), so the mailer
+     * sends it without its notification frame.
+     *
+     * @param  array{html: string, text: string}  $email
      */
     private function sendMail(string $to, string $subject, array $email): void
     {
         $mailer = app()->make(MailerCore::class);
         $mailer->setContext('reminders');
         $mailer->setSubject($subject);
-        $mailer->setHeadline($email['headline']);
-        $mailer->setFooter($email['footer']);
-        $mailer->setHtml($email['html']);
+        $mailer->setHtml($email['html'], true);
         $mailer->setText($email['text']);
         $mailer->sendMail([$to], 'Leantime');
     }

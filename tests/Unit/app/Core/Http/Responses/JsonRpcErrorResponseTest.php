@@ -15,7 +15,7 @@ use Unit\TestCase;
  * their own code/message/data; any other throwable is collapsed to a generic server error so
  * internal detail is never leaked.
  */
-class JsonRpcErrorResponseTest extends TestCase
+final class JsonRpcErrorResponseTest extends TestCase
 {
     public function test_it_is_a_leantime_response(): void
     {

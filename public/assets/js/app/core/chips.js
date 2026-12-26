@@ -10,7 +10,10 @@
  * Markup contract (written by the component, read here):
  *   wrapper [data-lt-chip=adapter][data-chip-type][data-entity-id][data-field][data-canvas-type]
  *   toggle  .dropdown-toggle with .text (or [data-chip-label] / img[data-chip-image] in a custom toggle)
- *   option  a[data-value][data-label][data-class][data-color]
+ *   option  a[data-value][data-label][data-class][data-color][data-text-color]
+ *   shared menu (a table with many rows): the menu is empty and names its choices,
+ *           .dropdown-menu[data-lt-chip-menu=name] -> template[data-lt-chip-choices=name]; it is filled
+ *           just before it opens
  */
 leantime.chipController = (function () {
 
@@ -77,8 +80,11 @@ leantime.chipController = (function () {
             toggle.classList.add(option.getAttribute('data-class'));
         }
 
-        if (wrapper.querySelector('.dropdown-menu a[data-color]')) {
+        // Also when only the toggle has a color (an empty effort chip is grey): picking a value clears it.
+        if (wrapper.querySelector('.dropdown-menu a[data-color]') || toggle.style.backgroundColor) {
             toggle.style.backgroundColor = option.getAttribute('data-color') || '';
+            // The text color picked for that fill (dark on light colors), so the chip stays readable.
+            toggle.style.color = option.getAttribute('data-text-color') || '';
         }
 
         // Avatar chips: the picked value is a user id (0 = nobody, which serves the default avatar). The URL is
@@ -144,6 +150,25 @@ leantime.chipController = (function () {
                 toggle.classList.remove('lt-chip-saving');
             });
     };
+
+    // A chip with a shared menu gets its choices the first time it is used. Capture phase: before
+    // Bootstrap's own click and key handlers open the menu.
+    var fillMenu = function (event) {
+        var toggle = event.target.closest ? event.target.closest('[data-lt-chip] > .dropdown-toggle') : null;
+        var menu = toggle && toggle.parentElement.querySelector('.dropdown-menu[data-lt-chip-menu]');
+        if (!menu || menu.children.length > 0) {
+            return;
+        }
+        var name = menu.getAttribute('data-lt-chip-menu');
+        var choices = Array.prototype.find.call(document.querySelectorAll('template[data-lt-chip-choices]'), function (template) {
+            return template.getAttribute('data-lt-chip-choices') === name;
+        });
+        if (choices) {
+            menu.appendChild(document.importNode(choices.content, true));
+        }
+    };
+    document.addEventListener('click', fillMenu, true);
+    document.addEventListener('keydown', fillMenu, true);
 
     document.addEventListener('click', function (event) {
         var option = event.target.closest('[data-lt-chip] .dropdown-menu a[data-value]');

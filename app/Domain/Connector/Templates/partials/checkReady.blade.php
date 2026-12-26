@@ -6,11 +6,15 @@
     $preview = $preview ?? null;
     $structure = $structure ?? [];
     $isReimport = ($importedBefore ?? []) !== [] && ($beforeChoice ?? '') === 'update';
-    $skippedFixes = array_values(array_filter($fixChoices['applied'] ?? [], fn ($fix) => ! empty($fix['skipped'])));
+    // A choice that changes nothing (only archived cards or cards in list milestones have the value) isn't listed, skipped or not.
+    $skippedFixes = array_values(array_filter($fixChoices['applied'] ?? [], fn ($fix) => ! empty($fix['skipped']) && empty($fix['structural'])));
     $matchedFixes = array_values(array_filter($fixChoices['applied'] ?? [], fn ($fix) => empty($fix['skipped']) && empty($fix['optional']) && empty($fix['structural'])));
     $more = fn (int $shown, int $all) => $all > $shown ? sprintf(__('text.import_ready_more'), number_format($all - $shown)) : '';
     $epics = (int) ($structure['epics'] ?? 0);
     $epicsAsMilestones = ($epicsAndSprints['epics'] ?? '') === 'milestones';
+    // A Trello board's lists: statuses, or milestones with their cards inside.
+    $lists = $structure['lists'] ?? [];
+    $listsAs = $lists !== [] ? ($epicsAndSprints['lists'] ?? '') : '';
     $newSprints = $structure['newSprints'] ?? [];
     $createSprints = ($epicsAndSprints['newSprints'] ?? '') === 'create';
     $newProjects = $preview['projects'] ?? [];
@@ -23,6 +27,11 @@
     <x-global::feedback.alert tone="warning">
         {{ sprintf(__($preview['linksLeftOut'] === 1 ? 'text.import_ready_links_left_out_one' : 'text.import_ready_links_left_out'), number_format($preview['linksLeftOut'])) }}
     </x-global::feedback.alert>
+@endif
+
+@if (! empty($structure['clearsParents']))
+    {{-- Also undoes nesting made by hand in Leantime: said before the import. --}}
+    <x-global::feedback.alert tone="warning">{{ __('text.import_ready_clears_parents') }}</x-global::feedback.alert>
 @endif
 
 <x-global::elements.card class="lt-import-ready">
@@ -49,18 +58,28 @@
         </x-global::elements.accordion>
     @endif
 
-    @if ($epics > 0 && $preview !== null)
-        @if ($epicsAsMilestones)
+    @if ($listsAs === 'statuses')
+        <x-global::elements.accordion icon="fa-solid fa-table-columns" :title="__('label.import_ready_lists_statuses')">
+            <p class="lt-import-hint">{{ sprintf(__('text.import_ready_lists_statuses'), implode(', ', $lists)) }}</p>
+            @if (($structure['leavingLists'] ?? 0) > 0)
+                {{-- A re-import as statuses of a board imported as milestones before. --}}
+                <p class="lt-import-hint">{{ sprintf(__(($structure['leavingLists'] === 1) ? 'text.import_ready_lists_leave_one' : 'text.import_ready_lists_leave'), number_format($structure['leavingLists'])) }}</p>
+            @endif
+        </x-global::elements.accordion>
+    @endif
+
+    @if (($epics > 0 || $listsAs === 'milestones') && $preview !== null)
+        @if ($epicsAsMilestones || $listsAs === 'milestones')
             @php
                 $milestones = $preview['milestones'];
                 $milestoneTitle = count($milestones) === 1
                     ? sprintf(__('label.import_ready_milestone_one'), $milestones[0]['title'])
-                    : sprintf(__('label.import_ready_milestones'), number_format(count($milestones)));
+                    : sprintf(__($listsAs === 'milestones' ? 'label.import_ready_lists_milestones' : 'label.import_ready_milestones'), number_format(count($milestones)));
             @endphp
             <x-global::elements.accordion icon="fa-solid fa-flag" :title="$milestoneTitle">
                 <p class="lt-import-hint">{{ __('text.import_ready_preview') }}</p>
                 @foreach (array_slice($milestones, 0, 3) as $milestone)
-                    <x-tickets::milestone-card :title="$milestone['title']" :due="$milestone['due']" :percentDone="0">
+                    <x-tickets::milestone-card :title="$milestone['title']" :due="$milestone['due']" :percentDone="$milestone['percentDone'] ?? 0">
                         @if ($milestone['todos'] !== [])
                             <ul class="lt-list">
                                 @foreach ($milestone['todos'] as $todo)
@@ -74,6 +93,9 @@
                     </x-tickets::milestone-card>
                 @endforeach
                 <p class="lt-import-hint">{{ __('text.import_ready_milestone_note') }}</p>
+                @if ($listsAs === 'milestones')
+                    <p class="lt-import-hint">{{ __('text.import_ready_lists_done') }}</p>
+                @endif
             </x-global::elements.accordion>
         @else
             <x-global::elements.accordion icon="fa-solid fa-flag" :title="sprintf(__($epics === 1 ? 'label.import_ready_epics_todos_one' : 'label.import_ready_epics_todos'), number_format($epics))">
@@ -120,6 +142,13 @@
         </x-global::elements.accordion>
     @endif
 
+    @if (($structure['archived'] ?? 0) > 0)
+        {{-- Rows archived in the tool (Trello's archived cards): the project's Archived status. --}}
+        <x-global::elements.accordion icon="fa-solid fa-box-archive" :title="sprintf(__($structure['archived'] === 1 ? 'label.import_ready_archived_one' : 'label.import_ready_archived'), number_format($structure['archived']))">
+            <p class="lt-import-hint">{{ __('text.import_ready_archived') }}</p>
+        </x-global::elements.accordion>
+    @endif
+
     @if ($preview !== null && $preview['todoCount'] > 0)
         <x-global::elements.accordion icon="fa-solid fa-list-check" :title="sprintf(__($preview['todoCount'] === 1 ? 'label.import_ready_todos_one' : 'label.import_ready_todos'), number_format($preview['todoCount']))">
             <p class="lt-import-hint">{{ __('text.import_ready_preview') }}</p>
@@ -160,7 +189,7 @@
 </x-global::elements.card>
 
 <div class="lt-form-actions">
-    @if (! empty($asked))
+    @if (! empty($asked) || ($listsAsked ?? false))
         {{-- Back asks the last question again, keeping the answers before it. --}}
         <x-global::forms.button inputType="submit" contentRole="tertiary" form="import-back">{{ __('buttons.back') }}</x-global::forms.button>
     @else
@@ -181,9 +210,9 @@
     <input type="hidden" name="checkView" value="customize" />
 </form>
 
-@if (! empty($asked))
+@if (! empty($asked) || ($listsAsked ?? false))
     <form method="post" action="{{ $provider->stepUrl('parse', $integrationId) }}" id="import-back" hidden>
         @include('connector::partials.checkState')
-        <input type="hidden" name="backTo" value="{{ array_key_last($asked) }}" />
+        <input type="hidden" name="backTo" value="{{ array_key_last($asked ?? []) ?? 'lists' }}" />
     </form>
 @endif

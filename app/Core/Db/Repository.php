@@ -32,9 +32,9 @@ abstract class Repository
         {
             private ?PDOStatement $stmn = null;
 
-            private array $args;
+            private readonly array $args;
 
-            private Repository $caller_class;
+            private readonly Repository $caller_class;
 
             /**
              * @var \Closure|mixed|object|null
@@ -116,7 +116,7 @@ abstract class Repository
             {
                 $args = array_merge($this->args, ['self' => $this]);
 
-                if (! empty($additions)) {
+                if ($additions !== []) {
                     $args = array_merge($args, $additions);
                 }
 
@@ -175,7 +175,7 @@ abstract class Repository
                 if (isset($this->stmn)) {
                     try {
                         $this->stmn->closeCursor();
-                    } catch (\Exception $e) {
+                    } catch (\Exception) {
                         // Silently handle any cleanup errors
                     }
                 }
@@ -218,10 +218,10 @@ abstract class Repository
         $sql = 'UPDATE zp_'.$this->entity.' SET ';
 
         foreach (array_keys($columns) as $column) {
-            $sql .= $column.'=:p_'.$column.', ';
+            $sql .= $this->quoteColumn($column).'=:p_'.$column.', ';
         }
 
-        $sql .= 'id=:patch_where_id WHERE id=:patch_where_id LIMIT 1';
+        $sql .= 'id=:patch_where_id WHERE id=:patch_where_id';
 
         $call = $this->dbcall(func_get_args());
 
@@ -253,7 +253,7 @@ abstract class Repository
         $sqlArr = [];
         foreach ($objectToInsert as $key => $value) {
             if ($this->getFieldAttribute($objectToInsert, $key)) {
-                $sqlArr[] = '`'.Db::sanitizeToColumnString($key).'`';
+                $sqlArr[] = $this->quoteColumn(Db::sanitizeToColumnString($key));
             }
         }
         $sql .= implode(',', $sqlArr);
@@ -313,7 +313,7 @@ abstract class Repository
         $entityModel = app()->make($this->model);
         $dbFields = $this->getDbFields($this->model);
 
-        $sql .= implode(',', $dbFields);
+        $sql .= implode(',', array_map($this->quoteColumn(...), $dbFields));
 
         $sql .= ' FROM zp_'.$this->entity.' WHERE id = :id ';
 
@@ -328,6 +328,15 @@ abstract class Repository
         $call->setFetchMode(PDO::FETCH_CLASS, $this->model);
 
         return $call->fetch();
+    }
+
+    /**
+     * Quote a column name the way the current database does. Names like dateFrom need it on
+     * PostgreSQL, which lower-cases names without quotes.
+     */
+    private function quoteColumn(string $column): string
+    {
+        return app()->get(DatabaseHelper::class)->wrapColumn($column);
     }
 
     /**

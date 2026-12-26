@@ -26,7 +26,7 @@ use Unit\TestCase;
  * (to-do 16, assigned to user 2, is done). Subtask 17 of to-do 14 is due last of all.
  * Grouped by project, the saved order is 15, 14, then the milestone.
  */
-class TodoWidgetPagingTest extends TestCase
+final class TodoWidgetPagingTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -73,6 +73,7 @@ class TodoWidgetPagingTest extends TestCase
             projectService: $this->make(ProjectService::class, [
                 'isUserAssignedToProject' => fn () => true,
                 'getProjectsAssignedToUser' => fn () => [$project],
+                'whereAllowed' => fn (array $projects) => $projects,
             ]),
             timesheetService: $this->make(TimesheetService::class, ['isClocked' => false]),
             sprintService: $this->make(SprintService::class),
@@ -236,7 +237,7 @@ class TodoWidgetPagingTest extends TestCase
     private function rowsOfType(array $groups, string $type): array
     {
         $rows = [];
-        $walk = function (array $items) use (&$walk, &$rows, $type) {
+        $walk = function (array $items) use (&$walk, &$rows, $type): void {
             foreach ($items as $item) {
                 if (($item['type'] ?? '') === $type) {
                     $rows[] = $item;

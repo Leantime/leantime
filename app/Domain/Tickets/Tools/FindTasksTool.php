@@ -23,7 +23,7 @@ use Leantime\Domain\Tickets\Support\TicketFormatter;
 class FindTasksTool extends Tool
 {
     public function __construct(
-        private Tickets $ticketsService,
+        private readonly Tickets $ticketsService,
     ) {}
 
     /**
@@ -47,7 +47,7 @@ class FindTasksTool extends Tool
      */
     public function description(): string
     {
-        return 'Search for tasks across multiple projects efficiently. This is the primary tool for task discovery and should be used for ALL task searches, whether for single projects or multiple projects. Use this instead of separate project queries. Supports filtering by user, status, status type, tags, sprint and last-modified time. Omit projectIds to search every project you can access (useful with modifiedAfter for "what changed since" checks). Dates are returned as ISO 8601 with an offset, in the person\'s timezone. Important: Execute this tool only ONCE. Ensure you have all project ids you want to query ready and in this array.';
+        return 'Search for tasks across multiple projects efficiently. This is the primary tool for task discovery and should be used for ALL task searches, whether for single projects or multiple projects. Use this instead of separate project queries. Supports filtering by user, status, status type, tags, sprint, milestone, overdue and last-modified time. Omit projectIds to search every project you can access (useful with modifiedAfter for "what changed since" checks). Dates are returned as ISO 8601 with an offset, in the person\'s timezone. Milestones are not listed: findMilestones lists them. Important: Execute this tool only ONCE. Ensure you have all project ids you want to query ready and in this array.';
     }
 
     /**
@@ -78,6 +78,10 @@ class FindTasksTool extends Tool
                 ->description('Comma-separated whole tags; matches any tag, ignoring case.'),
             'sprintId' => $schema->integer()
                 ->description('Sprint ID: only to-dos in that sprint.'),
+            'milestoneId' => $schema->integer()
+                ->description('Milestone ID: only to-dos in that milestone. 0 for to-dos in no milestone.'),
+            'overdue' => $schema->boolean()
+                ->description('true for overdue to-dos only: not done, and due on a day that is over in the person\'s timezone. A to-do due today is not overdue.'),
             'limit' => $schema->integer()
                 ->description('Maximum tasks per project (or in total when projectIds is omitted). Default 20.'),
         ];
@@ -96,9 +100,7 @@ class FindTasksTool extends Tool
         $limit = (int) ($arguments['limit'] ?? 20);
 
         $effectiveUserId = $userId;
-        if ($effectiveUserId === null) {
-            $effectiveUserId = '';
-        }
+        $effectiveUserId ??= '';
         if ($effectiveUserId === 0) {
             $effectiveUserId = session('userdata.id') ?? '';
         }
@@ -109,6 +111,8 @@ class FindTasksTool extends Tool
             'modifiedBefore' => $arguments['modifiedBefore'] ?? $arguments['dateRangeTo'] ?? '',
             'statusType' => $arguments['statusType'] ?? '',
             'tags' => $arguments['tags'] ?? '',
+            // Milestones are listed by findMilestones, not as to-dos.
+            'excludeType' => 'milestone',
         ];
 
         if (($arguments['sprintId'] ?? null) !== null) {
@@ -117,6 +121,18 @@ class FindTasksTool extends Tool
                 return Response::error('sprintId must be a sprint ID from getSprints.');
             }
             $baseCriteria['sprint'] = (string) $sprintId;
+        }
+
+        if (($arguments['milestoneId'] ?? null) !== null) {
+            $milestoneId = is_bool($arguments['milestoneId']) ? null : filter_var($arguments['milestoneId'], FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE);
+            if ($milestoneId === null || $milestoneId < 0) {
+                return Response::error('milestoneId must be a milestone ID from findMilestones, or 0 for to-dos in no milestone.');
+            }
+            $baseCriteria['milestone'] = (string) $milestoneId;
+        }
+
+        if (($arguments['overdue'] ?? null) !== null) {
+            $baseCriteria['overdue'] = $arguments['overdue'];
         }
 
         // status=open/done is resolved per project, so map it to the equivalent status type; that
@@ -151,7 +167,7 @@ class FindTasksTool extends Tool
             }
         }
 
-        if (empty($allResults)) {
+        if ($allResults === []) {
             return Response::text('No tasks found for the specified criteria.');
         }
 

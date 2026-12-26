@@ -45,7 +45,7 @@ use Unit\TestCase;
  * and SettingCache (its shared tier on the array cache store) are the real classes. The other
  * request writes through its own repository instances, as a separate PHP process would.
  */
-class WebhookRevocationTest extends TestCase
+final class WebhookRevocationTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -146,7 +146,7 @@ class WebhookRevocationTest extends TestCase
     private function recordingTransport(): WebhookTransport
     {
         return $this->make(WebhookTransport::class, [
-            'post' => function (string $url, array $payload) {
+            'post' => function (string $url, array $payload): void {
                 $this->posts[] = ['url' => $url, 'subject' => $payload['subject']];
 
                 if (count($this->posts) === 1 && $this->afterFirstPost !== null) {
@@ -222,7 +222,7 @@ class WebhookRevocationTest extends TestCase
         preg_match_all('/"(zp_\w+)"/', implode("\n", $queries), $tableNames);
         $this->assertSame([], array_values(array_diff(array_unique($tableNames[1]), ['zp_settings', 'zp_queue'])), 'No user, project or access read while the request queues');
         $this->assertLessThanOrEqual(1, count(array_filter($queries, fn (string $sql) => str_contains($sql, '"zp_settings"'))), 'One batched settings read covers every recipient');
-        $this->assertSame([self::RECIPIENT_ID, 8, 9], array_map('intval', $this->connection->table('zp_queue')->orderBy('userId')->pluck('userId')->all()), 'One row per opted-in recipient');
+        $this->assertSame([self::RECIPIENT_ID, 8, 9], array_map(intval(...), $this->connection->table('zp_queue')->orderBy('userId')->pluck('userId')->all()), 'One row per opted-in recipient');
         $this->assertSame([], $this->posts, 'Queueing posts nothing');
     }
 

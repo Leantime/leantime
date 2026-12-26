@@ -9,7 +9,7 @@ use Unit\TestCase;
  * The theme background URL is printed into a raw <style> element, where HTML escaping does not
  * apply. It must be emitted as a CSS string that cannot break out of url("...") or </style>.
  */
-class HeaderCssStringTest extends TestCase
+final class HeaderCssStringTest extends TestCase
 {
     public function test_a_normal_url_is_kept_readable(): void
     {

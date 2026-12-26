@@ -7,7 +7,9 @@ use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Dashboard\Services\Dashboard as DashboardService;
+use Leantime\Domain\Help\Services\HelpGuide;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Setting\Services\Setting;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
@@ -76,7 +78,8 @@ class Show extends Controller
             return FrontcontrollerCore::redirect(BASE_URL.$projectRedirectFilter);
         }
 
-        [$progressSteps, $percentDone] = $this->projectService->getProjectSetupChecklist($currentProjectId);
+        // The help guide's steps took the place of the Project Checklist; it shows while the guide is off.
+        [$progressSteps, $percentDone] = HelpGuide::enabled() ? [null, 0] : $this->projectService->getProjectSetupChecklist($currentProjectId);
         $this->tpl->assign('progressSteps', $progressSteps);
         $this->tpl->assign('percentDone', $percentDone);
 
@@ -124,7 +127,7 @@ class Show extends Controller
     public function post($params): Response
     {
         // Delete comment (only confirm success when the auth-checked delete actually ran)
-        if (isset($_POST['delComment']) === true) {
+        if (isset($_POST['delComment'])) {
             if ($this->dashboardService->deleteProjectComment((int) $_POST['delComment'])) {
                 $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success', 'projectcomment_deleted');
             }
@@ -134,7 +137,12 @@ class Show extends Controller
 
         if ($this->permissionService->currentUserCan(TicketsPermissions::CREATE)) {
             if (isset($params['quickadd'])) {
-                $result = $this->ticketService->quickAddTicket($params);
+                try {
+                    $result = $this->ticketService->quickAddTicket($params);
+                } catch (ValidationException $e) {
+                    // E.g. the open project is a strategy or program (#4015).
+                    $result = ['status' => 'error', 'message' => $e->getClientMessage()];
+                }
 
                 if (isset($result['status'])) {
                     $this->tpl->setNotification($result['message'], $result['status']);
@@ -147,7 +155,7 @@ class Show extends Controller
         }
 
         // Manage Post comment
-        if (isset($_POST['comment']) === true) {
+        if (isset($_POST['comment'])) {
             $currentProjectId = $this->projectService->getCurrentProjectId();
             $project = $this->projectService->getProject($currentProjectId);
 

@@ -19,6 +19,14 @@
                        panel or sidebar (groups of a list, a column's sections): 14 / semibold,
                        32px rows instead of 40, with or without actions. Same chevron, count
                        and actions.
+      row      bool    The section is one row of a list: put it in an <li> of `<ul class="lt-list">`,
+                       on its own or between `elements.list-item` rows. The chevron comes after the
+                       title, so icons and pictures line up with the other rows, rows get the list's
+                       hairline, and on phones `actions` with a button, select or field in them
+                       move under the title. Use it with size="sm" (the same 14 / semibold title
+                       as a list row), not with `card`.
+                       With a picture in the `title` slot, set `--lt-accordion-lead` on the wrapper
+                       to its width plus the gap, so that button lines up with the title.
 
     Slots:
       default  The content.
@@ -38,6 +46,7 @@
     'card' => false,
     'onPage' => false,
     'size' => 'md',
+    'row' => false,
 ])
 
 @php
@@ -59,7 +68,7 @@
     $hasSubtitle = trim((string) $subtitle) !== '';
 @endphp
 
-<div {{ $attributes->class(['lt-accordion', 'lt-accordion--card' => $card, 'lt-accordion--on-page' => $onPage, 'lt-accordion--sm' => $size === 'sm']) }}>
+<div {{ $attributes->class(['lt-accordion', 'lt-accordion--card' => $card, 'lt-accordion--on-page' => $onPage, 'lt-accordion--sm' => $size === 'sm', 'lt-accordion--row' => $row]) }}>
     {{-- Before <details> so focus reaches the actions before the body; CSS places them on the summary row. --}}
     @isset($actions)
         <div class="lt-accordion-actions">{{ $actions }}</div>

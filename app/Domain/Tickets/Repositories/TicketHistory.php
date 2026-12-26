@@ -17,15 +17,35 @@ class TicketHistory
         $this->db = $db->getConnection();
     }
 
-    public function getRecentTicketHistory(\DateTime $startingFrom, int $ticketId): array
+    /**
+     * The statuses each of several to-dos was set to since a day, newest first.
+     *
+     * Access-agnostic: callers must authorize the to-dos before calling this.
+     *
+     * @param  \DateTime  $startingFrom  Changes from the start of this day on
+     * @param  array<int, int>  $ticketIds  The to-dos
+     * @return array<int, array<int, string>> [ticketId => [status key, ...]]; a to-do without a
+     *                                        status change is left out
+     */
+    public function getRecentStatusChanges(\DateTime $startingFrom, array $ticketIds): array
     {
-        $query = $this->db->table('zp_tickethistory')
-            ->where('dateModified', '>=', $startingFrom->format('Y-m-d'))
-            ->where('ticketId', $ticketId);
+        $changes = [];
 
-        $results = $query->orderBy('dateModified', 'desc')->get();
+        // In parts: databases limit how many values one query can take.
+        foreach (array_chunk($ticketIds, 1000) as $idsInPart) {
+            $rows = $this->db->table('zp_tickethistory')
+                ->where('dateModified', '>=', $startingFrom->format('Y-m-d'))
+                ->where('changeType', 'status')
+                ->whereIn('ticketId', $idsInPart)
+                ->orderBy('dateModified', 'desc')
+                ->get(['ticketId', 'changeValue']);
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+            foreach ($rows as $row) {
+                $changes[(int) $row->ticketId][] = (string) $row->changeValue;
+            }
+        }
+
+        return $changes;
     }
 
     /**
@@ -89,9 +109,9 @@ class TicketHistory
             )
             ->where('zp_tickethistory.ticketId', $ticketId)
             ->where('zp_tickethistory.changeType', $changeType)
-            ->where(function ($query) use ($beforeDate, $beforeId) {
+            ->where(function ($query) use ($beforeDate, $beforeId): void {
                 $query->where('zp_tickethistory.dateModified', '<', $beforeDate)
-                    ->orWhere(function ($sameTime) use ($beforeDate, $beforeId) {
+                    ->orWhere(function ($sameTime) use ($beforeDate, $beforeId): void {
                         $sameTime->where('zp_tickethistory.dateModified', '=', $beforeDate)
                             ->where('zp_tickethistory.id', '<', $beforeId);
                     });
@@ -111,7 +131,7 @@ class TicketHistory
      */
     public function getUserNames(array $userIds): array
     {
-        if (empty($userIds)) {
+        if ($userIds === []) {
             return [];
         }
 

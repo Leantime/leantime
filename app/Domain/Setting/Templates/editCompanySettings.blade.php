@@ -15,6 +15,9 @@
                     <x-slot:tabs>
                         <x-global::navigation.section-tabs.tab for="details" icon="fa-building">{!! __('tabs.details') !!}</x-global::navigation.section-tabs.tab>
                         <x-global::navigation.section-tabs.tab for="apiKeys" icon="fa-solid fa-key">{!! __('tabs.apiKeys') !!}</x-global::navigation.section-tabs.tab>
+                        @if ($pluginSettings !== null)
+                            <x-global::navigation.section-tabs.tab for="plugins" icon="fa-puzzle-piece">{{ __('headlines.plugins') }}</x-global::navigation.section-tabs.tab>
+                        @endif
                         @dispatchEvent('tabs')
                     </x-slot:tabs>
 
@@ -41,7 +44,10 @@
                                     </x-global::forms.field>
 
                                     <x-global::forms.field layout="inline" for="companyName" :label="__('label.company_name')" :help="__('text.company_name_helper')">
-                                        <x-global::forms.text-input name="name" id="companyName" value="{{ $companySettings['name'] }}" aria-describedby="companyName-help" />
+                                        {{-- The name is stored escaped (htmlspecialchars + addslashes): undo that here, or every save escapes it once more. --}}
+                                        <x-global::forms.text-input name="name" id="companyName" value="{{ stripslashes(html_entity_decode((string) $companySettings['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8')) }}" aria-describedby="companyName-help"
+                                            required pattern=".*\S.*" :data-required-text="__('notification.enter_company')"
+                                            oninvalid="this.setCustomValidity(this.dataset.requiredText)" oninput="this.setCustomValidity('')" />
                                     </x-global::forms.field>
 
                                     @dispatchEvent('beforeTelemetrySettings')
@@ -58,18 +64,17 @@
                                     <x-global::forms.field layout="inline" for="messageFrequency" :label="__('label.messages_frequency')" :help="__('label.messages_frequency_company_description')">
                                         <x-global::forms.select name="messageFrequency" class="input" id="messageFrequency" aria-describedby="messageFrequency-help">
                                             <option value="">--{!! __('label.choose_option') !!}--</option>
-                                            <option value="300" @if ($companySettings['messageFrequency'] == '300') selected @endif>{!! __('label.5min') !!}</option>
-                                            <option value="900" @if ($companySettings['messageFrequency'] == '900') selected @endif>{!! __('label.15min') !!}</option>
-                                            <option value="1800" @if ($companySettings['messageFrequency'] == '1800') selected @endif>{!! __('label.30min') !!}</option>
-                                            <option value="3600" @if ($companySettings['messageFrequency'] == '3600') selected @endif>{!! __('label.1h') !!}</option>
-                                            <option value="10800" @if ($companySettings['messageFrequency'] == '10800') selected @endif>{!! __('label.3h') !!}</option>
-                                            <option value="36000" @if ($companySettings['messageFrequency'] == '36000') selected @endif>{!! __('label.6h') !!}</option>
-                                            <option value="43200" @if ($companySettings['messageFrequency'] == '43200') selected @endif>{!! __('label.12h') !!}</option>
-                                            <option value="86400" @if ($companySettings['messageFrequency'] == '86400') selected @endif>{!! __('label.24h') !!}</option>
-                                            <option value="172800" @if ($companySettings['messageFrequency'] == '172800') selected @endif>{!! __('label.48h') !!}</option>
-                                            <option value="604800" @if ($companySettings['messageFrequency'] == '604800') selected @endif>{!! __('label.1w') !!}</option>
+                                            @foreach ($emailFrequencyChoices as $seconds => $label)
+                                                <option value="{{ $seconds }}" @if ((int) $companySettings['messageFrequency'] === $seconds) selected @endif>{{ __($label) }}</option>
+                                            @endforeach
                                         </x-global::forms.select>
                                     </x-global::forms.field>
+                                    @if ($companySettings['helpGuideAllowedByConfig'])
+                                        <x-global::forms.field layout="inline" for="helpGuide" :label="__('label.help_guide')" :help="__('text.help_guide_helper')">
+                                            <input type="hidden" name="helpGuide" value="0" />
+                                            <x-global::forms.checkbox variant="toggle" name="helpGuide" id="helpGuide" value="1" :checked="(bool) $companySettings['helpGuide']" aria-describedby="helpGuide-help" />
+                                        </x-global::forms.field>
+                                    @endif
                                     {{-- Only shown when the client list could be loaded: an empty list would save "None". --}}
                                     @if ($clients !== null)
                                         <x-global::forms.field layout="inline" for="defaultClientId" :label="__('label.default_client')" :help="__('text.default_client_helper')">
@@ -81,6 +86,16 @@
                                             </x-global::forms.select>
                                         </x-global::forms.field>
                                     @endif
+                                    <br />
+                                    <x-global::elements.section-header icon="fa fa-lock">{{ __('subtitles.security') }}</x-global::elements.section-header>
+                                    <x-global::forms.field layout="inline" for="idleTimeoutMinutes" :label="__('label.idle_timeout')" :help="__('text.idle_timeout_helper')">
+                                        <x-global::forms.select name="idleTimeoutMinutes" id="idleTimeoutMinutes" aria-describedby="idleTimeoutMinutes-help">
+                                            <option value="0">{{ __('label.idle_timeout_off') }}</option>
+                                            @foreach ($idleTimeoutOptions as $minutes)
+                                                <option value="{{ $minutes }}" @selected($companySettings['idleTimeoutMinutes'] === $minutes)>{{ $minutes < 60 ? sprintf(__('label.idle_timeout_minutes'), $minutes) : ($minutes === 60 ? __('label.1h') : sprintf(__('label.idle_timeout_hours'), $minutes / 60)) }}</option>
+                                            @endforeach
+                                        </x-global::forms.select>
+                                    </x-global::forms.field>
                                     <br />
                                     <x-global::elements.section-header icon="fa fa-bell">{!! __('label.default_notification_types') !!}</x-global::elements.section-header>
                                     <p>{!! __('label.default_notification_types_description') !!}</p>
@@ -207,7 +222,7 @@
                                                             <input type='file' name='file' onchange="leantime.settingController.readURL(this)" />
                                                         </span>
 
-                                                        <a href='#' style="margin-left:5px;" class='btn btn-default fileupload-exists' data-dismiss='fileupload' onclick="leantime.usersController.clearCroppie()">{!! __('buttons.remove') !!}</a>
+                                                        <a href='#' class='btn btn-default fileupload-exists' data-dismiss='fileupload' onclick="leantime.usersController.clearCroppie()">{!! __('buttons.remove') !!}</a>
                                                     </div>
                                                     <p class='stdformbutton'>
                                                         <span id="save-logo" class="btn btn-primary fileupload-exists ld-ext-right">
@@ -253,6 +268,31 @@
                         </ul>
 
                     </div>
+
+                    @if ($pluginSettings !== null)
+                        <div id="plugins">
+                            <div class="row">
+                                <div class="col-md-8">
+                                    <form method="post" action="{{ BASE_URL }}/plugins/myapps">
+                                        @csrf
+                                        <input type="hidden" name="pluginSettingsShown" value="1" />
+                                        <x-global::elements.section-header icon="fa fa-puzzle-piece">{{ __('headlines.plugins') }}</x-global::elements.section-header>
+                                        @if ($pluginSettings['autoUpdate'] !== null)
+                                            <div class="form-group tw-mt-m tw-mb-l">
+                                                <x-global::forms.checkbox variant="toggle" name="autoUpdate" id="pluginAutoUpdate" :checked="$pluginSettings['autoUpdate']"
+                                                    :description="__('text.plugin_auto_update_hint')">{{ __('label.plugin_auto_update') }}</x-global::forms.checkbox>
+                                            </div>
+                                        @endif
+                                        <div class="form-group tw-mt-m tw-mb-l">
+                                            <x-global::forms.checkbox variant="toggle" name="showStorePictures" id="pluginStorePictures" :checked="$pluginSettings['showStorePictures']"
+                                                :description="__('text.plugin_store_pictures_hint')">{{ __('label.plugin_store_pictures') }}</x-global::forms.checkbox>
+                                        </div>
+                                        <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" />
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
 
                     @dispatchEvent('tabsContent')
                 </x-global::navigation.section-tabs>

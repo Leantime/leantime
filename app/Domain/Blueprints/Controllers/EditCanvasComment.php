@@ -30,9 +30,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EditCanvasComment
 {
-    private string $canvasSlug;
+    private readonly string $canvasSlug;
 
-    private ?CanvasTemplate $template;
+    private readonly ?CanvasTemplate $template;
 
     /**
      * __construct - resolve dependencies and determine the canvas slug from request.
@@ -46,12 +46,12 @@ class EditCanvasComment
      * @param  TemplateRegistry  $templateRegistry  Template registry
      */
     public function __construct(
-        private IncomingRequest $request,
+        private readonly IncomingRequest $request,
         private Template $tpl,
         private Language $language,
-        private CommentRepository $commentsRepo,
+        private readonly CommentRepository $commentsRepo,
         private ProjectService $projectService,
-        private BlueprintsService $blueprintsService,
+        private readonly BlueprintsService $blueprintsService,
         TemplateRegistry $templateRegistry,
     ) {
         $this->canvasSlug = strip_tags((string) ($request->route('canvasSlug') ?? ''));
@@ -311,7 +311,7 @@ class EditCanvasComment
             }
         }
 
-        if (isset($data['comment']) === true) {
+        if (isset($data['comment'])) {
             $itemId = (int) ($data['id'] ?? 0);
 
             // Only allow commenting on an item the user can view; it carries its own project.
@@ -328,7 +328,14 @@ class EditCanvasComment
                 'commentParent' => ($data['father']),
             ];
 
-            $this->commentsRepo->addComment($values, $commentModule);
+            // false = the parent vanished underneath this reply (concurrent delete): no row was
+            // stored, so don't claim success or notify the project.
+            if ($this->commentsRepo->addComment($values, $commentModule) === false) {
+                $this->tpl->setNotification($this->language->__('notifications.comment_create_error'), 'error');
+
+                return Frontcontroller::redirect(BASE_URL.$basePath.'/editCanvasComment/'.$itemId);
+            }
+
             $this->tpl->setNotification(
                 $this->language->__('notifications.comment_create_success'),
                 'success',

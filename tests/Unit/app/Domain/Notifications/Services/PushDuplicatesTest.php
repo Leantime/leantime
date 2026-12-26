@@ -14,7 +14,7 @@ use Unit\TestCase;
  * One change reaches a phone once: no "updated this task" right after "assigned to you" for
  * the same task, and never the same push twice in a row.
  */
-class PushDuplicatesTest extends TestCase
+final class PushDuplicatesTest extends TestCase
 {
     /** @var array<int, array{users: array<int>, title: string, body: string}> */
     private array $sent = [];
@@ -40,7 +40,7 @@ class PushDuplicatesTest extends TestCase
             ->setConstructorArgs([$this->createMock(Client::class), $relay])
             ->onlyMethods(['send'])
             ->getMock();
-        $this->push->method('send')->willReturnCallback(function (array $users, string $title, string $body) {
+        $this->push->method('send')->willReturnCallback(function (array $users, string $title, string $body): void {
             $this->sent[] = ['users' => $users, 'title' => $title, 'body' => $body];
         });
     }

@@ -15,7 +15,7 @@ use Unit\TestCase;
  * flight at the same time all survive, and states saved before (the serialized submenuToggle
  * blob) still apply.
  */
-class UiStateTest extends TestCase
+final class UiStateTest extends TestCase
 {
     private Connection $db;
 
@@ -24,7 +24,7 @@ class UiStateTest extends TestCase
         parent::setUp();
 
         $this->db = new SQLiteConnection(new PDO('sqlite::memory:'));
-        $this->db->getSchemaBuilder()->create('zp_settings', function ($table) {
+        $this->db->getSchemaBuilder()->create('zp_settings', function ($table): void {
             $table->string('key', 175)->primary();
             $table->text('value')->nullable();
         });

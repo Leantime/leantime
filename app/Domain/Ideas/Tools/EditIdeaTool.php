@@ -26,7 +26,7 @@ class EditIdeaTool extends Tool
     private const FIELDS = ['title' => 'description', 'details' => 'data', 'stage' => 'box', 'tags' => 'tags'];
 
     public function __construct(
-        private Ideas $ideasService,
+        private readonly Ideas $ideasService,
     ) {}
 
     /**
@@ -43,7 +43,7 @@ class EditIdeaTool extends Tool
             'details' => $schema->string()
                 ->description('New details (replaces the old ones).'),
             'stage' => $schema->string()
-                ->description('Move to this board column: idea, research, prototype, validation, implemented or deferred.'),
+                ->description('Move to this board column: the name the board shows (getIdeas lists them) or its key: idea, research, prototype, validation, implemented or deferred. A key is matched first.'),
             'tags' => $schema->string()
                 ->description('Tags, separated by commas (replaces the old ones).'),
         ];

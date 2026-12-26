@@ -20,6 +20,7 @@ use Leantime\Core\Auth\OAuth\OAuthTokenStore;
 use Leantime\Core\Auth\OAuth\ProtectedResources;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Http\IncomingRequest;
+use Leantime\Domain\Oauth\Events\OAuthRedirectPrefixesFilter;
 use Psr\Http\Message\ResponseInterface;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -56,10 +57,10 @@ class OAuthServer
     ];
 
     public function __construct(
-        private AuthorizationServer $authorizationServer,
-        private ClientRepository $clients,
-        private Environment $config,
-        private OAuthTokenStore $tokenStore,
+        private readonly AuthorizationServer $authorizationServer,
+        private readonly ClientRepository $clients,
+        private readonly Environment $config,
+        private readonly OAuthTokenStore $tokenStore,
         private CacheRepository $cache,
     ) {}
 
@@ -185,7 +186,8 @@ class OAuthServer
 
     /**
      * Whether a client may register this redirect URL:
-     *  - https URLs under an allowed prefix (Claude, ChatGPT, plus LEAN_OAUTH_REDIRECT_DOMAINS),
+     *  - https URLs under an allowed prefix (Claude, ChatGPT, LEAN_OAUTH_REDIRECT_DOMAINS, plus prefixes
+     *    plugins add through {@see OAuthRedirectPrefixesFilter}),
      *  - http loopback URLs on any port (Claude Code, MCP Inspector and other local clients),
      *  - custom app schemes listed in LEAN_OAUTH_CUSTOM_SCHEMES (e.g. cursor://).
      * Never URLs with credentials or a fragment.
@@ -208,6 +210,10 @@ class OAuthServer
         }
 
         if ($scheme === 'https') {
+            if ($this->hasDotSegment($parts['path'] ?? '')) {
+                return false;
+            }
+
             foreach ($this->allowedRedirectPrefixes() as $allowedPrefix) {
                 if (str_starts_with(strtolower($redirectUri), $allowedPrefix)) {
                     return true;
@@ -221,18 +227,84 @@ class OAuthServer
     }
 
     /**
+     * Whether a URL path has a "." or ".." segment, also when written as %2e or with a backslash as the
+     * separator. Browsers resolve these, so https://host/allowed/../other would leave the allowed
+     * path even though it starts with the allowed prefix.
+     */
+    private function hasDotSegment(string $path): bool
+    {
+        $normalizedPath = str_ireplace('%2e', '.', str_replace('\\', '/', $path));
+
+        foreach (explode('/', $normalizedPath) as $segment) {
+            if ($segment === '.' || $segment === '..') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Allowed https redirect prefixes, each ending in "/" so https://claude.ai.evil.com never matches.
      *
      * @return array<int, string>
      */
     private function allowedRedirectPrefixes(): array
     {
-        $configuredPrefixes = array_map('trim', explode(',', (string) $this->config->get('oauthRedirectDomains', '')));
+        $configuredPrefixes = array_map(trim(...), explode(',', (string) $this->config->get('oauthRedirectDomains', '')));
 
         return array_values(array_unique(array_map(
             fn (string $prefix): string => rtrim(strtolower($prefix), '/').'/',
-            array_filter(array_merge(self::DEFAULT_REDIRECT_PREFIXES, $configuredPrefixes), fn (string $prefix): bool => str_starts_with(strtolower($prefix), 'https://'))
+            array_filter(
+                array_merge(self::DEFAULT_REDIRECT_PREFIXES, $configuredPrefixes, $this->pluginRedirectPrefixes()),
+                fn (string $prefix): bool => str_starts_with(strtolower($prefix), 'https://')
+            )
         )));
+    }
+
+    /**
+     * Redirect prefixes added by plugins through {@see OAuthRedirectPrefixesFilter}. Only https URLs
+     * with a plain host and no user info, query or fragment are kept. Others are ignored and logged
+     * by count only, so a value that holds a secret never reaches the log.
+     *
+     * @return array<int, string>
+     */
+    private function pluginRedirectPrefixes(): array
+    {
+        $prefixes = [];
+        $ignored = 0;
+
+        foreach (OAuthRedirectPrefixesFilter::collect() as $prefix) {
+            if (is_string($prefix) && $this->isValidPluginRedirectPrefix(trim($prefix))) {
+                $prefixes[] = trim($prefix);
+
+                continue;
+            }
+
+            $ignored++;
+        }
+
+        if ($ignored > 0) {
+            Log::warning('OAuth: ignored '.$ignored.' redirect prefix(es) added by a plugin. Each must be an https URL with a host and no user info, query or fragment.');
+        }
+
+        return $prefixes;
+    }
+
+    private function isValidPluginRedirectPrefix(string $prefix): bool
+    {
+        if ($prefix === '' || preg_match('/[\s\x00-\x1F\x7F\\\\]/', $prefix)) {
+            return false;
+        }
+
+        $parts = parse_url($prefix);
+
+        return $parts !== false
+            && strtolower($parts['scheme'] ?? '') === 'https'
+            && isset($parts['host']) && preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i', $parts['host'])
+            && ! str_contains($parts['host'], '..')
+            && ! isset($parts['user']) && ! isset($parts['pass'])
+            && ! isset($parts['query']) && ! isset($parts['fragment']);
     }
 
     /**

@@ -34,7 +34,7 @@ class WikiApplier implements Applier
     /** Resolved on first use so a stubbed DbCore in unit tests doesn't fault. */
     private ?ConnectionInterface $db = null;
 
-    public function __construct(private DbCore $dbCore) {}
+    public function __construct(private readonly DbCore $dbCore) {}
 
     public function supports(string $appliesTo): bool
     {

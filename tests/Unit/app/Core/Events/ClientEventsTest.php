@@ -14,7 +14,7 @@ use Unit\TestCase;
  * Domain events that implement EmitsClientEvent put their client event names on the
  * HX-Trigger header of htmx responses — and only of htmx responses.
  */
-class ClientEventsTest extends TestCase
+final class ClientEventsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -31,7 +31,7 @@ class ClientEventsTest extends TestCase
         $this->emitted = [];
 
         $template = $this->make(Template::class, [
-            'emit' => function (...$events) {
+            'emit' => function (...$events): void {
                 array_push($this->emitted, ...$events);
             },
         ]);

@@ -28,7 +28,7 @@ use Unit\TestCase;
  * Editing a child ticket through the general update paths tells its parent's subtask list
  * (SubtasksUpdated → lt:tickets:subtask.updated#{parentId}). Reparenting tells both parents (#3951).
  */
-class SubtaskParentEventsTest extends TestCase
+final class SubtaskParentEventsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -71,7 +71,7 @@ class SubtaskParentEventsTest extends TestCase
         }
 
         $this->notifiedParents = [];
-        EventDispatcher::add_event_listener(SubtasksUpdated::class, function (SubtasksUpdated $event) {
+        EventDispatcher::add_event_listener(SubtasksUpdated::class, function (SubtasksUpdated $event): void {
             $this->notifiedParents[] = $event->parentTicketId;
         });
     }

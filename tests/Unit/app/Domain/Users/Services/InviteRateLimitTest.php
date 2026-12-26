@@ -22,7 +22,7 @@ use Unit\TestCase;
  * createUserInvite() must short-circuit and never reach the DB insert — proving the limiter is
  * the real backstop for every entry point (web, JSON-RPC, resend all funnel through here).
  */
-class InviteRateLimitTest extends TestCase
+final class InviteRateLimitTest extends TestCase
 {
     private const INVITER_ID = 4242;
 

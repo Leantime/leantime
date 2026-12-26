@@ -13,7 +13,7 @@ use Unit\TestCase;
  * providers (one is new) and syncs. The sync grants new permissions only; it does not reseed the
  * built-in roles, which would bring back permissions an administrator removed.
  */
-class UpdateSql30533Test extends TestCase
+final class UpdateSql30533Test extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

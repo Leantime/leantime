@@ -12,7 +12,7 @@ use Leantime\Core\Auth\Permissions\Permission;
  * role capabilities (readonly view-only; commenter comment/upload; editor content CRUD;
  * manager moderation + all project perms; admin everything-but-company-settings; owner all).
  */
-class DefaultRolePermissionsTest extends \Unit\TestCase
+final class DefaultRolePermissionsTest extends \Unit\TestCase
 {
     /** @return array<int, Permission> */
     private function catalog(): array
@@ -285,7 +285,6 @@ class DefaultRolePermissionsTest extends \Unit\TestCase
     public function test_keys_rule_still_honors_exclude(): void
     {
         $matches = new \ReflectionMethod(DefaultRolePermissions::class, 'matches');
-        $matches->setAccessible(true);
 
         $rule = [
             'scope' => 'global',

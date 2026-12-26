@@ -11,10 +11,8 @@ use Leantime\Core\Modules\ProjectModules;
  * Per-project module switches: defaults, stored overrides, and the two questions the gates ask
  * (may this permission be granted here, is this route switched off here).
  */
-class ProjectModulesTest extends \Unit\TestCase
+final class ProjectModulesTest extends \Unit\TestCase
 {
-    private ModuleRegistry $registry;
-
     /** In-memory stand-in for the zp_projects.metadata column. */
     private StoresProjectModules $store;
 
@@ -24,13 +22,13 @@ class ProjectModulesTest extends \Unit\TestCase
     {
         parent::setUp();
 
-        $this->registry = new ModuleRegistry;
-        $this->registry->register(new Module(id: 'wiki', title: 'Docs', routes: ['wiki'], permissionDomain: 'wiki'));
-        $this->registry->register(new Module(id: 'files', title: 'Files', routes: ['files.browse']));
-        $this->registry->register(new Module(id: 'Whiteboardscanvas', title: 'Whiteboards', routes: ['Whiteboardscanvas'], source: 'Whiteboardscanvas'));
-        $this->registry->register(new Module(id: 'beta', title: 'Beta', enabledByDefault: false, routes: ['beta']));
-        $this->registry->register(new Module(id: 'boards', title: 'Boards', routes: ['boards', 'api.boards']));
-        $this->registry->register(new Module(id: 'library', title: 'Library', routes: ['library.showAll']));
+        $registry = new ModuleRegistry;
+        $registry->register(new Module(id: 'wiki', title: 'Docs', routes: ['wiki'], permissionDomain: 'wiki'));
+        $registry->register(new Module(id: 'files', title: 'Files', routes: ['files.browse']));
+        $registry->register(new Module(id: 'Whiteboardscanvas', title: 'Whiteboards', routes: ['Whiteboardscanvas'], source: 'Whiteboardscanvas'));
+        $registry->register(new Module(id: 'beta', title: 'Beta', enabledByDefault: false, routes: ['beta']));
+        $registry->register(new Module(id: 'boards', title: 'Boards', routes: ['boards', 'api.boards']));
+        $registry->register(new Module(id: 'library', title: 'Library', routes: ['library.showAll']));
 
         $this->store = new class implements StoresProjectModules
         {
@@ -75,7 +73,7 @@ class ProjectModulesTest extends \Unit\TestCase
             }
         };
 
-        $this->projectModules = new ProjectModules($this->registry, $this->store);
+        $this->projectModules = new ProjectModules($registry, $this->store);
     }
 
     public function test_switched_off_project_ids_come_from_one_read_and_refresh_after_a_save(): void

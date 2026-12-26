@@ -17,13 +17,13 @@ use Unit\TestCase;
  * createBlueprint, addBlueprintItems, editBlueprintItem and deleteBlueprintItem: what the assistant
  * is told, that refusals come back as errors, and that nothing is deleted without a confirm.
  */
-class BlueprintWriteToolsTest extends TestCase
+final class BlueprintWriteToolsTest extends TestCase
 {
     use Stub;
 
     private function mustNotRun(): \Closure
     {
-        return function () {
+        return function (): void {
             throw new \RuntimeException('must not be called');
         };
     }

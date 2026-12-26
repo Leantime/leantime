@@ -25,8 +25,8 @@
             <x-global::layout.content-box class="tw-z-20">
 
                 @canany(['projects.edit', 'projects.delete'])
-                    <x-global::actions.dropdown variant="panel" menu-as="ul" class="pull-right dropdownWrapper">
-                        <x-slot:trigger class="btn round-button" data-tippy-content="{{ __('label.edit_project') }}" href="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}"><i class="fa fa-ellipsis"></i></x-slot:trigger>
+                    <x-global::actions.dropdown variant="panel" menu-as="ul" class="pull-right dropdownWrapper" :ariaLabel="__('label.edit_project')">
+                        <x-slot:trigger class="btn round-button" data-tippy-content="{{ __('label.edit_project') }}" href="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}"><i class="fa fa-ellipsis" aria-hidden="true"></i></x-slot:trigger>
                             @can('projects.edit')
                             <li class="dropdown-item">
                                 <a
@@ -48,33 +48,32 @@
                     </x-global::actions.dropdown>
                 @endcanany
 
-                <x-global::actions.dropdown variant="panel" menu-class="padding-md" keep-open class="pull-right dropdownWrapper tw-mr-[5px]">
-                    <x-slot:trigger class="btn round-button" data-tippy-content="{{ __('label.copy_url_tooltip') }}" href="{{ BASE_URL }}/projects/changeCurrentProject/{{ $project['id'] }}"><i class="fa fa-link"></i></x-slot:trigger>
+                <x-global::actions.dropdown variant="panel" menu-class="padding-md" keep-open class="pull-right dropdownWrapper tw-mr-[5px]" :ariaLabel="__('label.copy_url_tooltip')">
+                    <x-slot:trigger class="btn round-button" data-tippy-content="{{ __('label.copy_url_tooltip') }}" href="{{ BASE_URL }}/projects/changeCurrentProject/{{ $project['id'] }}"><i class="fa fa-link" aria-hidden="true"></i></x-slot:trigger>
                     <x-global::forms.text-input id="projectUrl" value="{{ BASE_URL }}/projects/changeCurrentProject/{{ $project['id'] }}" />
                     <x-global::forms.button contentRole="primary" onclick="leantime.snippets.copyUrl('projectUrl')">{{ __('links.copy_url') }}</x-global::forms.button>
                 </x-global::actions.dropdown>
 
-                <a
-                    href="javascript:void(0);"
-                    id="favoriteProject"
-                    class="btn pull-right margin-right {{ $isFavorite ? 'isFavorite' : ''}} tw-mr-[5px] round-button"
-                    data-tippy-content="{{ __('label.favorite_tooltip') }}"
-                ><i class="{{ $isFavorite ? 'fa-solid' : 'fa-regular' }} fa-star"></i></a>
+                <x-global::forms.button tag="a" link="javascript:void(0);" id="favoriteProject"
+                    :icon="($isFavorite ? 'fa-solid' : 'fa-regular') . ' fa-star'" :ariaLabel="__('label.favorite_tooltip')"
+                    class="pull-right margin-right tw-mr-[5px] {{ $isFavorite ? 'isFavorite' : '' }}" />
 
 
 
                 <h3>{{ session("currentProjectClient") }}</h3>
 
-                <h1 class="articleHeadline">{{ $currentProjectName }}</h1>
+                <h2 class="articleHeadline">{{ $currentProjectName }}</h2>
 
                 <br/>
 
+                @if ($progressSteps !== null)
                 @include('projects::partials.checklist', [
                     'progressSteps' => $progressSteps,
                     'percentDone' => $percentDone
                 ])
 
                 <br/><br/>
+                @endif
 
                     <strong>{{ __('label.background') }}</strong><br/>
                 <div class="readMoreBox">
@@ -233,12 +232,7 @@
 
                                 <div class="commentReply">
                                     <textarea rows="5" cols="50" class="tiptapSimple tw-w-full" name="text"></textarea>
-                                    <input
-                                        type="submit"
-                                        value="{{ __('buttons.save') }}"
-                                        name="comment"
-                                        class="btn btn-primary btn-success tw-ml-0"
-                                    />
+                                    <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="comment" class="tw-ml-0" />
                                     <x-global::forms.button
                                         tag="a"
                                         link="javascript:void(0);"

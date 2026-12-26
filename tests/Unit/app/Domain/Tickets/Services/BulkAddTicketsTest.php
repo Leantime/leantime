@@ -11,7 +11,7 @@ use Unit\TestCase;
  * Tickets::bulkAddTickets() adds several to-dos with one summary for the team, for every
  * caller: the MCP tool, JSON-RPC and anything in-process.
  */
-class BulkAddTicketsTest extends TestCase
+final class BulkAddTicketsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -121,7 +121,7 @@ class BulkAddTicketsTest extends TestCase
     public function test_a_failed_to_do_is_logged_without_its_text(): void
     {
         $logged = [];
-        \Illuminate\Support\Facades\Log::shouldReceive('error')->andReturnUsing(function ($message) use (&$logged) {
+        \Illuminate\Support\Facades\Log::shouldReceive('error')->andReturnUsing(function ($message) use (&$logged): void {
             $logged[] = (string) $message;
         });
         $tickets = $this->make(Tickets::class, [

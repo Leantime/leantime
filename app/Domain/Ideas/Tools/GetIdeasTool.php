@@ -22,7 +22,7 @@ use Leantime\Domain\Ideas\Services\Ideas;
 class GetIdeasTool extends Tool
 {
     public function __construct(
-        private Ideas $ideasService,
+        private readonly Ideas $ideasService,
     ) {}
 
     /**
@@ -50,7 +50,8 @@ class GetIdeasTool extends Tool
     public function description(): string
     {
         return 'Lists the ideas on an idea board: id, title, stage, details, tags and milestone. '
-            .'The stage is the board column: idea, research, prototype, validation, implemented or deferred (a project can rename the columns).';
+            .'The stage is the board column, as the board names it, with its key in brackets, for example In Review (validation). '
+            .'A project can rename the columns; the keys stay idea, research, prototype, validation, implemented and deferred.';
     }
 
     /**
@@ -67,11 +68,24 @@ class GetIdeasTool extends Tool
         return Response::text("## Ideas\n".implode('', array_map(fn (array $idea) => Str::toMarkdown([
             'id' => (int) $idea['id'],
             'title' => Str::sanitizeForLLM((string) ($idea['description'] ?? ''), true),
-            'stage' => (string) (($idea['box'] ?? '') === '0' ? 'idea' : ($idea['box'] ?? '')),
+            'stage' => $this->stage($idea),
             'details' => PeopleText::wrap($idea['data'] ?? ''),
             'tags' => (string) ($idea['tags'] ?? ''),
             'milestone' => (string) ($idea['milestoneHeadline'] ?? ''),
             'comments' => (int) ($idea['commentCount'] ?? 0),
         ])."\n\n", $ideas)));
+    }
+
+    /**
+     * The column as the board names it, with its key: "In Review (validation)".
+     *
+     * @param  array<string, mixed>  $idea
+     */
+    private function stage(array $idea): string
+    {
+        $key = (string) ($idea['stage'] ?? '');
+        $name = Str::sanitizeForLLM((string) ($idea['stageName'] ?? ''), true);
+
+        return $name === '' ? $key : $name.' ('.$key.')';
     }
 }

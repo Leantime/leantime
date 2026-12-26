@@ -25,6 +25,38 @@ Create a `values.yaml` file to override the default configurations. For convenie
 helm install leantime -f values.yaml ./leantime/helm
 ```
 
+# What is kept when a pod is replaced
+Everything in the database, and these folders, each on a volume of its own:
+
+| Folder | What is in it |
+|--------|---------------|
+| `userfiles` | Files people upload |
+| `public/userfiles` | Public files, such as the logo |
+| `app/Plugins` | Plugins installed in Leantime |
+
+Not kept: Leantime's log files (`storage/logs`), and who is signed in. People sign in again after the pod is replaced.
+
+Leantime runs as user 1000. If your storage gives it volumes that only root can write to, uploads and installing plugins fail. Set `podSecurityContext.fsGroup` to `1000` then.
+
+# Upgrading from chart 0.1.0
+Chart 0.1.0 had no volume for `app/Plugins`: plugins were gone each time the pod was replaced, also during an upgrade. Version 0.2.0 adds the volume, and `helm upgrade` creates it. Leantime's data about your plugins (which ones, their settings) is in the database and stays.
+
+If plugins are installed now, copy their files out before the upgrade and back after it:
+```bash
+POD=$(kubectl get pod -l app.kubernetes.io/name=leantime,app.kubernetes.io/instance=leantime -o jsonpath='{.items[0].metadata.name}')
+kubectl cp "$POD":/var/www/html/app/Plugins ./leantime-plugins
+
+helm upgrade leantime -f values.yaml ./leantime/helm --wait
+kubectl wait --for=delete pod/"$POD" --timeout=120s
+
+POD=$(kubectl get pod -l app.kubernetes.io/name=leantime,app.kubernetes.io/instance=leantime -o jsonpath='{.items[0].metadata.name}')
+kubectl cp ./leantime-plugins/. "$POD":/var/www/html/app/Plugins
+kubectl exec "$POD" -- php bin/leantime cache:clearAll
+```
+Plugins that are part of your own image keep working without this: they are copied to the volume when the pod starts.
+
+To upgrade without the volume, set `persistence.plugins.enabled` to `false`. Switching it off later, or rolling back to chart 0.1.0, deletes the volume with the plugins on it.
+
 # Configuring
 
 | Key | Type | Default | Description |
@@ -50,6 +82,7 @@ helm install leantime -f values.yaml ./leantime/helm
 | app.ldap.port | int | `389` | Sets LDAP port |
 | app.ldap.type | string | `""` | Select the correct directory type. Currently Supported: OL - OpenLdap, AD - Active Directory |
 | app.ldap.userDomain | string | `""` | Domain after ldap, example @example.com |
+| app.pluginsReadOnly | bool | `false` | Set to true when several installs share one app/Plugins folder: plugins can then be turned on and off, but not installed, updated or deleted (LEAN_PLUGINS_READ_ONLY) |
 | app.s3.bucket | string | `""` | S3 bucket |
 | app.s3.enabled | bool | `false` | Set to true if you want to use S3 instead of local files |
 | app.s3.endpoint | string | `""` | S3 endpoint |
@@ -90,6 +123,8 @@ helm install leantime -f values.yaml ./leantime/helm
 | nameOverride | string | `""` | Overrides the name of the chart |
 | nodeSelector | object | `{}` |  |
 | persistence.enabled | bool | `true` | Enables or disables the persistence |
+| persistence.plugins.enabled | bool | `true` | Keeps the plugins installed in Leantime (app/Plugins) on a volume. Without it they are gone when the pod is replaced |
+| persistence.plugins.size | string | `"1Gi"` | Sets the size of the PV for the plugins |
 | persistence.size | string | `"5Gi"` | Sets the size of the PVs for Leantime's public and private userfiles |
 | persistence.storageClass | string | `"standard"` | Sets the storage class for Leantime's volumes |
 | podAnnotations | object | `{}` |  |

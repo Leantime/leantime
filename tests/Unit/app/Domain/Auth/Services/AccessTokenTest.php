@@ -16,7 +16,7 @@ use Unit\TestCase;
  * the `users.edit` grant (admin+ by default), not the admin rank, and only for accounts whose
  * role the caller could assign (RoleCeiling).
  */
-class AccessTokenTest extends TestCase
+final class AccessTokenTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -59,7 +59,6 @@ class AccessTokenTest extends TestCase
         // The constructor resolves AuthUser (DB-backed); these methods only need the repository.
         $accessToken = (new \ReflectionClass(AccessToken::class))->newInstanceWithoutConstructor();
         $tokenRepo = new \ReflectionProperty(AccessToken::class, 'tokenRepo');
-        $tokenRepo->setAccessible(true);
         $tokenRepo->setValue($accessToken, $repo);
 
         return $accessToken;

@@ -16,7 +16,7 @@ use Unit\TestCase;
  * count by `.widgettitle .count` and the status colour comes from `title-border-{class}`, so those
  * classes are pinned here.
  */
-class BoardColumnHeaderTest extends TestCase
+final class BoardColumnHeaderTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string
@@ -73,7 +73,7 @@ class BoardColumnHeaderTest extends TestCase
         $this->assertStringContainsString('data-lt-column="3"', $html);
         // The toggle, by what it is and does, not by its attribute order.
         $toggle = $this->element($html, 'lt-column-focus');
-        $this->assertNotNull($toggle, 'the title is wrapped in the toggle');
+        $this->assertInstanceOf(\DOMElement::class, $toggle, 'the title is wrapped in the toggle');
         $this->assertSame('button', $toggle->getAttribute('role'));
         $this->assertSame('0', $toggle->getAttribute('tabindex'));
         $this->assertSame('false', $toggle->getAttribute('aria-pressed'));

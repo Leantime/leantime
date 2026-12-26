@@ -43,21 +43,21 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Reports extends BaseService
 {
-    private AppSettingCore $appSettings;
+    private readonly AppSettingCore $appSettings;
 
-    private EnvironmentCore $config;
+    private readonly EnvironmentCore $config;
 
-    private ProjectRepository $projectRepository;
+    private readonly ProjectRepository $projectRepository;
 
-    private SprintRepository $sprintRepository;
+    private readonly SprintRepository $sprintRepository;
 
-    private ReportRepository $reportRepository;
+    private readonly ReportRepository $reportRepository;
 
-    private SettingsService $settings;
+    private readonly SettingsService $settings;
 
     private TicketRepository $ticketRepository;
 
-    private SprintService $sprintService;
+    private readonly SprintService $sprintService;
 
     public function __construct(
         AppSettingCore $appSettings,
@@ -211,6 +211,8 @@ class Reports extends BaseService
      * pass null to make PermissionEnforcer::resolveProjectId() fall back to the session project
      * (its isset() check treats explicit null as absent), which would dodge the per-target gate.
      *
+     * Its tickets field is always null: the counted to-dos aren't stored per day.
+     *
      * @api
      */
     #[RequiresPermission(ReportsPermissions::VIEW, projectIdParam: 'projectId')]
@@ -255,8 +257,11 @@ class Reports extends BaseService
      * Not @api: system-level data source for sendAnonymousTelemetry() only. Exposing it over
      * JSON-RPC let any authenticated user read instance-wide aggregates (user/project/feature
      * counts) — reconnaissance, not a user capability.
+     *
+     * @param  string  $companyId  The instance's anonymous company id.
      */
     public function getAnonymousTelemetry(
+        string $companyId,
         IdeaRepository $ideaRepository,
         UserRepository $userRepository,
         ClientRepository $clientRepository,
@@ -265,9 +270,6 @@ class Reports extends BaseService
         BlueprintsRepository $blueprintsRepo,
         PluginRepository $pluginRepository
     ): array {
-
-        // Get anonymous company guid
-        $companyId = $this->settings->getCompanyId();
 
         self::dispatch_event('beforeTelemetrySend', ['companyId' => $companyId]);
 
@@ -374,6 +376,7 @@ class Reports extends BaseService
 
     /**
      * Sends the daily anonymous telemetry ping (throttled to once a day, opt-out respected).
+     * Nothing is sent while the company id can't be read; the next run tries again.
      *
      * Not @api: a system task invoked by the scheduler (register.php cron, no session user) and
      * the dashboard's lazy trigger — never a user-invokable RPC method (it makes an outbound
@@ -394,11 +397,16 @@ class Reports extends BaseService
             return false;
         }
 
-        $telemetry = app()->call([$this, 'getAnonymousTelemetry']);
+        $companyId = $this->settings->getCompanyId();
+        if ($companyId === null) {
+            return false;
+        }
+
+        $telemetry = app()->call([$this, 'getAnonymousTelemetry'], ['companyId' => $companyId]);
         $telemetry['date'] = $today;
 
         try {
-            return $this->postTelemetry($telemetry)->then(function () use ($today) {
+            return $this->postTelemetry($telemetry)->then(function () use ($today): void {
                 $this->settings->saveSetting('companysettings.telemetry.lastUpdate', $today);
             });
         } catch (\Exception $e) {
@@ -434,6 +442,7 @@ class Reports extends BaseService
      *
      * Sends a single opt-out notice (company id, version, optOut flag — no usage data) so the
      * instance can be marked as opted out instead of looking abandoned, then stores the opt-out.
+     * Without a readable company id there is nothing to mark, so no notice is sent.
      *
      * Not @api: an instance-wide settings MUTATION. It is invoked internally by the admin-gated
      * company-settings save (Setting::saveCompanySettings) — over JSON-RPC it previously let ANY
@@ -448,9 +457,14 @@ class Reports extends BaseService
             return;
         }
 
+        $companyId = $this->settings->getCompanyId();
+        if ($companyId === null) {
+            return;
+        }
+
         $optOutNotice = [
             'date' => CarbonImmutable::now('UTC')->format('Y-m-d'),
-            'companyId' => $this->settings->getCompanyId(),
+            'companyId' => $companyId,
             'env' => 'oss',
             'version' => $this->appSettings->appVersion,
             'optOut' => true,
@@ -515,7 +529,7 @@ class Reports extends BaseService
 
         try {
             $enabledPlugins = $pluginRepository->getAllPlugins(true);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             $enabledPlugins = [];
         }
 
@@ -527,7 +541,7 @@ class Reports extends BaseService
             }
         }
 
-        $systemPlugins = array_filter(array_map('trim', explode(',', (string) ($this->config->plugins ?? ''))));
+        $systemPlugins = array_filter(array_map(trim(...), explode(',', (string) ($this->config->plugins ?? ''))));
         foreach ($systemPlugins as $systemPlugin) {
             $folderPlugins[] = strtolower($systemPlugin);
         }
@@ -603,7 +617,7 @@ class Reports extends BaseService
             if (is_file('/.dockerenv')) {
                 return true;
             }
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             // Silently fail if file access is restricted
         }
 
@@ -615,7 +629,7 @@ class Reports extends BaseService
         // Method 3: Check cgroup info (works on Linux hosts)
         try {
             return strpos(file_get_contents('/proc/1/cgroup'), 'docker') !== false;
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return false; // Return false if all detection methods fail
         }
     }

@@ -7,7 +7,7 @@ use Leantime\Core\Bootstrap\LoadConfig;
 use Leantime\Core\Bootstrap\SetRequestForConsole;
 use Leantime\Core\Configuration\Environment;
 
-class ApplicationUrlTest extends \Unit\TestCase
+final class ApplicationUrlTest extends \Unit\TestCase
 {
     protected $app;
 

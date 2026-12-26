@@ -4,6 +4,7 @@ namespace Leantime\Domain\Connector\Services;
 
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Language;
+use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Tickets\Services\Tickets;
@@ -27,6 +28,7 @@ class ReviewFixes
         'notification.import_row_person_ambiguous' => 'person',
         'notification.import_row_assignee_not_on_team' => 'person',
         'notification.import_row_unknown_project' => 'project',
+        'notification.import_row_project_is_container' => 'project',
         'notification.import_row_project_empty' => 'project',
         'notification.import_row_invalid_priority' => 'priority',
         'notification.import_row_invalid_type' => 'type',
@@ -56,13 +58,22 @@ class ReviewFixes
     /** Entities whose empty Assigned To and Due Date cells can be filled in for all rows. */
     private const FILLABLE_ENTITIES = ['tickets', 'milestones'];
 
+    /** The language key of the usual status of each kind, as the to-dos show it. */
+    private const STATUS_KIND_NAMES = ['new' => 'status.new', 'inprogress' => 'status.in_progress', 'done' => 'status.done'];
+
     /** @var array<string, array<string, string>> Options per kind: value to save => label. */
     private array $options = [];
 
+    /** @var array<int, array<string, true>> Email addresses of the people each project's to-dos can be assigned to. */
+    private array $assignable = [];
+
+    /** @var array<string, true>|null The people whose role sees all projects (see seeingAllProjects()). */
+    private ?array $seeingAllProjects = null;
+
     public function __construct(
-        private Users $userService,
+        private readonly Users $userService,
         private Projects $projectService,
-        private Tickets $ticketService,
+        private readonly Tickets $ticketService,
         private Language $language,
         private ?PermissionService $permissions = null,
     ) {}
@@ -255,11 +266,17 @@ class ReviewFixes
      * @param  array<string, array<string, array<string, array<int, int>>>>  $fixable  From Connector::reviewProblems().
      * @param  array<string, array{column: string, from: string, to: string, skipped?: bool}>  $applied  Choices already made.
      * @param  array<string, array<string, mixed>>  $leantimeFields  The entity's fields (names).
-     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string, fieldName: string, problem?: string}>, applied: array<int, array{key: string, column: string, from: string, to: string, skipped: bool, kind: string, optional: bool, label: string, fieldName: string, toLabel: string, replaced: bool, options?: array<string, string>}>}
+     * @param  array<int|string, array<string, mixed>>  $reviewedValues  The rows as the review read them (Connector::reviewedValues()), keyed like $rawValues: their projects say whose team a person question offers.
+     * @return array{open: array<int, array{key: string, column: string, from: string, label: string, rows: int, milestones: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string, fieldName: string, problem?: string, teamOnly?: bool}>, applied: array<int, array{key: string, column: string, from: string, to: string, skipped: bool, kind: string, optional: bool, label: string, fieldName: string, toLabel: string, replaced: bool, options?: array<string, string>}>}
      */
-    public function choices(string $entity, array $fields, array $rawValues, array $fixable, array $applied, array $leantimeFields): array
+    public function choices(string $entity, array $fields, array $rawValues, array $fixable, array $applied, array $leantimeFields, array $reviewedValues = []): array
     {
         $open = [];
+        // Each row's project: a person question offers the team of its rows' projects.
+        $projectOfRow = [];
+        foreach ($rawValues as $index => $row) {
+            $projectOfRow[(int) ($row[Connector::ROW_KEY] ?? ((int) $index + 2))] = (int) ($reviewedValues[$index]['projectId'] ?? $reviewedValues[$index][Connector::STORED_PROJECT] ?? 0);
+        }
         $fieldOf = [];
         foreach ($fields as $match) {
             $fieldOf[(string) $match['sourceField']] = (string) $match['leantimeField'];
@@ -294,6 +311,10 @@ class ReviewFixes
                             $open[$key]['options'] += $this->newStatusOptions($from);
                         }
                         $open[$key]['rows']++;
+                        // A row that becomes a milestone (a board's list, an epic) is counted as one.
+                        if (($rawByRow[$rowNumber][Connector::ROW_KIND] ?? '') === 'milestone') {
+                            $open[$key]['milestones']++;
+                        }
                     }
                 }
             }
@@ -317,6 +338,26 @@ class ReviewFixes
             }
         }
 
+        // People: the team of the rows' projects first, then the others, whom the import adds
+        // to the team, only for someone who may; for anyone else, only the team. The projects
+        // are those of every row the answer changes (apply() changes each cell with the file's
+        // value, not only the flagged ones), so the answer fits all of them.
+        $idColumn = (string) array_search('id', $fieldOf, true);
+        $projectsOf = [];
+        foreach ($open as $key => $choice) {
+            if ($choice['kind'] === 'person') {
+                foreach ($rawValues as $index => $row) {
+                    if (! array_key_exists($choice['column'], $row) || trim((string) $row[$choice['column']]) !== $choice['from']
+                        || ($choice['from'] === '' && $idColumn !== '' && trim((string) ($row[$idColumn] ?? '')) !== '')) {
+                        continue;
+                    }
+                    $projectsOf[$key][$projectOfRow[(int) ($row[Connector::ROW_KEY] ?? ((int) $index + 2))] ?? 0] = true;
+                }
+                [$open[$key]['options'], $leftOut] = $this->personOptions(array_keys($projectsOf[$key] ?? []), $choice['from']);
+                $open[$key]['teamOnly'] = $leftOut;
+            }
+        }
+
         $appliedList = [];
         foreach ($applied as $key => $fix) {
             $field = $fieldOf[$fix['column']] ?? '';
@@ -333,6 +374,7 @@ class ReviewFixes
             $toLabel = match (true) {
                 ! empty($fix['skipped']) => $this->language->__('label.import_fix_skipped'),
                 $fix['to'] === self::EMPTY => $this->language->__('label.import_fix_unassigned'),
+                str_starts_with($fix['to'], Connector::ADD_TO_TEAM) => $this->addToTeamLabel(substr($fix['to'], strlen(Connector::ADD_TO_TEAM))),
                 str_starts_with($fix['to'], Connector::NEW_PROJECT) => $this->createLabel(substr($fix['to'], strlen(Connector::NEW_PROJECT))),
                 Connector::newStatus($fix['to']) !== null => $this->newStatusOptions($fix['from'])[$fix['to']] ?? $fix['to'],
                 default => $this->options($kind)[$fix['to']] ?? $fix['to'],
@@ -442,7 +484,7 @@ class ReviewFixes
     /**
      * One choice to offer.
      *
-     * @return array{key: string, column: string, from: string, label: string, fieldName: string, rows: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string}
+     * @return array{key: string, column: string, from: string, label: string, fieldName: string, rows: int, milestones: int, kind: string, options: array<string, string>, skip: ?string, optional: bool, chosen: ?string}
      */
     private function choice(string $key, string $column, string $from, string $kind, int $rows, string $fieldName): array
     {
@@ -453,6 +495,8 @@ class ReviewFixes
             'label' => $this->label($from, $fieldName),
             'fieldName' => $fieldName,
             'rows' => $rows,
+            // Of those, the rows that become milestones.
+            'milestones' => 0,
             'kind' => $kind,
             'options' => $kind === 'date' ? [] : $this->options($kind),
             // What "Skip for now" saves; null when the value can't be skipped (a project).
@@ -461,6 +505,102 @@ class ReviewFixes
             // What was chosen before, when this choice replaces it.
             'chosen' => null,
         ];
+    }
+
+    /**
+     * The people a person question offers for rows in these projects: those who can be assigned
+     * to-dos in every one of them (as the review checks it, Projects::isUserAssignedToProject())
+     * first. The others follow as "Name (adds them to the project team)" (Connector::ADD_TO_TEAM)
+     * when the person importing may add people to teams; otherwise they're left out. The one
+     * the file names comes first among them. A project the import creates (below 0) gets
+     * everyone it assigns on its team, so rows only there offer everyone.
+     *
+     * @param  array<int, int>  $projectIds  The rows' projects (0: none yet).
+     * @param  string  $from  The file's value the question is about.
+     * @return array{0: array<string, string>, 1: bool} The options, and whether people were left out.
+     */
+    private function personOptions(array $projectIds, string $from): array
+    {
+        $everyone = $this->options('person');
+        $projectIds = array_values(array_filter(array_unique($projectIds), fn (int $id) => $id > 0));
+        if ($projectIds === []) {
+            return [$everyone, false];
+        }
+
+        $team = null;
+        foreach ($projectIds as $projectId) {
+            $assignable = $this->assignableTo($projectId);
+            $team = $team === null ? $assignable : array_intersect_key($team, $assignable);
+        }
+        $options = array_intersect_key($everyone, $team);
+        $others = array_diff_key($everyone, $team);
+        if ($others === []) {
+            return [$options, false];
+        }
+        // The same permission as Connector::canAddToTeams() and Projects::addUserToProject().
+        if (! $this->canEditProjects()) {
+            return [$options, true];
+        }
+
+        // The person the file names first: "Zed isn't on the team" is answered by adding Zed.
+        $named = array_filter($others, fn ($label, $username) => mb_strtolower((string) $username) === mb_strtolower(trim($from))
+            || ($from !== '' && Connector::normalisedName((string) $label) === Connector::normalisedName($from)), ARRAY_FILTER_USE_BOTH);
+        foreach ($named + $others as $username => $label) {
+            $options[Connector::ADD_TO_TEAM.$username] = $this->addToTeamLabel((string) $username, $label);
+        }
+
+        return [$options, false];
+    }
+
+    /**
+     * The email addresses of the people a project's to-dos can be assigned to, as
+     * Projects::isUserAssignedToProject() decides it: its team, everyone (or the client's
+     * people) when the project is open to them, and the roles that see all projects.
+     *
+     * @return array<string, true>
+     */
+    private function assignableTo(int $projectId): array
+    {
+        if (isset($this->assignable[$projectId])) {
+            return $this->assignable[$projectId];
+        }
+
+        $usernames = [];
+        foreach ($this->projectService->getUsersWithAccessToProject($projectId) as $user) {
+            $usernames[(string) ($user['username'] ?? '')] = true;
+        }
+        $usernames += $this->seeingAllProjects();
+        unset($usernames['']);
+
+        return $this->assignable[$projectId] = $usernames;
+    }
+
+    /**
+     * The email addresses of the people whose role sees all projects, read once per review with
+     * the people's list (options('person')): they can be assigned to-dos in every project.
+     *
+     * @return array<string, true>
+     */
+    private function seeingAllProjects(): array
+    {
+        if ($this->seeingAllProjects === null) {
+            // Read with the people's list, which loads everyone once.
+            $this->options('person');
+        }
+
+        return $this->seeingAllProjects ?? [];
+    }
+
+    /**
+     * The option that assigns someone the import first adds to the project team:
+     * "Zed Nobody (adds them to the project team)".
+     *
+     * @param  string  $username  Their email address.
+     * @param  string|null  $name  How they're shown; found by the address when not given.
+     */
+    private function addToTeamLabel(string $username, ?string $name = null): string
+    {
+        return sprintf($this->language->__('label.import_person_add_to_team'), $name ?? $this->options('person')[$username] ?? $username);
     }
 
     /**
@@ -543,8 +683,13 @@ class ReviewFixes
         $options = [];
         switch ($kind) {
             case 'person':
-                // The email address finds the person again when the rows are reviewed.
+                // The email address finds the person again when the rows are reviewed. The same
+                // list says whose role sees all projects (see seeingAllProjects()).
+                $this->seeingAllProjects = [];
                 foreach ((array) $this->userService->getAll(true) as $user) {
+                    if (! empty($user['username']) && Roles::seesAllProjects($user['role'] ?? null)) {
+                        $this->seeingAllProjects[(string) $user['username']] = true;
+                    }
                     if (! empty($user['username'])) {
                         $name = trim(($user['firstname'] ?? '').' '.($user['lastname'] ?? ''));
                         // Without a name, the email address, so no option is blank.
@@ -554,10 +699,11 @@ class ReviewFixes
                 asort($options, SORT_NATURAL | SORT_FLAG_CASE);
                 break;
             case 'project':
-                foreach ((array) $this->projectService->getAllProjects() as $project) {
+                // Strategies and programs don't hold to-dos or milestones (#4015).
+                foreach ($this->projectService->todoProjects($this->projectService->getAllProjects()) as $project) {
                     $options[(string) $project['name']] = (string) $project['name'];
                 }
-                uksort($options, 'strnatcasecmp');
+                uksort($options, strnatcasecmp(...));
                 break;
             case 'priority':
                 foreach ($this->ticketService->getPriorityLabels() as $number => $label) {
@@ -575,9 +721,10 @@ class ReviewFixes
                 }
                 break;
             case 'status':
-                // A kind of status: each row gets its own project's status of that kind.
-                foreach (['new', 'inprogress', 'done'] as $kind) {
-                    $options['kind:'.$kind] = $this->language->__('label.import_status_kind_'.$kind);
+                // A kind of status: each row gets its own project's usual status of that kind (see
+                // Connector::statusIdFor()), named as Leantime names those statuses.
+                foreach (self::STATUS_KIND_NAMES as $kind => $name) {
+                    $options['kind:'.$kind] = $this->language->__($name);
                 }
                 break;
         }

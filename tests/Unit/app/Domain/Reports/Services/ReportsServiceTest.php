@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Reports\Services;
 
 use Carbon\CarbonImmutable;
+use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Configuration\AppSettings as AppSettingCore;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
 use Leantime\Core\Support\CarbonMacros;
@@ -23,7 +24,7 @@ use Unit\TestCase;
  * security surface: the three by-projectId @api reads must stay gated against the REQUESTED
  * project, and the system/telemetry methods must never become RPC-reachable again.
  */
-class ReportsServiceTest extends TestCase
+final class ReportsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -44,13 +45,37 @@ class ReportsServiceTest extends TestCase
         return $attributes === [] ? null : $attributes[0]->newInstance();
     }
 
+    public function test_no_telemetry_is_sent_without_a_readable_company_id(): void
+    {
+        $saved = [];
+        $reports = $this->make(Reports::class, [
+            'settings' => $this->makeEmpty(SettingsService::class, [
+                'getCompanyId' => null,
+                'getSetting' => false,
+                'saveSetting' => function (string $key, string $value) use (&$saved) {
+                    $saved[$key] = $value;
+
+                    return true;
+                },
+            ]),
+            'isTelemetryEnabled' => true,
+            'getAnonymousTelemetry' => fn () => $this->fail('nothing may be collected'),
+        ]);
+
+        $this->assertFalse($reports->sendAnonymousTelemetry());
+        $this->assertSame([], $saved, 'not marked as sent, so the next run tries again');
+
+        $reports->optOutTelemetry();
+        $this->assertSame(['companysettings.telemetry.optOut' => 'true'], $saved, 'the opt-out itself is saved');
+    }
+
     public function test_by_project_reads_are_rpc_exposed_and_gated_against_the_requested_project(): void
     {
         foreach (['getSprintBurndownForReport', 'getFullReport', 'getRealtimeReport'] as $method) {
             $this->assertTrue($this->isApiExposed($method), "$method should stay RPC-callable");
 
             $attribute = $this->permissionAttribute($method);
-            $this->assertNotNull($attribute, "$method must carry a #[RequiresPermission] dispatch gate");
+            $this->assertInstanceOf(RequiresPermission::class, $attribute, "$method must carry a #[RequiresPermission] dispatch gate");
             $this->assertSame('reports.view', $attribute->permission, $method);
             // projectIdParam binds the gate to the REQUESTED project — without it the enforcer
             // falls back to the session project and the cross-project RPC IDOR reopens.
@@ -135,14 +160,14 @@ class ReportsServiceTest extends TestCase
 
     public function test_telemetry_is_enabled_by_default(): void
     {
-        $this->withAllowTelemetry(true, function () {
+        $this->withAllowTelemetry(true, function (): void {
             $this->assertTrue($this->makeServiceWithSettings([])->isTelemetryEnabled());
         });
     }
 
     public function test_admin_opt_out_disables_telemetry(): void
     {
-        $this->withAllowTelemetry(true, function () {
+        $this->withAllowTelemetry(true, function (): void {
             $service = $this->makeServiceWithSettings(['companysettings.telemetry.optOut' => 'true']);
             $this->assertFalse($service->isTelemetryEnabled());
         });
@@ -152,7 +177,7 @@ class ReportsServiceTest extends TestCase
     {
         // While the settings toggle was missing, every company-settings save wrote active=false
         // without an admin deciding anything — that value must not silence telemetry.
-        $this->withAllowTelemetry(true, function () {
+        $this->withAllowTelemetry(true, function (): void {
             $service = $this->makeServiceWithSettings(['companysettings.telemetry.active' => false]);
             $this->assertTrue($service->isTelemetryEnabled());
         });
@@ -160,7 +185,7 @@ class ReportsServiceTest extends TestCase
 
     public function test_config_flag_disables_telemetry(): void
     {
-        $this->withAllowTelemetry(false, function () {
+        $this->withAllowTelemetry(false, function (): void {
             $this->assertFalse($this->makeServiceWithSettings([])->isTelemetryEnabled());
         });
     }

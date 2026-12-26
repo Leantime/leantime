@@ -6,6 +6,7 @@ use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Language;
 use Leantime\Core\UI\Template;
@@ -34,15 +35,15 @@ class EditCanvasItem extends Controller
      */
     protected const CANVAS_NAME = '??';
 
-    private TicketService $ticketService;
+    private readonly TicketService $ticketService;
 
     private ProjectService $projectService;
 
-    private CommentRepository $commentsRepo;
+    private readonly CommentRepository $commentsRepo;
 
-    private BlueprintsService $blueprintsService;
+    private readonly BlueprintsService $blueprintsService;
 
-    private object $canvasRepo;
+    private readonly object $canvasRepo;
 
     /**
      * __construct - constructor
@@ -124,6 +125,17 @@ class EditCanvasItem extends Controller
     }
 
     /**
+     * Fields only this board type's window has, stored with a new item.
+     *
+     * @param  array<string, mixed>  $params  Request parameters
+     * @return array<string, mixed>
+     */
+    protected function extraItemValues(array $params): array
+    {
+        return [];
+    }
+
+    /**
      * post - handle post requests
      */
     #[RequiresPermission(BlueprintsPermissions::EDIT, entityScoped: true)]
@@ -193,6 +205,7 @@ class EditCanvasItem extends Controller
                         'id' => $params['itemId'],
                     ];
 
+                    $milestoneError = null;
                     if (isset($params['newMilestone']) && $params['newMilestone'] != '') {
                         $params['headline'] = $params['newMilestone'];
                         $params['tags'] = '#ccc';
@@ -200,7 +213,13 @@ class EditCanvasItem extends Controller
                         $params['editTo'] = dtHelper()->userNow()->addDays(7)->formatDateForUser();
                         $params['dependentMilestone'] = '';
                         $params['projectId'] = (int) $existingItem['projectId'];
-                        $id = $this->ticketService->quickAddMilestone($params);
+                        // Refused in a strategy or program (#4015): the item still saves, and the error is shown.
+                        try {
+                            $id = $this->ticketService->quickAddMilestone($params);
+                        } catch (ValidationException $e) {
+                            $id = false;
+                            $milestoneError = $e->getMessage();
+                        }
 
                         if ($id !== false) {
                             $canvasItem['milestoneId'] = $id;
@@ -220,7 +239,7 @@ class EditCanvasItem extends Controller
                     ));
                     $this->tpl->assign('comments', $comments);
 
-                    $this->tpl->setNotification($this->language->__('notifications.canvas_item_updates'), 'success');
+                    $this->tpl->setNotification($milestoneError ?? $this->language->__('notifications.canvas_item_updates'), $milestoneError === null ? 'success' : 'error');
 
                     $subject = $this->language->__('email_notifications.canvas_board_edited');
                     $actual_link = BASE_URL.'/'.static::CANVAS_NAME.'canvas'.'#/editCanvasItem/'.(int) $params['itemId'];
@@ -272,7 +291,7 @@ class EditCanvasItem extends Controller
                     ];
 
                     // Resolves the target board's real project from canvasId and authorizes CREATE.
-                    $id = $this->blueprintsService->createCanvasItem($canvasItem, $canvasType);
+                    $id = $this->blueprintsService->createCanvasItem($canvasItem + $this->extraItemValues($params), $canvasType);
 
                     // The board need not be in the session's project: notify the project the new
                     // item actually landed in.
@@ -340,6 +359,13 @@ class EditCanvasItem extends Controller
             ];
 
             $commentId = $this->commentsRepo->addComment($values, static::CANVAS_NAME.'canvas'.'item');
+            // false = the parent vanished underneath this reply: nothing was stored.
+            if ($commentId === false) {
+                $this->tpl->setNotification($this->language->__('notifications.comment_create_error'), 'error');
+
+                return Frontcontroller::redirect(BASE_URL.'/'.static::CANVAS_NAME.'canvas'.'/editCanvasItem/'.$itemId);
+            }
+
             $this->tpl->setNotification($this->language->__('notifications.comment_create_success'), 'success');
             $values['id'] = $commentId;
 

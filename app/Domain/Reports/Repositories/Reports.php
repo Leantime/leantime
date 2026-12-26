@@ -166,6 +166,10 @@ class Reports
         })->toArray();
     }
 
+    /**
+     * Stores one day's numbers for a project or sprint. The report's list of to-do ids isn't stored:
+     * nothing reads it, and zp_stats.tickets is a number column on newer installs.
+     */
     public function addReport(array|object $report): void
     {
         $report = (object) $report;
@@ -192,7 +196,6 @@ class Reports
             'sum_todos_xl' => $report->sum_todos_xl,
             'sum_todos_xxl' => $report->sum_todos_xxl,
             'sum_todos_none' => $report->sum_todos_none,
-            'tickets' => $report->tickets,
             'daily_avg_hours_booked_todo' => $report->daily_avg_hours_booked_todo,
             'daily_avg_hours_booked_point' => $report->daily_avg_hours_booked_point,
             'daily_avg_hours_planned_todo' => $report->daily_avg_hours_planned_todo,
@@ -269,7 +272,6 @@ class Reports
                 $this->db->raw('SUM(sum_todos_xl) AS sum_todos_xl'),
                 $this->db->raw('SUM(sum_todos_xxl) AS sum_todos_xxl'),
                 $this->db->raw('SUM(sum_todos_none) AS sum_todos_none'),
-                $this->db->raw('SUM('.$this->dbHelper->castAs('tickets', 'integer').') AS tickets'),
                 $this->db->raw('SUM(daily_avg_hours_booked_todo) AS daily_avg_hours_booked_todo'),
                 $this->db->raw('SUM(daily_avg_hours_booked_point) AS daily_avg_hours_booked_point'),
                 $this->db->raw('SUM(daily_avg_hours_planned_todo) AS daily_avg_hours_planned_todo'),
@@ -278,7 +280,7 @@ class Reports
                 $this->db->raw('SUM(daily_avg_hours_remaining_todo) AS daily_avg_hours_remaining_todo')
             )
             ->where('projectId', $project)
-            ->where(function ($query) {
+            ->where(function ($query): void {
                 $query->where('sprintId', '<', 1)
                     ->orWhereNull('sprintId');
             })

@@ -21,7 +21,7 @@ use Unit\TestCase;
  * the container, row deletion) over a faked zp_queue table and a recording
  * Webhooks stub.
  */
-class DeliverPersonalWebhooksTest extends TestCase
+final class DeliverPersonalWebhooksTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -54,7 +54,7 @@ class DeliverPersonalWebhooksTest extends TestCase
         $this->deletedRows = [];
         $this->warnings = [];
 
-        Log::shouldReceive('warning')->andReturnUsing(function ($message, $context = []) {
+        Log::shouldReceive('warning')->andReturnUsing(function ($message, $context = []): void {
             $this->warnings[] = $message.' '.json_encode($context);
         });
         // Nothing about a personal webhook is ever an error-level event.
@@ -67,7 +67,7 @@ class DeliverPersonalWebhooksTest extends TestCase
     private function bindWebhooks(?\Throwable $failure = null): void
     {
         app()->instance(Webhooks::class, $this->make(Webhooks::class, [
-            'sendToUsers' => function (NotificationModel $notification, array $userIds) use ($failure) {
+            'sendToUsers' => function (NotificationModel $notification, array $userIds) use ($failure): void {
                 $this->deliveries[] = ['notification' => $notification, 'userIds' => $userIds];
                 if ($failure !== null) {
                     throw $failure;

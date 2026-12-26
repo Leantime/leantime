@@ -24,12 +24,14 @@ use Leantime\Domain\Clients\Permissions\ClientsPermissions;
 use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
 use Leantime\Domain\Files\Services\Files;
 use Leantime\Domain\Ldap\Services\Ldap as LdapService;
+use Leantime\Domain\Notifications\Models\EmailFrequency;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\PushPreferences;
 use Leantime\Domain\Notifications\Services\Webhooks;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
+use Leantime\Domain\Queue\Workers\EmailWorker;
 use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Users\Events\AppearanceUpdated;
 use Leantime\Domain\Users\Events\InviteSent;
@@ -46,6 +48,15 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class Users extends BaseService
 {
+    /** Hours of the day shown until a person has picked their own; also the sign-up's defaults. */
+    public const DEFAULT_DAY_SCHEDULE = [
+        'wakeup' => 6,
+        'workStart' => 8,
+        'lunch' => 12,
+        'workEnd' => 16,
+        'bed' => 22,
+    ];
+
     public function __construct(
         protected UserRepository $userRepo,
         protected LanguageCore $language,
@@ -75,8 +86,10 @@ class Users extends BaseService
     public function getProfilePicture($id): SVG|Response|string
     {
 
-        // Get profile picture definition from db
-        $profile = $this->userRepo->getProfilePicture($id);
+        // The image route also gets "false" and empty values, when there's no user to show. Those
+        // aren't ids, so they never reach the database.
+        $userId = filter_var($id, FILTER_VALIDATE_INT);
+        $profile = $userId === false ? false : $this->userRepo->getProfilePicture($userId);
 
         // If can't find user, return ghost
         if (empty($profile)) {
@@ -706,7 +719,7 @@ class Users extends BaseService
             return false;
         }
 
-        if (empty($filteredParams)) {
+        if ($filteredParams === []) {
             return false;
         }
 
@@ -972,9 +985,17 @@ class Users extends BaseService
             $timezone = app()->make(\Leantime\Core\Configuration\Environment::class)->defaultTimezone;
         }
 
-        $messagesfrequency = $this->settingsService->getSetting('usersettings.'.$row['id'].'.messageFrequency');
-        if (! $messagesfrequency) {
-            $messagesfrequency = $this->settingsService->getSetting('companysettings.messageFrequency');
+        // The company value is the shortest wait for everyone, see EmailWorker::frequencyFor(). A
+        // shorter own choice has no effect, so the page shows the company setting for it.
+        $ownFrequency = EmailFrequency::seconds($this->settingsService->getSetting('usersettings.'.$row['id'].'.messageFrequency'));
+        $companyFrequency = EmailFrequency::seconds($this->settingsService->getSetting('companysettings.messageFrequency'));
+
+        $daySchedule = $this->getStoredDaySchedule($userId);
+        try {
+            $workHours = $this->validateWorkHours($daySchedule['workStart'] ?? null, $daySchedule['workEnd'] ?? null);
+        } catch (ValidationException) {
+            // Not set, or 0 to 0, which the old sign-up stored when nothing was picked.
+            $workHours = self::DEFAULT_DAY_SCHEDULE;
         }
 
         $values = [
@@ -988,12 +1009,17 @@ class Users extends BaseService
             'department' => $row['department'],
             'notifications' => $row['notifications'],
             'twoFAEnabled' => $row['twoFAEnabled'],
-            'messagesfrequency' => $messagesfrequency,
+            'messagesfrequency' => $ownFrequency ?: $companyFrequency,
         ];
 
         return [
             'user' => $row,
             'values' => $values,
+            'emailFrequency' => [
+                'chosen' => $ownFrequency >= $companyFrequency ? $ownFrequency : 0,
+                'company' => $companyFrequency ?: EmailWorker::DEFAULT_FREQUENCY_SECONDS,
+                'choices' => EmailFrequency::choicesFrom($companyFrequency),
+            ],
             'profilePic' => $this->userRepo->getProfilePicture($userId),
             'userLang' => $userLang,
             'userTheme' => $userTheme,
@@ -1009,7 +1035,44 @@ class Users extends BaseService
             'availableFonts' => $this->themeCore->getAvailableFonts(),
             'availableThemes' => $this->themeCore->getAll(),
             'timezoneOptions' => timezone_identifiers_list(),
+            'workStart' => (int) $workHours['workStart'],
+            'workEnd' => (int) $workHours['workEnd'],
         ];
+    }
+
+    /**
+     * The day schedule a user has stored, or an empty array when there is none or it can't be read.
+     *
+     * @return array<string, mixed>
+     */
+    private function getStoredDaySchedule(int $userId): array
+    {
+        $daySchedule = $this->settingsService->getSetting('usersettings.'.$userId.'.daySchedule');
+        $daySchedule = $daySchedule ? safe_unserialize($daySchedule, []) : [];
+
+        return is_array($daySchedule) ? $daySchedule : [];
+    }
+
+    /**
+     * Checks a start and end hour (0-23). The end may be before the start (night shifts), but not
+     * the same. Hours come back as strings, the way the sign-up stores them.
+     *
+     * @return array{workStart: string, workEnd: string}
+     *
+     * @throws ValidationException When an hour is missing or invalid, or both are the same.
+     */
+    private function validateWorkHours(mixed $workStart, mixed $workEnd): array
+    {
+        $hourRange = ['options' => ['min_range' => 0, 'max_range' => 23]];
+        // filter_var() reads true as 1, so a boolean is refused first.
+        $startHour = is_bool($workStart) ? false : filter_var($workStart, FILTER_VALIDATE_INT, $hourRange);
+        $endHour = is_bool($workEnd) ? false : filter_var($workEnd, FILTER_VALIDATE_INT, $hourRange);
+
+        if ($startHour === false || $endHour === false || $startHour === $endHour) {
+            throw ValidationException::withMessages(['workHours' => ['notification.invalid_work_hours']]);
+        }
+
+        return ['workStart' => (string) $startHour, 'workEnd' => (string) $endHour];
     }
 
     /**
@@ -1040,13 +1103,7 @@ class Users extends BaseService
             ];
         }
 
-        $daySchedule = $this->settingsService->getSetting('usersettings.'.$userId.'.daySchedule');
-        $daySchedule = $daySchedule ? safe_unserialize($daySchedule, []) : [];
-        // safe_unserialize can yield a non-array (e.g. false for a corrupt or
-        // scalar value); normalize so the array reads below are safe.
-        if (! is_array($daySchedule)) {
-            $daySchedule = [];
-        }
+        $daySchedule = $this->getStoredDaySchedule($userId);
 
         $timezone = $this->settingsService->getSetting('usersettings.'.$userId.'.timezone');
         if (! $timezone) {
@@ -1285,8 +1342,13 @@ class Users extends BaseService
      * formats, timezone) and applies the session + language side effects so
      * the change takes effect on the next request.
      *
+     * Work hours (workStart and workEnd, hours 0-23) are saved only when sent; without them the
+     * stored hours stay as they are.
+     *
      * @param  int  $userId  The id of the user being edited.
-     * @param  array<string, mixed>  $post  Raw request input (language, date_format, time_format, timezone).
+     * @param  array<string, mixed>  $post  Raw request input (language, date_format, time_format, timezone, workStart, workEnd).
+     *
+     * @throws ValidationException When the work hours are invalid; nothing is saved.
      *
      * @api
      */
@@ -1294,6 +1356,14 @@ class Users extends BaseService
     {
         // Self-service: pin to the authenticated user (ignore any caller-supplied id — prevents RPC IDOR).
         $userId = (int) session('userdata.id');
+
+        if (array_key_exists('workStart', $post) || array_key_exists('workEnd', $post)) {
+            $workHours = $this->validateWorkHours($post['workStart'] ?? null, $post['workEnd'] ?? null);
+            $daySchedule = $workHours
+                + $this->getStoredDaySchedule($userId)
+                + ['wakeup' => '', 'lunch' => '', 'bed' => ''];
+            $this->settingsService->saveSetting('usersettings.'.$userId.'.daySchedule', serialize($daySchedule));
+        }
 
         $postLang = htmlentities($post['language'] ?? '');
         $dateFormat = htmlentities($post['date_format'] ?? '');
@@ -1353,7 +1423,9 @@ class Users extends BaseService
         $this->userRepo->editOwn($values, $userId);
 
         // Storing option messagefrequency
-        $this->settingsService->saveSetting('usersettings.'.$userId.'.messageFrequency', (int) ($post['messagesfrequency'] ?? 3600));
+        // An empty choice means "company setting" and arrives as null; only a missing key gets the default.
+        $frequency = array_key_exists('messagesfrequency', $post) ? $post['messagesfrequency'] : 3600;
+        $this->settingsService->saveSetting('usersettings.'.$userId.'.messageFrequency', EmailFrequency::seconds($frequency));
 
         // The push switch is its own channel setting. Unlike the email checkbox, a missing key
         // leaves it unchanged, so clients that predate the switch never turn it off by omission;
@@ -1801,7 +1873,7 @@ class Users extends BaseService
             }
 
             $this->authorize(ProjectsPermissions::EDIT, null, true);
-            $values['projects'] = array_map('intval', array_values($projects));
+            $values['projects'] = array_map(intval(...), array_values($projects));
         }
 
         return $this->inviteNewUser($values, session('userdata.clientId'), $this->invitesStayInOwnClient());

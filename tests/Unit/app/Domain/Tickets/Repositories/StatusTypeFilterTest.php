@@ -17,7 +17,7 @@ use Unit\TestCase;
  * because the same status id can mean "Done" in one project and "In Progress" in another.
  * Exercised against a real query builder (MySQL grammar) — no DB.
  */
-class StatusTypeFilterTest extends TestCase
+final class StatusTypeFilterTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
@@ -37,7 +37,6 @@ class StatusTypeFilterTest extends TestCase
         $repo->shouldReceive('getStateLabels')->andReturnUsing(fn ($projectId) => $labelsByProject[$projectId] ?? []);
 
         $method = new \ReflectionMethod(Tickets::class, 'applyStatusTypeFilter');
-        $method->setAccessible(true);
         $method->invoke($repo, $query, $projectIds, $statusTypes);
 
         return $query;

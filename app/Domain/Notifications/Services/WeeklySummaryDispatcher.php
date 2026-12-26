@@ -38,12 +38,12 @@ class WeeklySummaryDispatcher implements ScheduledSummary
     private array $recorded = [];
 
     public function __construct(
-        private ReminderRepository $reminders,
-        private ReminderSettings $settings,
-        private WeeklySummaryBuilder $weeklyBuilder,
-        private SummaryBuilder $morningBuilder,
-        private ReminderNotifier $notifier,
-        private ScheduledSummaries $summaries,
+        private readonly ReminderRepository $reminders,
+        private readonly ReminderSettings $settings,
+        private readonly WeeklySummaryBuilder $weeklyBuilder,
+        private readonly SummaryBuilder $morningBuilder,
+        private readonly ReminderNotifier $notifier,
+        private readonly ScheduledSummaries $summaries,
     ) {}
 
     /**
@@ -76,7 +76,7 @@ class WeeklySummaryDispatcher implements ScheduledSummary
             return null;
         }
 
-        [$hours, $minutes] = array_map('intval', explode(':', ReminderDispatcher::dueTime(ReminderSettings::weeklySendTime($mine))));
+        [$hours, $minutes] = array_map(intval(...), explode(':', ReminderDispatcher::dueTime(ReminderSettings::weeklySendTime($mine))));
         $minutesPast = (int) $localNow->format('G') * 60 + (int) $localNow->format('i') - ($hours * 60 + $minutes);
         if ($minutesPast < 0 || $minutesPast > ReminderDispatcher::WINDOW_MINUTES) {
             return null;
@@ -128,10 +128,12 @@ class WeeklySummaryDispatcher implements ScheduledSummary
         $today = null;
         $morningSince = ReminderDispatcher::dueSince($mine, $nowUtc);
         if ($morningSince !== null && ! isset($this->reminders->summariesSentSince([$userId => $morningSince])[$userId])) {
-            $today = $this->morningBuilder->build($userId, $nowUtc, $mine['timezone'], $mine['taskPreset']);
+            // Whole lists (no limit): the email merges Today into the week and drops repeats
+            // before it applies its own limit, so its "And N more" counts what's left out.
+            $today = $this->morningBuilder->build($userId, $nowUtc, $mine['timezone'], $mine['taskPreset'], 0);
         }
 
-        $week = $this->weeklyBuilder->buildWeek($userId, $nowUtc, $mine, $today);
+        $week = $this->weeklyBuilder->buildWeek($userId, $nowUtc, $mine, $today, $today !== null ? 0 : WeeklySummaryBuilder::MAX_ITEMS);
         if ($week['isEmpty']) {
             return null;
         }

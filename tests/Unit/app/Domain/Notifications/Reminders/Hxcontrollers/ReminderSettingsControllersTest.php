@@ -21,7 +21,7 @@ use Unit\TestCase;
  * The workspace switch needs company settings rights; the scheduler warning only shows to people
  * who have them.
  */
-class ReminderSettingsControllersTest extends TestCase
+final class ReminderSettingsControllersTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -83,7 +83,7 @@ class ReminderSettingsControllersTest extends TestCase
         $request = IncomingRequest::create('/hx/notifications/x/save', $method, $parameters);
         $tpl = $this->make(Template::class, [
             'emptyResponse' => fn ($code = 200) => new Response('', $code),
-            'assign' => function ($name, $value) {
+            'assign' => function ($name, $value): void {
                 $this->assigned[$name] = $value;
             },
         ]);

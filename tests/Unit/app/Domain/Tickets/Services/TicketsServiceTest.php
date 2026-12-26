@@ -26,7 +26,7 @@ use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
 use Leantime\Domain\Timesheets\Services\Timesheets as TimesheetService;
 use Unit\TestCase;
 
-class TicketsServiceTest extends TestCase
+final class TicketsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -72,7 +72,7 @@ class TicketsServiceTest extends TestCase
         $ticketRepository = $this->make(TicketRepository::class);
         $timesheetsRepo = $this->make(TimesheetRepository::class);
         $settingsRepo = $this->make(SettingRepository::class);
-        $projectService = $this->make(ProjectService::class);
+        $projectService = $this->make(ProjectService::class, ['canHoldTodos' => true]);
         $timesheetService = $this->make(TimesheetService::class);
         $sprintService = $this->make(SprintService::class);
         $ticketHistoryRepo = $this->make(TicketHistory::class);
@@ -362,7 +362,7 @@ class TicketsServiceTest extends TestCase
      */
     public function test_get_client_name_by_id_returns_empty_for_zero_id()
     {
-        $this->assertEquals('', $this->ticketsService->getClientNameById(0));
+        $this->assertSame('', $this->ticketsService->getClientNameById(0));
     }
 
     /**
@@ -376,7 +376,7 @@ class TicketsServiceTest extends TestCase
             ])
         );
 
-        $this->assertEquals('Acme Inc', $service->getClientNameById(5));
+        $this->assertSame('Acme Inc', $service->getClientNameById(5));
     }
 
     /**
@@ -390,7 +390,7 @@ class TicketsServiceTest extends TestCase
             ])
         );
 
-        $this->assertEquals('', $service->getClientNameById(99));
+        $this->assertSame('', $service->getClientNameById(99));
     }
 
     /**
@@ -404,7 +404,7 @@ class TicketsServiceTest extends TestCase
             ticketRepository: $this->make(TicketRepository::class),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class),
+            projectService: $this->make(ProjectService::class, ['canHoldTodos' => true]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -427,7 +427,7 @@ class TicketsServiceTest extends TestCase
             ticketRepository: $ticketRepository,
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class),
+            projectService: $this->make(ProjectService::class, ['canHoldTodos' => true]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -479,7 +479,7 @@ class TicketsServiceTest extends TestCase
                 $this->make(TicketRepository::class),
                 $this->make(TimesheetRepository::class),
                 $this->make(SettingRepository::class),
-                $this->make(ProjectService::class),
+                $this->make(ProjectService::class, ['canHoldTodos' => true]),
                 $this->make(TimesheetService::class),
                 $this->make(SprintService::class),
                 $this->make(TicketHistory::class),
@@ -518,6 +518,7 @@ class TicketsServiceTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
+                'canHoldTodos' => true,
                 'isUserAssignedToProject' => fn () => true,
                 'notifyProjectUsers' => fn () => null,
             ]),
@@ -572,7 +573,7 @@ class TicketsServiceTest extends TestCase
         // Editor in project 9 only; ticket 5 lives in project 7 where the caller is read-only.
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'bulkUpdateSortIndex' => function () {
+            'bulkUpdateSortIndex' => function (): void {
                 throw new \RuntimeException('must not re-sort when denied');
             },
         ], $this->permissionsForProjects([9]));
@@ -589,7 +590,7 @@ class TicketsServiceTest extends TestCase
         // Ticket 5 is editable (project 9), ticket 6 is in project 7 — a mixed batch must fail.
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, (int) $id === 5 ? 9 : 7),
-            'bulkUpdateSortIndex' => function () {
+            'bulkUpdateSortIndex' => function (): void {
                 throw new \RuntimeException('must not re-sort a batch containing a foreign ticket');
             },
         ], $this->permissionsForProjects([9]));
@@ -605,7 +606,7 @@ class TicketsServiceTest extends TestCase
 
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'updateTicketStatus' => function () {
+            'updateTicketStatus' => function (): void {
                 throw new \RuntimeException('must not change status when denied');
             },
         ], $this->permissionsForProjects([9]));
@@ -620,7 +621,7 @@ class TicketsServiceTest extends TestCase
         $checks = [];
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'patchTicket' => function () {
+            'patchTicket' => function (): void {
                 throw new \RuntimeException('patch must not write without edit rights');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -644,7 +645,7 @@ class TicketsServiceTest extends TestCase
         $checks = [];
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('must not write without tickets.edit in project 7');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -661,7 +662,7 @@ class TicketsServiceTest extends TestCase
 
         $service = $this->buildAuthzService([
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['type' => 'milestone']),
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('must not write a milestone moved into project 8');
             },
         ], $this->permissionsForProjects([7]));
@@ -780,6 +781,7 @@ class TicketsServiceTest extends TestCase
         $service = $this->buildAuthzService([
             // Ticket 5 already sits in Done; ticket 6 is the card being dragged into Done.
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['status' => (int) $id === 5 ? 0 : 4]),
+            'makeRoomInKanbanColumn' => 0,
             'updateTicketStatus' => fn () => true,
             'getStateLabels' => fn () => [0 => ['name' => 'Done', 'statusType' => 'DONE'], 4 => ['name' => 'Doing', 'statusType' => 'INPROGRESS']],
         ], $this->permissionsForProjects([7]), $timesheetService);
@@ -794,13 +796,12 @@ class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'editor', 'name' => 'Caller']]);
 
         $writtenStatuses = [];
-        $expectedStatuses = [];
         $service = $this->buildAuthzService([
             // Ticket 5 was moved to In Progress (4) elsewhere; this stale tab still shows it in New (3).
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['status' => (int) $id === 5 ? 4 : 3]),
-            'updateTicketStatus' => function ($id, $status, $sorting = -1, $handler = null, $expectedStatus = false) use (&$writtenStatuses, &$expectedStatuses) {
+            'makeRoomInKanbanColumn' => 0,
+            'updateTicketStatus' => function ($id, $status) use (&$writtenStatuses) {
                 $writtenStatuses[(int) $id] = (int) $status;
-                $expectedStatuses[(int) $id] = $expectedStatus;
 
                 return true;
             },
@@ -810,24 +811,7 @@ class TicketsServiceTest extends TestCase
         // Ticket 6 is dragged to Done; the stale payload still lists ticket 5 under New.
         $this->assertTrue($service->updateTicketStatusAndSorting(['3' => 'ticket[]=5&ticket[]=7', '0' => 'ticket[]=6'], 'ticket_6'));
 
-        $this->assertSame([7 => 3, 6 => 0], $writtenStatuses, 'only the dragged card may change status (#3099)');
-        // Other cards are only written while their status is still the one read (compare-and-set),
-        // the dragged card unconditionally.
-        $this->assertSame([7 => '3', 6 => false], $expectedStatuses);
-    }
-
-    public function test_kanban_drag_tolerates_a_card_moved_by_an_overlapping_request(): void
-    {
-        session(['userdata' => ['id' => 1, 'role' => 'editor', 'name' => 'Caller']]);
-
-        $service = $this->buildAuthzService([
-            'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['status' => 3]),
-            // Ticket 5 was moved by an overlapping request after we read it: the conditional write misses.
-            'updateTicketStatus' => fn ($id, $status, $sorting = -1, $handler = null, $expectedStatus = false) => $expectedStatus === false,
-            'getStateLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
-        ], $this->permissionsForProjects([7]), $this->make(TimesheetService::class, ['isClocked' => fn () => false]));
-
-        $this->assertTrue($service->updateTicketStatusAndSorting(['3' => 'ticket[]=5', '0' => 'ticket[]=6'], 'ticket_6'));
+        $this->assertSame([6 => 0], $writtenStatuses, 'only the dragged card may change (#3099)');
     }
 
     public function test_kanban_drag_on_a_field_sorted_board_keeps_the_manual_order(): void
@@ -835,9 +819,15 @@ class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'editor', 'name' => 'Caller']]);
 
         $writes = [];
+        $drops = [];
         $repoStubs = [
             // Ticket 8 already sits in Doing (4); tickets 5 and 6 start in New (3).
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7, ['status' => (int) $id === 8 ? 4 : 3]),
+            'makeRoomInKanbanColumn' => function (...$drop) use (&$drops) {
+                $drops[] = $drop;
+
+                return 150;
+            },
             'updateTicketStatus' => function ($id, $status, $sorting = -1) use (&$writes) {
                 $writes[(int) $id] = ['status' => (int) $status, 'sorting' => $sorting];
 
@@ -851,18 +841,39 @@ class TicketsServiceTest extends TestCase
         $service = $this->buildAuthzService($repoStubs, $this->permissionsForProjects([7]), $timesheets);
         $this->assertTrue($service->updateTicketStatusAndSorting(['3' => 'ticket[]=5', '4' => 'ticket[]=8&ticket[]=6'], 'ticket_6', true));
 
+        $this->assertSame([], $drops);
         $this->assertSame([6 => ['status' => 4, 'sorting' => -1]], $writes, 'only the dragged card is written, and its kanbanSortIndex is left alone');
 
-        // Manual order (default): the on-screen position becomes the stored order.
+        // Manual order (default): the card takes the place between the cards around it.
         $writes = [];
         $service = $this->buildAuthzService($repoStubs, $this->permissionsForProjects([7]), $timesheets);
-        $this->assertTrue($service->updateTicketStatusAndSorting(['3' => 'ticket[]=5', '4' => 'ticket[]=8&ticket[]=6'], 'ticket_6'));
+        $this->assertTrue($service->updateTicketStatusAndSorting(['3' => 'ticket[]=5', '4' => 'ticket[]=8&ticket[]=6&ticket[]=9'], 'ticket_6'));
 
-        $this->assertSame([
-            5 => ['status' => 3, 'sorting' => 0],
-            8 => ['status' => 4, 'sorting' => 0],
-            6 => ['status' => 4, 'sorting' => 100],
-        ], $writes);
+        $this->assertSame([[6, 7, 4, [8], [9]]], $drops, 'the page may show only part of the column, so only the neighbours count');
+        $this->assertSame([6 => ['status' => 4, 'sorting' => 150]], $writes, 'every other card keeps its status and order');
+    }
+
+    public function test_the_next_board_cards_come_from_the_boards_project_and_sprint(): void
+    {
+        session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentProject' => 9, 'currentSprint' => 3]);
+
+        $service = $this->buildAuthzService([
+            'getAllBySearchCriteria' => function (array $criteria): array {
+                throw new \RuntimeException(json_encode([$criteria['currentProject'], $criteria['projects'], $criteria['sprint'], $criteria['term']]));
+            },
+        ], $this->permissionsForProjects([7]));
+
+        try {
+            // Another tab switched to project 9 and sprint 3; a forged projects filter must not win over project 7.
+            $service->getKanbanCardAssignments(['sprint' => '5', 'term' => 'ship', 'projects' => '8'], 7, 'manual');
+            $this->fail('the to-dos were not read');
+        } catch (\RuntimeException $read) {
+            $this->assertSame('[7,"","5","ship"]', $read->getMessage());
+        }
+        $this->assertSame(3, session('currentSprint'), 'the other tab keeps its sprint');
+
+        $this->expectException(AuthorizationException::class);
+        $service->getKanbanCardAssignments([], 8, 'manual');
     }
 
     public function test_upsert_subtask_reloads_the_parent_and_ignores_a_forged_project(): void
@@ -873,7 +884,7 @@ class TicketsServiceTest extends TestCase
         $service = $this->buildAuthzService([
             // The real parent (id 5) lives in project 7.
             'getTicket' => fn ($id) => $this->ticketIn((int) $id, 7),
-            'addTicket' => function () {
+            'addTicket' => function (): void {
                 throw new \RuntimeException('must not create a subtask when denied');
             },
         ], $this->permissionsForProjects([9], $checks));
@@ -899,7 +910,7 @@ class TicketsServiceTest extends TestCase
                 77 => $this->ticketIn(77, 4, ['dependingTicketId' => 0]),
                 default => false,
             },
-            'updateTicket' => function () {
+            'updateTicket' => function (): void {
                 throw new \RuntimeException('must not overwrite a ticket that is not this parent\'s subtask');
             },
         ], $this->permissionsForProjects([9]));
@@ -1008,7 +1019,7 @@ class TicketsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentProject' => 9]);
 
         $service = $this->buildAuthzService([
-            'getAllPossibleParents' => function () {
+            'getAllPossibleParents' => function (): void {
                 throw new \RuntimeException('must not query a project the caller cannot view');
             },
         ], $this->permissionsForProjects([9]));
@@ -1094,7 +1105,6 @@ class TicketsServiceTest extends TestCase
         ];
 
         $method = new \ReflectionMethod($service, 'enrichGroupedTicketsWithCollaborators');
-        $method->setAccessible(true);
         $result = $method->invoke($service, $groupedTickets);
 
         // Ticket 10: editorId=100 is excluded from collaborator list, leaving only [200]
@@ -1129,7 +1139,6 @@ class TicketsServiceTest extends TestCase
         ];
 
         $method = new \ReflectionMethod($service, 'enrichGroupedTicketsWithCollaborators');
-        $method->setAccessible(true);
         $result = $method->invoke($service, $groupedTickets);
 
         // editorId=400 excluded, leaving [500, 600]
@@ -1159,7 +1168,6 @@ class TicketsServiceTest extends TestCase
         ];
 
         $method = new \ReflectionMethod($service, 'enrichGroupedTicketsWithCollaborators');
-        $method->setAccessible(true);
         $result = $method->invoke($service, $groupedTickets);
 
         $this->assertEquals([101, 102, 103, 104, 105], $result['group1']['items'][0]['collaborators']);
@@ -1608,6 +1616,7 @@ class TicketsServiceTest extends TestCase
             ],
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5], ['id' => 7]],
         ]);
 
@@ -1633,6 +1642,7 @@ class TicketsServiceTest extends TestCase
             'getTicketsByIdsWithinProjects' => fn (...$args) => [['id' => 10, 'editorId' => '99']],
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => false,
         ]);
 
@@ -1654,6 +1664,7 @@ class TicketsServiceTest extends TestCase
             },
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
         ]);
 
@@ -1679,6 +1690,7 @@ class TicketsServiceTest extends TestCase
             },
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
         ]);
 
@@ -1705,6 +1717,7 @@ class TicketsServiceTest extends TestCase
             },
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
         ]);
 
@@ -1731,6 +1744,7 @@ class TicketsServiceTest extends TestCase
             },
         ]);
         $projectService = $this->make(ProjectService::class, [
+            'canHoldTodos' => true,
             'getProjectsUserHasAccessTo' => fn (...$args) => [['id' => 5]],
         ]);
 
@@ -1750,7 +1764,6 @@ class TicketsServiceTest extends TestCase
     public function test_due_date_bucket_uses_the_users_calendar_day(): void
     {
         $bucket = new \ReflectionMethod($this->ticketsService, 'getDueDateBucket');
-        $bucket->setAccessible(true);
 
         $todayLa = \Carbon\CarbonImmutable::parse('2026-03-18 09:00:00', 'America/Los_Angeles')->startOfDay();
 

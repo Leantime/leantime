@@ -16,7 +16,7 @@ use Leantime\Domain\Auth\Services\UserSessionBuilder;
  *  - the two token paths (Sanctum/Bearer via AuthUser, x-api-key via Api) agree on role +
  *    twoFAVerified.
  */
-class UserSessionBuilderTest extends \Unit\TestCase
+final class UserSessionBuilderTest extends \Unit\TestCase
 {
     private function userRow(int $role): array
     {
@@ -70,7 +70,6 @@ class UserSessionBuilderTest extends \Unit\TestCase
         session()->forget('userdata');
         $authUser = (new \ReflectionClass(AuthUser::class))->newInstanceWithoutConstructor();
         $m = new \ReflectionMethod(AuthUser::class, 'setUserSession');
-        $m->setAccessible(true);
         $m->invoke($authUser, $row);
         $guardSession = session('userdata');
 

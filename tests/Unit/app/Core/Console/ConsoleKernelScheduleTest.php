@@ -11,7 +11,7 @@ use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
  * Scheduled jobs all need the database, so before install nothing is scheduled; otherwise a fresh
  * container's cron reports queue:emails, reports:telemetry, ... as FAIL every minute (#3134).
  */
-class ConsoleKernelScheduleTest extends \Unit\TestCase
+final class ConsoleKernelScheduleTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -41,7 +41,7 @@ class ConsoleKernelScheduleTest extends \Unit\TestCase
 
         // Priority 1 runs before the domain register.php listeners, which need services this
         // database-less unit environment cannot fully provide.
-        EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function () {
+        EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function (): void {
             $this->cronEventCount++;
         }, 1);
     }

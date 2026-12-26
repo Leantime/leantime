@@ -30,7 +30,7 @@ class RouteLoader
         self::loadSystemPluginRoutes();
 
         // Load user plugin routes (will be called via event after plugins are loaded)
-        EventDispatcher::add_event_listener('leantime.core.middleware.loadplugins.handle.pluginsEvents', function () {
+        EventDispatcher::add_event_listener('leantime.core.middleware.loadplugins.handle.pluginsEvents', function (): void {
             self::loadUserPluginRoutes();
         }, 50);
 
@@ -52,7 +52,7 @@ class RouteLoader
 
         // Routes inherit the permission-enforcement middleware so #[RequiresPermission] on a
         // native controller action is honored without per-route `can:` declarations.
-        Route::middleware([CheckPermissions::class])->group(function () use ($domainPaths) {
+        Route::middleware([CheckPermissions::class])->group(function () use ($domainPaths): void {
             foreach ($domainPaths as $domainPath) {
                 if (file_exists($routesPath = "$domainPath/routes.php")) {
                     require_once $routesPath;
@@ -69,7 +69,7 @@ class RouteLoader
         if (isset(app(Environment::class)->plugins)) {
             $configPlugins = explode(',', app(Environment::class)->plugins);
 
-            Route::middleware([CheckPermissions::class])->group(function () use ($configPlugins) {
+            Route::middleware([CheckPermissions::class])->group(function () use ($configPlugins): void {
                 foreach ($configPlugins as $plugin) {
                     if (file_exists($pluginRoutesPath = APP_ROOT.'/app/Plugins/'.$plugin.'/routes.php')) {
                         require_once $pluginRoutesPath;
@@ -95,7 +95,7 @@ class RouteLoader
             $pluginService = app()->make(\Leantime\Core\Plugins\Plugins::class);
             $enabledPluginPaths = $pluginService->getEnabledPluginPaths();
 
-            Route::middleware([CheckPermissions::class])->group(function () use ($enabledPluginPaths) {
+            Route::middleware([CheckPermissions::class])->group(function () use ($enabledPluginPaths): void {
                 foreach ($enabledPluginPaths as $pluginInfo) {
                     $routesPath = $pluginInfo['path'].'/routes.php';
 

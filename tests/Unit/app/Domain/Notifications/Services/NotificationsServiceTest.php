@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Unit tests for the flash-notification orchestration extracted from the
  * Notifications GetLatestGrowl controller into the Notifications service.
  */
-class NotificationsServiceTest extends TestCase
+final class NotificationsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -40,11 +40,11 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
 class Webhooks
 {
     public function __construct(
-        private WebhookTransport $transport,
+        private readonly WebhookTransport $transport,
         private SettingRepository $settingsRepo,
         private UserRepository $userRepo,
-        private ProjectRepository $projectRepo,
-        private QueueRepository $queueRepo,
+        private readonly ProjectRepository $projectRepo,
+        private readonly QueueRepository $queueRepo,
     ) {}
 
     /**
@@ -165,7 +165,7 @@ class Webhooks
      */
     private function optedInEndpoints(array $userIds, bool $useCache): array
     {
-        $userIds = array_values(array_unique(array_filter(array_map('intval', $userIds), fn (int $userId) => $userId > 0)));
+        $userIds = array_values(array_unique(array_filter(array_map(intval(...), $userIds), fn (int $userId) => $userId > 0)));
         if ($userIds === []) {
             return [];
         }

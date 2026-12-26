@@ -31,8 +31,7 @@ ul.dropdown-menu {
 
 ul.dropdown-menu > li > a,
 ul.dropdown-menu > li > .dropdown-item-wrapper,
-.dropdown-menu span.radio,
-.dropdown-menu span.checkbox {
+.dropdown-menu > li > label.lt-check {
     border-radius: var(--box-radius-small);
 }
 
@@ -206,8 +205,10 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
 }
 
 
-.maincontent .ticketDropdown.colorized li a,
-.nyroModalCont .ticketDropdown.colorized li a{
+/* Options painted with a hex colour (milestones) get white text. Options painted with a label
+   colour (statuses) keep that colour's own text colour from the label rules below. */
+.maincontent .ticketDropdown.colorized li a:not([class*="label-"]),
+.nyroModalCont .ticketDropdown.colorized li a:not([class*="label-"]){
     color:#fff;
 }
 
@@ -469,41 +470,15 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
     color:#fff;
 }
 
-/* Checkbox / radio rows in menus and panels: input and label side by side on one line, label
-   wrapping next to the input (not under it). Replaces Bootstrap 2's float + negative-margin layout. */
-.dropdown-menu span.radio,
-.dropdown-menu span.checkbox {
+/* forms.checkbox / forms.radio as a row of a list menu: the whole row reacts, like a link. */
+.dropdown-menu > li > label.lt-check {
     display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 0;
     padding: 5px 10px;
 }
 
-.dropdown-menu span.radio input[type="radio"],
-.dropdown-menu span.checkbox input[type="checkbox"] {
-    float: none;
-    flex: 0 0 auto;
-    margin: 0;
-}
-
-.dropdown-menu span.radio label,
-.dropdown-menu span.checkbox label {
-    display: block;
-    flex: 1 1 auto;
-    margin: 0;
-    padding: 0;
-}
-
-.dropdown-menu span.radio {
-    font-size: var(--font-size-s);
-    color: var(--main-menu-link-color);
-    margin: 0px;
-}
-
-.dropdown-menu span.radio:hover {
+.dropdown-menu > li > label.lt-check:hover {
     color: var(--dropdown-link-hover-color);
-    background:var(--dropdown-link-hover-bg);
+    background: var(--dropdown-link-hover-bg);
 }
 
 .wikiSelect {
@@ -786,4 +761,147 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
 
 .lt-reminder-menu .lt-reminder-default {
     color: var(--color-text-secondary, var(--primary-font-color));
+}
+
+/* Touch screens: a bigger tap area for chips (status, priority, milestone, effort, sprint, user…) and
+   ⋮ menus, with the same look. A transparent ::after reaches out from the control until the area is
+   --tap-target-size (44px) on each side that is smaller (it never shrinks a bigger control). A tap on
+   it is a tap on the control, and nothing moves. Where another control sits closer than that, the
+   rules below stop the reach halfway to it, so a tap never lands on the wrong one. */
+@media (pointer: coarse) {
+    .dropdown.ticketDropdown > a.dropdown-toggle,
+    .inlineDropDownContainer > a.ticketDropDown,
+    .headerEditDropdown > a.dropdown-toggle {
+        position: relative;
+    }
+
+    .dropdown.ticketDropdown > a.dropdown-toggle::after,
+    .inlineDropDownContainer > a.ticketDropDown::after,
+    .headerEditDropdown > a.dropdown-toggle::after {
+        content: "";
+        position: absolute;
+        /* A percentage resolves against each side's own axis: 50% of the height for top and bottom,
+           of the width for left and right. */
+        inset: min(0px, calc(50% - var(--tap-target-size) / 2));
+        /* Rounded like the control, so a control that is already big enough keeps its exact shape. */
+        border-radius: inherit;
+    }
+
+    /* Chips often sit side by side, a few px apart, and a title often runs right up to a ⋮ on its
+       left. So a chip grows only in height (and at most 2px sideways), and a ⋮ reaches at most 2px
+       to its left; the rules below open that up where there is room. */
+    .dropdown.ticketDropdown > a.dropdown-toggle::after {
+        left: -2px;
+        right: -2px;
+    }
+
+    .inlineDropDownContainer > a.ticketDropDown::after {
+        left: -2px;
+    }
+
+    /* Pickers that fill their table cell sit edge to edge with the next cell's picker. */
+    td.dropdown-cell .dropdown.ticketDropdown > a.dropdown-toggle::after {
+        left: 0;
+        right: 0;
+    }
+
+    /* To-do cards: the ⋮ sits at the right edge, next to the title, with the status chip 9–12px above
+       or below it. The ⋮ reaches right into the card's padding, never left over the title, and the
+       two meet halfway between them. */
+    .ticketBox .inlineDropDownContainer > a.ticketDropDown::after {
+        left: 0;
+        right: min(0px, calc(100% - var(--tap-target-size)));
+        top: -4px;
+        bottom: -4px;
+    }
+
+    /* Chips on a card sit right next to each other and to the title, and can wrap onto two lines with
+       no gap, so a chip doesn't reach sideways or up over the one above it. (Reaching down is safe:
+       the chip below is drawn on top and keeps its taps.) */
+    .ticketBox .dropdown.ticketDropdown > a.dropdown-toggle::after {
+        left: 0;
+        right: 0;
+        top: 0;
+        bottom: clamp(-4px, calc(50% - var(--tap-target-size) / 2), 0px);
+    }
+
+    /* My Work: the chip is above the ⋮, so the chip takes the rest of its reach upwards and the ⋮
+       downwards, into the card's padding. */
+    .draggable-todo .ticketBox .dropdown.ticketDropdown > a.dropdown-toggle::after {
+        top: min(0px, calc(100% + 4px - var(--tap-target-size)));
+    }
+
+    .draggable-todo .ticketBox .inlineDropDownContainer > a.ticketDropDown::after {
+        bottom: min(0px, calc(100% + 4px - var(--tap-target-size)));
+        /* The My Work list scrolls inside its box, which ends 6px past the card: reaching further
+           would let the list scroll sideways. */
+        right: -6px;
+    }
+
+    /* Project dashboard: the chip is at the bottom of the card, so it takes the rest of its reach
+       downwards. (The ⋮ keeps the card rule: on a phone a long title wraps right up to it.) */
+    .ticketBox.fixed .dropdown.ticketDropdown > a.dropdown-toggle::after {
+        bottom: min(0px, calc(100% + 4px - var(--tap-target-size)));
+    }
+
+    /* Table rows: the ⋮ is in the last column, 5px from the table's edge, so it reaches left
+       instead (reaching past the edge would make the table scroll further sideways). */
+    td .inlineDropDownContainer > a.ticketDropDown::after {
+        left: min(0px, calc(100% + 4px - var(--tap-target-size)));
+        right: -4px;
+    }
+
+    /* Kanban cards: the title starts 2px below the ⋮, so the ⋮ reaches upwards only, into the card's
+       padding. On phones mobile.css makes every row on the board scroll sideways, the rows inside a
+       card too, which would cut the area off. The ⋮'s row never needs that scroll (the footer row
+       keeps it). */
+    .kanbanBoard .ticketBox .inlineDropDownContainer > a.ticketDropDown::after {
+        top: min(0px, calc(100% + 1px - var(--tap-target-size)));
+        bottom: -1px;
+    }
+
+    .kanbanBoard .ticketBox .row:has(> .col-md-12 > .inlineDropDownContainer) {
+        overflow: visible;
+    }
+
+    /* That row also holds the parent to-do's name: a very long word wraps instead of running past
+       the card's edge. */
+    .kanbanBoard .ticketBox .row:has(> .col-md-12 > .inlineDropDownContainer) > .col-md-12 > small {
+        overflow-wrap: anywhere;
+    }
+
+    /* List view: the round status buttons are stacked 11px apart, with room on both sides. */
+    .listStyleTable td.roundStatusBtn .dropdown.ticketDropdown > a.dropdown-toggle::after {
+        top: clamp(-5px, calc(50% - var(--tap-target-size) / 2), 0px);
+        bottom: clamp(-5px, calc(50% - var(--tap-target-size) / 2), 0px);
+        left: min(0px, calc(50% - var(--tap-target-size) / 2));
+        right: min(0px, calc(50% - var(--tap-target-size) / 2));
+    }
+
+    /* Widget headers that stay on top while their list scrolls (My Work): the list scrolls past just
+       above the ⋮, and the group heading's buttons are 22px below it. */
+    .stickyHeader .inlineDropDownContainer > a.ticketDropDown::after {
+        top: 0;
+        bottom: -11px;
+    }
+
+    /* Dialog headers: the Close button is 7px to the right of the ⋮, the title 12px to its left. */
+    .lt-modal-header .lt-modal-actions > a.ticketDropDown::after {
+        left: -6px;
+        right: -3px;
+    }
+
+    /* File tiles: the ⋮ floats over the tile's preview link, so it reaches only into the padding
+       above and to the right of it. */
+    .listfile .inlineDropDownContainer > a.ticketDropDown::after {
+        top: -8px;
+        right: -8px;
+        bottom: 0;
+        left: 0;
+    }
+
+    /* Board column headers: the "+" sits right against the ⋮, so the ⋮ doesn't reach left. */
+    .board-column-header .inlineDropDownContainer > a.ticketDropDown::after {
+        left: 0;
+    }
 }

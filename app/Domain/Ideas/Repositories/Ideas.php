@@ -32,8 +32,6 @@ class Ideas
 
     /**
      * __construct - get db connection
-     *
-     * @return void
      */
     public function __construct(DbCore $db, LanguageCore $language, DatabaseHelper $dbHelper)
     {
@@ -72,12 +70,6 @@ class Ideas
         if (session()->exists('projectsettings.idealabels')) {
             return session('projectsettings.idealabels');
         } else {
-            $result = $this->db->table('zp_settings')
-                ->select('value')
-                ->where('key', 'projectsettings.'.session('currentProject').'.idealabels')
-                ->limit(1)
-                ->first();
-
             $labels = [];
 
             // preseed state labels with default values
@@ -88,28 +80,75 @@ class Ideas
                 ];
             }
 
-            if ($result !== null) {
-                foreach (safe_unserialize($result->value, []) as $key => $label) {
-                    // Ignore keys we have no status class for. Idea labels are keyed by the
-                    // canvasTypes strings, but a bug in the rename dialog used to persist an
-                    // integer 0 key, and reading it back threw "Undefined array key 0" on every
-                    // render — permanently 500ing the board with no way to undo it from the UI
-                    // (#3685). Skipping unknown keys lets an already-broken board heal itself.
-                    if (! isset($this->statusClasses[$key])) {
-                        continue;
-                    }
-
-                    $labels[$key] = [
-                        'name' => $label,
-                        'class' => $this->statusClasses[$key],
-                    ];
-                }
+            foreach ($this->renamedStages((int) session('currentProject')) as $key => $label) {
+                $labels[$key] = [
+                    'name' => $label,
+                    'class' => $this->statusClasses[$key],
+                ];
             }
 
             session(['projectsettings.idealabels' => $labels]);
 
             return $labels;
         }
+    }
+
+    /**
+     * The name a project's idea boards show for each stage (column), keyed by stage: the
+     * language file's default, or the name the project gave it. Reads the given project, not
+     * the session's current project.
+     *
+     * @return array<string, string>
+     */
+    public function getStageNames(int $projectId): array
+    {
+        $names = [];
+        foreach ($this->canvasTypes as $key => $label) {
+            $names[$key] = $this->language->__($label);
+        }
+
+        foreach ($this->renamedStages($projectId) as $key => $name) {
+            // A column renamed to nothing keeps its default name here, so it can still be named.
+            if (is_string($name) && trim($name) !== '') {
+                $names[$key] = $name;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * The stage names a project stored when it renamed its idea board columns, keyed by stage.
+     *
+     * @return array<string, mixed>
+     */
+    private function renamedStages(int $projectId): array
+    {
+        $result = $this->db->table('zp_settings')
+            ->select('value')
+            ->where('key', 'projectsettings.'.$projectId.'.idealabels')
+            ->limit(1)
+            ->first();
+
+        if ($result === null) {
+            return [];
+        }
+
+        $renamed = [];
+        foreach (safe_unserialize($result->value, []) as $key => $label) {
+            // Ignore keys we have no status class for. Idea labels are keyed by the
+            // canvasTypes strings, but a bug in the rename dialog used to persist an
+            // integer 0 key, and reading it back threw "Undefined array key 0" on every
+            // render — permanently 500ing the board with no way to undo it from the UI
+            // (#3685). Skipping unknown keys lets an already-broken board heal itself.
+            if (! isset($this->statusClasses[$key])) {
+                continue;
+            }
+
+            $renamed[$key] = $label;
+        }
+
+        return $renamed;
     }
 
     public function getAllCanvas(int $projectId): false|array
@@ -253,10 +292,10 @@ class Ideas
             ->selectRaw("CASE WHEN zp_canvas_items.status IS NULL THEN 'idea' ELSE zp_canvas_items.status END as status")
             ->selectRaw('COUNT(DISTINCT zp_comment.id) AS '.$this->dbHelper->wrapColumn('commentCount'))
             ->leftJoin('zp_user AS t1', 'zp_canvas_items.author', '=', 't1.id')
-            ->leftJoin('zp_tickets AS milestone', function ($join) {
+            ->leftJoin('zp_tickets AS milestone', function ($join): void {
                 $join->on('zp_canvas_items.milestoneId', '=', $this->db->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('milestone.id'), 'text')));
             })
-            ->leftJoin('zp_comment', function ($join) {
+            ->leftJoin('zp_comment', function ($join): void {
                 $join->on('zp_canvas_items.id', '=', 'zp_comment.moduleId')
                     ->where('zp_comment.module', '=', 'idea');
             })
@@ -299,7 +338,7 @@ class Ideas
                 'milestone.headline as milestoneHeadline',
                 'milestone.editTo as milestoneEditTo'
             )
-            ->leftJoin('zp_tickets AS milestone', function ($join) {
+            ->leftJoin('zp_tickets AS milestone', function ($join): void {
                 $join->on('zp_canvas_items.milestoneId', '=', $this->db->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('milestone.id'), 'text')));
             })
             ->leftJoin('zp_user AS t1', 'zp_canvas_items.author', '=', 't1.id')
@@ -425,14 +464,14 @@ class Ideas
             ->leftJoin('zp_canvas', 'zp_canvas_items.canvasId', '=', 'zp_canvas.id')
             ->leftJoin('zp_projects', 'zp_canvas.projectId', '=', 'zp_projects.id')
             ->where('zp_canvas_items.box', 'idea')
-            ->where(function ($q) use ($userId, $clientId, $requesterRole) {
-                $q->whereIn('zp_canvas.projectId', function ($subquery) use ($userId) {
+            ->where(function ($q) use ($userId, $clientId, $requesterRole): void {
+                $q->whereIn('zp_canvas.projectId', function ($subquery) use ($userId): void {
                     $subquery->select('projectId')
                         ->from('zp_relationuserproject')
                         ->where('userId', $userId);
                 })
                     ->orWhere('zp_projects.psettings', 'all')
-                    ->orWhere(function ($q2) use ($clientId) {
+                    ->orWhere(function ($q2) use ($clientId): void {
                         $q2->where('zp_projects.psettings', 'clients')
                             ->where('zp_projects.clientId', $clientId);
                     });

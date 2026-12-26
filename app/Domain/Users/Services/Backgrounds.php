@@ -57,11 +57,11 @@ class Backgrounds extends BaseService
     private const LOCK_WAIT_SECONDS = 10;
 
     public function __construct(
-        private Theme $theme,
-        private Environment $config,
-        private Files $files,
-        private HttpClient $http,
-        private Setting $settings,
+        private readonly Theme $theme,
+        private readonly Environment $config,
+        private readonly Files $files,
+        private readonly HttpClient $http,
+        private readonly Setting $settings,
         private CacheManager $cache,
     ) {}
 
@@ -289,7 +289,7 @@ class Backgrounds extends BaseService
 
         try {
             $lock->block(self::LOCK_WAIT_SECONDS);
-        } catch (LockTimeoutException $exception) {
+        } catch (LockTimeoutException) {
             Log::warning('Background change skipped: another change for this user is still running', ['userId' => $userId]);
 
             return false;

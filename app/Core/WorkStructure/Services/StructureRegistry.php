@@ -25,11 +25,14 @@ class StructureRegistry
 
     private const CACHE_PREFIX = 'workstructure.';
 
+    /** Whether the tables exist; null until first asked. The registry is a singleton, so once per request. */
+    private ?bool $schemaReady = null;
+
     /**
      * @param  WorkStructureRepository  $repo  WorkStructure repository
      */
     public function __construct(
-        private WorkStructureRepository $repo
+        private readonly WorkStructureRepository $repo
     ) {}
 
     /**
@@ -123,15 +126,32 @@ class StructureRegistry
             return;
         }
 
-        foreach ($mappings as $mapping) {
-            $sourceElement = $this->repo->getElementByTypeKey($sourceStructureId, $mapping['sourceTypeKey']);
-            $targetElement = $this->repo->getElementByTypeKey($targetStructureId, $mapping['targetTypeKey']);
+        // Plugins declare the same mappings on every request. One query answers which source elements
+        // are already mapped, instead of looking up both elements and the mapping for each entry.
+        $settled = array_fill_keys(
+            $this->repo->getMappedSourceTypeKeys($sourceStructureId, $targetStructureId),
+            true
+        );
 
-            if ($sourceElement === null || $targetElement === null) {
+        foreach ($mappings as $mapping) {
+            $sourceTypeKey = $mapping['sourceTypeKey'];
+
+            if (isset($settled[$sourceTypeKey])) {
                 continue;
             }
 
-            if ($this->repo->mappingExists($sourceStructureId, $sourceElement->id, $targetStructureId)) {
+            $sourceElement = $this->repo->getElementByTypeKey($sourceStructureId, $sourceTypeKey);
+
+            if ($sourceElement === null) {
+                $settled[$sourceTypeKey] = true;
+
+                continue;
+            }
+
+            $targetElement = $this->repo->getElementByTypeKey($targetStructureId, $mapping['targetTypeKey']);
+
+            if ($targetElement === null
+                || $this->repo->mappingExists($sourceStructureId, $sourceElement->id, $targetStructureId)) {
                 continue;
             }
 
@@ -142,6 +162,7 @@ class StructureRegistry
                 'targetElementId' => $targetElement->id,
                 'mappingType' => $mapping['mappingType'] ?? 'generates',
             ]);
+            $settled[$sourceTypeKey] = true;
 
             MappingCreated::dispatch($sourceStructureId, $targetStructureId, $mapping['mappingType'] ?? 'generates');
         }
@@ -210,12 +231,6 @@ class StructureRegistry
      */
     private function schemaReady(): bool
     {
-        static $ready = null;
-
-        if ($ready === null) {
-            $ready = Schema::hasTable('zp_work_structures');
-        }
-
-        return $ready;
+        return $this->schemaReady ??= Schema::hasTable('zp_work_structures');
     }
 }

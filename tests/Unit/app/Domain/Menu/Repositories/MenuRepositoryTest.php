@@ -14,7 +14,7 @@ use Leantime\Domain\Setting\Repositories\Setting;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Unit\TestCase;
 
-class MenuRepositoryTest extends TestCase
+final class MenuRepositoryTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -231,5 +231,113 @@ class MenuRepositoryTest extends TestCase
 
         session(['userdata' => ['id' => 5, 'role' => 'admin']]);
         $this->assertSame('item', $this->menu->getMenuStructure('company')[15]['submenu'][90]['type']);
+    }
+
+    /**
+     * Forget the menu types worked out earlier: the cache lives for the whole request.
+     */
+    private function forgetSectionMenuTypes(): void
+    {
+        (new \ReflectionProperty(Menu::class, 'sectionMenuTypeCache'))->setValue(null, []);
+    }
+
+    public function test_personal_and_company_pages_get_their_menu_and_project_pages_the_project_menu(): void
+    {
+        $this->forgetSectionMenuTypes();
+
+        $expected = [
+            'dashboard.home' => 'personal',
+            'timesheets.showMyList' => 'personal',
+            'calendar.showAllGCals' => 'personal',
+            'users.editOwn' => 'personal',
+            'search.show' => 'personal',
+            'projects.newProject' => 'personal',
+            'clients.editClient' => 'company',
+            'clients.delClient' => 'company',
+            'users.delUser' => 'company',
+            'users.editUser' => 'company',
+            'api.delAPIKey' => 'company',
+            'csvImport.upload' => 'company',
+            'timesheets.showAll' => 'company',
+            'dashboard.show' => 'project',
+            'projects.showProject' => 'project',
+            'tickets.showKanban' => 'project',
+            'timesheets.addTime' => 'project',
+            'blueprints.swot.showCanvas' => 'project',
+            '' => 'project',
+        ];
+
+        foreach ($expected as $route => $menuType) {
+            $this->assertSame($menuType, $this->menu->getSectionMenuType($route, 'project'), $route);
+        }
+    }
+
+    public function test_routes_match_in_any_case(): void
+    {
+        $this->forgetSectionMenuTypes();
+
+        // The profile page links to /twoFA/edit.
+        $this->assertSame('personal', $this->menu->getSectionMenuType('twoFA.edit', 'project'));
+        $this->assertSame('personal', $this->menu->getSectionMenuType('twofa.edit', 'project'));
+        $this->assertSame('company', $this->menu->getSectionMenuType('csvimport.preview', 'project'));
+    }
+
+    public function test_pages_outside_the_map_get_the_current_projects_menu(): void
+    {
+        $this->forgetSectionMenuTypes();
+
+        $this->assertSame('default', $this->menu->getSectionMenuType('wiki.show'));
+        $this->assertSame('someProjectType', $this->menu->getSectionMenuType('wiki.show', 'someProjectType'));
+    }
+
+    public function test_added_routes_and_modules_are_matched_and_a_route_beats_its_module(): void
+    {
+        $this->forgetSectionMenuTypes();
+
+        \Leantime\Core\Events\EventDispatcher::add_filter_listener(
+            'leantime.domain.menu.repositories.menu.getSectionMenuType.menuSections',
+            fn (array $sections): array => $sections + [
+                'menuTestModule.*' => 'company',
+                'menuTestModule.mine' => 'personal',
+                'menuTestOther.Show' => 'personal',
+            ],
+        );
+
+        $this->assertSame('company', $this->menu->getSectionMenuType('menuTestModule.list', 'project'));
+        $this->assertSame('personal', $this->menu->getSectionMenuType('menuTestModule.mine', 'project'));
+        $this->assertSame('personal', $this->menu->getSectionMenuType('menuTestOther.show', 'project'));
+        $this->assertSame('project', $this->menu->getSectionMenuType('menuTestOther.edit', 'project'));
+    }
+
+    public function test_list_items_names_the_menu_and_group_of_every_item_the_person_may_see(): void
+    {
+        session(['userdata' => ['id' => 1, 'role' => 'owner'], 'currentProject' => 5]);
+        // Switched off in the current project: it is still where it is.
+        $this->moduleOverrides = [5 => ['wiki' => false]];
+        $this->grantedPermissions = ['plugins.manage'];
+
+        $items = array_column($this->menu->listItems(), null, 'href');
+
+        $this->assertSame(['company', 'plugins'], [$items['/plugins/marketplace']['menu'], $items['/plugins/marketplace']['module']]);
+        $this->assertSame('default', $items['/wiki/show']['menu']);
+        $this->assertNotNull($items['/wiki/show']['group']);
+        $this->assertSame(['personal', null], [$items['/calendar/showMyCalendar']['menu'], $items['/calendar/showMyCalendar']['group']]);
+        $this->assertArrayNotHasKey('/clients/showAll', $items, 'needs a permission the person does not have');
+
+        foreach ($items as $item) {
+            $this->assertDoesNotMatchRegularExpression('/^\W|<|\s$/u', $item['title']);
+        }
+    }
+
+    public function test_list_items_leaves_out_a_group_the_person_may_not_see_into(): void
+    {
+        session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentProject' => 5]);
+        // A plugin's item in Administration, without a permission or role of its own.
+        $this->menu->menuStructures['company'][15]['submenu'][97] = ['type' => 'item', 'module' => 'roles', 'title' => 'Roles', 'href' => '/roles/show', 'tooltip' => '', 'icon' => ''];
+
+        $this->assertNotContains('/roles/show', array_column($this->menu->listItems(), 'href'));
+
+        session(['userdata' => ['id' => 1, 'role' => 'owner']]);
+        $this->assertContains('/roles/show', array_column($this->menu->listItems(), 'href'));
     }
 }

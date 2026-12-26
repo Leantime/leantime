@@ -38,7 +38,7 @@ class News extends HtmxController
         try {
             $news = $this->newsService->getLatest(session('userdata.id'));
 
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             Log::warning('Could not connect to news server');
         }
 
