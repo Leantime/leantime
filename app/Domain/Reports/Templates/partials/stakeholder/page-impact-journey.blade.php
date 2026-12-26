@@ -8,8 +8,7 @@
 
       Vision   (Day 1, always available)   — targets only, "will"
       Progress (unlocks with any snapshot) — captured + remaining, "is becoming"
-      Impact   (unlocks when a target is met) — achieved, "did"; opens by itself
-                                                 only when every target is met
+      Impact   (unlocks when targets met)  — achieved, "did"
 
     Bookends both authored, both present Day 1:
       STARTED (the world / the problem) → the journey → DIFFERENT (the impact)

@@ -11,8 +11,8 @@ use Leantime\Domain\Goalcanvas\Support\GoalMath;
  * What the goals linked to a Logic Model item say, for the Logic Model and Impact Journey pages of
  * the stakeholder report.
  *
- * Numbers are added to numbers and money to money, going the same way; percentages never. When all
- * linked goals fit in one number, it is the item's own. Any other goal gets a line with its name.
+ * Recorded numbers are added to numbers and money to money, going the same way; percentages never.
+ * What fits in one number is the item's own; any other goal gets a line with its name.
  */
 final class LogicModelMeasures
 {
@@ -37,7 +37,8 @@ final class LogicModelMeasures
 
             $goal = $linkedGoals[$goalId];
             $kind = self::kind($goal);
-            $groups[$kind === 'percent' ? 'percent-'.$goalId : $kind][$goalId] = $goal;
+            $state = self::achieved($goal) !== null ? '' : (self::number($goal, 'currentValue') === null ? '/none' : '/start');
+            $groups[($kind === 'percent' ? 'percent-'.$goalId : $kind).$state][$goalId] = $goal;
         }
 
         $own = self::ownGroup($name, $groups);
@@ -81,6 +82,16 @@ final class LogicModelMeasures
         $kinds = array_unique(array_map(self::kind(...), $goals));
 
         return count($kinds) === 1 && reset($kinds) !== 'percent';
+    }
+
+    /**
+     * What somebody recorded for the goal. Null for a start value: nothing is achieved yet.
+     *
+     * @param  array<string, mixed>  $goal
+     */
+    public static function achieved(array $goal): ?float
+    {
+        return ($goal['valueSource'] ?? '') === 'start' ? null : self::number($goal, 'currentValue');
     }
 
     /**
@@ -139,7 +150,7 @@ final class LogicModelMeasures
 
     /**
      * Which group is the item's own number. A unit in the item's name decides; without one, the
-     * only group there is, or the plain numbers next to other units.
+     * only group there is, or the plain numbers next to other units; recorded values go first.
      *
      * @param  array<string, array<int, array<string, mixed>>>  $groups
      */
@@ -157,24 +168,25 @@ final class LogicModelMeasures
         } elseif (count($candidates) > 1) {
             $candidates = array_filter($candidates, fn (string $key): bool => str_starts_with($key, 'number'));
         }
+        if (count($candidates) > 1 && $unitInName !== 'percent') {
+            $candidates = array_filter($candidates, fn (string $key): bool => ! str_contains($key, '/')) ?: $candidates;
+        }
 
         return count($candidates) === 1 ? (string) reset($candidates) : null;
     }
 
     /**
-     * @param  list<array<string, mixed>>  $goals
+     * @param  non-empty-list<array<string, mixed>>  $goals  All with a recorded value, all with only a start value, or all without
      * @return array<string, mixed>
      */
     private static function measure(array $goals, ?string $label): array
     {
-        $values = array_filter(array_map(fn (array $goal): ?float => self::number($goal, 'currentValue'), $goals), fn (?float $value): bool => $value !== null);
         $targets = array_map(fn (array $goal): ?float => self::number($goal, 'endValue'), $goals);
         $start = (float) array_sum(array_column($goals, 'startValue'));
         // One goal without a target: the others' targets don't fit the sum.
         $target = in_array(null, $targets, true) ? null : (float) array_sum($targets);
-        $current = $values === [] ? null : (float) array_sum($values);
+        $current = self::number($goals[0], 'currentValue') === null ? null : (float) array_sum(array_column($goals, 'currentValue'));
         $progress = GoalMath::percent($start, $current, $target);
-        $sources = array_unique(array_map(fn (array $goal): string => (string) ($goal['valueSource'] ?? 'today'), $goals));
 
         return [
             'label' => $label,
@@ -185,7 +197,7 @@ final class LogicModelMeasures
             'target' => $target,
             'progress' => $progress === null ? null : (int) $progress,
             'reached' => GoalMath::reached($start, $current, $target),
-            'source' => count($sources) === 1 ? reset($sources) : 'recorded',
+            'source' => $goals[0]['valueSource'] ?? 'today',
             'verdict' => $current === null ? 'pending' : self::verdict($goals),
         ];
     }

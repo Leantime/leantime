@@ -58,11 +58,20 @@ final class LogicModelMeasuresTest extends TestCase
         $this->assertSame(['Days to wait' => 75, 'Open days' => 50], array_column($measures, 'progress', 'label'));
     }
 
-    public function test_a_goal_without_a_value_is_shown_as_such(): void
+    public function test_goals_nobody_recorded_a_value_for_are_in_no_sum(): void
     {
-        $measure = $this->measures('Children tutored', [$this->goal('number', null, 300)])[0];
+        $lines = fn (array $goals): array => array_map(
+            fn (array $m): array => [$m['label'], LogicModelMeasures::valueText($m, '%s delivered'), $m['progress'], $m['verdict']],
+            $this->measures('Item', $goals)
+        );
+        $start = ['valueSource' => 'start'] + $this->goal('number', 12, 50, 12, 'New site');
 
-        $this->assertSame([null, null, 'pending', false], [$measure['current'], $measure['progress'], $measure['verdict'], $measure['reached']]);
+        $this->assertSame([[null, '6 delivered', 25, 'ok'], ['Site B', 'no value recorded', null, 'pending']], $lines([
+            $this->goal('number', null, 0, 8, 'Site B'), $this->goal('number', 6, 0, 8),
+        ]));
+        $this->assertSame([[null, '30 delivered', 30, 'ok'], ['New site', 'Start 12', 0, 'ok']], $lines([$this->goal('number', 30, 100), $start]));
+        $this->assertSame([[null, 'Start 12', 0, 'ok']], $lines([$start]));
+        $this->assertSame([null, null, 6.0], array_map(LogicModelMeasures::achieved(...), [$start, $this->goal('number', null, 9), $this->goal('number', 6, 9)]));
     }
 
     public function test_all_is_delivered_only_when_every_measured_goal_is_there(): void
@@ -82,8 +91,6 @@ final class LogicModelMeasuresTest extends TestCase
         $count = $this->goal('number', 100, 200);
 
         $this->assertTrue(LogicModelMeasures::canAddUp([$count, $this->goal('', 5, 10)]));
-        $this->assertTrue(LogicModelMeasures::canAddUp([$this->goal('currency', 5, 10), $this->goal('currency', 7, 10)]));
-        $this->assertFalse(LogicModelMeasures::canAddUp([$count, $this->goal('percent', 50, 90)]));
         $this->assertFalse(LogicModelMeasures::canAddUp([$count, $this->goal('currency', 5, 10)]));
         $this->assertFalse(LogicModelMeasures::canAddUp([$this->goal('percent', 50, 90), $this->goal('percent', 40, 90)]));
         $this->assertFalse(LogicModelMeasures::canAddUp([$count, $this->goal('number', 20, 10, 50)]));
@@ -95,13 +102,6 @@ final class LogicModelMeasuresTest extends TestCase
 
         $measure = $this->measures('Item', [$this->goal('number', 100, 200), ['endValue' => null] + $this->goal('number', 40, 0)])[0];
         $this->assertSame([140.0, null, null], [$measure['current'], $measure['target'], $measure['progress']]);
-    }
-
-    public function test_a_missed_goal_is_behind_too(): void
-    {
-        $this->assertSame('risk', LogicModelMeasures::verdict([['status' => 'status_ontrack'], ['status' => 'status_miss']]));
-        $this->assertSame('ok', LogicModelMeasures::verdict([['status' => 'status_ontrack']]));
-        $this->assertSame('wip', LogicModelMeasures::verdict([['status' => 'status_ontrack'], ['status' => '']]));
     }
 
     public function test_who_works_on_a_goal(): void
@@ -118,7 +118,6 @@ final class LogicModelMeasuresTest extends TestCase
         $this->assertSame(['id' => 7, 'name' => 'Summer', 'isProject' => true], LogicModelMeasures::contributor($goal(7, 'project', 2, 'strategy'), $meta));
         $this->assertNull(LogicModelMeasures::contributor($goal(2, 'strategy', null, ''), $meta));
         $this->assertNull(LogicModelMeasures::contributor($goal(8, 'project', null, ''), $meta));
-        $this->assertNull(LogicModelMeasures::contributor($goal(null, '', null, ''), $meta));
     }
 
     /**

@@ -203,7 +203,7 @@
                     $pid    = $g['projectId'];
                     $contributor = LogicModelMeasures::contributor($g, $projectMeta);
                     if ($contributor === null) {
-                        $unresolvedCurrent += $g['currentValue'];
+                        $unresolvedCurrent += LogicModelMeasures::achieved($g);
                         $unresolvedEnd     += $g['endValue'];
                         continue;
                     }
@@ -222,7 +222,7 @@
                             'riskItems'  => [],  // {id, description} for citation in exception line
                         ];
                     }
-                    $perProgram[$key]['current'] += $g['currentValue'];
+                    $perProgram[$key]['current'] += LogicModelMeasures::achieved($g);
                     $perProgram[$key]['end']     += $g['endValue'];
                     if (LogicModelMeasures::verdict([$g]) === 'risk') {
                         $perProgram[$key]['anyRisk'] = true;
@@ -244,7 +244,7 @@
                     $found = false;
                     foreach ($perProgram[$key]['projects'] as &$pj) {
                         if ($pj['id'] === $pid) {
-                            $pj['current'] += $g['currentValue'];
+                            $pj['current'] += LogicModelMeasures::achieved($g);
                             $pj['end']     += $g['endValue'];
                             if (LogicModelMeasures::verdict([$g]) === 'risk') $pj['ragClass'] = 'risk';
                             $found = true;
@@ -256,7 +256,7 @@
                         $perProgram[$key]['projects'][] = [
                             'id'       => $pid,
                             'name'     => $projectMeta[$pid]['name'] ?? ('#'.$pid),
-                            'current'  => $g['currentValue'],
+                            'current'  => LogicModelMeasures::achieved($g),
                             'end'      => $g['endValue'],
                             'ragClass' => LogicModelMeasures::verdict([$g]),
                         ];
@@ -266,11 +266,11 @@
 
             // Renormalize shares over RESOLVED contributors only. Unresolved
             // value doesn't dilute the lead's share — it's tracked separately
-            // as a data-quality signal. No shares when the values don't add up.
-            $hasShares = LogicModelMeasures::canAddUp($allGoals);
+            // as a data-quality signal. No shares without a sum to divide.
             $resolvedTotal = array_sum(array_column($perProgram, 'current'));
+            $hasShares = $resolvedTotal > 0 && LogicModelMeasures::canAddUp($allGoals);
             foreach ($perProgram as &$prog) {
-                $prog['pct']        = $hasShares ? ($resolvedTotal > 0 ? (int) round(($prog['current'] / $resolvedTotal) * 100) : 0) : null;
+                $prog['pct']        = $hasShares ? (int) round(($prog['current'] / $resolvedTotal) * 100) : null;
                 $prog['ragClass']   = $prog['anyRisk'] ? 'risk' : ($prog['allOnTrack'] ? 'ok' : 'wip');
                 $prog['statusWord'] = $prog['anyRisk'] ? __('stakeholder.lm.status_word_behind') : ($prog['allOnTrack'] ? __('stakeholder.lm.status_word_ontrack') : __('stakeholder.lm.status_word_ramping'));
                 usort($prog['projects'], fn ($a, $b) => $b['current'] <=> $a['current']);

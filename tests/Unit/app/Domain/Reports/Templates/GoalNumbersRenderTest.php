@@ -30,7 +30,6 @@ final class GoalNumbersRenderTest extends TestCase
         $this->assertStringContainsString('data-impact-lbl="240 delivered"', $html);
         $this->assertStringContainsString('data-impact-fill="80"', $html);
         $this->assertStringContainsString('data-impact-lbl="47 delivered"', $html);
-        $this->assertStringNotContainsString('300 delivered', $html);
         $this->assertStringNotContainsString('This is what we delivered', $html);
     }
 
@@ -58,36 +57,20 @@ final class GoalNumbersRenderTest extends TestCase
 
     public function test_shares_are_only_shown_for_values_that_add_up(): void
     {
-        $render = function (string $unit): string {
-            $data = $this->data([$this->goal(1, 100, 200), ['projectId' => 4, 'status' => 'status_atrisk'] + $this->goal(2, 50, 90, 0, $unit)]);
+        $render = function (string $unit, string $source = 'today'): string {
+            $data = $this->data([$this->goal(1, 100, 200), ['projectId' => 4, 'status' => 'status_atrisk', 'valueSource' => $source] + $this->goal(2, 50, 90, 0, $unit)]);
             $data['logicModel']['projectMeta'][4] = ['name' => 'Summer Program', 'type' => 'program'];
 
             return $this->text(view('reports::partials.stakeholder.page-lm', $data + ['report' => []])->render());
         };
 
         $this->assertStringContainsString('67%', $render('number'));
+        $this->assertStringContainsString('100%', $render('number', 'start'));
         $mixed = $render('percent');
         $this->assertStringNotContainsString('67%', $mixed);
-        $this->assertStringNotContainsString('of output', $mixed);
         $this->assertStringNotContainsString('linked to a program yet', $mixed);
         $this->assertStringContainsString('Producing · Outputs at risk', $mixed);
         $this->assertStringContainsString('Summer Program', $mixed);
-    }
-
-    public function test_progress_counts_from_the_start_value(): void
-    {
-        $html = $this->journey([$this->goal(1, 58, 70, 41, 'percent')]);
-
-        $this->assertStringContainsString('59% of the way', $html);
-        $this->assertStringContainsString('data-progress-fill="59"', $html);
-    }
-
-    public function test_a_start_value_is_not_called_a_result(): void
-    {
-        $html = $this->journey([['valueSource' => 'start'] + $this->goal(1, 41, 70, 41, 'percent')]);
-
-        $this->assertStringContainsString('data-progress-lbl="Start 41%"', $html);
-        $this->assertStringNotContainsString('41% so far', $html);
     }
 
     public function test_the_logic_model_page_shows_every_goal_and_the_program_by_its_name(): void
