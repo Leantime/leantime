@@ -186,17 +186,77 @@ final class SettingServiceTest extends TestCase
         $this->assertSame('', $label);
     }
 
-    public function test_get_project_label_reads_idea_label_name(): void
+    public function test_get_project_label_reads_the_named_projects_idea_column(): void
     {
+        $readFor = [];
         $ideaRepo = $this->make(IdeaRepository::class, [
-            'getCanvasLabels' => fn () => [
-                1 => ['name' => 'Backlog', 'class' => 'label-default'],
-            ],
+            'getCanvasLabels' => fn () => $this->fail('the open project\'s labels must not be read'),
+            'getStageNames' => function (int $projectId) use (&$readFor): array {
+                $readFor[] = $projectId;
+
+                return ['idea' => 'Backlog', 'research' => 'Discovery'];
+            },
         ]);
+        $service = $this->makeService(ideaRepo: $ideaRepo);
 
-        $label = $this->makeService(ideaRepo: $ideaRepo)->getProjectLabel('idealabels', 1, 1);
+        $this->assertSame('Backlog', $service->getProjectLabel('idealabels', 'idea', 12));
+        $this->assertSame('', $service->getProjectLabel('idealabels', 'nonsense', 12));
+        $this->assertSame('', $service->getProjectLabel('idealabels', 'idea', 0), 'no project, no label');
+        $this->assertSame([12, 12], $readFor);
+    }
 
-        $this->assertSame('Backlog', $label);
+    /**
+     * Renaming an idea column for a project starts from that project's names, not those of the
+     * project open in the app, and writes them under that project.
+     */
+    public function test_renaming_an_idea_column_uses_the_named_projects_columns(): void
+    {
+        $saved = [];
+        $service = $this->makeService(
+            settingsRepo: $this->make(SettingRepository::class, [
+                'saveSetting' => function ($key, $value) use (&$saved): bool {
+                    $saved[] = [$key, $value];
+
+                    return true;
+                },
+            ]),
+            ideaRepo: $this->make(IdeaRepository::class, [
+                'getCanvasLabels' => fn () => $this->fail('the open project\'s labels must not be read'),
+                'getStageNames' => fn (int $projectId) => $projectId === 12
+                    ? ['idea' => 'Inbox', 'research' => 'Discovery', 'validation' => 'Board review']
+                    : $this->fail('only project 12 is read'),
+            ]),
+        );
+        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn () => true, 'authorize' => fn () => null]));
+
+        $this->assertTrue($service->saveProjectLabel('idealabels', 'research', ' Exploring ', 12));
+        $this->assertSame([[
+            'projectsettings.12.idealabels',
+            serialize(['idea' => 'Inbox', 'research' => 'Exploring', 'validation' => 'Board review']),
+        ]], $saved);
+
+        $this->assertFalse($service->saveProjectLabel('idealabels', 'nonsense', 'X', 12), 'an unknown column is not written');
+        $this->assertFalse($service->saveProjectLabel('idealabels', 0, 'X', 12), 'a number is no column key (#3685)');
+        $this->assertCount(1, $saved);
+    }
+
+    public function test_renaming_an_idea_column_refuses_a_project_that_does_not_exist(): void
+    {
+        $service = $this->makeService(
+            settingsRepo: $this->make(SettingRepository::class, ['saveSetting' => fn () => $this->fail('nothing is saved')]),
+            ideaRepo: $this->make(IdeaRepository::class, ['getStageNames' => fn () => $this->fail('nothing is read')]),
+            projectRepo: $this->make(ProjectRepository::class, ['getProject' => fn () => false]),
+        );
+        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn () => true, 'authorize' => fn () => null]));
+
+        foreach ([99, 0] as $projectId) {
+            try {
+                $service->saveProjectLabel('idealabels', 'idea', 'Inbox', $projectId);
+                $this->fail('a missing project is refused');
+            } catch (\Leantime\Core\Exceptions\NotFoundException $e) {
+                $this->assertStringContainsString("Project {$projectId} was not found", $e->getMessage());
+            }
+        }
     }
 
     public function test_get_project_label_returns_empty_for_unknown_module(): void

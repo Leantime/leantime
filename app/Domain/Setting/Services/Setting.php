@@ -231,7 +231,7 @@ class Setting extends BaseService
      * for the given project.
      *
      * @param  string  $module  The label module (ticketlabels|idealabels).
-     * @param  int  $labelKey  The label key within the module's label set.
+     * @param  int|string  $labelKey  The label key: a status id for ticketlabels, the stage key (idea, research, ...) for idealabels.
      * @param  int  $projectId  The project the labels belong to.
      * @return string The current label name, or an empty string when not found.
      *
@@ -250,12 +250,10 @@ class Setting extends BaseService
         }
 
         if ($module === 'idealabels') {
-            $stateLabels = $this->ideaRepo->getCanvasLabels();
-            if (isset($stateLabels[$labelKey]['name'])) {
-                return $stateLabels[$labelKey]['name'];
-            }
+            // The named project's column names, not the ones of the project open in the app.
+            $names = $projectId > 0 ? $this->ideaRepo->getStageNames($projectId) : [];
 
-            return '';
+            return $names[$labelKey] ?? '';
         }
 
         return '';
@@ -278,7 +276,7 @@ class Setting extends BaseService
      * @return bool True when a label was renamed; false for an unknown module or idea label.
      *
      * @throws ValidationException When the name is empty or too long, or the project has no such status (or it is Archived).
-     * @throws NotFoundException When the project doesn't exist (to-do statuses).
+     * @throws NotFoundException When the project doesn't exist.
      *
      * @api
      */
@@ -339,21 +337,25 @@ class Setting extends BaseService
         }
 
         if ($module === 'idealabels') {
-            $stateLabels = $this->ideaRepo->getCanvasLabels();
+            // Admins pass the access check for any id, so make sure the project exists.
+            if ($projectId <= 0 || ! $this->projectRepo->getProject($projectId)) {
+                throw new NotFoundException("Project {$projectId} was not found.");
+            }
+
+            // The named project's column names, not the ones of the project open in the app:
+            // the other columns are saved back as that project shows them.
+            $newStateLabels = $this->ideaRepo->getStageNames($projectId);
 
             // Only rename a label that actually exists, mirroring the ticketlabels branch
             // above. Writing an unknown key persisted junk into the project setting, which is
             // how the board ended up permanently broken (#3685).
-            if (! isset($stateLabels[$labelKey])) {
+            if (! is_string($labelKey) || ! isset($newStateLabels[$labelKey])) {
                 return false;
             }
 
-            $newStateLabels = [];
-            foreach ($stateLabels as $key => $label) {
-                $newStateLabels[$key] = $label['name'];
-            }
             $newStateLabels[$labelKey] = $newLabel;
 
+            // The session keeps the open project's idea labels; read them again after a rename.
             session()->forget('projectsettings.idealabels');
             $this->settingsRepo->saveSetting(
                 'projectsettings.'.$projectId.'.idealabels',
