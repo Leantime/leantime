@@ -47,6 +47,9 @@
                 <x-global::elements.list-item icon="fa fa-comment-slash" tone="muted" :title="$project->name">
                     @if (!empty($project->latestStatusDate))
                         {{ sprintf(__('text.attention_no_update_since'), $project->latestStatusDate->formatDateForUser()) }}
+                    @elseif (! empty($project->hasLaterUpdate))
+                        {{-- A report about the past: the first update came after it. --}}
+                        {{ __('stakeholder.overview.na_no_update_30d') }}
                     @else
                         {{ __('text.attention_never_updated') }}
                     @endif

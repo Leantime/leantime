@@ -75,7 +75,7 @@ class ReportEngine extends BaseService
             'priorPeriodLabel' => $priorPeriod->label(),
         ];
 
-        $needsAttention = $this->buildNeedsAttention($summaries, $milestoneReport, $goalReport);
+        $needsAttention = $this->buildNeedsAttention($this->asOfPeriodEnd($summaries, $period), $milestoneReport, $goalReport);
 
         return [
             'period' => $period,
@@ -334,15 +334,50 @@ class ReportEngine extends BaseService
                 fn () => $this->projectService->getProjectProgress($projectId)
             );
 
-            $latest = $latestUpdates[$projectId] ?? null;
-            $project->latestStatus = $latest?->status ?: null;
-            $project->latestStatusDate = $latest !== null ? $this->parseDbDateOrNull($latest->date) : null;
-            $project->latestStatusText = $latest !== null ? $this->excerpt((string) $latest->text) : null;
-            $project->isStale = $project->latestStatusDate === null
-                || $project->latestStatusDate->lessThan($now->subDays(self::STALE_AFTER_DAYS));
+            $this->setLatestStatus($project, $latestUpdates[$projectId] ?? null, $now);
         }
 
         return $meta;
+    }
+
+    /**
+     * The project's latest status update, and whether it is silent on the given day.
+     */
+    private function setLatestStatus(object $project, ?object $latest, CarbonImmutable $on): void
+    {
+        $project->latestStatus = $latest?->status ?: null;
+        $project->latestStatusDate = $latest !== null ? $this->parseDbDateOrNull($latest->date) : null;
+        $project->latestStatusText = $latest !== null ? $this->excerpt((string) $latest->text) : null;
+        $project->isStale = $project->latestStatusDate === null
+            || $project->latestStatusDate->lessThan($on->subDays(self::STALE_AFTER_DAYS));
+    }
+
+    /**
+     * Copies of the summaries with the status and silence of the period's last day, for a period
+     * that has ended. Projects that started after it are left out.
+     *
+     * @param  array<int, object>  $summaries  Keyed by project id
+     * @return array<int, object>
+     */
+    private function asOfPeriodEnd(array $summaries, ReportPeriod $period): array
+    {
+        if ($period->to->greaterThanOrEqualTo(CarbonImmutable::now('UTC'))) {
+            return $summaries;
+        }
+
+        $updates = $this->reportEngineRepository->getLatestStatusUpdateForProjects(array_keys($summaries), $period->toDbString());
+        $then = [];
+        foreach ($summaries as $projectId => $summary) {
+            if ($this->parseDbDateOrNull($summary->start ?? null)?->greaterThan($period->to)) {
+                continue;
+            }
+
+            $then[$projectId] = clone $summary;
+            $this->setLatestStatus($then[$projectId], $updates[$projectId] ?? null, $period->to);
+            $then[$projectId]->hasLaterUpdate = $summary->latestStatusDate !== null && $then[$projectId]->latestStatusDate === null;
+        }
+
+        return $then;
     }
 
     /**

@@ -287,6 +287,51 @@ final class ReportEngineTest extends TestCase
         $this->assertTrue($summaries[11]->isStale);
     }
 
+    public function test_attention_in_a_past_period_looks_at_its_last_day(): void
+    {
+        $meta = fn (int $id, ?string $start): object => (object) ['id' => $id, 'name' => 'Project '.$id, 'details' => '', 'clientId' => 1, 'state' => 0, 'start' => $start, 'end' => null, 'type' => 'project', 'parent' => null, 'clientName' => 'Client'];
+        $this->repository->method('getProjectsMeta')->willReturn([
+            10 => $meta(10, null),
+            11 => $meta(11, null),
+            12 => $meta(12, null),
+            13 => $meta(13, '2026-07-02 00:00:00'),
+        ]);
+        $update = fn (string $date, string $status): object => (object) ['text' => '', 'date' => $date, 'status' => $status];
+        $this->repository->method('getLatestStatusUpdateForProjects')->willReturnCallback(fn (array $ids, ?string $until = null): array => $until === null
+            ? [10 => $update('2026-07-05 10:00:00', 'red'), 11 => $update('2026-07-05 10:00:00', 'green'), 12 => $update('2026-07-05 10:00:00', 'green')]
+            // By June 30: 10 was fine, 11 had been silent since April, 12 had never said anything.
+            : [10 => $update('2026-06-20 10:00:00', 'green'), 11 => $update('2026-04-02 10:00:00', 'yellow')]);
+        $this->repository->method('getMilestonesForProjects')->willReturn([]);
+        $this->repository->method('getGoalsForProjects')->willReturn([]);
+        $this->repository->method('getStatusUpdatesForProjects')->willReturn([]);
+        $this->repository->method('getHoursLoggedForProjects')->willReturn([]);
+        $this->projectService->method('getProjectProgress')->willReturn(['percent' => 10.0]);
+
+        $report = $this->service->buildReport([10, 11, 12, 13], $this->lastQuarter());
+
+        $attention = $report['needsAttention'];
+        $this->assertSame([11, 12], array_column($attention['staleProjects'], 'id'));
+        $this->assertSame([false, true], array_column($attention['staleProjects'], 'hasLaterUpdate'));
+        $this->assertSame([11], array_column($attention['statusAlerts'], 'id'));
+        // The status pill of the project itself stays today's.
+        $this->assertSame('red', $report['summaries'][10]->latestStatus);
+
+        $now = $this->service->buildReport([10, 11, 12, 13], ReportPeriod::thisQuarter())['needsAttention'];
+        $this->assertSame([[13], [10]], [array_column($now['staleProjects'], 'id'), array_column($now['statusAlerts'], 'id')]);
+    }
+
+    public function test_updates_of_a_project_the_reader_cannot_open_are_never_asked_for(): void
+    {
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('currentUserCan')->willReturnCallback(fn (string $permission, ?int $projectId = null): bool => $projectId === 10);
+        $this->service->setPermissionService($permissions);
+        $this->repository->expects($this->once())->method('getStatusUpdatesForProjects')
+            ->with([10])
+            ->willReturn([(object) ['projectId' => 10, 'date' => '2026-05-01 10:00:00', 'text' => 'Fine', 'status' => 'green']]);
+
+        $this->assertSame([10], array_keys($this->service->getStatusUpdatesForProjects([10, 11], $this->lastQuarter())));
+    }
+
     public function test_effort_totals_by_project_and_milestone(): void
     {
         $this->repository->method('getHoursLoggedForProjects')->willReturn([

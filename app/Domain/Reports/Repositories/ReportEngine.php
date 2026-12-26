@@ -186,12 +186,13 @@ class ReportEngine
     }
 
     /**
-     * The most recent status update per project regardless of period (feeds the status pill).
+     * The most recent status update per project: of all time (feeds the status pill), or by the
+     * end of a period.
      *
      * @param  int[]  $projectIds
      * @return array<int, object> Keyed by projectId
      */
-    public function getLatestStatusUpdateForProjects(array $projectIds): array
+    public function getLatestStatusUpdateForProjects(array $projectIds, ?string $untilDb = null): array
     {
         if ($projectIds === []) {
             return [];
@@ -203,6 +204,7 @@ class ReportEngine
             ->selectRaw($this->dbHelper->wrapColumn('moduleId').', MAX('.$this->dbHelper->wrapColumn('date').') as '.$this->dbHelper->wrapColumn('maxDate'))
             ->where('module', '=', 'project')
             ->whereIn('moduleId', $projectIds)
+            ->when($untilDb !== null, fn (Builder $q) => $q->where('date', '<=', $untilDb))
             ->where(fn (Builder $q) => CommentKind::excludeFrom($q, 'status'))
             ->groupBy('moduleId');
 
