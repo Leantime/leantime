@@ -28,18 +28,23 @@ body {
     padding-top: 10px;
 }
 
-/* The rail and the panel come after the page content in the HTML. Until they arrive, the row keeps
-   their place free, so the content has its final width from the start. */
-.overlay[data-side-apps]:not(:has(> .lt-sideapp-rail)) {
-    padding-right: var(--lt-sideapp-rail-w);
+/* The panel and the rail come after the page content in the HTML. Until they arrive, an empty
+   column with their size keeps their place free, so the content has its final width from the start. */
+.overlay[data-side-apps]:not(:has(> .lt-sideapp-rail))::after {
+    content: "";
+    position: static; /* the default theme's dark mode lays this element over the whole page */
+    width: auto;
+    height: auto;
+    flex: 0 0 var(--lt-sideapp-rail-w);
 }
 
-/* With an app left open: also the panel, which gives way to a content of 480px but stays 280px wide.
-   Phones show the panel only after a tap. */
+/* With an app left open: the panel's size (.lt-sideapp-panel), and the rail's next to it. Phones
+   show the panel only after a tap. */
 @media screen and (min-width: 768px) {
-    .overlay[data-side-apps="open"]:not(:has(> .lt-sideapp-rail)) {
-        --lt-sideapp-taken-w: calc(var(--lt-sideapp-rail-w) + var(--lt-sideapp-gap));
-        padding-right: calc(var(--lt-sideapp-taken-w) + max(280px, min(var(--lt-sideapp-w), 100% - var(--lt-sideapp-taken-w) - 480px)));
+    .overlay[data-side-apps="open"]:not(:has(> .lt-sideapp-panel))::after {
+        flex: 0 1 var(--lt-sideapp-w);
+        min-width: 280px;
+        margin-right: calc(var(--lt-sideapp-gap) + var(--lt-sideapp-rail-w));
     }
 }
 
@@ -101,7 +106,8 @@ body {
     display: none;
 }
 
-.overlay:has(> .lt-sideapp-panel:not([hidden])) > .rightpanel {
+.overlay:has(> .lt-sideapp-panel:not([hidden])) > .rightpanel,
+.overlay[data-side-apps="open"]:not(:has(> .lt-sideapp-panel)) > .rightpanel {
     min-width: min(480px, calc(100% - var(--lt-sideapp-rail-w) - var(--lt-sideapp-gap) - 280px));
 }
 
