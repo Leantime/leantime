@@ -75,8 +75,6 @@ final class LogicModelMeasures
 
     /**
      * Whether the values add up and so have shares: all counts or all money, going the same way.
-     *
-     * @param  array<int, array<string, mixed>>  $goals
      */
     public static function canAddUp(array $goals): bool
     {
@@ -87,8 +85,6 @@ final class LogicModelMeasures
 
     /**
      * What somebody recorded for the goal. Null for a start value: nothing is achieved yet.
-     *
-     * @param  array<string, mixed>  $goal
      */
     public static function achieved(array $goal): ?float
     {
@@ -120,7 +116,17 @@ final class LogicModelMeasures
             return null;
         }
 
-        return ['id' => (int) $projectId, 'name' => (string) ($meta['name'] ?? '#'.$projectId), 'isProject' => $type !== 'program'];
+        $name = $type === 'program' ? (string) ($meta['name'] ?? '#'.$projectId) : self::projectName((int) $projectId, $projectMeta);
+
+        return ['id' => (int) $projectId, 'name' => $name, 'isProject' => $type !== 'program'];
+    }
+
+    /**
+     * Names follow the reader's access: just "Project" when they can't open its goals.
+     */
+    public static function projectName(int $projectId, array $projectMeta): string
+    {
+        return can(GoalcanvasPermissions::VIEW, $projectId) ? (string) ($projectMeta[$projectId]['name'] ?? '#'.$projectId) : __('label.project');
     }
 
     public static function format(float $value, string $unit): string
@@ -133,9 +139,7 @@ final class LogicModelMeasures
     }
 
     /**
-     * The value as the report prints it: "58% so far", "Start 41%" or "no value recorded".
-     *
-     * @param  array<string, mixed>  $measure  From forItem()
+     * A measure's value as the report prints it: "58% so far", "Start 41%" or "no value recorded".
      */
     public static function valueText(array $measure, string $textKey = 'stakeholder.ij.fill_lbl_progress'): string
     {
@@ -151,8 +155,6 @@ final class LogicModelMeasures
     /**
      * Which group is the item's own number. A unit in the item's name decides; without one, the
      * only group there is, or the plain numbers next to other units; recorded values go first.
-     *
-     * @param  array<string, array<int, array<string, mixed>>>  $groups
      */
     private static function ownGroup(string $name, array $groups): ?string
     {
@@ -216,9 +218,6 @@ final class LogicModelMeasures
     /**
      * The goal's own name, or its project's when the goal is called like the item. Names follow the
      * reader's access: just "Goal" for one they can't open.
-     *
-     * @param  array<int, array<string, mixed>>  $goals
-     * @param  array<int, array<string, mixed>>  $projectMeta
      */
     private static function label(array $goals, string $itemName, array $projectMeta): string
     {

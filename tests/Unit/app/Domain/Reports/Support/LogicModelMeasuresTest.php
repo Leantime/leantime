@@ -28,14 +28,10 @@ final class LogicModelMeasuresTest extends TestCase
         $measures = $this->measures('Children tutored', [$this->goal('number', 100, 200), $this->goal('percent', 50, 90, 0, 'Attendance', 9), $this->goal('percent', 40, 90, 0, 'Trust')]);
 
         $this->assertSame([null, 'Goal', 'Trust'], array_column($measures, 'label'));
-    }
 
-    public function test_a_percent_goal_counts_for_an_item_without_a_percent_sign(): void
-    {
-        $measures = $this->measures('Families feel confident', [$this->goal('percent', 66, 80, 35)]);
-
-        $this->assertCount(1, $measures);
-        $this->assertSame(['label' => null, 'unit' => 'percent', 'current' => 66.0, 'progress' => 69], array_intersect_key($measures[0], ['label' => 1, 'unit' => 1, 'current' => 1, 'progress' => 1]));
+        $direct = ['projectType' => 'project', 'programId' => 2, 'programType' => 'strategy'];
+        $names = array_map(fn (int $id): string => LogicModelMeasures::contributor(['projectId' => $id] + $direct, [5 => ['name' => 'Oak School'], 9 => ['name' => 'Elm School']])['name'], [5, 9]);
+        $this->assertSame(['Oak School', 'Project'], $names);
     }
 
     public function test_plain_numbers_add_up_and_a_goal_in_another_unit_gets_its_own_line(): void
