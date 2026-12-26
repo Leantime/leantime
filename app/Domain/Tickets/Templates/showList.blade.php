@@ -79,7 +79,7 @@
                                     : $statusLabels;
                                 @endphp
                                 <td data-order="{{ isset($rowStatusLabels[$row['status']]) ? $rowStatusLabels[$row['status']]['sortKey'] : '' }}" data-search="{{ isset($rowStatusLabels[$row['status']]) ? $rowStatusLabels[$row['status']]['name'] : '' }}" class="roundStatusBtn" style="width:20px">
-                                    <x-tickets::chip-status :float="false" :icon-only="true" :ticket-id="$row['id']" :status="$row['status']" :labels="$rowStatusLabels" />
+                                    <x-tickets::chip-status :float="false" :icon-only="true" :shared-menu="'status-'.(isset($statusLabelsByProject[$row['projectId']]) ? $row['projectId'] : 'all')" :ticket-id="$row['id']" :status="$row['status']" :labels="$rowStatusLabels" />
                                 </td>
 
                                 <td data-search="{{ isset($rowStatusLabels[$row['status']]) ? $rowStatusLabels[$row['status']]['name'] : '' }}" data-order="{{ $row['headline'] }}" >
@@ -95,6 +95,9 @@
 
                     </x-tickets::group-section>
                 @endforeach
+
+                {{-- The status menu, printed once for all rows; core/chips.js fills a menu when it opens. --}}
+                @stack('chip-menus')
 
             </div>
             @dispatchEvent('allTicketsTable.afterClose', ['tickets' => $allTickets])

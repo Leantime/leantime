@@ -62,13 +62,16 @@
             @php $allTickets = $allTicketGroups['all']['items']; @endphp
         @endif
 
+        {{-- The first rows on the page are complete, the others get their controls when they come into
+             view (ticketTableRows.js). --}}
+        @php $fullRows = \Leantime\Domain\Tickets\Hxcontrollers\TableRows::FIRST_ROWS; @endphp
         @foreach ($allTicketGroups as $group)
             <x-tickets::group-section :group="$group" :groupBy="$searchCriteria['groupBy'] ?? ''" :subtitle="$group['more-info'] ?? ''">
 
                 @php $allTickets = $group['items']; @endphp
 
                 @dispatchEvent('allTicketsTable.before', ['tickets' => $allTicketGroups])
-                <table class="table table-bordered display ticketTable " style="width:100%">
+                <table class="table table-bordered display ticketTable " style="width:100%" @can('tickets.edit') data-lt-editable @endcan>
                 <colgroup>
                     <col class="con1">
                     <col class="con0" style="max-width:200px;">
@@ -112,118 +115,8 @@
                 @dispatchEvent('allTicketsTable.afterHead', ['tickets' => $allTickets])
                 <tbody>
                     @dispatchEvent('allTicketsTable.beforeFirstRow', ['tickets' => $allTickets])
-                    @foreach ($allTickets as $rowNum => $row)
-                        <tr style="height:1px;">
-                            @dispatchEvent('allTicketsTable.afterRowStart', ['rowNum' => $rowNum, 'tickets' => $allTickets])
-                            <td data-order="{{ $row['id'] }}">
-                                #{{ $row['id'] }}
-                            </td>
-
-                        <td data-order="{{ $row['headline'] }}">
-                            @if ($row['dependingTicketId'] > 0)
-                                <small><a href="#/tickets/showTicket/{{ $row['dependingTicketId'] }}" preload="mouseover">{{ $row['parentHeadline'] }}</a></small> //<br />
-                            @endif
-                            <a class='ticketModal' href="#/tickets/showTicket/{{ $row['id'] }}" preload="mouseover">{{ $row['headline'] }}</a></td>
-
-                            @php
-                            // On a program (cross-project) board each row must render and edit
-                            // with statuses from ITS OWN project, never a shared set, so a status
-                            // change always writes a key valid in that project.
-                            $rowStatusLabels = (isset($statusLabelsByProject) && isset($statusLabelsByProject[$row['projectId']]))
-                                ? $statusLabelsByProject[$row['projectId']]
-                                : $statusLabels;
-
-                            if (isset($rowStatusLabels[$row['status']])) {
-                                $class = $rowStatusLabels[$row['status']]['class'];
-                                $name = $rowStatusLabels[$row['status']]['name'];
-                                $sortKey = $rowStatusLabels[$row['status']]['sortKey'];
-                            } else {
-                                $class = 'label-important';
-                                $name = 'new';
-                                $sortKey = 0;
-                            }
-
-                            // One printed menu per kind for the whole table (forms.chip). Statuses belong to a
-                            // project; a milestone's own menu leaves itself out, so it prints its own.
-                            $isMilestoneRow = ($row['type'] ?? '') === 'milestone';
-                            $statusMenu = 'status-'.(isset($statusLabelsByProject[$row['projectId']]) ? $row['projectId'] : 'all');
-                            @endphp
-                            <td data-order="{{ $name }}">
-                                <x-tickets::chip-status :shared-menu="$statusMenu" :ticket-id="$row['id']" :status="$row['status']" :labels="$rowStatusLabels" />
-                            </td>
-
-                            @php
-                            if ($row['milestoneid'] != '' && $row['milestoneid'] != 0) {
-                                $milestoneHeadline = $tpl->escape($row['milestoneHeadline']);
-                            } else {
-                                $milestoneHeadline = __('label.no_milestone');
-                            }
-                            @endphp
-
-                            <td data-order="{{ $milestoneHeadline }}">
-                                <x-tickets::chip-milestone :shared-menu="$isMilestoneRow ? '' : 'milestone'" :ticket-id="$row['id']" :milestone-id="$row['milestoneid']" :headline="$row['milestoneHeadline'] ?? ''" :color="$row['milestoneColor'] ?? ''" :milestones="$milestones" />
-                            </td>
-                            {{-- Sort by effort SIZE, not its label (L/M/S/XL sorted alphabetically); unknown last. --}}
-                            <td data-order="{{ $row['storypoints'] ? (float) $row['storypoints'] : 999 }}" data-export="{{ $row['storypoints'] ? $efforts[''.$row['storypoints'].''] ?? '?' : __('label.story_points_unkown') }}">
-                                <x-tickets::chip-effort shared-menu="effort" :ticket-id="$row['id']" :storypoints="$row['storypoints']" :efforts="$efforts" />
-                            </td>
-
-                            {{-- Sort by the priority NUMBER (1 = Critical), not its label, which sorted alphabetically (#1715); unknown last. The label is the CSV value. --}}
-                            <td data-order="{{ ($row['priority'] != '' && $row['priority'] > 0) ? (int) $row['priority'] : 99 }}" data-export="@php if ($row['priority'] != '' && $row['priority'] > 0) { echo $priorities[$row['priority']] ?? __('label.priority_unkown'); } else { echo __('label.priority_unkown'); } @endphp">
-                                <x-tickets::chip-priority shared-menu="priority" :ticket-id="$row['id']" :priority="$row['priority']" :priorities="$priorities" />
-                            </td>
-                            <td data-order="{{ $row['editorFirstname'] != '' ? $tpl->escape($row['editorFirstname']) : __('dropdown.not_assigned') }}">
-                                <x-tickets::chip-user class="f-left" shared-menu="user" :ticket-id="$row['id']" :editor-id="$row['editorId']" :editor-name="$row['editorFirstname'] ?? ''" :users="$users" :collaborators="$row['collaboratorPreview'] ?? []" :collaborator-overflow="$row['collaboratorOverflow'] ?? 0" />
-                            </td>
-                            @php
-                            if ($row['sprint'] != '' && $row['sprint'] != 0 && $row['sprint'] != -1) {
-                                $sprintHeadline = $tpl->escape($row['sprintName']);
-                            } else {
-                                $sprintHeadline = __('label.not_assigned_to_sprint');
-                            }
-                            @endphp
-
-                            <td  data-order="{{ $sprintHeadline }}">
-
-                                <x-tickets::chip-sprint shared-menu="sprint" :ticket-id="$row['id']" :sprint-id="$row['sprint']" :sprint-name="$row['sprintName'] ?? ''" :sprints="$sprints" />
-                            </td>
-
-                            <td data-order="{{ $row['tags'] }}">
-                                @if ($row['tags'] != '')
-                                    @php $tagsArray = explode(',', $row['tags']); @endphp
-                                    <x-global::elements.tag-list :tags="$tagsArray" />
-                                @endif
-                            </td>
-
-                            @php
-                            if ($row['dateToFinish'] == '0000-00-00 00:00:00' || $row['dateToFinish'] == '1969-12-31 00:00:00' || empty($row['dateToFinish'])) {
-                                $date = __('text.anytime');
-                            } else {
-                                $date = format($row['dateToFinish'])->date(__('text.anytime'));
-                            }
-                            @endphp
-                            {{-- Sort on the raw UTC value; export the date the user sees (not "0000-00-00 00:00:00"). --}}
-                            <td data-order="{{ $row['dateToFinish'] }}" data-export="{{ $date }}">
-                                <input type="text" title="{{ __('label.due') }}" value="{{ $date }}" class="quickDueDates secretInput" data-id="{{ $row['id'] }}" name="date" />
-                            </td>
-                            <td data-order="{{ $row['planHours'] }}">
-                                <input type="text" value="{{ $row['planHours'] }}" name="planHours" class="small-input secretInput" onchange="leantime.ticketsController.updatePlannedHours(this, '{{ $row['id'] }}'); jQuery(this).parent().attr('data-order',jQuery(this).val());" />
-                            </td>
-                            <td data-order="{{ $row['hourRemaining'] }}">
-                                <input type="text" value="{{ $row['hourRemaining'] }}" name="remainingHours" class="small-input secretInput" onchange="leantime.ticketsController.updateRemainingHours(this, '{{ $row['id'] }}');" />
-                            </td>
-
-                            <td data-order="{{ ($row['bookedHours'] === null || $row['bookedHours'] == '') ? '0' : $row['bookedHours'] }}">
-                                {{ ($row['bookedHours'] === null || $row['bookedHours'] == '') ? '0' : $row['bookedHours'] }}
-                            </td>
-                            <td>
-                                @include('tickets::partials.ticketsubmenu', ['ticket' => $row, 'onTheClock' => $onTheClock])
-                            </td>
-                            @php $descriptionText = \Leantime\Core\Support\Format::plainText($row['description'] ?? ''); @endphp
-                            <td data-export="{{ \Leantime\Core\Support\Format::spreadsheetSafe($descriptionText) }}">{{ $descriptionText }}</td>
-                            @dispatchEvent('allTicketsTable.beforeRowEnd', ['tickets' => $allTickets, 'rowNum' => $rowNum])
-                        </tr>
-                    @endforeach
+                    @include('tickets::partials.tableRows', ['rows' => $allTickets, 'fullRows' => max(0, $fullRows)])
+                    @php $fullRows -= count($allTickets); @endphp
                     @dispatchEvent('allTicketsTable.afterLastRow', ['tickets' => $allTickets])
                 </tbody>
                 @dispatchEvent('allTicketsTable.afterBody', ['tickets' => $allTickets])
