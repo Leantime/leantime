@@ -350,6 +350,11 @@ body.loginpage .row .regRight {
     padding:20px;
 }
 
+/* layouts/error.blade.php: the row's own margins reach a few pixels past the window. */
+.row.lt-error-layout {
+    overflow-x: clip;
+}
+
 .row .regRight {
     position:relative;
     margin-inline-start:35%; /* the side .regLeft is on: right in right-to-left languages */

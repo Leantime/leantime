@@ -16,7 +16,7 @@
     </a>
 </div>
 
-<div class="row " style="height:100%; width: 99%; overflow-x: clip;">
+<div class="row lt-error-layout" style="height:100%; width: 99%;">
     <div class="col-md-4 hidden-phone regLeft">
 
         <div class="logo">
