@@ -87,40 +87,7 @@
     });
     var eventSources = [];
 
-    var events = {events: [
-        @foreach ($calendar as $calendarEvent)
-        {
-            title: {!! json_encode($calendarEvent['title']) !!},
-
-            start: new Date({{ format($calendarEvent['dateFrom'])->jsTimestamp() }}),
-            @if (isset($calendarEvent['dateTo']))
-            end: new Date({{ format($calendarEvent['dateTo'])->jsTimestamp() }}),
-            @endif
-            @if (isset($calendarEvent['allDay']) && $calendarEvent['allDay'] === true)
-            allDay: true,
-            @else
-            allDay: false,
-            @endif
-            enitityId: {{ $calendarEvent['id'] }},
-            @if (isset($calendarEvent['eventType']) && $calendarEvent['eventType'] == 'calendar')
-            url: '{{ CURRENT_URL }}#/calendar/editEvent/{{ $calendarEvent['id'] }}',
-            backgroundColor: '{{ $calendarEvent['backgroundColor'] ?? 'var(--accent2)' }}',
-            borderColor: '{{ $calendarEvent['borderColor'] ?? 'var(--accent2)' }}',
-            enitityType: "event",
-            dateContext: '{{ $calendarEvent['dateContext'] ?? 'plan' }}',
-            @else
-            url: '{{ CURRENT_URL }}#/tickets/showTicket/{{ $calendarEvent['id'] }}?projectId={{ $calendarEvent['projectId'] }}',
-            backgroundColor: '{{ $calendarEvent['backgroundColor'] ?? 'var(--accent2)' }}',
-            borderColor: '{{ $calendarEvent['borderColor'] ?? 'var(--accent2)' }}',
-            enitityType: "ticket",
-            projectName: {!! json_encode($calendarEvent['projectName'] ?? '') !!},
-            dateContext: '{{ $calendarEvent['dateContext'] ?? 'edit' }}',
-            @endif
-        },
-        @endforeach
-    ]};
-
-    eventSources.push(events);
+    eventSources.push(leantime.calendarController.entrySource(@json($calendarEntries)));
 
     @foreach ($externalCalendars as $externalCalendar)
         @if (empty($externalCalendar['managedByPlugin']))
@@ -215,7 +182,7 @@
                             );
                         }
 
-                        leantime.rpc('Tickets.Tickets.patchTicket', { id: dataVal.id, values: dataVal })
+                        leantime.calendarController.savingEntry(leantime.rpc('Tickets.Tickets.patchTicket', { id: dataVal.id, values: dataVal }))
                             .catch(function (error) {
                                 jQuery.growl({ message: (error && error.message) ? error.message : leantime.i18n.__("short_notifications.not_saved"), style: "error" });
                                 event.revert();
@@ -224,13 +191,13 @@
 
                     }else if(event.event.extendedProps.enitityType == "event") {
 
-                        leantime.rpc('Calendar.Calendar.patch', {
+                        leantime.calendarController.savingEntry(leantime.rpc('Calendar.Calendar.patch', {
                             id: event.event.extendedProps.enitityId,
                             params: {
                                 dateFrom: event.event.startStr,
                                 dateTo: event.event.endStr
                             }
-                        }).then(function (success) {
+                        })).then(function (success) {
                             // Denied/failed update resolves to false — undo the visual move.
                             if (! success) { event.revert(); }
                         }).catch(function (error) {
@@ -266,7 +233,7 @@
                             );
                         }
 
-                        leantime.rpc('Tickets.Tickets.patchTicket', { id: dataVal.id, values: dataVal })
+                        leantime.calendarController.savingEntry(leantime.rpc('Tickets.Tickets.patchTicket', { id: dataVal.id, values: dataVal }))
                             .catch(function (error) {
                                 jQuery.growl({ message: (error && error.message) ? error.message : leantime.i18n.__("short_notifications.not_saved"), style: "error" });
                                 event.revert();
@@ -276,13 +243,13 @@
 
                     }else if(event.event.extendedProps.enitityType == "event") {
 
-                        leantime.rpc('Calendar.Calendar.patch', {
+                        leantime.calendarController.savingEntry(leantime.rpc('Calendar.Calendar.patch', {
                             id: event.event.extendedProps.enitityId,
                             params: {
                                 dateFrom: event.event.startStr,
                                 dateTo: event.event.endStr
                             }
-                        }).then(function (success) {
+                        })).then(function (success) {
                             // Denied/failed update resolves to false — undo the visual move.
                             if (! success) { event.revert(); }
                         }).catch(function (error) {

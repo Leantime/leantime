@@ -421,6 +421,35 @@ class Tickets
     }
 
     /**
+     * Only what a calendar shows between two UTC times (null: no limit): to-dos that are due then,
+     * and to-dos whose planned time touches it. Archived to-dos are on no calendar.
+     *
+     * @param  \Illuminate\Database\Query\Builder  $query  The zp_tickets query.
+     * @param  string|null  $from  Start, as stored in the database.
+     * @param  string|null  $until  End, as stored in the database.
+     */
+    private function applyCalendarFilter($query, ?string $from, ?string $until): void
+    {
+        // Later than the legacy "no date" values ('0000-00-00 …' and '1969-12-31 …').
+        $anyDate = '1969-12-31 00:00:01';
+
+        $query->where('zp_tickets.status', '<>', -1)
+            ->where(function ($dates) use ($from, $until, $anyDate): void {
+                $dates->where(function ($due) use ($from, $until, $anyDate): void {
+                    $due->where('zp_tickets.dateToFinish', '>=', $from ?? $anyDate)
+                        ->when($until !== null, fn ($q) => $q->where('zp_tickets.dateToFinish', '<=', $until));
+                })->orWhere(function ($planned) use ($from, $until, $anyDate): void {
+                    // A plan without an end is a single moment.
+                    $planned->where('zp_tickets.editFrom', '>=', $anyDate)
+                        ->when($from !== null, fn ($q) => $q->where(fn ($ends) => $ends
+                            ->where('zp_tickets.editFrom', '>=', $from)
+                            ->orWhere('zp_tickets.editTo', '>=', $from)))
+                        ->when($until !== null, fn ($q) => $q->where('zp_tickets.editFrom', '<=', $until));
+                });
+            });
+    }
+
+    /**
      * Limit a ticket query to projects the user may see: assigned projects, projects open to
      * everyone, projects open to the user's client, or every project for manager+ (role that sees all projects).
      *
@@ -1020,6 +1049,10 @@ class Tickets
             $query->whereNotNull('zp_tickets.dateToFinish')
                 ->where('zp_tickets.dateToFinish', '>=', '1970-01-01 00:00:00')
                 ->where('zp_tickets.dateToFinish', '<', (string) $searchCriteria['dueBefore']);
+        }
+
+        if (isset($searchCriteria['onCalendar'])) {
+            $this->applyCalendarFilter($query, $searchCriteria['onCalendar']['from'] ?? null, $searchCriteria['onCalendar']['until'] ?? null);
         }
 
         if (isset($searchCriteria['type']) && $searchCriteria['type'] != '') {

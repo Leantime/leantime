@@ -7,6 +7,7 @@ use Leantime\Core\Controller\Controller;
 use Leantime\Domain\Calendar\Events\ExternalCalendarsFilter;
 use Leantime\Domain\Calendar\Permissions\CalendarPermissions;
 use Leantime\Domain\Calendar\Services\Calendar as CalendarService;
+use Leantime\Domain\Calendar\Support\FullCalendarSources;
 use Symfony\Component\HttpFoundation\Response;
 
 class ShowMyCalendar extends Controller
@@ -29,7 +30,11 @@ class ShowMyCalendar extends Controller
     #[RequiresPermission(CalendarPermissions::VIEW)]
     public function get(array $params): Response
     {
-        $this->tpl->assign('calendar', $this->calendarService->getCalendar(session('userdata.id')));
+        $firstDates = FullCalendarSources::firstDates();
+        $this->tpl->assign('calendarEntries', FullCalendarSources::entries(
+            $this->calendarService->getCalendar(session('userdata.id'), ...$firstDates),
+            $firstDates
+        ));
 
         session(['lastPage' => BASE_URL.'/calendar/showMyCalendar/']);
 

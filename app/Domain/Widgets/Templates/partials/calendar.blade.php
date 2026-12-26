@@ -1,6 +1,6 @@
 @props([
     'includeTitle' => true,
-    'calendar' => [],
+    'calendarEntries' => [],
 ])
 
 @dispatchEvent('beforeCalendar')
@@ -78,40 +78,7 @@
 
         var eventSources = [];
 
-        var events = {events: [
-            @foreach ($calendar as $event)
-            {
-
-                title: {!! json_encode($event['title']) !!},
-
-                start: new Date({{ format($event['dateFrom'])->jsTimestamp() }}),
-                @if (isset($event['dateTo']))
-                    end: new Date({{ format($event['dateTo'])->jsTimestamp() }}),
-                @endif
-                @if ((isset($event['allDay']) && $event['allDay'] === true))
-                    allDay: true,
-                @else
-                    allDay: false,
-                @endif
-                enitityId: {{ $event['id'] }},
-                dateContext: '{{ $event['dateContext'] ?? '' }}',
-                @if (isset($event['eventType']) && $event['eventType'] == 'calendar')
-                    url: '#/calendar/editEvent/{{ $event['id'] }}',
-                    backgroundColor: '{{ $event['backgroundColor'] ?? "var(--accent2)" }}',
-                    borderColor: '{{ $event['borderColor'] ?? "var(--accent2)" }}',
-                    enitityType: "event",
-                @else
-                    url: '#/tickets/showTicket/{{ $event['id'] }}?projectId={{ $event['projectId'] }}',
-                    backgroundColor: '{{ $event['backgroundColor'] ?? "var(--accent2)" }}',
-                    borderColor: '{{ $event['borderColor'] ?? "var(--accent2)" }}',
-                    enitityType: "ticket",
-                    projectName: {!! json_encode($event['projectName'] ?? '') !!},
-                @endif
-            },
-         @endforeach
-        ]};
-
-        eventSources.push(events);
+        eventSources.push(leantime.calendarController.entrySource(@json($calendarEntries)));
 
         <?php
         $externalCalendars = $externalCalendars ?? [];

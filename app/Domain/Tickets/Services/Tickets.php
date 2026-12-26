@@ -2109,13 +2109,15 @@ class Tickets extends BaseService
      * @param  int|string|null  $projectId  Optional project to narrow to; null/0/'' = across all the user's projects.
      * @param  bool  $includeDoneTickets  Whether to include tickets marked as done. Default is false.
      * @param  bool  $includeMilestones  Whether to include milestones in the results. Default is false.
+     * @param  array{from?: string|null, until?: string|null}|null  $onCalendar  Only what a calendar shows between two UTC times
+     *                                                                           (TicketRepository::applyCalendarFilter()).
      * @return array Returns an array of grouped tickets categorized by their due date (e.g.,
      *               overdue, this week, later).
      *
      * @api
      */
     #[RequiresPermission(TicketsPermissions::VIEW, projectIdParam: 'projectId')]
-    public function getOpenUserTicketsThisWeekAndLater($userId, $projectId = null, bool $includeDoneTickets = false, bool $includeMilestones = false, ?int $limit = null, ?int $offset = null, ?string $group = null): array
+    public function getOpenUserTicketsThisWeekAndLater($userId, $projectId = null, bool $includeDoneTickets = false, bool $includeMilestones = false, ?int $limit = null, ?int $offset = null, ?string $group = null, ?array $onCalendar = null): array
     {
 
         if ($includeDoneTickets) {
@@ -2127,6 +2129,9 @@ class Tickets extends BaseService
         if ($includeMilestones) {
             $searchCriteria['excludeType'] = '';
         }
+        if ($onCalendar !== null) {
+            $searchCriteria['onCalendar'] = $onCalendar;
+        }
         $allTickets = $this->ticketRepository->getAllBySearchCriteria(
             searchCriteria: $searchCriteria,
             sort: 'duedate',
@@ -2134,7 +2139,8 @@ class Tickets extends BaseService
             includeCounts: false,
             offset: $offset);
 
-        $statusLabels = $this->getAllStatusLabelsByUserId($userId);
+        // A calendar needs only the projects it shows, and the loop below loads those.
+        $statusLabels = $onCalendar === null ? $this->getAllStatusLabelsByUserId($userId) : [];
 
         $tickets = [];
 
