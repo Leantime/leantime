@@ -749,9 +749,10 @@ class Comments extends BaseService
      * its project (see canModifyComment()). Plain text (from JSON-RPC, MCP or the mobile app)
      * keeps its line breaks, as when the comment is added; editor HTML is stored as sent.
      *
-     * @param  array  $values  text: the new comment text.
+     * @param  array  $values  text: the new comment text. Missing, not a string or only spaces
+     *                         changes nothing: an edit can't empty a comment (delete it instead).
      * @param  int|string  $id  The comment's ID.
-     * @return bool False when there is no such comment or the caller can't change it.
+     * @return bool False when the text is empty, there is no such comment or the caller can't change it.
      *
      * @throws BindingResolutionException
      *
@@ -760,11 +761,16 @@ class Comments extends BaseService
     #[RequiresPermission(CommentsPermissions::CREATE, entityScoped: true)]
     public function editComment($values, $id): bool
     {
+        $text = $values['text'] ?? null;
+        if (! is_string($text) || trim($text) === '') {
+            return false;
+        }
+
         if (! $this->canModifyComment((int) $id)) {
             return false;
         }
 
-        return $this->commentRepository->editComment(Str::textToHtml((string) ($values['text'] ?? '')), (int) $id);
+        return $this->commentRepository->editComment(Str::textToHtml($text), (int) $id);
     }
 
     /**

@@ -552,6 +552,23 @@ See the plan.'], '99'));
         $this->assertSame(['<p>From the <strong>editor</strong></p>', 99], $stored[1]);
     }
 
+    /**
+     * An edit can't empty a comment: missing, null, non-string or blank text leaves it unchanged.
+     */
+    public function test_edit_comment_without_text_changes_nothing(): void
+    {
+        $repo = $this->make(CommentRepository::class, [
+            'getComment' => fn () => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
+            'resolveModuleProjectId' => fn () => 9,
+            'editComment' => fn () => $this->fail('nothing may be written'),
+        ]);
+        $service = $this->makeService($this->noopReactions(), $repo, $this->grantingOnly(['comments.create']));
+
+        foreach ([[], ['text' => null], ['text' => ['x']], ['text' => 42], ['text' => " \n "]] as $values) {
+            $this->assertFalse($service->editComment($values, 99), var_export($values, true));
+        }
+    }
+
     public function test_delete_comment_refuses_an_author_who_can_no_longer_comment(): void
     {
         // deleteComment/editComment declare comments.create; an author whose role lost it in the
