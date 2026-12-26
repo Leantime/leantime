@@ -1,3 +1,15 @@
+# Version: 3.19.1
+
+A small release for reports. If you use the Strategy or Program plugin, update them to 1.8.1 at the same time.
+
+## Bug Fixes
+- **Reports show what was reached** - The strategy report printed targets as results once one goal had reached its target. Every page shows the recorded numbers now, also in print (#4560)
+- **Reports about the past keep their numbers** - A report about a past period uses the goal values recorded by its last day. If nothing was recorded by then, it shows today's value, as before (#4561)
+- **One way to count progress** - Reports count a goal's progress from its start value, as the goal board does, also for goals that go down (#4560)
+- **No goal is left out** - A goal linked to the Logic Model shows in the report when its unit isn't in the item's name (#4560)
+- **Updates from your projects** - The strategy and program report show the status updates of the projects below them, and only call a project silent when it had no update in the 30 days before the end of the period (#4562)
+- **Reports print completely** - Every page of a report prints, without the menu and the background, and always on white (#4517)
+
 # Version: 3.19.0
 
 ## Highlights
