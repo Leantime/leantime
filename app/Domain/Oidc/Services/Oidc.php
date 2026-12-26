@@ -2,9 +2,9 @@
 
 namespace Leantime\Domain\Oidc\Services;
 
-use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -243,6 +243,10 @@ class Oidc
         // echo '<pre>' . print_r($tokens, true) . '</pre>';
         if (isset($tokens['id_token'])) {
             $userInfo = $this->decodeJWT($tokens['id_token'], $expectedNonce);
+
+            if ($userInfo !== null && isset($tokens['access_token'])) {
+                $userInfo = $this->addMissingClaims($userInfo, (string) $tokens['access_token']);
+            }
         } elseif (isset($tokens['access_token'])) {
             // fallback to OAuth userinfo endpoint
             $userInfo = $this->pollUserInfo($tokens['access_token']);
@@ -264,6 +268,97 @@ class Oidc
     private function pollUserInfo(string $token): array
     {
         return $this->getMultiUrl($this->userInfoUrl, $token);
+    }
+
+    /**
+     * Fills in what the id_token leaves out from the userinfo endpoint. Providers may send the email
+     * and names only there (OpenID Connect Core 5.4), as Nextcloud and Authelia do by default.
+     *
+     * Asks only while the email or a name is missing. Values in the id_token win.
+     *
+     * @param  array  $claims  verified id_token claims
+     * @param  string  $accessToken  access token issued with the id_token
+     * @return array the claims, completed by the responses about the same person
+     */
+    private function addMissingClaims(array $claims, string $accessToken): array
+    {
+        // Several URLs may be configured. Each response is checked and used on its own.
+        foreach (array_filter(explode(',', $this->userInfoUrl)) as $url) {
+            if ($this->missingFields($claims, [$this->fieldEmail, $this->fieldFirstName, $this->fieldLastName]) === []) {
+                break;
+            }
+
+            try {
+                $userInfo = $this->getMultiUrl($url, $accessToken);
+            } catch (\Throwable $e) {
+                // The id_token is valid without it: a missing name must not stop the sign-in, and
+                // login() reports a missing email. The message can quote the response, which holds
+                // personal data, so it stays out of the log.
+                Log::error('OIDC: could not read the userinfo endpoint: '
+                    .($e instanceof RequestException ? 'HTTP '.$e->response->status() : $e::class));
+
+                continue;
+            }
+
+            // OpenID Connect Core 5.3.2: claims about anyone else must not be used.
+            if (! isset($claims['sub'], $userInfo['sub']) || $userInfo['sub'] !== $claims['sub']) {
+                Log::error('OIDC: ignored a userinfo response, its sub does not match the id_token');
+
+                continue;
+            }
+
+            $claims = $this->mergeUserInfo($claims, $userInfo);
+        }
+
+        return $claims;
+    }
+
+    /**
+     * Adds what the claims don't have yet, field by field, so a nested field (profile.email) is
+     * filled in when the claims already hold another part of the same group.
+     *
+     * @param  array  $claims  the claims so far, which win
+     * @param  array  $userInfo  a userinfo response about the same person
+     */
+    private function mergeUserInfo(array $claims, array $userInfo): array
+    {
+        $fields = [
+            $this->fieldEmail, $this->fieldFirstName, $this->fieldLastName, $this->fieldPhone,
+            $this->fieldJobtitle, $this->fieldJoblevel, $this->fieldDepartment,
+        ];
+        $emailFromUserInfo = false;
+
+        foreach ($this->missingFields($claims, $fields) as $field) {
+            $value = $this->readMultilayerKey($userInfo, $field);
+            if ($value === '') {
+                continue;
+            }
+
+            data_set($claims, $field, $value);
+            $emailFromUserInfo = $emailFromUserInfo || $field === $this->fieldEmail;
+        }
+
+        // email_verified speaks only for the email it came with.
+        if ($emailFromUserInfo) {
+            unset($claims['email_verified']);
+        } else {
+            unset($userInfo['email_verified']);
+        }
+
+        return $claims + $userInfo;
+    }
+
+    /**
+     * @param  array  $claims  claims to look in
+     * @param  array<int, string>  $fields  configured field paths; empty ones are not in use
+     * @return array<int, string> the fields without a value
+     */
+    private function missingFields(array $claims, array $fields): array
+    {
+        return array_filter(
+            $fields,
+            fn (string $field): bool => $field !== '' && $this->readMultilayerKey($claims, $field) === ''
+        );
     }
 
     private function login(array $userInfo): Response
@@ -765,21 +860,16 @@ class Oidc
     private function getMultiUrl(string $urls, string $token = ''): array
     {
         $urlList = explode(',', $urls);
-        $httpClient = new Client(['verify' => ! $this->skipTlsVerify]);
+        $httpClient = $this->providerHttp();
         $combinedArray = [];
 
-        $options = [];
         if ($token) {
-            $options = [
-                'headers' => [
-                    'Authorization' => 'Bearer '.$token,
-                ],
-            ];
+            $httpClient->withToken($token);
         }
 
         foreach ($urlList as $url) {
-            $response = $httpClient->get($url, $options);
-            $urlData = json_decode($response->getBody()->getContents(), true, 512, JSON_THROW_ON_ERROR);
+            $response = $httpClient->get($url)->throw();
+            $urlData = json_decode($response->body(), true, 512, JSON_THROW_ON_ERROR);
             if (is_array($urlData)) {
                 $combinedArray = array_merge_recursive($combinedArray, $urlData);
             }
