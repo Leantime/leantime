@@ -289,12 +289,15 @@ final class ReportEngineTest extends TestCase
 
     public function test_attention_in_a_past_period_looks_at_its_last_day(): void
     {
-        $meta = fn (int $id, ?string $start): object => (object) ['id' => $id, 'name' => 'Project '.$id, 'details' => '', 'clientId' => 1, 'state' => 0, 'start' => $start, 'end' => null, 'type' => 'project', 'parent' => null, 'clientName' => 'Client'];
+        $meta = fn (int $id, ?string $start, ?string $created = null): object => (object) ['created' => $created, 'id' => $id, 'name' => 'Project '.$id, 'details' => '', 'clientId' => 1, 'state' => 0, 'start' => $start, 'end' => null, 'type' => 'project', 'parent' => null, 'clientName' => 'Client'];
         $this->repository->method('getProjectsMeta')->willReturn([
             10 => $meta(10, null),
             11 => $meta(11, null),
-            12 => $meta(12, null),
+            // Created after the period, but it started before.
+            12 => $meta(12, '2026-03-01 00:00:00', '2026-07-02 00:00:00'),
             13 => $meta(13, '2026-07-02 00:00:00'),
+            // No start date, created after the period.
+            14 => $meta(14, null, '2026-07-02 00:00:00'),
         ]);
         $update = fn (string $date, string $status): object => (object) ['text' => '', 'date' => $date, 'status' => $status];
         $this->repository->method('getLatestStatusUpdateForProjects')->willReturnCallback(fn (array $ids, ?string $until = null): array => $until === null
@@ -307,7 +310,7 @@ final class ReportEngineTest extends TestCase
         $this->repository->method('getHoursLoggedForProjects')->willReturn([]);
         $this->projectService->method('getProjectProgress')->willReturn(['percent' => 10.0]);
 
-        $report = $this->service->buildReport([10, 11, 12, 13], $this->lastQuarter());
+        $report = $this->service->buildReport([10, 11, 12, 13, 14], $this->lastQuarter());
 
         $attention = $report['needsAttention'];
         $this->assertSame([11, 12], array_column($attention['staleProjects'], 'id'));
@@ -316,8 +319,8 @@ final class ReportEngineTest extends TestCase
         // The status pill of the project itself stays today's.
         $this->assertSame('red', $report['summaries'][10]->latestStatus);
 
-        $now = $this->service->buildReport([10, 11, 12, 13], ReportPeriod::thisQuarter())['needsAttention'];
-        $this->assertSame([[13], [10]], [array_column($now['staleProjects'], 'id'), array_column($now['statusAlerts'], 'id')]);
+        $now = $this->service->buildReport([10, 11, 12, 13, 14], ReportPeriod::thisQuarter())['needsAttention'];
+        $this->assertSame([[13, 14], [10]], [array_column($now['staleProjects'], 'id'), array_column($now['statusAlerts'], 'id')]);
     }
 
     public function test_updates_of_a_project_the_reader_cannot_open_are_never_asked_for(): void

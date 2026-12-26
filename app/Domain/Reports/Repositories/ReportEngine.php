@@ -325,6 +325,7 @@ class ReportEngine
                 'zp_projects.state',
                 'zp_projects.start',
                 'zp_projects.end',
+                'zp_projects.created',
                 'zp_projects.type',
                 'zp_projects.parent',
                 'zp_clients.name as clientName',

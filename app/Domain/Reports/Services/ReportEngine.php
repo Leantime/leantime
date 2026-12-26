@@ -354,7 +354,8 @@ class ReportEngine extends BaseService
 
     /**
      * Copies of the summaries with the status and silence of the period's last day, for a period
-     * that has ended. Projects that started after it are left out.
+     * that has ended. Projects that started after it are left out; without a
+     * start date, the day the project was created counts.
      *
      * @param  array<int, object>  $summaries  Keyed by project id
      * @return array<int, object>
@@ -368,7 +369,8 @@ class ReportEngine extends BaseService
         $updates = $this->reportEngineRepository->getLatestStatusUpdateForProjects(array_keys($summaries), $period->toDbString());
         $then = [];
         foreach ($summaries as $projectId => $summary) {
-            if ($this->parseDbDateOrNull($summary->start ?? null)?->greaterThan($period->to)) {
+            $startedOn = $this->parseDbDateOrNull($summary->start ?? null) ?? $this->parseDbDateOrNull($summary->created ?? null);
+            if ($startedOn?->greaterThan($period->to)) {
                 continue;
             }
 
