@@ -498,7 +498,7 @@
 }
 
 .timesheetTable thead th:nth-child(n+4):not(:last-child),
-.timesheetTable [class*="rowday"] {
+.timesheetTable td[class*="rowday"] {
     padding-left: 4px;
     padding-right: 4px;
 }
