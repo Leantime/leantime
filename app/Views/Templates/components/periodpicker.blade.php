@@ -31,7 +31,8 @@
     `btn-secondary` pills with a loose text label beside them.
 
     Props:
-      period  ReportPeriod  REQUIRED. The active period.
+      period  ReportPeriod  REQUIRED. The active period. One that isSoFar reads "This quarter so
+                            far", with a link to the last quarter in front of it.
       url     string        REQUIRED. Page URL — preset links, the custom-range
                             form action, and the pushed browser URL.
       hxUrl   string|null   Optional HTMX endpoint rendering the report body.
@@ -140,13 +141,19 @@
     // The pill shows the preset NAME, never a calendar quarter label: Leantime
     // has no fiscal-quarter setting, so "Q3 2026" would be a lie for anyone
     // whose fiscal year isn't calendar-aligned. The literal range sits next to it.
-    $activeName = $presets[$period->preset] ?? __('label.period_custom');
+    $activeName = $period->isSoFar
+        ? __('label.period_this_quarter_so_far')
+        : ($presets[$period->preset] ?? __('label.period_custom'));
 
     // Unique id per instance so two pickers on one page can't toggle each other.
     $pickerId = 'ltPeriodPicker'.substr(md5($url.$period->preset), 0, 8);
 @endphp
 
 <div {{ $attributes->merge(['class' => 'lt-periodpicker']) }} id="{{ $pickerId }}" data-lt-periodpicker>
+    {{-- The report didn't open on the last quarter, its usual period: say where that is. --}}
+    @if ($period->isSoFar)
+        <a class="lt-periodpicker-other" href="{{ $url }}?preset={{ ReportPeriod::PRESET_LAST_QUARTER }}">{{ $presets[ReportPeriod::PRESET_LAST_QUARTER] }}</a>
+    @endif
     <button type="button" class="lt-periodpicker-btn" aria-haspopup="true" aria-expanded="false">
         <i class="fa fa-calendar" aria-hidden="true"></i>
         <span class="lt-periodpicker-preset">{{ $activeName }}</span>
