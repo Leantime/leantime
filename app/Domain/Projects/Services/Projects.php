@@ -3826,8 +3826,9 @@ class Projects extends BaseService implements ChecksProjectAccess
     {
         // The client of the program or strategy it is made in, so the form doesn't start on
         // whichever client is first in the alphabet.
-        $parentProject = $parent !== '' ? $this->getProject((int) $parent) : false;
-        $clientId = (int) (is_array($parentProject) ? $parentProject['clientId'] ?? 0 : 0) ?: $this->defaultClientId();
+        $parentProject = ctype_digit($parent) ? $this->getProject((int) $parent) : false;
+        $isContainer = is_array($parentProject) && in_array($parentProject['type'] ?? '', self::CONTAINER_TYPES, true);
+        $clientId = ($isContainer ? (int) ($parentProject['clientId'] ?? 0) : 0) ?: $this->defaultClientId();
 
         return [
             'id' => '',

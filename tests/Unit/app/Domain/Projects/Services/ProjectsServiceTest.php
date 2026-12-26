@@ -2692,13 +2692,21 @@ final class ProjectsServiceTest extends TestCase
         app()->instance(SettingService::class, $this->make(SettingService::class, ['getDefaultClientId' => fn () => 3]));
         $service = $this->makeService(
             projectRepo: $this->make(ProjectRepository::class, [
-                'getProject' => fn ($id) => [8 => ['id' => 8, 'clientId' => 7], 9 => ['id' => 9, 'clientId' => null]][$id] ?? false,
+                'getProject' => fn ($id) => [
+                    8 => ['id' => 8, 'type' => 'program', 'clientId' => 7],
+                    9 => ['id' => 9, 'type' => 'strategy', 'clientId' => null],
+                    10 => ['id' => 10, 'type' => 'project', 'clientId' => 7],
+                ][$id] ?? false,
             ]),
             clientRepo: $this->make(ClientRepository::class, ['getClient' => fn ($id) => ['id' => (int) $id]]),
         );
-        $service->setPermissionService($this->projectPermissions([8, 9], true));
+        $service->setPermissionService($this->projectPermissions([8, 9, 10], true));
 
-        $this->assertSame(['7', '3', '3'], array_map(fn (string $parent) => $service->getNewProjectDefaults($parent)['clientId'], ['8', '9', '']));
+        $this->assertSame(
+            ['7', '3', '3', '3', '3'],
+            array_map(fn (string $parent) => $service->getNewProjectDefaults($parent)['clientId'], ['8', '9', '10', '8.9', '']),
+            'a program with a client; a strategy without one; a project, which can hold none; no id; no parent'
+        );
         $this->assertSame('8', $service->getNewProjectDefaults('8')['parent']);
     }
 
