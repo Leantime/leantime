@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Timesheets\Tools;
 
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -37,7 +38,7 @@ class GetTimesheetSummaryTool extends Tool
                 ->description('Last day, YYYY-MM-DD or in your date format (to the end of that day, your time), or an ISO 8601 datetime.')
                 ->required(),
             'groupBy' => $schema->string()
-                ->description('How to group the data (project, user, day, week, ticket, kind).')
+                ->description('How to group the data (project, user, day, week, ticket, kind). Days are the person\'s days; weeks run Monday to Sunday, as on My Timesheets.')
                 ->required(),
             'projectId' => $schema->integer()
                 ->description('Project ID to filter by (optional).'),
@@ -121,16 +122,18 @@ class GetTimesheetSummaryTool extends Tool
                     $groupKey = $entry['userId'];
                     $groupLabel = $entry['firstname'].' '.$entry['lastname'];
                     break;
+                    // Days and weeks on the person's clock, not in UTC: time logged on a Monday in
+                    // Berlin is stored as Sunday 23:00 UTC. Weeks run Monday to Sunday, as on My
+                    // Timesheets and in getWeeklyTimesheets, not from the language's first day.
                 case 'day':
-                    $date = dtHelper()->parseDbDateTime($entry['workDate']);
+                    $date = dtHelper()->parseDbDateTime($entry['workDate'])->setToUserTimezone();
                     $groupKey = $date->format('Y-m-d');
                     $groupLabel = $date->formatDateForUser();
                     break;
                 case 'week':
-                    $date = dtHelper()->parseDbDateTime($entry['workDate']);
-                    $weekStart = $date->startOfWeek()->format('Y-m-d');
-                    $groupKey = $weekStart;
-                    $groupLabel = 'Week of '.$date->startOfWeek()->formatDateForUser();
+                    $weekStart = dtHelper()->parseDbDateTime($entry['workDate'])->setToUserTimezone()->startOfWeek(CarbonInterface::MONDAY);
+                    $groupKey = $weekStart->format('Y-m-d');
+                    $groupLabel = 'Week of '.$weekStart->formatDateForUser();
                     break;
                 case 'ticket':
                     $groupKey = $entry['ticketId'];
