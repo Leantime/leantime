@@ -11,7 +11,6 @@ leantime.modals = (function () {
     // did change data refreshes the page content in place (softReload). Anything unexpected falls
     // back to the full reload, as does LEAN_SOFT_RELOAD=false or a page marked data-full-reload.
     var modalChangedData = false;
-    var softReloadInFlight = false;
 
     var isWriteMethod = function (method) {
         var verb = String(method || 'GET').toUpperCase();
@@ -269,33 +268,6 @@ leantime.modals = (function () {
         });
     };
 
-    var scrollSnapshot = function (root) {
-        var positions = [];
-        root.querySelectorAll('*').forEach(function (element) {
-            if (element.scrollTop > 0 || element.scrollLeft > 0) {
-                var key = element.id
-                    ? '#' + CSS.escape(element.id)
-                    : (typeof element.className === 'string' && element.className.trim() !== ''
-                        ? '.' + element.className.trim().split(/\s+/).map(function (name) { return CSS.escape(name); }).join('.')
-                        : null);
-                if (key) {
-                    positions.push({ key: key, top: element.scrollTop, left: element.scrollLeft });
-                }
-            }
-        });
-        return positions;
-    };
-
-    var restoreScroll = function (root, positions) {
-        positions.forEach(function (position) {
-            var element = root.querySelector(position.key);
-            if (element) {
-                element.scrollTop = position.top;
-                element.scrollLeft = position.left;
-            }
-        });
-    };
-
     var runInlineScripts = function (container) {
         if (!container) {
             return;
@@ -315,116 +287,280 @@ leantime.modals = (function () {
         });
     };
 
-    /**
-     * Re-render the page content in place: fetch the current page, swap .primaryContent and the
-     * page's init scripts (#lt-page-scripts), let htmx process the new content and re-run the
-     * page's inline init scripts. Header, menu and the loaded bundles stay untouched.
-     */
-    var softReload = function () {
-        var content = document.querySelector('.primaryContent');
-        var canSoftReload = leantime.softReloadEnabled !== false
-            && content
+    var canRefreshInPlace = function () {
+        return leantime.softReloadEnabled !== false
+            && !!document.querySelector('.primaryContent')
             && !document.querySelector('[data-full-reload]')
             && typeof window.fetch === 'function'
             && typeof window.DOMParser === 'function'
             && typeof htmx !== 'undefined';
+    };
 
-        if (!canSoftReload) {
-            location.reload();
-            return;
+    /**
+     * Swaps in the page content from a page the server just rendered: .primaryContent and the page's
+     * init scripts (#lt-page-scripts), let htmx process the new content and re-run the page's inline
+     * init scripts. Header, menu and the loaded bundles stay untouched, and so does the person's
+     * place (core/pagePlace.js).
+     *
+     * @param {string} html  A whole page.
+     * @param {{form: HTMLFormElement, values: Map}} [saved]  The form this page is the answer to, and
+     *                                                        the values it was sent with.
+     * @throws {Error} When this page can't be refreshed in place.
+     */
+    var showPage = function (html, saved) {
+        var fetched = new DOMParser().parseFromString(html, 'text/html');
+        var freshContent = fetched.querySelector('.primaryContent');
+        if (!freshContent || fetched.querySelector('[data-full-reload]')) {
+            throw new Error('page cannot be refreshed in place');
         }
-        if (softReloadInFlight) {
-            return;
+
+        var newContent = document.importNode(freshContent, true);
+        var oldContent = document.querySelector('.primaryContent');
+        if (saved) {
+            saved.refused = !!freshContent.querySelector('[data-lt-notification="error"]');
         }
-        softReloadInFlight = true;
+        var place = leantime.pagePlace.remember(oldContent, saved);
+        var findOpener = focusReturn && oldContent.contains(focusReturn)
+            ? leantime.pagePlace.locator(oldContent, focusReturn)
+            : null;
+        waitingForms.forEach(function (waiting) { waiting.find = leantime.pagePlace.locator(oldContent, waiting.form); });
+        // A form saved next to a part with its own content (the to-do open beside the To-Do list):
+        // that part moves over as it is, with what is being typed in it.
+        var kept = saved ? Array.prototype.filter.call(oldContent.querySelectorAll('[data-lt-keep-on-save][id]'), function (part) {
+            var isIn = newContent.querySelector('#' + CSS.escape(part.id));
+            if (isIn) {
+                part.remove();
+            }
+            return !!isIn;
+        }) : [];
+        var pickedRow = oldContent.querySelector('.ticketRows.active[id]');
+        releaseContent(oldContent, true);
+        oldContent.replaceWith(newContent);
+        waitingForms.forEach(function (waiting) { waiting.form = waiting.find(newContent) || waiting.form; });
+        if (findOpener) {
+            focusReturn = findOpener(newContent);
+        }
+        // The tab title can change too (a renamed project, board or doc).
+        if (fetched.title) {
+            document.title = fetched.title;
+        }
 
-        var windowScroll = { x: window.scrollX, y: window.scrollY };
-        var innerScroll = scrollSnapshot(content);
-        content.classList.add('lt-soft-reloading');
+        var currentScripts = document.getElementById('lt-page-scripts');
+        var freshScripts = fetched.getElementById('lt-page-scripts');
+        var newScripts = freshScripts ? document.importNode(freshScripts, true) : null;
+        if (currentScripts && newScripts) {
+            releaseContent(currentScripts, true);
+            currentScripts.replaceWith(newScripts);
+        }
 
-        // A page that shows a list in parts adds how much of it was loaded.
+        removePageScopedListeners();
+        closeUppyInstances('page');
+        place.restoreFields(newContent);
+        leantime.initLoadedContent(newContent);
+
+        // Keep tracking until jQuery's (asynchronous) ready callbacks of these scripts ran.
+        pageScriptRunDepth++;
+        var listenerCountBefore = pageScopedListeners.length;
+        try {
+            runInlineScripts(newContent);
+            runInlineScripts(newScripts);
+            // Page inits that wait for DOMContentLoaded (e.g. calendars) run again. Only the
+            // handlers these page scripts registered: re-dispatching the event globally would
+            // re-run every bundle's DOMContentLoaded init and stack their listeners.
+            pageScopedListeners.slice(listenerCountBefore).forEach(function (entry) {
+                if (entry.kind === 'dom' && entry.target === document && entry.type === 'DOMContentLoaded') {
+                    try {
+                        var handler = entry.listener;
+                        (typeof handler === 'function' ? handler : handler.handleEvent).call(document, new Event('DOMContentLoaded'));
+                    } catch (initError) {
+                        console.error('[Modal] Page init failed after in-place refresh', initError);
+                    }
+                }
+            });
+        } finally {
+            setTimeout(function () {
+                setTimeout(function () { pageScriptRunDepth--; }, 0);
+            }, 0);
+        }
+
+        document.dispatchEvent(new CustomEvent('lt:ui:page.refreshed', { detail: { page: fetched, element: newContent } }));
+
+        kept.forEach(function (part) { document.getElementById(part.id).replaceWith(part); });
+        // Only now: a kept part can hold a chart.
+        destroyDetachedCharts();
+        if (kept.length > 0 && pickedRow) {
+            // The row the kept part belongs to stays marked.
+            jQuery('#' + CSS.escape(pickedRow.id)).addClass('active');
+        }
+        place.restoreView(newContent);
+    };
+
+    // The request for new page content that is on its way: { isSave, refreshAgain }.
+    var pageRequest = null;
+
+    // Forms sent while another save was on its way; they go one after the other.
+    var waitingForms = [];
+
+    /**
+     * Sends a request that is answered with this page. Its answer is only shown while nothing newer
+     * was sent.
+     *
+     * @param {boolean} isSave
+     * @param {function(object): Promise<Response>} send  Gets the headers to send.
+     * @param {function(Response, string, ?Promise)} show  The last argument is set when the page
+     *                                                     refreshes its own parts.
+     * @param {function(Error)} onFailure
+     */
+    var requestPage = function (isSave, send, show, onFailure) {
+        var request = { isSave: isSave, refreshAgain: false };
+        pageRequest = request;
+
+        // A page that shows a list in parts adds how much of it was loaded. A page that is made of
+        // parts can refresh those itself: it cancels the event and puts a promise in ownRefresh.
         var headers = {};
-        document.dispatchEvent(new CustomEvent('lt:ui:page.refreshing', { detail: { headers: headers } }));
+        var refreshing = new CustomEvent('lt:ui:page.refreshing', {
+            cancelable: !isSave,
+            detail: { headers: headers, ownRefresh: null }
+        });
+        document.dispatchEvent(refreshing);
+        var ownRefresh = refreshing.defaultPrevented ? Promise.resolve(refreshing.detail.ownRefresh) : null;
+        if (!ownRefresh) {
+            document.querySelector('.primaryContent').classList.add('lt-soft-reloading');
+        }
 
-        fetch(window.location.pathname + window.location.search, { credentials: 'same-origin', headers: headers })
+        send(headers)
             .then(function (response) {
-                if (!response.ok || response.redirected) {
-                    throw new Error('HTTP ' + response.status + (response.redirected ? ' (redirected)' : ''));
+                if (!response.ok) {
+                    throw new Error('HTTP ' + response.status);
                 }
-                return response.text();
-            })
-            .then(function (html) {
-                var fetched = new DOMParser().parseFromString(html, 'text/html');
-                var freshContent = fetched.querySelector('.primaryContent');
-                if (!freshContent || fetched.querySelector('[data-full-reload]')) {
-                    throw new Error('page cannot be refreshed in place');
-                }
-
-                var newContent = document.importNode(freshContent, true);
-                var oldContent = document.querySelector('.primaryContent');
-                releaseContent(oldContent, true);
-                oldContent.replaceWith(newContent);
-                // The tab title can change too (a renamed project, board or doc).
-                if (fetched.title) {
-                    document.title = fetched.title;
-                }
-
-                var currentScripts = document.getElementById('lt-page-scripts');
-                var freshScripts = fetched.getElementById('lt-page-scripts');
-                var newScripts = freshScripts ? document.importNode(freshScripts, true) : null;
-                if (currentScripts && newScripts) {
-                    releaseContent(currentScripts, true);
-                    currentScripts.replaceWith(newScripts);
-                }
-                destroyDetachedCharts();
-
-                removePageScopedListeners();
-                closeUppyInstances('page');
-                leantime.initLoadedContent(newContent);
-
-                // Keep tracking until jQuery's (asynchronous) ready callbacks of these scripts ran.
-                pageScriptRunDepth++;
-                var listenerCountBefore = pageScopedListeners.length;
-                try {
-                    runInlineScripts(newContent);
-                    runInlineScripts(newScripts);
-                    // Page inits that wait for DOMContentLoaded (e.g. calendars) run again. Only the
-                    // handlers these page scripts registered: re-dispatching the event globally would
-                    // re-run every bundle's DOMContentLoaded init and stack their listeners.
-                    pageScopedListeners.slice(listenerCountBefore).forEach(function (entry) {
-                        if (entry.kind === 'dom' && entry.target === document && entry.type === 'DOMContentLoaded') {
-                            try {
-                                var handler = entry.listener;
-                                (typeof handler === 'function' ? handler : handler.handleEvent).call(document, new Event('DOMContentLoaded'));
-                            } catch (initError) {
-                                console.error('[Modal] Page init failed after in-place refresh', initError);
-                            }
-                        }
-                    });
-                } finally {
-                    setTimeout(function () {
-                        setTimeout(function () { pageScriptRunDepth--; }, 0);
-                    }, 0);
-                }
-
-                window.scrollTo(windowScroll.x, windowScroll.y);
-                restoreScroll(newContent, innerScroll);
-                // Boards that size/scroll themselves after init get restored once more.
-                setTimeout(function () { restoreScroll(newContent, innerScroll); }, 300);
-
-                document.dispatchEvent(new CustomEvent('lt:ui:page.refreshed', { detail: { page: fetched } }));
+                return response.text().then(function (html) {
+                    return pageRequest === request ? show(response, html, ownRefresh) : null;
+                });
             })
             .catch(function (error) {
-                console.warn('[Modal] In-place refresh failed, reloading the page', error);
-                location.reload();
+                if (pageRequest === request) {
+                    onFailure(error);
+                }
             })
             .finally(function () {
-                softReloadInFlight = false;
+                if (pageRequest !== request) {
+                    return;
+                }
+                pageRequest = null;
                 var current = document.querySelector('.primaryContent');
                 if (current) {
                     current.classList.remove('lt-soft-reloading');
                 }
+                if (waitingForms.length > 0) {
+                    var next = waitingForms.shift();
+                    saveInPlace(next.form, next.data);
+                } else if (request.refreshAgain) {
+                    softReload();
+                }
             });
+    };
+
+    /**
+     * Fetches the current page again and shows its new content in place.
+     */
+    var softReload = function () {
+        if (!canRefreshInPlace()) {
+            location.reload();
+            return;
+        }
+        if (pageRequest) {
+            pageRequest.refreshAgain = true;
+            return;
+        }
+
+        requestPage(false, function (headers) {
+            return fetch(window.location.pathname + window.location.search, { credentials: 'same-origin', headers: headers });
+        }, function (response, html, ownRefresh) {
+            if (response.redirected) {
+                throw new Error('redirected');
+            }
+            if (!ownRefresh) {
+                showPage(html);
+                return null;
+            }
+            // The rest of the page (the help guide's steps) still takes over what changed.
+            return ownRefresh.then(function () {
+                document.dispatchEvent(new CustomEvent('lt:ui:page.refreshed', {
+                    detail: { page: new DOMParser().parseFromString(html, 'text/html'), element: document.querySelector('.primaryContent') }
+                }));
+            });
+        }, function (error) {
+            console.warn('[Modal] In-place refresh failed, reloading the page', error);
+            location.reload();
+        });
+    };
+
+    /**
+     * <form method="post" data-lt-save-in-place>: a form on a page (not in a dialog) that saves without
+     * leaving the page. It posts what the browser would post, and the page it answers with is shown
+     * in place: the message, the new data, and the person's place kept. For forms whose save comes
+     * back to the same page.
+     */
+    document.addEventListener('submit', function (event) {
+        var form = event.target;
+        if (event.defaultPrevented || !form.matches || !form.matches('form[data-lt-save-in-place]') || !canRefreshInPlace()) {
+            return;
+        }
+        event.preventDefault();
+
+        if (pageRequest && pageRequest.isSave) {
+            // Pressed twice: the first one counts. Another form waits its turn.
+            var isKnown = pageRequest.form === form || waitingForms.some(function (waiting) { return waiting.form === form; });
+            if (!isKnown) {
+                waitingForms.push({ form: form, data: dataOf(form, event.submitter) });
+            }
+            return;
+        }
+        saveInPlace(form, dataOf(form, event.submitter));
+    });
+
+    // What the browser would send, with the pressed button.
+    var dataOf = function (form, submitter) {
+        var data = new FormData(form);
+        if (submitter && submitter.name) {
+            data.append(submitter.name, submitter.value);
+        }
+        return data;
+    };
+
+    var saveInPlace = function (form, data) {
+        // getAttribute: a field named "action" would hide the property.
+        var action = form.getAttribute('action') || window.location.pathname + window.location.search;
+        var saved = { form: form, values: leantime.pagePlace.valuesOf(form) };
+
+        requestPage(true, function (headers) {
+            return fetch(action, { method: 'POST', body: data, credentials: 'same-origin', headers: headers });
+        }, function (response, html) {
+            var answeredFrom = new URL(response.url);
+            // Some links to a page end in a slash (/users/editOwn/), its save comes back without.
+            var pagePath = function (path) { return path.replace(/\/+$/, ''); };
+            if (pagePath(answeredFrom.pathname) !== pagePath(window.location.pathname)) {
+                // Another page, for example the sign-in page after the session ended.
+                window.location.assign(response.url);
+                return;
+            }
+            if (answeredFrom.search !== window.location.search) {
+                history.replaceState(history.state, '', answeredFrom.pathname + answeredFrom.search + window.location.hash);
+            }
+            try {
+                showPage(html, saved);
+            } catch (error) {
+                // Saved, but this page can't be shown in place.
+                console.warn('[Modal] Could not show the saved page in place, reloading it', error);
+                location.reload();
+            }
+        }, function (error) {
+            // Everything typed is still there to try again.
+            console.warn('[Modal] The form could not be saved', error);
+            delete form.dataset.submitting;
+            jQuery.growl({ message: leantime.i18n.__('short_notifications.not_saved'), style: 'error' });
+        });
+        pageRequest.form = form;
     };
 
     // After a modal closed: nothing changed -> no refresh; data changed -> refresh in place.
@@ -562,11 +698,17 @@ leantime.modals = (function () {
         }
     });
 
+    // Where the focus goes once a closing dialog is gone. An in-place refresh in the meantime points
+    // it at the same link or button in the new content.
+    var focusReturn = null;
+
     var returnFocus = function () {
-        var opener = modalOpener;
+        focusReturn = modalOpener;
         modalOpener = null;
         // After the close animation, when the dialog is gone.
         setTimeout(function () {
+            var opener = focusReturn;
+            focusReturn = null;
             if (!opener || !opener.isConnected) {
                 return;
             }

@@ -72,7 +72,7 @@ jQuery(document).ready(function(){
             setDates(this);
             selectCurrentWeek();
             jQuery(this).change();
-            jQuery("#timesheetList").submit();
+            document.getElementById("timesheetList").requestSubmit();
         },
         beforeShowDay: function (date) {
             var cssClass = '';
@@ -109,7 +109,7 @@ jQuery(document).ready(function(){
 
         jQuery('#startDate').val(jQuery.datepicker.formatDate(dateFormat, startDate, inst.settings));
         jQuery('#endDate').val(jQuery.datepicker.formatDate(dateFormat, endDate, inst.settings));
-        jQuery("#timesheetList").submit();
+        document.getElementById("timesheetList").requestSubmit();
     });
 
     jQuery("#prevWeek").click(function() {
@@ -122,7 +122,7 @@ jQuery(document).ready(function(){
         var dateFormat = inst.settings.dateFormat || jQuery.datepicker._defaults.dateFormat;
         jQuery('#startDate').val(jQuery.datepicker.formatDate(dateFormat, startDate, inst.settings));
         jQuery('#endDate').val(jQuery.datepicker.formatDate(dateFormat, endDate, inst.settings));
-        jQuery("#timesheetList").submit();
+        document.getElementById("timesheetList").requestSubmit();
     });
 
     jQuery(".timesheetTable input").change(function(){
@@ -189,7 +189,7 @@ jQuery(document).ready(function(){
     <x-global::layout.content-box>
         {!! $tpl->displayNotification() !!}
 
-        <form action="{{ BASE_URL }}/timesheets/showMy" method="post" id="timesheetList">
+        <form action="{{ BASE_URL }}/timesheets/showMy" method="post" id="timesheetList" data-lt-save-in-place>
             <table cellpadding="0" width="100%" class="table table-bordered display timesheetTable" id="dyntableX">
                 <colgroup>
                       <col class="con0" >

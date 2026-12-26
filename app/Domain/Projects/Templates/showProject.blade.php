@@ -34,7 +34,7 @@
             </div>
 
             <div id="team">
-                <form method="post" action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#team">
+                <form method="post" action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#team" data-lt-save-in-place>
                     <input type="hidden" name="saveUsers" value="1" />
 
 
@@ -184,7 +184,7 @@
                     </div>
                     <div class="col-md-4">
                         <strong>{!! __('label.webhook_url') !!}</strong><br />
-                        <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post">
+                        <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post" data-lt-save-in-place>
                             <x-global::forms.text-input name="mattermostWebhookURL" id="mattermostWebhookURL" value="{{ $mattermostWebhookURL }}" />
                             <br />
                             <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="mattermostSave" />
@@ -203,7 +203,7 @@
                     </div>
                     <div class="col-md-4">
                         <strong>{!! __('label.webhook_url') !!}</strong><br />
-                        <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post">
+                        <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post" data-lt-save-in-place>
                             <x-global::forms.text-input name="slackWebhookURL" id="slackWebhookURL" value="{{ $slackWebhookURL }}" />
                             <br />
                             <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="slackSave" />
@@ -222,7 +222,7 @@
                     </div>
                     <div class="col-md-4">
 
-                        <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post">
+                        <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post" data-lt-save-in-place>
                             <strong>{!! __('label.base_url') !!}</strong><br />
                             <x-global::forms.text-input name="zulipURL" id="zulipURL" placeholder="{{ __('input.placeholders.zulip_url') }}" value="{{ $zulipHook['zulipURL'] }}" />
                             <br />
@@ -253,7 +253,7 @@
                         {!! __('text.telegram_instructions') !!}
                     </div>
                     <div class="col-md-4">
-                        <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post">
+                        <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post" data-lt-save-in-place>
                             <strong>{!! __('label.botkey') !!}</strong><br />
                             <x-global::forms.text-input name="telegramBotToken" id="telegramBotToken" placeholder="" value="{{ $telegramHook['telegramBotToken'] }}" />
                             <br />
@@ -280,7 +280,7 @@
                     </div>
                     <div class="col-md-4">
                         <strong>{!! __('label.webhook_url') !!}</strong><br/>
-                        <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post">
+                        <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post" data-lt-save-in-place>
                             @for ($i = 1; $i <= 3; $i++)
                             @php $discordVarName = 'discordWebhookURL'.$i; $discordVarVal = $$discordVarName ?? ''; @endphp
                             <input type="text" name="discordWebhookURL{{ $i }}" id="discordWebhookURL{{ $i }}" placeholder="{{ __('input.placeholders.discord_url') }}" value="{{ $discordVarVal }}"/><br/>
@@ -293,7 +293,7 @@
             </div>
 
             <div id="todosettings">
-                <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#todosettings" method="post">
+                <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#todosettings" method="post" data-lt-save-in-place>
                     <input type="hidden" name="labelsRevision" value="{{ $todoStatusRevision ?? '' }}" />
                     <ul class="sortableTicketList" id="todoStatusList">
                         @foreach ($todoStatus as $key => $ticketStatus)

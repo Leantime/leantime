@@ -11,7 +11,8 @@ use Tests\Support\Page\Acceptance\Login;
 /**
  * Closing a modal used to reload the whole page (#1809, #2969). A modal that changed nothing now
  * closes without any refresh, and one that changed data refreshes the page content in place.
- * A JS marker set on the page survives both, which it would not across a full page load.
+ * Forms with data-lt-save-in-place save the same way. A JS marker set on the page survives all of
+ * these, which it would not across a full page load.
  */
 class ModalSoftReloadCest
 {
@@ -73,6 +74,43 @@ class ModalSoftReloadCest
         Assert::assertFalse($I->executeJS('return !!jQuery.nmTop();'));
         // The board is interactive again after the in-place refresh.
         Assert::assertGreaterThan(0, (int) $I->executeJS('return document.querySelectorAll(".ui-sortable").length;'));
+    }
+
+    #[Group('ticket')]
+    #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
+    public function addingAToDoOnTheBoardKeepsThePageAndTextInAnotherColumn(AcceptanceTester $I)
+    {
+        $I->wantTo('Add a To-Do on the board without a page load, with text in another column kept');
+
+        $I->executeJS(<<<'JS'
+            const [first, second] = document.querySelectorAll('[data-lt-add-panel]');
+            leantime.addToggle.open(second);
+            second.querySelector('[data-quickadd-input]').value = 'Not saved yet';
+            first.querySelector('[data-quickadd-input]').value = 'Added in place';
+            first.querySelector('form').requestSubmit();
+            JS);
+
+        $I->waitForText('Added in place', 30, '.kanbanBoard');
+        Assert::assertSame('kept', $I->executeJS('return window.__softReloadMarker || "reloaded";'));
+        Assert::assertSame('Not saved yet', $I->executeJS(
+            'return document.querySelector("[data-lt-add-panel]:not([hidden]) [data-quickadd-input]").value;'
+        ));
+    }
+
+    #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
+    public function savingOneSectionOfTheProfileKeepsTheOpenTabAndUnsavedText(AcceptanceTester $I)
+    {
+        $I->wantTo('Save my notification settings without a page load, with typed text in another tab kept');
+
+        $I->amOnPage('/users/editOwn#notifications');
+        $I->waitForElementVisible('#notifications input[type=submit]', 60);
+        $I->executeJS('window.__softReloadMarker = "kept"; document.getElementById("phone").value = "555 1234";');
+        $I->clickWithRetry('#notifications input[type=submit]');
+        $I->waitForElement('.growl', 60);
+
+        Assert::assertSame('kept', $I->executeJS('return window.__softReloadMarker || "reloaded";'));
+        Assert::assertSame('555 1234', $I->executeJS('return document.getElementById("phone").value;'));
+        $I->seeElement('#notifications input[type=submit]');
     }
 
     private function openTicketModal(AcceptanceTester $I): void
