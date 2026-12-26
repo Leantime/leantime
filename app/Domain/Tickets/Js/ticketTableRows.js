@@ -85,6 +85,7 @@ leantime.ticketTableRows = (function () {
         var asked = new Set(); // to-do ids that were asked for: one that is gone by now doesn't come back
         var timer = null;
         var stopped = false;
+        var pause = 0; // before asking again after a request failed, in ms
         var editable = tables.table(0).node().hasAttribute('data-lt-editable');
 
         var initDatePickers = function () {
@@ -135,11 +136,16 @@ leantime.ticketTableRows = (function () {
                     }
                     table.dispatchEvent(new CustomEvent('lt:rows:completed'));
                 });
+                pause = 0;
                 watch();
             }).catch(function (error) {
                 rows.forEach(function (row, id) { asked.delete(id); });
                 console.error('Could not load the rows', error);
-                jQuery.growl({ message: leantime.i18n.__('notification.internal_error'), style: 'error' });
+                if (pause === 0) {
+                    jQuery.growl({ message: leantime.i18n.__('notification.internal_error'), style: 'error' });
+                }
+                pause = Math.min(60000, pause * 2 || 5000);
+                setTimeout(watch, pause);
             });
         };
 

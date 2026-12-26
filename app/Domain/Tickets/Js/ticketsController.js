@@ -1889,7 +1889,12 @@ leantime.ticketsController = (function () {
         allTickets.on('draw.dt', realign);
         allTickets.tables().nodes().toArray().forEach(function (table) {
             table.addEventListener('lt:chip:changed', realign);
-            table.addEventListener('lt:rows:completed', realign);
+            table.addEventListener('lt:rows:completed', function () {
+                if (table.ltOverflowing) {
+                    table.ltOverflowing = undefined; // the new chips' menus open against the window, too
+                }
+                realign();
+            });
         });
 
         fit();

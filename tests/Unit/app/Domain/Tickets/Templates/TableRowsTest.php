@@ -6,7 +6,9 @@ use DOMDocument;
 use DOMElement;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Plugins\Plugins;
+use Leantime\Core\UI\Template;
 use Unit\TestCase;
 
 /**
@@ -29,7 +31,7 @@ final class TableRowsTest extends TestCase
     }
 
     /** @return array<int, DOMElement> The rows of the rendered table body. */
-    private function rows(int $fullRows): array
+    private function rows(int $fullRows, string $view = 'tableRows'): array
     {
         $row = [
             'status' => 3, 'type' => 'task', 'projectId' => 4, 'dependingTicketId' => 9, 'parentHeadline' => 'Open the kitchen', 'milestoneid' => 2,
@@ -37,16 +39,8 @@ final class TableRowsTest extends TestCase
             'sprint' => 0, 'sprintName' => '', 'tags' => 'kitchen,web', 'dateToFinish' => '2026-12-24 20:00:00', 'planHours' => 3, 'hourRemaining' => 1.5,
             'bookedHours' => '2.25', 'description' => '<p>Flour  and   sugar</p>',
         ];
-        $html = view('tickets::partials.tableRows', [
-            'tpl' => new class
-            {
-                public function dispatchTplEvent(): void {}
-
-                public function escape(?string $text): string
-                {
-                    return htmlspecialchars((string) $text);
-                }
-            },
+        $html = view('tickets::partials.'.$view, [
+            'tpl' => (new \ReflectionClass(Template::class))->newInstanceWithoutConstructor(),
             'rows' => [['id' => 11, 'headline' => 'Order > "flour" & sugar'] + $row, ['id' => 12, 'headline' => 'Order > "flour" & sugar'] + $row],
             'fullRows' => $fullRows,
             'allTicketStates' => [3 => ['name' => 'New', 'class' => 'label-info', 'sortKey' => 1]],
@@ -93,5 +87,20 @@ final class TableRowsTest extends TestCase
         foreach ($this->rows(100) as $row) {
             $this->assertTrue($row->hasAttribute('data-lt-row'));
         }
+    }
+
+    /** A plugin that adds a column to the page's table adds it to the rows that load later, too. */
+    public function test_a_plugins_cell_is_in_rows_that_load_later(): void
+    {
+        EventDispatcher::add_event_listener(
+            'leantime.domain.tickets.templates.showAll.allTicketsTable.beforeRowEnd',
+            function (array $row): void {
+                echo '<td>Plugin '.$row['tickets'][$row['rowNum']]['id'].'</td>';
+            }
+        );
+
+        $cells = $this->rows(2, 'tableRowsLater')[1]->getElementsByTagName('td');
+
+        $this->assertSame('Plugin 12', $cells->item($cells->length - 1)->textContent);
     }
 }

@@ -1112,6 +1112,19 @@ class Template
         return $picture;
     }
 
+    /**
+     * For a part of a page that is loaded later: its @dispatchEvent hooks are the page's own, so
+     * plugins that listen to the page reach it.
+     *
+     * @param  string  $view  The page's view, e.g. tickets::showAll.
+     */
+    public function useHooksOf(string $view): void
+    {
+        [$module, $path] = explode('::', $view);
+
+        $this->setHookContext(['module' => $module, 'path' => $path], app('view')->getFinder()->find($view));
+    }
+
     protected function setHookContext($templateParts, $path)
     {
 
