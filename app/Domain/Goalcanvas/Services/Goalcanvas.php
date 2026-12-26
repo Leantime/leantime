@@ -194,6 +194,18 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * Whether a linked goal counts for its parent: not from a project with the Goals module off,
+     * and when it sums goals itself, not the ones from such a project either.
+     *
+     * @param  array<string, mixed>  $row  A row from getCanvasItemsByKPI().
+     */
+    private function linkedGoalCounts(array $row): bool
+    {
+        return $this->goalsEnabledIn((int) ($row['projectId'] ?? 0))
+            && (($row['setting'] ?? '') !== 'linkAndReport' || $this->goalsEnabledIn((int) ($row['childProjectId'] ?? 0)));
+    }
+
+    /**
      * Sum the current values of the goals linked to one parent, from getCanvasItemsByKPI() rows.
      * A linked goal that itself links and reports contributes its own linked goals' values.
      * Goals in projects with the Goals module off are left out; the caller preloads the switches.
@@ -205,15 +217,11 @@ class Goalcanvas extends BaseService
         $currentValueSum = 0;
         $countedChildIds = [];
         foreach ($rows as $child) {
-            if (! $this->goalsEnabledIn((int) ($child['projectId'] ?? 0))) {
+            if (! $this->linkedGoalCounts($child)) {
                 continue;
             }
 
             if ($child['setting'] == 'linkAndReport') {
-                if (! $this->goalsEnabledIn((int) ($child['childProjectId'] ?? 0))) {
-                    continue;
-                }
-
                 $currentValueSum = $currentValueSum + $child['childCurrentValue'];
 
                 continue;
@@ -250,6 +258,7 @@ class Goalcanvas extends BaseService
 
         $linkedRows = $reportingIds !== [] ? $this->goalRepository->getCanvasItemsByKPIs($reportingIds) : [];
         $this->projectModules->preload(array_merge(array_column($linkedRows, 'projectId'), array_column($linkedRows, 'childProjectId')));
+        $linkedRows = array_filter($linkedRows, $this->linkedGoalCounts(...));
 
         $recorded = $this->goalRepository->getLastGoalValues(
             array_map(intval(...), array_filter(array_merge(
