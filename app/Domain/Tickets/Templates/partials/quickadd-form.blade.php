@@ -30,6 +30,7 @@ $hasError = $isActive && !empty($reopenState['error']);
           class="quickAddForm"
           id="quickadd-form-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}"
           data-quickadd-form
+          data-lt-save-in-place
           data-submitting="false">
         <input type="hidden" name="quickadd" value="1" />
         {{-- This board's project: another tab may switch projects before this form is sent. --}}

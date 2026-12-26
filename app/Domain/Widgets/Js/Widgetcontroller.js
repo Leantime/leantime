@@ -223,6 +223,55 @@ leantime.widgetController = (function () {
 
     };
 
+    /**
+     * Loads one widget's content again and swaps it in when it is there, so its old content stays in
+     * view until then.
+     *
+     * @param {HTMLElement} mount  The element the dashboard loads the widget into.
+     * @return {Promise<void>}
+     */
+    var refreshWidget = function (mount) {
+        // Not loaded yet (further down the page), or it holds an editor someone may be writing in.
+        if (mount.querySelector(':scope > .loading-text, .ProseMirror')) {
+            return Promise.resolve();
+        }
+
+        // My To-Dos and My Projects know how to refresh themselves (how many to-dos were loaded …).
+        var widget = mount.querySelector(':scope > [hx-get]') || mount;
+        // Taken at the last moment, so scrolling and typing while it loads count too.
+        var place = null;
+        var rememberPlace = function (event) {
+            if (event.detail.elt === widget) {
+                place = leantime.pagePlace.remember(mount);
+            }
+        };
+        mount.addEventListener('htmx:beforeSwap', rememberPlace);
+
+        return htmx.ajax('GET', widget.getAttribute('hx-get'), {
+            source: widget,
+            target: widget,
+            swap: widget.getAttribute('hx-swap') || 'innerHTML'
+        }).then(function () {
+            if (place) {
+                place.restoreFields(mount);
+                place.restoreView(mount);
+            }
+        }).finally(function () {
+            mount.removeEventListener('htmx:beforeSwap', rememberPlace);
+        });
+    };
+
+    // A dialog on My Work saved something (core/modals.js): only the widgets load again. The page
+    // around them, the grid and the scroll position stay as they are.
+    document.addEventListener('lt:ui:page.refreshing', function (event) {
+        var mounts = document.querySelectorAll('#gridBoard > .grid-stack .widgetContent > [hx-get]');
+        if (!event.cancelable || mounts.length === 0) {
+            return;
+        }
+        event.preventDefault();
+        event.detail.ownRefresh = Promise.all(Array.prototype.map.call(mounts, refreshWidget));
+    });
+
     var saveGrid = function() {
         if (!isNarrow()) {
             rememberDesktopLayout();

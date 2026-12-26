@@ -431,6 +431,10 @@ leantime.calendarController = (function () {
         eventDidMount: onEntryShown
     };
 
+    // The day picked in the My Work calendar: the widget loads again after a dialog save, and stays
+    // on that day.
+    var widgetDay = null;
+
     var initWidgetCalendar = function (element, initialView) {
 
         let calendarEl = document.querySelector(element);
@@ -635,11 +639,15 @@ leantime.calendarController = (function () {
             jQuery('.day-button').on('click', function() {
                 var date = jQuery(this).data('date');
                 calendar.gotoDate(date);
+                widgetDay = date;
 
                 // Update active state
                 jQuery('.day-button').removeClass('active');
                 jQuery(this).addClass('active');
             });
+            if (widgetDay) {
+                jQuery('.day-button[data-date="' + widgetDay + '"]').click();
+            }
         }
     };
 

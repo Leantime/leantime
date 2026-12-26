@@ -29,7 +29,7 @@
                     <div id="myProfile">
                         <div class="row">
                             <div class="col-md-8">
-                                <form action="" method="post">
+                                <form action="" method="post" data-lt-save-in-place>
                                     <x-global::elements.section-header><?php echo $tpl->__('label.profile_information'); ?></x-global::elements.section-header>
                                     <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                                     <div class="row-fluid">
@@ -318,7 +318,7 @@
                     </div>
 
                     <div id="notifications">
-                        <form action="" method="post">
+                        <form action="" method="post" data-lt-save-in-place>
                             <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <div class="row-fluid">
                                 <div class="form-group">
@@ -405,7 +405,7 @@
                     </div>
 
                     <div id="webhooks">
-                        <form action="" method="post">
+                        <form action="" method="post" data-lt-save-in-place>
                             <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <p>{{ __('label.webhook_notifications_description') }}</p>
                             <br />

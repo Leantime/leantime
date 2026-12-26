@@ -24,7 +24,7 @@
             @dispatchEvent('allTicketsTable.before', ['tickets' => $allTickets])
             {{-- The list sits on the sidebar itself (no card): quick-add form, then the groups. --}}
             <div class="ticketListSidebar">
-                <form action="" method="post">
+                <form action="" method="post" data-lt-save-in-place>
                     <x-global::forms.text-input width="full" name="headline" autofocus placeholder="{{ __('input.placeholders.create_task') }}" />
                     @if (isset($availableProjects))
                         {{-- Program (cross-project) board: a task must belong to one child project. --}}
