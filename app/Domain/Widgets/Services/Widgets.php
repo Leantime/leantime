@@ -430,11 +430,13 @@ class Widgets
      *
      * @param  int  $userId  The user whose assigned projects to load
      * @param  string  $clientFilter  Optional client id to filter projects by ('' = all clients)
+     * @param  bool  $withProgress  False leaves out progress and report, which take several queries
+     *                              for every project. The widget's cards don't show them.
      * @return array{projects: array<int, array<string, mixed>>, clients: array<int|string, string>}
      *
      * @api
      */
-    public function getMyProjectsWidgetData(int $userId, string $clientFilter = ''): array
+    public function getMyProjectsWidgetData(int $userId, string $clientFilter = '', bool $withProgress = true): array
     {
         // Self-service: pin to the authenticated user (ignore any caller-supplied id — prevents RPC IDOR).
         $userId = (int) session('userdata.id');
@@ -453,8 +455,10 @@ class Widgets
                 continue;
             }
 
-            $project['progress'] = $this->projectService->getProjectProgress($project['id']);
-            $project['report'] = $this->reportService->getRealtimeReport($project['id'], '');
+            if ($withProgress) {
+                $project['progress'] = $this->projectService->getProjectProgress($project['id']);
+                $project['report'] = $this->reportService->getRealtimeReport($project['id'], '');
+            }
 
             $projects[] = $project;
         }

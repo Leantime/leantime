@@ -24,13 +24,12 @@
 
 @dispatchEvent('scripts.afterOpen')
 
-jQuery(document).ready(function() {
+{{-- Right here, not on the page's ready event: that one waits for the text editor and the other
+     large scripts, which nothing on this page needs before it shows. --}}
+leantime.widgetController.initGrid();
+leantime.widgetController.loadContent(['welcome', 'calendar', 'todos']);
 
-    leantime.widgetController.initGrid();
-
-    @php(session(["usersettings.modals.homeDashboardTour" => 1]))
-
-});
+@php(session(["usersettings.modals.homeDashboardTour" => 1]))
 </script>
 
 @endsection
