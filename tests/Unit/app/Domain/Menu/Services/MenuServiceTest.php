@@ -2,6 +2,7 @@
 
 namespace Unit\app\Domain\Menu\Services;
 
+use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Language;
 use Leantime\Domain\Menu\Repositories\Menu as MenuRepository;
 use Leantime\Domain\Menu\Services\Menu;
@@ -89,6 +90,37 @@ final class MenuServiceTest extends TestCase
             '/tickets/showKanban',
             $service->getProjectSelectorRedirectUrl('/tickets/showKanban')
         );
+    }
+
+    /**
+     * The project selector and the left menu each have their own service instance, so the list has
+     * to be shared through the request.
+     */
+    public function test_the_project_list_is_built_once_per_page(): void
+    {
+        $builds = 0;
+        $makeService = function () use (&$builds): Menu {
+            return $this->make(Menu::class, [
+                'getUserProjectList' => function (int $userId, $client = null) use (&$builds): array {
+                    $builds++;
+
+                    return ['userId' => $userId, 'client' => $client];
+                },
+            ]);
+        };
+        $page = new IncomingRequest;
+
+        $selector = $makeService()->getProjectListForPage($page, 7);
+        $leftMenu = $makeService()->getProjectListForPage($page, 7);
+
+        $this->assertSame(1, $builds);
+        $this->assertSame($selector, $leftMenu);
+
+        // Another filter, another person or another page never get this list.
+        $this->assertSame(['userId' => 7, 'client' => 3], $makeService()->getProjectListForPage($page, 7, 3));
+        $this->assertSame(['userId' => 8, 'client' => null], $makeService()->getProjectListForPage($page, 8));
+        $makeService()->getProjectListForPage(new IncomingRequest, 7);
+        $this->assertSame(4, $builds);
     }
 
     public function test_grouping_options_come_from_the_language_file(): void
