@@ -16,13 +16,16 @@ leantime.ideasController = (function () {
                     jQuery(".showDialogOnLoad").show();
                     if (closeModal == true) {
                         closeModal = false;
-                        location.reload();
+                        leantime.modals.closeModal();
                     }
                 },
                 afterShowCont: function () {
 
                     jQuery(".ideaModal, #commentForm, .leanCanvasMilestone .deleteMilestone").nyroModal(canvasoptions());
 
+                },
+                beforeClose: function () {
+                    leantime.modals.refreshAfterModalClose();
                 }
             }
         }

@@ -436,6 +436,71 @@ leantime.modals = (function () {
         softReload();
     };
 
+    /**
+     * <form method="post" data-lt-close-on-save>: a form in a dialog whose answer is a page, like
+     * "Yes, delete". Instead of going to that page, show its message, close the dialog and refresh
+     * the page behind it. The form is never sent again after the server may have done its work.
+     */
+    document.addEventListener('submit', function (event) {
+        var form = event.target;
+        if (event.defaultPrevented || !isModalOpen() || !form.matches || !form.matches('.nyroModalCont form[data-lt-close-on-save]')) {
+            return;
+        }
+        event.preventDefault();
+        if (form.getAttribute('aria-busy') === 'true') {
+            return;
+        }
+        form.setAttribute('aria-busy', 'true');
+
+        // The pressed button is part of what a browser sends ("del").
+        var data = new FormData(form);
+        if (event.submitter && event.submitter.name) {
+            data.append(event.submitter.name, event.submitter.value);
+        }
+
+        var dialog = jQuery.nmTop();
+        var notSaved = function (error) {
+            console.warn('[Modal] The dialog could not be saved', error);
+            form.removeAttribute('aria-busy');
+            jQuery.growl({ message: leantime.i18n.__('short_notifications.not_saved'), style: 'error' });
+        };
+
+        fetch(form.getAttribute('action'), { method: 'POST', body: data, credentials: 'same-origin' })
+            .then(function (response) {
+                return response.text().then(function (html) {
+                    var page = new DOMParser().parseFromString(html, 'text/html');
+
+                    if (!response.redirected) {
+                        if (!response.ok) {
+                            notSaved(new Error('HTTP ' + response.status));
+                            return;
+                        }
+                        // Refused: the reason is waiting as a message. The dialog stays open.
+                        form.removeAttribute('aria-busy');
+                        leantime.showNotification();
+                        return;
+                    }
+                    // Done, but this isn't a page to stay for (an error page, or signed out).
+                    if (!response.ok || !page.querySelector('.primaryContent')) {
+                        window.location.assign(response.url);
+                        return;
+                    }
+
+                    var messages = document.createElement('div');
+                    page.querySelectorAll('[data-lt-notification]').forEach(function (message) { messages.appendChild(message); });
+                    runInlineScripts(messages);
+                    if (jQuery.nmTop() === dialog) {
+                        modalChangedData = true;
+                        closeModal();
+                    } else {
+                        // Closed, or another dialog was opened while this was on its way.
+                        softReload();
+                    }
+                });
+            })
+            .catch(notSaved);
+    });
+
     // Dialog semantics for nyroModal, which has none of its own (it already closes on Escape):
     // the dialog role and its title, focus moved into it on open and back to what opened it on
     // close, and Tab kept inside while it is open.
@@ -753,6 +818,8 @@ leantime.modals = (function () {
         setCustomModalCallback:setCustomModalCallback,
         closeModal:closeModal,
         softReload:softReload,
+        // The beforeClose of dialogs a page opens with its own options (.nyroModal()).
+        refreshAfterModalClose:refreshAfterModalClose,
         releaseContent:releaseContent
 
     };
@@ -778,4 +845,9 @@ window.addEventListener("lt:ui:modal.close", onCloseModalEvent);
 window.addEventListener("closeModal", onCloseModalEvent);
 window.addEventListener("HTMX.closemodal", onCloseModalEvent);
 window.addEventListener("Htmx.CloseModal", onCloseModalEvent);
+
+// A server response asks for the page's new content (HtmxUiEvents::UrlRefresh).
+window.addEventListener("lt:ui:url.refresh", function () {
+    leantime.modals.softReload();
+});
 

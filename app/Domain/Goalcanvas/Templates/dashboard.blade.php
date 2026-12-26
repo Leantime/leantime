@@ -241,11 +241,12 @@ jQuery(document).ready(function() {
     @if (isset($_GET['showModal']))
         @php
             $modalUrl = $_GET['showModal'] == ""
-                ? "&type=" . array_key_first($canvasTypes)
+                ? "?type=" . array_key_first($canvasTypes)
                 : "/" . (int)$_GET['showModal'];
         @endphp
-        leantime.canvasController.openModalManually("{{ BASE_URL }}/goalcanvas/editCanvasItem{{ $modalUrl }}");
         window.history.pushState({}, document.title, '{{ BASE_URL }}/goalcanvas/showCanvas/');
+        // The same dialog as a click on the item opens (core/modals.js).
+        window.location.hash = '#/goalcanvas/editCanvasItem{{ $modalUrl }}';
     @endif
 });
 </script>

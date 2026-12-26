@@ -341,8 +341,9 @@
                 $modalUrl = $_GET['showTicketModal'] == '' ? '' : '/'.(int) $_GET['showTicketModal'];
             @endphp
 
-        leantime.ticketsController.openTicketModalManually("{{ BASE_URL }}/tickets/showTicket{{ $modalUrl }}");
         window.history.pushState({},document.title, '{{ BASE_URL }}/tickets/showKanban');
+        // The same dialog as a click on the card opens (core/modals.js).
+        window.location.hash = '#/tickets/showTicket{{ $modalUrl }}';
 
         @endif
 

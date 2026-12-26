@@ -236,19 +236,18 @@
         @if (isset($_GET['showModal']))
             @php
                 if ($_GET['showModal'] == '') {
-                    $modalUrl = '&type=' . array_key_first($canvasTypes);
+                    $modalUrl = '?type=' . array_key_first($canvasTypes);
                 } else {
                     $modalUrl = '/' . (int) $_GET['showModal'];
                 }
             @endphp
-            leantime.canvasController.openModalManually("{{ BASE_URL }}/{{ $canvasName }}canvas/editCanvasItem{{ $modalUrl }}");
             window.history.pushState({}, document.title, '{{ BASE_URL }}/{{ $canvasName }}canvas/showCanvas/');
+            // The same dialog as a click on the item opens (core/modals.js).
+            window.location.hash = '#/{{ $canvasName }}canvas/editCanvasItem{{ $modalUrl }}';
         @endif
 
-        // Reload page when sector fixture is loaded (items were added server-side by the plugin)
-        document.body.addEventListener('logicmodel.fixtureLoaded', function () {
-            window.location.reload();
-        });
+        // Show the items a plugin added on the server (a sector fixture).
+        document.addEventListener('logicmodel.fixtureLoaded', leantime.modals.softReload);
 
     });
 </script>

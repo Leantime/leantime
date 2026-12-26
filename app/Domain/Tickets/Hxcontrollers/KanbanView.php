@@ -6,6 +6,7 @@ namespace Leantime\Domain\Tickets\Hxcontrollers;
 
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\HtmxController;
+use Leantime\Core\Events\Htmx\HtmxUiEvents;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
 use Leantime\Domain\Tickets\Services\KanbanViewSettings;
 use Symfony\Component\HttpFoundation\Response;
@@ -13,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Saves the per-user kanban board view preferences: card fields (#1859) and sort (#1536).
  *
- * Cards are rendered server-side, so a successful save asks HTMX to reload the board.
+ * Cards are rendered server-side, so a successful save asks the page to refresh the board in place.
  */
 class KanbanView extends HtmxController
 {
@@ -57,6 +58,8 @@ class KanbanView extends HtmxController
             return $this->tpl->emptyResponse();
         }
 
-        return new Response('', Response::HTTP_OK, ['HX-Refresh' => 'true']);
+        $this->tpl->emit(HtmxUiEvents::UrlRefresh);
+
+        return $this->tpl->emptyResponse();
     }
 }

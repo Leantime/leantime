@@ -196,14 +196,15 @@
         @if (isset($_GET['showIdeaModal']))
             @php
                 if ($_GET['showIdeaModal'] == '') {
-                    $modalUrl = '&type=idea';
+                    $modalUrl = '?type=idea';
                 } else {
                     $modalUrl = '/' . (int) $_GET['showIdeaModal'];
                 }
             @endphp
 
-        leantime.ideasController.openModalManually("{{ BASE_URL }}/ideas/ideaDialog{{ $modalUrl }}");
         window.history.pushState({}, document.title, '{{ BASE_URL }}/ideas/showBoards{{ ! empty($currentCanvas) ? '/'.(int) $currentCanvas : '' }}');
+        // The same dialog as a click on the item opens (core/modals.js).
+        window.location.hash = '#/ideas/ideaDialog{{ $modalUrl }}';
 
         @endif
     });
