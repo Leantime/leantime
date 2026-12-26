@@ -2731,7 +2731,7 @@ class Tickets extends BaseService
         $milestoneIds = [];
         $statusLabels = [];
         foreach ($this->ticketRepository->countTicketGroups($userId, null, excludeClosedProjects: true) as $group) {
-            if ($group['milestoneid'] <= 0 || $group['type'] === 'milestone' || (int) $group['status'] === -1) {
+            if ($group['milestoneid'] <= 0 || strtolower($group['type']) === 'milestone' || (int) $group['status'] === -1) {
                 continue;
             }
 

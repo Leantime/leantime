@@ -83,6 +83,7 @@ class WorkHeaderCountsTest extends TestCase
             ['status' => 99] + $this->todo(3, 4, 13),              // a status that is gone
             ['status' => -1] + $this->todo(4, 4, 14),              // archived
             ['type' => 'milestone'] + $this->todo(5, 4, 15),       // a milestone, not a to-do
+            ['type' => 'Milestone'] + $this->todo(6, 4, 15),       // the same, in another spelling
         ];
 
         $this->assertSame([100], array_keys($this->service($todos, goals: $goals)->goalsRelatedToWork(7)));
