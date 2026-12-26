@@ -7267,13 +7267,17 @@ class Tickets extends BaseService
             includeCounts: false
         ) ?: []);
 
+        // Plugins add to these to-dos as to the ones that came with the page.
+        $groups = $this->enrichGroupedTicketsWithCollaborators(['all' => ['items' => $tickets]]);
+        $groups = TicketListFilter::dispatch(tickets: $groups, legacyHook: 'getTicketTemplateAssignments');
+
         $statusLabels = [];
         foreach ($projectIds as $projectId) {
             $statusLabels[$projectId] = $this->ticketRepository->getStateLabels($projectId);
         }
 
         return [
-            'rows' => $this->enrichGroupedTicketsWithCollaborators(['all' => ['items' => $tickets]])['all']['items'],
+            'rows' => $groups['all']['items'] ?? [],
             'allTicketStates' => [],
             'statusLabelsByProject' => $statusLabels,
             'efforts' => $this->getEffortLabels(),

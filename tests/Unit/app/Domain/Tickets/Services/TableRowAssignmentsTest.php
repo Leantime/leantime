@@ -3,6 +3,8 @@
 namespace Unit\app\Domain\Tickets\Services;
 
 use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Events\EventDispatcher;
+use Leantime\Domain\Tickets\Events\TicketListFilter;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Leantime\Domain\Timesheets\Services\Timesheets;
@@ -60,6 +62,20 @@ final class TableRowAssignmentsTest extends TestCase
         $this->assertSame([1, 2], array_column($assignments['rows'], 'id'));
         $this->assertSame('4', $this->searches[0]['projects'], 'The project is named, so a closed one keeps its rows.');
         $this->assertSame([4], array_keys($assignments['statusLabelsByProject']));
+    }
+
+    /** A plugin that adds to the to-dos of the table adds to these, too. */
+    public function test_plugins_see_the_todos(): void
+    {
+        $seen = [];
+        EventDispatcher::add_filter_listener(TicketListFilter::class, function (array $groups) use (&$seen): array {
+            $seen = array_column($groups['all']['items'], 'id');
+
+            return ['all' => ['items' => array_map(fn (array $ticket): array => ['headline' => 'From a plugin'] + $ticket, $groups['all']['items'])]];
+        });
+
+        $this->assertSame('From a plugin', $this->rowsFor([1, 2], [1 => 4, 2 => 4], [4])['rows'][0]['headline']);
+        $this->assertSame([1, 2], $seen);
     }
 
     public function test_nothing_to_view_searches_nothing(): void
