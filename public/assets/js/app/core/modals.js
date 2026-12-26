@@ -303,10 +303,11 @@ leantime.modals = (function () {
      * place (core/pagePlace.js).
      *
      * @param {string} html  A whole page.
-     * @param {HTMLFormElement} [savedForm]  The form whose save this page answers.
+     * @param {{form: HTMLFormElement, values: Map}} [saved]  The form this page is the answer to, and
+     *                                                        the values it was sent with.
      * @throws {Error} When this page can't be refreshed in place.
      */
-    var showPage = function (html, savedForm) {
+    var showPage = function (html, saved) {
         var fetched = new DOMParser().parseFromString(html, 'text/html');
         var freshContent = fetched.querySelector('.primaryContent');
         if (!freshContent || fetched.querySelector('[data-full-reload]')) {
@@ -315,12 +316,27 @@ leantime.modals = (function () {
 
         var newContent = document.importNode(freshContent, true);
         var oldContent = document.querySelector('.primaryContent');
-        var place = leantime.pagePlace.remember(oldContent, savedForm);
+        if (saved) {
+            saved.refused = !!freshContent.querySelector('[data-lt-notification="error"]');
+        }
+        var place = leantime.pagePlace.remember(oldContent, saved);
         var findOpener = focusReturn && oldContent.contains(focusReturn)
             ? leantime.pagePlace.locator(oldContent, focusReturn)
             : null;
+        waitingForms.forEach(function (waiting) { waiting.find = leantime.pagePlace.locator(oldContent, waiting.form); });
+        // A form saved next to a part with its own content (the to-do open beside the To-Do list):
+        // that part moves over as it is, with what is being typed in it.
+        var kept = saved ? Array.prototype.filter.call(oldContent.querySelectorAll('[data-lt-keep-on-save][id]'), function (part) {
+            var isIn = newContent.querySelector('#' + CSS.escape(part.id));
+            if (isIn) {
+                part.remove();
+            }
+            return !!isIn;
+        }) : [];
+        var pickedRow = oldContent.querySelector('.ticketRows.active[id]');
         releaseContent(oldContent, true);
         oldContent.replaceWith(newContent);
+        waitingForms.forEach(function (waiting) { waiting.form = waiting.find(newContent) || waiting.form; });
         if (findOpener) {
             focusReturn = findOpener(newContent);
         }
@@ -370,11 +386,19 @@ leantime.modals = (function () {
 
         document.dispatchEvent(new CustomEvent('lt:ui:page.refreshed', { detail: { page: fetched, element: newContent } }));
 
+        kept.forEach(function (part) { document.getElementById(part.id).replaceWith(part); });
+        if (kept.length > 0 && pickedRow) {
+            // The row the kept part belongs to stays marked.
+            jQuery('#' + CSS.escape(pickedRow.id)).addClass('active');
+        }
         place.restoreView(newContent);
     };
 
     // The request for new page content that is on its way: { isSave, refreshAgain }.
     var pageRequest = null;
+
+    // Forms sent while another save was on its way; they go one after the other.
+    var waitingForms = [];
 
     /**
      * Sends a request that is answered with this page. Its answer is only shown while nothing newer
@@ -426,7 +450,10 @@ leantime.modals = (function () {
                 if (current) {
                     current.classList.remove('lt-soft-reloading');
                 }
-                if (request.refreshAgain) {
+                if (waitingForms.length > 0) {
+                    var next = waitingForms.shift();
+                    saveInPlace(next.form, next.submitter);
+                } else if (request.refreshAgain) {
                     softReload();
                 }
             });
@@ -478,21 +505,27 @@ leantime.modals = (function () {
         if (event.defaultPrevented || !form.matches || !form.matches('form[data-lt-save-in-place]') || !canRefreshInPlace()) {
             return;
         }
+        event.preventDefault();
+
         if (pageRequest && pageRequest.isSave) {
-            // Pressed twice: the first one counts.
-            if (pageRequest.form === form) {
-                event.preventDefault();
+            // Pressed twice: the first one counts. Another form waits its turn.
+            var isKnown = pageRequest.form === form || waitingForms.some(function (waiting) { return waiting.form === form; });
+            if (!isKnown) {
+                waitingForms.push({ form: form, submitter: event.submitter });
             }
             return;
         }
-        event.preventDefault();
+        saveInPlace(form, event.submitter);
+    });
 
+    var saveInPlace = function (form, submitter) {
         var data = new FormData(form);
-        if (event.submitter && event.submitter.name) {
-            data.append(event.submitter.name, event.submitter.value);
+        if (submitter && submitter.name) {
+            data.append(submitter.name, submitter.value);
         }
         // getAttribute: a field named "action" would hide the property.
         var action = form.getAttribute('action') || window.location.pathname + window.location.search;
+        var saved = { form: form, values: leantime.pagePlace.valuesOf(form) };
 
         requestPage(true, function (headers) {
             return fetch(action, { method: 'POST', body: data, credentials: 'same-origin', headers: headers });
@@ -509,7 +542,7 @@ leantime.modals = (function () {
                 history.replaceState(history.state, '', answeredFrom.pathname + answeredFrom.search + window.location.hash);
             }
             try {
-                showPage(html, form);
+                showPage(html, saved);
             } catch (error) {
                 // Saved, but this page can't be shown in place.
                 console.warn('[Modal] Could not show the saved page in place, reloading it', error);
@@ -522,7 +555,7 @@ leantime.modals = (function () {
             jQuery.growl({ message: leantime.i18n.__('short_notifications.not_saved'), style: 'error' });
         });
         pageRequest.form = form;
-    });
+    };
 
     // After a modal closed: nothing changed -> no refresh; data changed -> refresh in place.
     var refreshAfterModalClose = function () {

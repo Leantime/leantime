@@ -3,7 +3,7 @@
  * (core/modals.js): scroll position, the open tab, open sections, the cursor, and text typed in
  * another form that isn't saved yet.
  *
- *   var place = leantime.pagePlace.remember(oldContent, savedForm);
+ *   var place = leantime.pagePlace.remember(oldContent, saved);
  *   … oldContent is replaced by newContent …
  *   place.restoreFields(newContent);  // before scripts run: enhanced selects and editors read them
  *   place.restoreView(newContent);    // after scripts ran
@@ -56,30 +56,16 @@ leantime.pagePlace = (function () {
 
     /**
      * How to find the same element in the refreshed content: by id, else by what it is and its place
-     * among the ones like it, inside the nearest element with an id. Finds nothing when the number of
-     * those changed, so nothing ends up in the wrong field.
+     * among the ones like it, inside the nearest element with an id. Some ids are made up anew on
+     * every render (forms.checkbox), so an id that is gone falls back to the same search. Finds
+     * nothing when the number of alike elements changed, so nothing ends up in the wrong field.
      *
      * @param {HTMLElement} root  The content the element is in.
      * @param {HTMLElement} element
      * @return {function(HTMLElement): ?HTMLElement}
      */
     var locator = function (root, element) {
-        var hasOwnId = function (candidate) {
-            return !!candidate.id && root.querySelectorAll('#' + CSS.escape(candidate.id)).length === 1;
-        };
-        var byId = function (id) {
-            return function (newRoot) { return newRoot.querySelector('#' + CSS.escape(id)); };
-        };
-
-        if (hasOwnId(element)) {
-            return byId(element.id);
-        }
-
-        var box = element.parentElement;
-        while (box && box !== root && !hasOwnId(box)) {
-            box = box.parentElement;
-        }
-        var findBox = box && box !== root ? byId(box.id) : function (newRoot) { return newRoot; };
+        var byId = function (inside, id) { return id ? inside.querySelector('#' + CSS.escape(id)) : null; };
 
         var selector = element.tagName.toLowerCase();
         ['name', 'type', 'href', 'aria-label', 'hx-get'].forEach(function (attribute) {
@@ -87,14 +73,35 @@ leantime.pagePlace = (function () {
                 selector += '[' + attribute + '="' + CSS.escape(element.getAttribute(attribute)) + '"]';
             }
         });
-        var alike = (box || root).querySelectorAll(selector);
-        var place = Array.prototype.indexOf.call(alike, element);
-        var count = alike.length;
+        if (element.type === 'checkbox' || element.type === 'radio') {
+            selector += '[value="' + CSS.escape(element.value) + '"]';
+        }
+
+        // The boxes around it that have an id, from the inside out, and the content itself.
+        var boxes = [];
+        for (var box = element.parentElement; box && box !== root; box = box.parentElement) {
+            if (box.id) {
+                boxes.push(box);
+            }
+        }
+        var places = boxes.concat(root).map(function (box) {
+            var alike = Array.prototype.slice.call(box.querySelectorAll(selector));
+            return { id: box === root ? null : box.id, index: alike.indexOf(element), count: alike.length };
+        });
 
         return function (newRoot) {
-            var newBox = findBox(newRoot);
-            var candidates = newBox ? newBox.querySelectorAll(selector) : [];
-            return candidates.length === count ? candidates[place] : null;
+            var same = byId(newRoot, element.id);
+            if (same) {
+                return same;
+            }
+            for (var i = 0; i < places.length; i++) {
+                var newBox = places[i].id ? byId(newRoot, places[i].id) : newRoot;
+                if (newBox) {
+                    var candidates = newBox.querySelectorAll(selector);
+                    return candidates.length === places[i].count ? candidates[places[i].index] : null;
+                }
+            }
+            return null;
         };
     };
 
@@ -107,21 +114,26 @@ leantime.pagePlace = (function () {
         }
     };
 
-    var rememberFields = function (root, savedForm) {
+    // The values a form is sent with, to tell later what was typed after that.
+    var valuesOf = function (form) {
+        return new Map(Array.prototype.map.call(form.elements, function (field) { return [field, currentValue(field)]; }));
+    };
+
+    // Fields with a value the server doesn't have. In a form that was just saved: what was typed
+    // since, or everything when the save was refused.
+    var rememberFields = function (root, saved) {
         var fields = [];
         root.querySelectorAll('input, select, textarea').forEach(function (field) {
-            if (!field.form || field.form === savedForm || ['hidden', 'submit', 'button', 'file'].indexOf(field.type) !== -1 || !hasSaveButton(field.form)) {
+            if (!field.form || ['hidden', 'submit', 'button', 'file'].indexOf(field.type) !== -1 || !hasSaveButton(field.form)) {
                 return;
             }
             var value = currentValue(field);
-            if (value !== serverValue(field)) {
+            var known = saved && !saved.refused && field.form === saved.form && saved.values.has(field)
+                ? saved.values.get(field)
+                : serverValue(field);
+            if (value !== known) {
                 var panel = field.closest('[data-lt-add-panel]');
-                fields.push({
-                    find: locator(root, field),
-                    was: serverValue(field),
-                    value: value,
-                    panel: panel && !panel.hidden ? panel.id : null
-                });
+                fields.push({ find: locator(root, field), was: known, value: value, panel: panel && !panel.hidden ? panel.id : null });
             }
         });
         return fields;
@@ -191,12 +203,13 @@ leantime.pagePlace = (function () {
 
     /**
      * @param {HTMLElement} root  The page content that is about to be replaced.
-     * @param {HTMLFormElement} [savedForm]  The form that was just saved: its fields come from the server.
+     * @param {{form: HTMLFormElement, values: Map, refused: boolean}} [saved]  The form that was just
+     *        sent, its values then (valuesOf), and whether the server refused them.
      */
-    var remember = function (root, savedForm) {
+    var remember = function (root, saved) {
         var windowScroll = { x: window.scrollX, y: window.scrollY };
         var scroll = rememberScroll(root);
-        var fields = rememberFields(root, savedForm);
+        var fields = rememberFields(root, saved);
         var sections = rememberSections(root);
         var tabs = rememberTabs(root);
         var parts = rememberParts(root);
@@ -245,7 +258,7 @@ leantime.pagePlace = (function () {
 
                 // After a save the page can say where the cursor goes next (a form that opens again to
                 // add another). Browsers only follow autofocus when a page loads.
-                var next = savedForm ? newRoot.querySelector('[autofocus]') : null;
+                var next = saved ? newRoot.querySelector('[autofocus]') : null;
                 var focused = document.activeElement;
                 if (next) {
                     next.focus({ preventScroll: true });
@@ -270,6 +283,7 @@ leantime.pagePlace = (function () {
 
     return {
         remember: remember,
-        locator: locator
+        locator: locator,
+        valuesOf: valuesOf
     };
 })();

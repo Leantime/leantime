@@ -101,7 +101,7 @@
         </x-slot:left>
         {{-- The main pane is hidden on small screens (mainClass), as before: there the list opens
              to-dos in the dialog, and the list fills the box (stack="lg"). --}}
-        <div id="ticketContent">
+        <div id="ticketContent" data-lt-keep-on-save>
             <div class="center">
                 <div class='svgContainer'>
                     {!! file_get_contents(ROOT.'/dist/images/svg/undraw_design_data_khdb.svg') !!}
