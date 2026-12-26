@@ -28,6 +28,8 @@
 --}}
 
 
+@use('Leantime\Domain\Reports\Support\LogicModelMeasures')
+
 @if (! $hasLM)
     <div class="p4-wrap">
         <x-global::elements.card tone="empty" class="p4-empty">
@@ -45,86 +47,47 @@
         $outcomeItems = $stages['outcomes']['items'] ?? [];
         $impactItems  = $stages['impact']['items'] ?? [];
 
-        // Metric aggregator (unchanged from before; comment retained for context).
-        $metricFor = function ($item) use ($projectLinks, $linkedGoals) {
-            $itemId = (int) (((array) $item)['id'] ?? 0);
-            $links = $projectLinks[$itemId] ?? [];
-            $goals = [];
-            foreach ($links as $link) {
-                if (($link['linked_entity_type'] ?? '') !== 'goal') continue;
-                $gid = (int) ($link['linked_entity_id'] ?? 0);
-                if (isset($linkedGoals[$gid])) $goals[] = $linkedGoals[$gid];
-            }
-            if (count($goals) === 0) return null;
-
-            $current = array_sum(array_column($goals, 'currentValue'));
-            $target  = array_sum(array_column($goals, 'endValue'));
-            $unit    = $goals[0]['metricType'] ?? 'number';
-
-            $byDate = [];
-            foreach ($goals as $g) {
-                foreach (($g['snapshots'] ?? []) as $s) {
-                    $day = substr((string) $s['date'], 0, 10);
-                    if (! isset($byDate[$day])) $byDate[$day] = 0.0;
-                    $byDate[$day] += (float) $s['value'];
-                }
-            }
-            ksort($byDate);
-            $snapshots = [];
-            foreach ($byDate as $day => $value) $snapshots[] = ['date' => $day, 'value' => $value];
-
+        // One row per item, with the goals linked to it; a goal that measures something else than
+        // its item gets its own row (Reports\Support\LogicModelMeasures).
+        $metricsFor = function ($item) use ($projectLinks, $linkedGoals, $logicModel) {
             $arr = (array) $item;
+            $itemId = (int) ($arr['id'] ?? 0);
+            $name = trim((string) ($arr['description'] ?? ''));
+
             // Meaning source per §1 of the authored-meaning spec:
             //   why_this_matters  — the primary source (authored, nullable)
             // No fallback to conclusion — conclusion narrows to "as measured
             // by" methodology only, going forward. Mining it for meaning is
             // exactly the double-duty that broke Page 2 earlier.
-            return [
+            return array_map(fn (array $measure): array => $measure + [
                 'id'         => $itemId,
-                'label'      => trim((string) ($arr['description'] ?? '')),
+                'itemName'   => $name,
+                'name'       => $measure['label'] === null ? $name : $name.' · '.$measure['label'],
                 'meaning'    => trim((string) ($arr['why_this_matters'] ?? '')),
                 // conclusion is the card's rich-text Description: show its text, not its HTML.
                 'measuredBy' => \Leantime\Core\Support\Format::plainText((string) ($arr['conclusion'] ?? '')),
-                'current'    => $current,
-                'target'     => $target,
-                'unit'       => $unit,
-                'snapshots'  => $snapshots,
-            ];
+            ], LogicModelMeasures::forItem($arr, $projectLinks[$itemId] ?? [], $linkedGoals, $logicModel['projectMeta'] ?? []));
         };
+        $outMetrics = array_merge([], ...array_map($metricsFor, array_values((array) $outputItems)));
+        $ocMetrics  = array_merge([], ...array_map($metricsFor, array_values((array) $outcomeItems)));
 
-        $anySnapshots = false;
-        $collectMetrics = function (array $items) use ($metricFor, &$anySnapshots) {
-            $metrics = [];
-            foreach ($items as $it) {
-                $m = $metricFor($it);
-                if ($m === null) continue;
-                if (count($m['snapshots']) > 0) $anySnapshots = true;
-                $metrics[] = $m;
-            }
-            return $metrics;
-        };
-        $outMetrics = $collectMetrics($outputItems);
-        $ocMetrics  = $collectMetrics($outcomeItems);
+        $metrics     = array_merge($outMetrics, $ocMetrics);
+        $goalsShown  = array_merge([], ...array_column($metrics, 'goals'));
+        $anySnapshots = array_filter($goalsShown, fn (array $goal): bool => ! empty($goal['snapshots'])) !== [];
+        // Goal by goal, not by their sum: one of two reached its target counts as one.
+        $counts      = LogicModelMeasures::countReached($goalsShown);
+        $anyHit      = $counts['reached'] > 0;
+        // "This is what we delivered" is only true once every goal with a number is there.
+        $allHit      = $anyHit && $counts['reached'] === $counts['measured'];
 
-        $anyHit = false;
-        foreach (array_merge($outMetrics, $ocMetrics) as $m) {
-            if ($m['target'] > 0 && $m['current'] >= $m['target']) { $anyHit = true; break; }
-        }
-        $progressUnlocked = $anySnapshots;
+        $progressUnlocked = $anySnapshots || $anyHit;
         $impactUnlocked   = $anyHit;
 
-        // Default lens = the most advanced state the data supports. A page
-        // with snapshots defaults to Progress (not Vision) so a returning
-        // reader lands on the current reality — Vision is reachable via
-        // the toggle for the "share the promise" flow.
-        $defaultLens = $impactUnlocked ? 'impact' : ($progressUnlocked ? 'progress' : 'vision');
+        // The page opens on how far we've come; on the difference made only when all of it is.
+        // Vision is reachable via the toggle for the "share the promise" flow.
+        $defaultLens = $allHit ? 'impact' : ($progressUnlocked ? 'progress' : 'vision');
 
-        $fmt = function ($value, string $unit) {
-            $value = (float) $value;
-            if ($unit === 'percent') return rtrim(rtrim(number_format($value, 1, '.', ''), '0'), '.').'%';
-            if ($value == floor($value)) return number_format($value, 0, '.', ',');
-            return number_format($value, 1, '.', ',');
-        };
+        $fmt = fn ($value, string $unit): string => LogicModelMeasures::format((float) $value, $unit);
 
         // Detects whether the authored label starts with the target number
         // (e.g. "1,200 screenings completed" for target 1,200). Used to
@@ -168,16 +131,10 @@
         // at 3 producing + 2 achieving, two sentences maximum. Never the
         // §8 rule-1 canvas dump. Nothing generated — every word is a label
         // a human wrote on the canvas.
-        $capProducing = array_slice($outMetrics, 0, 3);
-        $capAchieving = array_slice($ocMetrics, 0, 2);
-        $producingLabels = array_values(array_filter(array_map(
-            static fn ($m) => trim((string) $m['label']),
-            $capProducing
-        )));
-        $achievingLabels = array_values(array_filter(array_map(
-            static fn ($m) => trim((string) $m['label']),
-            $capAchieving
-        )));
+        $capProducing = array_slice(array_column($outMetrics, null, 'id'), 0, 3);
+        $capAchieving = array_slice(array_column($ocMetrics, null, 'id'), 0, 2);
+        $producingLabels = array_values(array_filter(array_column($capProducing, 'itemName')));
+        $achievingLabels = array_values(array_filter(array_column($capAchieving, 'itemName')));
 
         $producingSentence = $producingLabels === []
             ? ''
@@ -310,13 +267,9 @@
 
                         @foreach ($group['items'] as $m)
                             @php
-                                $n = count($m['snapshots']);
-                                $growthState = $n <= 1 ? 'baseline' : ($n === 2 ? 'before_after' : 'full_arc');
-                                $hitTarget = $m['target'] > 0 && $m['current'] >= $m['target'];
-                                $peak = max($m['target'], $m['current'], 1);
-                                foreach ($m['snapshots'] as $s) $peak = max($peak, (float) $s['value']);
-                                $barH = fn ($v) => max(4, min(50, (int) round(($v / $peak) * 50)));
-                                $labelHasTarget = $labelContainsTarget($m['label'], $m['target'], $m['unit']);
+                                $hitTarget = $m['reached'];
+                                $hasTarget = $m['target'] !== null && $m['target'] !== $m['start'];
+                                $labelHasTarget = $labelContainsTarget($m['name'], (float) $m['target'], $m['unit']);
                             @endphp
                             <div class="p4-metric">
                                 <div class="mn">
@@ -327,7 +280,7 @@
                                              pattern, one level down. --}}
                                         {{ $m['meaning'] }}
                                         <span class="meaning">
-                                            {{ __('stakeholder.ij.as_measured_by') }} {{ $m['label'] }}
+                                            {{ __('stakeholder.ij.as_measured_by') }} {{ $m['name'] }}
                                             @if ($m['measuredBy'] !== '')
                                                 — {{ $m['measuredBy'] }}
                                             @endif
@@ -336,8 +289,8 @@
                                         {{-- No authored meaning yet: today's behavior — the
                                              authored label leads, optional methodology below.
                                              No regression. --}}
-                                        {{ $m['label'] }}
-                                        @if (! $labelHasTarget && $m['target'] > 0)
+                                        {{ $m['name'] }}
+                                        @if (! $labelHasTarget && $hasTarget)
                                             <span class="tgt">{{ __('stakeholder.ij.target_lbl') }} {{ $fmt($m['target'], $m['unit']) }}</span>
                                         @endif
                                         @if ($m['measuredBy'] !== '')
@@ -346,25 +299,20 @@
                                     @endif
                                 </div>
 
-                                {{-- ONE persistent bar per metric. Track = the target
-                                     (always visible, same shape all lenses). Fill = current
-                                     progress, animates on lens change via CSS transition.
-                                     Vision → fill 0%. Progress → fill current/target. Impact
-                                     → fill 100%. The morph IS the story. --}}
+                                {{-- ONE persistent bar per metric. Track = the way from the start
+                                     value to the target (always visible, same shape all lenses).
+                                     Fill = how far of it is done, animates on lens change via CSS
+                                     transition: 0% on Vision, the real share on the other two. --}}
                                 @php
-                                    // Cap the visual fill % — over-target still reads as full,
-                                    // "we did this" carries the over-delivery in the value label.
-                                    $progressPct = $m['target'] > 0
-                                        ? min(100, ($m['current'] / $m['target']) * 100)
-                                        : 0;
+                                    // Over-target still reads as full; the value label carries it.
+                                    $progressFill  = $m['progress'] ?? 0;
                                     // Fill values per lens — the JS uses these dataset attrs
                                     // to swap width + label text on lens change.
                                     $visionFill    = 0;
-                                    $progressFill  = $progressPct;
-                                    $impactFill    = 100;
+                                    $impactFill    = $progressFill;
                                     $visionLabel   = __('stakeholder.ij.fill_lbl_vision');
-                                    $progressLabel = sprintf(__('stakeholder.ij.fill_lbl_progress'), $fmt($m['current'], $m['unit']));
-                                    $impactLabel   = sprintf(__('stakeholder.ij.fill_lbl_impact'), $fmt(max($m['current'], $m['target']), $m['unit']));
+                                    $progressLabel = LogicModelMeasures::valueText($m);
+                                    $impactLabel   = LogicModelMeasures::valueText($m, 'stakeholder.ij.fill_lbl_impact');
                                 @endphp
                                 <div class="p4-arc-viz"
                                      data-p4-bar
@@ -379,7 +327,9 @@
                                             $defaultLens === 'vision'   ? $visionLabel
                                           : ($defaultLens === 'impact'  ? $impactLabel : $progressLabel)
                                         }}</span>
-                                        <span class="p4-target-lbl">{{ __('stakeholder.ij.target_lbl') }} {{ $fmt($m['target'], $m['unit']) }}</span>
+                                        @if ($hasTarget)
+                                            <span class="p4-target-lbl">{{ __('stakeholder.ij.target_lbl') }} {{ $fmt($m['target'], $m['unit']) }}</span>
+                                        @endif
                                     </div>
                                     <div class="p4-track">
                                         <div class="p4-fill" style="width:{{
@@ -403,14 +353,14 @@
                                      how far along. A silent amber↔blue flip at a hidden 75%
                                      threshold made identically-worded rows look different for no
                                      visible reason, so the dot stays consistent down the column. --}}
-                                <span class="p4-verdict @if ($hitTarget) hit @elseif ($n === 0) captured @else trending @endif" data-lens="progress">
+                                <span class="p4-verdict @if ($hitTarget) hit @elseif ($m['current'] === null) captured @else trending @endif" data-lens="progress">
                                     <span class="sd"></span>
-                                    @if ($n === 0)
+                                    @if ($m['current'] === null)
                                         {{ __('stakeholder.ij.v_no_snapshots_yet') }}
                                     @elseif ($hitTarget)
                                         {{ __('stakeholder.ij.v_hit_target_progress') }}
-                                    @elseif ($m['target'] > 0)
-                                        {{ sprintf(__('stakeholder.ij.v_pct_of_way'), (int) round(($m['current'] / $m['target']) * 100)) }}
+                                    @elseif ($m['progress'] !== null)
+                                        {{ sprintf(__('stakeholder.ij.v_pct_of_way'), $m['progress']) }}
                                     @else
                                         {{ __('stakeholder.ij.v_trending') }}
                                     @endif
@@ -457,7 +407,7 @@
                 {{-- Tense hints — one per lens, framing shifts with capture state. --}}
                 <span class="tense-hint" data-lens="vision">{{ __('stakeholder.ij.different_tense_vision') }}</span>
                 <span class="tense-hint" data-lens="progress">{{ __('stakeholder.ij.different_tense_progress') }}</span>
-                <span class="tense-hint" data-lens="impact">{{ __('stakeholder.ij.different_tense_impact') }}</span>
+                <span class="tense-hint" data-lens="impact">{{ __($allHit ? 'stakeholder.ij.different_tense_impact' : 'stakeholder.ij.different_tense_progress') }}</span>
             @else
                 <div class="empty">
                     {{ __('stakeholder.ij.bookend_different_empty') }}
