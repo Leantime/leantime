@@ -761,11 +761,7 @@ class Timesheets extends BaseService
             }
 
             if ($isNewEntryRow) {
-                // Only a canonical integer id counts; anything else ('12abc', ' 12', '+12') is "no ticket".
-                $rawNewTicketId = $postData['ticketId'] ?? '';
-                $ticketId = (is_int($rawNewTicketId) || is_string($rawNewTicketId)) && ctype_digit((string) $rawNewTicketId)
-                    ? (int) $rawNewTicketId
-                    : 0;
+                $ticketId = self::newEntryTicketId($postData);
                 $kind = $postData['kindId'];
 
                 if ($ticketId == 0 && $hours > 0) {
@@ -805,6 +801,46 @@ class Timesheets extends BaseService
         }
 
         return $notifications;
+    }
+
+    /**
+     * The weekly view's new row when it was posted without a to-do: its hours aren't saved, so the page
+     * shows them again.
+     *
+     * @param  array  $postData  The raw POST data from the weekly timesheet form
+     * @return array{kind: string, hours: array<int|string, string>} Typed hours by the timestamp of their day
+     */
+    public function getUnsavedNewEntryRow(array $postData): array
+    {
+        $row = ['kind' => '', 'hours' => []];
+
+        if (self::newEntryTicketId($postData) !== 0) {
+            return $row;
+        }
+
+        foreach ($postData as $key => $hours) {
+            $keyParts = explode('|', $key);
+            if (count($keyParts) === 4 && $keyParts[0] === 'new' && is_string($hours) && ! in_array(trim($hours), ['', '0'], true)) {
+                $row['hours'][$keyParts[3]] = $hours;
+            }
+        }
+
+        if ($row['hours'] !== [] && is_string($postData['kindId'] ?? null)) {
+            $row['kind'] = $postData['kindId'];
+        }
+
+        return $row;
+    }
+
+    /**
+     * The to-do picked in the weekly view's new row, 0 for none. Only a canonical integer id counts;
+     * anything else ('12abc', ' 12', '+12') is "no ticket".
+     */
+    private static function newEntryTicketId(array $postData): int
+    {
+        $ticketId = $postData['ticketId'] ?? '';
+
+        return (is_int($ticketId) || is_string($ticketId)) && ctype_digit((string) $ticketId) ? (int) $ticketId : 0;
     }
 
     /**

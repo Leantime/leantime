@@ -637,6 +637,29 @@ final class TimesheetsServiceTest extends TestCase
         $this->assertSame([12], $upserted, 'Only the canonical integer key may be logged');
     }
 
+    public function test_weekly_save_gives_back_hours_typed_without_a_todo(): void
+    {
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'upsertTimesheetEntry' => fn () => $this->fail('Hours without a to-do must not be saved'),
+        ]));
+        $typed = [
+            'new|GENERAL_BILLABLE|2026-01-05|1767571200' => '2',
+            'new|GENERAL_BILLABLE|2026-01-06|1767657600' => '0',
+            'new|GENERAL_BILLABLE|2026-01-07|1767744000' => '1.5',
+            'ticketId' => '',
+            'kindId' => 'DEVELOPMENT',
+        ];
+
+        $this->assertSame(['error'], array_column($service->saveWeeklyTimesheetEntries($typed), 'type'));
+        $this->assertEquals(
+            ['kind' => 'DEVELOPMENT', 'hours' => ['1767571200' => '2', '1767744000' => '1.5']],
+            $service->getUnsavedNewEntryRow($typed)
+        );
+
+        // With a to-do they are saved, so there is nothing to give back.
+        $this->assertSame(['kind' => '', 'hours' => []], $service->getUnsavedNewEntryRow(['ticketId' => '12'] + $typed));
+    }
+
     public function test_time_writes_reject_a_missing_or_malformed_ticket(): void
     {
         $ticketRepo = $this->make(TicketRepository::class, [
