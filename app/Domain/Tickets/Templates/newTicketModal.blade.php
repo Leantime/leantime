@@ -22,7 +22,7 @@
                     data-lt-saved-marker="/tickets/showTicket/">
                     <p class="lt-field-help tw-pl-m tw-mb-sm" role="status" data-lt-unsaved-notice hidden>
                         {{ __('text.unsaved_text_is_back') }}
-                        <a href="javascript:void(0);" role="button" data-lt-unsaved-clear>{{ __('buttons.clear_unsaved_text') }}</a>
+                        <a href="javascript:void(0);" data-lt-unsaved-clear>{{ __('buttons.clear_unsaved_text') }}</a>
                     </p>
                     @include('tickets::submodules.ticketDetails')
                 </form>

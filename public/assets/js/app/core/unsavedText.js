@@ -35,18 +35,23 @@
         return FIELDS.map(function (name) { return form.elements[name]; }).filter(Boolean);
     };
 
-    // The editor's empty text is "<p></p>".
-    var isEmpty = function (value) {
-        return value.replace(/<\/?(p|br)\b[^>]*>|&nbsp;|\s/g, '') === '';
+    // The editor's empty text is "<p></p>"; other fields hold plain text.
+    var isEmpty = function (field) {
+        var text = field.tagName === 'TEXTAREA' ? field.value.replace(/<\/?(p|br)\b[^>]*>|&nbsp;/g, '') : field.value;
+        return text.trim() === '';
     };
 
     var forget = function (key) {
         storage(function (store) { store.removeItem(key); });
     };
 
+    var kept = function (key) {
+        return storage(function (store) { return store.getItem(key); });
+    };
+
     var save = function (form) {
         var fields = fieldsOf(form);
-        if (fields.every(function (field) { return isEmpty(field.value); })) {
+        if (fields.every(isEmpty)) {
             forget(keyOf(form));
             return;
         }
@@ -71,9 +76,9 @@
 
     // Runs before the editor starts, which takes over the text of its <textarea>.
     var restore = function (form) {
-        var texts = storage(function (store) { return JSON.parse(store.getItem(keyOf(form))); });
+        var texts = JSON.parse(kept(keyOf(form)));
         var fields = fieldsOf(form);
-        if (!texts || !fields.every(function (field) { return isEmpty(field.value); })) {
+        if (!texts || !fields.every(isEmpty)) {
             return;
         }
         fields.forEach(function (field) { field.value = texts[field.name] || ''; });
@@ -123,24 +128,30 @@
             }
         });
 
-        // Saving: the text is only forgotten once the answer shows the saved item. After an error, or
-        // when the session has ended, it is still there.
+        // Saving: the text is only forgotten once the answer shows the saved item. After an error it is
+        // still there.
         jQuery(document).ajaxSend(function (event, xhr, settings) {
             var form = formIn(document);
             if (form && settings.type.toUpperCase() === 'POST' && settings.url === form.getAttribute('action')) {
                 save(form);
-                xhr.ltUnsavedForm = form;
+                xhr.ltUnsaved = { form: form, text: kept(keyOf(form)) };
             }
         });
         jQuery(document).ajaxSuccess(function (event, xhr) {
-            var form = xhr.ltUnsavedForm;
+            if (!xhr.ltUnsaved) {
+                return;
+            }
+            var form = xhr.ltUnsaved.form;
             var html = xhr.responseText || '';
-            if (form && html.indexOf('data-lt-unsaved-text=') === -1 && html.indexOf(form.getAttribute('data-lt-saved-marker')) > -1) {
+            var sameFormAgain = html.indexOf('data-lt-unsaved-text="' + form.getAttribute('data-lt-unsaved-text') + '"') > -1;
+            var saved = !sameFormAgain && html.indexOf(form.getAttribute('data-lt-saved-marker')) > -1;
+            // Text kept since then belongs to the next new item.
+            if (saved && kept(keyOf(form)) === xhr.ltUnsaved.text) {
                 forget(keyOf(form));
             }
         });
 
-        // Signed out, by hand or after a time without activity: nothing stays behind.
+        // Signed out, by hand or after a time without activity: nothing stays behind for the next person.
         if (/\/auth\/login\b/.test(window.location.pathname)) {
             storage(function (store) {
                 Object.keys(store).forEach(function (key) {

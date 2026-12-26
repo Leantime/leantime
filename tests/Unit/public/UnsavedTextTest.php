@@ -19,8 +19,8 @@ class UnsavedTextTest extends Unit
         Object.defineProperty(store, 'setItem', { value: (key, value) => { store[key] = value; } });
         Object.defineProperty(store, 'removeItem', { value: (key) => { delete store[key]; } });
 
-        const field = (name) => ({ name, value: '', defaultValue: '' });
-        const elements = { headline: field('headline'), description: field('description') };
+        const field = (name, tagName) => ({ name, tagName, value: '', defaultValue: '' });
+        const elements = { headline: field('headline', 'INPUT'), description: field('description', 'TEXTAREA') };
         const notice = { hidden: true, querySelector: () => ({ addEventListener() {} }) };
         const attributes = { 'data-lt-unsaved-text': 'todo:1:3', 'data-lt-saved-marker': '/tickets/showTicket/', action: '/tickets/newTicket' };
         const form = { elements, getAttribute: (name) => attributes[name], querySelector: () => notice };
@@ -46,10 +46,9 @@ class UnsavedTextTest extends Unit
             open: () => filter.afterShowCont(dialog),
             type: () => { elements.headline.value = title; elements.description.value = description; },
             close: () => filter.beforeClose(dialog),
-            post: () => {
-                onSend({}, xhr, { type: 'POST', url: '/tickets/newTicket' });
-                onSuccess({}, xhr);
-            },
+            send: () => onSend({}, xhr, { type: 'POST', url: '/tickets/newTicket' }),
+            answer: () => onSuccess({}, xhr),
+            typeNext: () => { elements.headline.value = 'The next one'; },
         };
         steps.split(',').filter(Boolean).forEach((step) => run[step]());
         process.stdout.write(JSON.stringify({ store, title: elements.headline.value, description: elements.description.value, notice: !notice.hidden }));
@@ -76,6 +75,9 @@ class UnsavedTextTest extends Unit
     {
         $this->assertSame([], $this->run_steps('open,type,close', title: ' ', description: '<p></p>')['store']);
 
+        // A title is plain text, so this one isn't empty.
+        $this->assertArrayHasKey(self::KEY, $this->run_steps('open,type,close', title: '<br>')['store']);
+
         // Emptied by hand after the text came back.
         $stored = [self::KEY => json_encode(['headline' => 'Old', 'description' => ''])];
         $this->assertSame([], $this->run_steps('open,type,close', stored: $stored)['store']);
@@ -97,9 +99,13 @@ class UnsavedTextTest extends Unit
         $formAgain = '<form data-lt-unsaved-text="todo:1:3" data-lt-saved-marker="/tickets/showTicket/">';
         $signIn = '<form action="http://localhost/auth/login">';
 
-        $this->assertSame([], $this->run_steps('open,type,post', title: 'New', answer: $saved)['store']);
-        $this->assertArrayHasKey(self::KEY, $this->run_steps('open,type,post', title: 'New', answer: $formAgain)['store']);
-        $this->assertArrayHasKey(self::KEY, $this->run_steps('open,type,post', title: 'New', answer: $signIn)['store']);
+        $this->assertSame([], $this->run_steps('open,type,send,answer', title: 'New', answer: $saved)['store']);
+        $this->assertArrayHasKey(self::KEY, $this->run_steps('open,type,send,answer', title: 'New', answer: $formAgain)['store']);
+        $this->assertArrayHasKey(self::KEY, $this->run_steps('open,type,send,answer', title: 'New', answer: $signIn)['store']);
+
+        // Another new item, closed while the first one was still saving.
+        $next = $this->run_steps('open,type,send,typeNext,close,answer', title: 'New', answer: $saved)['store'];
+        $this->assertStringContainsString('The next one', $next[self::KEY]);
     }
 
     public function test_the_sign_in_page_removes_everything_kept(): void
