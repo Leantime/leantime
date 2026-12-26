@@ -20,6 +20,7 @@ use Leantime\Domain\Calendar\Events\CalendarEventDeleted;
 use Leantime\Domain\Calendar\Events\CalendarEventUpdated;
 use Leantime\Domain\Calendar\Permissions\CalendarPermissions;
 use Leantime\Domain\Calendar\Repositories\Calendar as CalendarRepository;
+use Leantime\Domain\Calendar\Support\FullCalendarSources;
 use Leantime\Domain\Setting\Repositories\Setting;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Leantime\Domain\Tickets\Support\WorkStart;
@@ -861,6 +862,28 @@ class Calendar extends BaseService
         }
 
         return $this->getCalendar($userId, $from, $until);
+    }
+
+    /**
+     * The signed-in user's calendar between two dates, as FullCalendar events. For the calendars on
+     * the page (calendarController.js, entrySource); getMyCalendar() has the entries themselves.
+     *
+     * @param  string  $from  First moment, ISO 8601.
+     * @param  string  $until  Last moment, ISO 8601.
+     * @param  bool  $hideDone  Whether to leave out done to-dos.
+     * @return array<int, array<string, mixed>> See {@see FullCalendarSources::events()}.
+     *
+     * @api
+     */
+    #[RequiresPermission(CalendarPermissions::VIEW)]
+    public function getMyCalendarView(string $from, string $until, bool $hideDone = false): array
+    {
+        $userId = $this->currentUserId() ?? 0;
+        if ($userId === 0) {
+            return [];
+        }
+
+        return FullCalendarSources::events($this->getCalendar($userId, $from, $until, includeDoneTickets: ! $hideDone));
     }
 
     /**

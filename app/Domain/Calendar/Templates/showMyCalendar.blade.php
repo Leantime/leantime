@@ -115,7 +115,6 @@
                 initialView: leantime.calendarController.viewForScreen('{{ $myCalendarView }}'),
                 eventSources:eventSources,
                 eventDidMount: leantime.calendarController.setEventHoverTitle,
-                eventChange: leantime.calendarController.entriesChanged,
                 editable: true,
                 headerToolbar: false,
                 dayHeaderFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "luxon"),
@@ -183,7 +182,7 @@
                             );
                         }
 
-                        leantime.rpc('Tickets.Tickets.patchTicket', { id: dataVal.id, values: dataVal })
+                        leantime.calendarController.savingEntry(leantime.rpc('Tickets.Tickets.patchTicket', { id: dataVal.id, values: dataVal }))
                             .catch(function (error) {
                                 jQuery.growl({ message: (error && error.message) ? error.message : leantime.i18n.__("short_notifications.not_saved"), style: "error" });
                                 event.revert();
@@ -192,13 +191,13 @@
 
                     }else if(event.event.extendedProps.enitityType == "event") {
 
-                        leantime.rpc('Calendar.Calendar.patch', {
+                        leantime.calendarController.savingEntry(leantime.rpc('Calendar.Calendar.patch', {
                             id: event.event.extendedProps.enitityId,
                             params: {
                                 dateFrom: event.event.startStr,
                                 dateTo: event.event.endStr
                             }
-                        }).then(function (success) {
+                        })).then(function (success) {
                             // Denied/failed update resolves to false — undo the visual move.
                             if (! success) { event.revert(); }
                         }).catch(function (error) {
@@ -234,7 +233,7 @@
                             );
                         }
 
-                        leantime.rpc('Tickets.Tickets.patchTicket', { id: dataVal.id, values: dataVal })
+                        leantime.calendarController.savingEntry(leantime.rpc('Tickets.Tickets.patchTicket', { id: dataVal.id, values: dataVal }))
                             .catch(function (error) {
                                 jQuery.growl({ message: (error && error.message) ? error.message : leantime.i18n.__("short_notifications.not_saved"), style: "error" });
                                 event.revert();
@@ -244,13 +243,13 @@
 
                     }else if(event.event.extendedProps.enitityType == "event") {
 
-                        leantime.rpc('Calendar.Calendar.patch', {
+                        leantime.calendarController.savingEntry(leantime.rpc('Calendar.Calendar.patch', {
                             id: event.event.extendedProps.enitityId,
                             params: {
                                 dateFrom: event.event.startStr,
                                 dateTo: event.event.endStr
                             }
-                        }).then(function (success) {
+                        })).then(function (success) {
                             // Denied/failed update resolves to false — undo the visual move.
                             if (! success) { event.revert(); }
                         }).catch(function (error) {

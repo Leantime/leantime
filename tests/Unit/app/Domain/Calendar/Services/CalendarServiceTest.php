@@ -490,6 +490,28 @@ final class CalendarServiceTest extends TestCase
         $this->assertSame(['from' => '2026-11-01 00:00:00', 'until' => '2026-11-30 23:59:59'], $asked);
     }
 
+    /** The calendars on the page get the signed-in person's entries, ready for FullCalendar. */
+    public function test_the_calendar_view_is_the_signed_in_persons(): void
+    {
+        session(['userdata.id' => 7]);
+        $asked = [];
+        $service = $this->make(\Leantime\Domain\Calendar\Services\Calendar::class, [
+            'getCalendar' => function (...$arguments) use (&$asked): array {
+                $asked = $arguments;
+
+                return [['id' => 5, 'eventType' => 'calendar', 'title' => 'Dentist', 'dateFrom' => '2026-12-24 09:00:00', 'dateTo' => '2026-12-24 10:00:00']];
+            },
+        ]);
+
+        $view = $service->getMyCalendarView('2026-12-01T00:00:00.000Z', '2026-12-31T00:00:00.000Z', hideDone: true);
+
+        $this->assertSame(['Dentist', '#/calendar/editEvent/5'], [$view[0]['title'], $view[0]['url']]);
+        $this->assertSame([7, '2026-12-01T00:00:00.000Z', '2026-12-31T00:00:00.000Z', false], array_values($asked));
+
+        session()->forget('userdata');
+        $this->assertSame([], $service->getMyCalendarView('2026-12-01T00:00:00.000Z', '2026-12-31T00:00:00.000Z'));
+    }
+
     public function test_show_planned_days_is_on_by_default_and_saved_per_person_when_off(): void
     {
         session(['userdata.id' => 7]);

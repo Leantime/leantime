@@ -62,11 +62,10 @@ leantime.calendarController = (function () {
     // Saves an entry someone moved, resized or dropped, and puts it back when that is refused or fails.
     // Resolves to whether it was saved.
     var saveOrRevert = function (info, request) {
-        return request.then(function (success) {
+        return savingEntry(request).then(function (success) {
             if (!success) {
                 throw new Error(leantime.i18n.__("short_notifications.not_saved"));
             }
-            entriesChanged(); // again: other dates may have loaded while this was being saved
             showInOtherCalendars(info);
             return true;
         }).catch(function (error) {
@@ -181,8 +180,35 @@ leantime.calendarController = (function () {
         entryChanges++;
     };
 
+    // Settles when no change is being saved. Dates asked for before that would come without it.
+    var saved = Promise.resolve();
+
+    // Every save of a moved, resized or dropped entry goes through here.
+    var savingEntry = function (request) {
+        entriesChanged();
+        saved = Promise.allSettled([saved, request]);
+        return request;
+    };
+
     var entrySource = function (first) {
         var loaded = { from: first.loadedFrom, until: first.loadedUntil, events: first.events, changes: entryChanges };
+
+        var load = function (from, until) {
+            return saved.then(function () {
+                var changes = entryChanges;
+                return leantime.rpc('Calendar.Calendar.getMyCalendarView', {
+                    from: new Date(from).toISOString(),
+                    until: new Date(until).toISOString(),
+                    hideDone: first.hideDone
+                }).then(function (events) {
+                    if (changes !== entryChanges) {
+                        return load(from, until); // an entry was moved meanwhile
+                    }
+                    loaded = { from: from, until: until, events: events, changes: changes };
+                    return events;
+                });
+            });
+        };
 
         return {
             events: function (range, success, failure) {
@@ -195,27 +221,8 @@ leantime.calendarController = (function () {
                 }
 
                 var room = Math.min(31 * DAY, Math.max(7 * DAY, until - from));
-                var asked = { from: from - room, until: until + room, changes: entryChanges };
-                var query = new URLSearchParams({
-                    from: new Date(asked.from).toISOString(),
-                    until: new Date(asked.until).toISOString()
-                });
-                if (first.hideDone) {
-                    query.set('hideDone', '1');
-                }
-
-                fetch(leantime.appUrl + '/calendar/entries?' + query, {
-                    credentials: 'include',
-                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-                }).then(function (response) {
-                    if (!response.ok) {
-                        throw new Error('HTTP ' + response.status);
-                    }
-                    return response.json();
-                }).then(function (events) {
-                    loaded = Object.assign(asked, { events: events });
-                    success(events);
-                }).catch(function (error) {
+                load(from - room, until + room).then(success, function (error) {
+                    console.error('Could not load the calendar', error);
                     jQuery.growl({ message: leantime.i18n.__('notification.internal_error'), style: 'error' });
                     failure(error);
                 });
@@ -787,7 +794,7 @@ leantime.calendarController = (function () {
         planningOptions: planningOptions,
         addPageCalendar: addPageCalendar,
         entrySource: entrySource,
-        entriesChanged: entriesChanged,
+        savingEntry: savingEntry,
         removeStaleCopies: removeStaleCopies,
         initCalendar:initCalendar,
         initExportModal:initExportModal,

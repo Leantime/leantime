@@ -2,6 +2,8 @@
 
 namespace Unit\app\Domain\Calendar\Support;
 
+use Carbon\CarbonImmutable;
+use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Domain\Calendar\Support\FullCalendarSources;
 use Unit\TestCase;
 
@@ -37,13 +39,20 @@ class FullCalendarSourcesTest extends TestCase
     public function test_the_first_dates_cover_every_day_of_a_month_view(): void
     {
         session(['usersettings.timezone' => 'America/Los_Angeles']);
-        [$from, $until] = FullCalendarSources::firstDates();
-        $month = dtHelper()->userNow()->startOfMonth();
+        app()->forgetInstance(DateTimeHelper::class);
 
-        // A grid starts at most six days before the 1st and is 42 days long.
-        $this->assertLessThanOrEqual($month->subDays(6), $from);
-        $this->assertGreaterThanOrEqual($month->addDays(42), $until);
+        foreach (['2026-12-25', '2027-02-10', '2028-02-29', '2027-03-20'] as $today) {
+            CarbonImmutable::setTestNow($today.' 20:00:00');
+            [$from, $until] = FullCalendarSources::firstDates();
+            $month = dtHelper()->userNow()->startOfMonth();
 
+            // A grid starts at most six days before the 1st and is 42 days long.
+            $this->assertLessThanOrEqual($month->subDays(6), $from, $today);
+            $this->assertGreaterThanOrEqual($month->addDays(42), $until, $today);
+        }
+
+        CarbonImmutable::setTestNow();
+        app()->forgetInstance(DateTimeHelper::class);
         $entries = FullCalendarSources::entries([], [$from, $until], hideDone: true);
         $this->assertSame([[], $from->getTimestampMs(), $until->getTimestampMs(), true], array_values($entries));
     }

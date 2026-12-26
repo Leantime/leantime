@@ -5,8 +5,8 @@ namespace Unit\app\Domain\Calendar\Js;
 use Unit\TestCase;
 
 /**
- * A calendar gets its first dates with the page and asks for others when someone moves there. After an
- * entry was moved it asks again, so the entry doesn't jump back.
+ * A calendar gets its first dates with the page and asks for others when someone moves there. An entry
+ * that was moved never jumps back: dates loaded before it was saved are asked for again.
  *
  * Runs the real controller in Node with stubs. Skipped when Node isn't installed.
  */
@@ -19,12 +19,18 @@ final class EntrySourceTest extends TestCase
         global.window = global;
         global.matchMedia = () => ({ addEventListener: () => {} });
         global.document = { addEventListener: () => {}, querySelector: () => null, querySelectorAll: () => [] };
-        global.leantime = { appUrl: 'http://localhost', i18n: { __: (key) => key } };
         global.jQuery = Object.assign(() => ({ ready: () => {} }), { growl: (message) => steps.push(message.style) });
-        global.fetch = (url) => {
-            const query = new URL(url).searchParams;
-            asked.push([query.get('from').slice(0, 10), query.get('until').slice(0, 10), query.get('hideDone')].join(' '));
-            return Promise.resolve({ ok: online, status: 500, json: () => Promise.resolve(['loaded']) });
+        global.console.error = () => {};
+        let beforeAnswer = () => {};
+        global.leantime = {
+            appUrl: 'http://localhost',
+            i18n: { __: (key) => key },
+            rpc: (method, dates) => {
+                asked.push([dates.from.slice(0, 10), dates.until.slice(0, 10), dates.hideDone].join(' '));
+                const answer = 'loaded ' + asked.length;
+                beforeAnswer();
+                return online ? Promise.resolve([answer]) : Promise.reject(new Error('offline'));
+            },
         };
         require(process.argv[1]);
 
@@ -40,10 +46,20 @@ final class EntrySourceTest extends TestCase
             await show('2026-12-24', '2026-12-25');
             await show('2027-01-13', '2027-01-20');
             await show('2027-01-07', '2027-01-14');
-            leantime.calendarController.entriesChanged();
-            await show('2027-01-13', '2027-01-20');
+            // An entry was moved: the next dates are asked for once it is saved.
+            let finishSaving;
+            const save = leantime.calendarController.savingEntry(new Promise((resolve) => { finishSaving = resolve; }));
+            const shown = show('2027-01-13', '2027-01-20');
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            steps.push('asked ' + asked.length + ' while saving');
+            finishSaving();
+            await save;
+            await shown;
+            // An entry is moved while an answer is on its way: that answer has its old date.
+            beforeAnswer = () => { beforeAnswer = () => {}; leantime.calendarController.savingEntry(Promise.resolve(true)); };
+            await show('2027-02-20', '2027-02-27');
             online = false;
-            await show('2027-03-01', '2027-04-01');
+            await show('2027-04-01', '2027-05-01');
             process.stdout.write(JSON.stringify({ steps, asked }));
         })();
         JS;
@@ -59,11 +75,13 @@ final class EntrySourceTest extends TestCase
         $result = json_decode($output, true);
         $this->assertIsArray($result, $output);
 
-        $this->assertSame(['first', 'loaded', 'loaded', 'loaded', 'error', 'failed'], $result['steps']);
+        $this->assertSame(['first', 'loaded 1', 'loaded 1', 'asked 1 while saving', 'loaded 2', 'loaded 4', 'error', 'failed'], $result['steps']);
         $this->assertSame([
-            '2027-01-06 2027-01-27 1', // a week of room on both sides
-            '2027-01-06 2027-01-27 1', // again, because an entry was moved
-            '2027-01-29 2027-05-02 1',
+            '2027-01-06 2027-01-27 true', // a week of room on both sides
+            '2027-01-06 2027-01-27 true',
+            '2027-02-13 2027-03-06 true',
+            '2027-02-13 2027-03-06 true',
+            '2027-03-02 2027-05-31 true',
         ], $result['asked']);
     }
 }

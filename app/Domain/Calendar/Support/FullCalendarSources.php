@@ -17,9 +17,9 @@ class FullCalendarSources
      */
     public static function firstDates(): array
     {
-        $now = dtHelper()->userNow();
+        $month = dtHelper()->userNow()->startOfMonth();
 
-        return [$now->startOfMonth()->subDays(7), $now->endOfMonth()->addDays(14)];
+        return [$month->subDays(7), $month->addMonth()->addDays(14)];
     }
 
     /**
