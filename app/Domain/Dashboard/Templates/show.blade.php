@@ -379,7 +379,8 @@
                                     <div hx-trigger="load"
                                          hx-indicator=".htmx-indicator"
                                          hx-get="<?= BASE_URL ?>/hx/tickets/milestones/showCard?milestoneId=<?= $row->id ?>">
-                                        <div class="htmx-indicator">
+                                        {{-- As high as a milestone card, so the list doesn't grow while the cards arrive. --}}
+                                        <div class="htmx-indicator" style="min-height: 86px;">
                                                 <?= $tpl->__('label.loading_milestone') ?>
                                         </div>
                                     </div>

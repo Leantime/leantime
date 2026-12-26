@@ -122,6 +122,18 @@ final class KanbanSwimlaneRenderTest extends TestCase
         $this->assertStringNotContainsString('data-lt-more-cards', $html);
     }
 
+    /**
+     * kanban.css gives the first columns their final width with this, while the rest still loads.
+     */
+    public function test_the_header_and_each_lane_say_how_many_columns_will_come(): void
+    {
+        $columns = [1 => ['name' => 'New', 'class' => ''], 2 => ['name' => 'Blocked', 'class' => ''], 0 => ['name' => 'Done', 'class' => '']];
+
+        $html = $this->renderBoard(variables: ['allKanbanColumns' => $columns]);
+
+        $this->assertSame(2, substr_count($html, '--board-columns: 3'));
+    }
+
     private function renderBoard(?string $alert = null, int $cards = 0, array $variables = []): string
     {
         // Exercise the actual board and components; unrelated navigation/layout is a stand-in.

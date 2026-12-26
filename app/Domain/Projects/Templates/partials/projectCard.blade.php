@@ -48,8 +48,11 @@
                     hx-swap="innerHTML"
                     hx-target="#projectProgressBox-{{ $project['id'] }}"
                     hx-indicator=".htmx-indicator">
-                    <div class="htmx-indicator">
-                        <x-global::loadingText type="card" count="1" />
+                    {{-- As high as the progress of a team that fits on one row, so the cards don't grow when it arrives. --}}
+                    <div style="min-height: 97px;">
+                        <div class="htmx-indicator">
+                            <x-global::loadingText type="card" count="1" />
+                        </div>
                     </div>
                 </div>
             @endif
