@@ -453,12 +453,9 @@ leantime.modals = (function () {
         form.setAttribute('aria-busy', 'true');
 
         // The pressed button is part of what a browser sends ("del").
+        var data = new FormData(form);
         if (event.submitter && event.submitter.name) {
-            var pressed = document.createElement('input');
-            pressed.type = 'hidden';
-            pressed.name = event.submitter.name;
-            pressed.value = event.submitter.value;
-            form.appendChild(pressed);
+            data.append(event.submitter.name, event.submitter.value);
         }
 
         var dialog = jQuery.nmTop();
@@ -468,7 +465,7 @@ leantime.modals = (function () {
             jQuery.growl({ message: leantime.i18n.__('short_notifications.not_saved'), style: 'error' });
         };
 
-        fetch(form.getAttribute('action'), { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
+        fetch(form.getAttribute('action'), { method: 'POST', body: data, credentials: 'same-origin' })
             .then(function (response) {
                 return response.text().then(function (html) {
                     var page = new DOMParser().parseFromString(html, 'text/html');
@@ -478,8 +475,9 @@ leantime.modals = (function () {
                             notSaved(new Error('HTTP ' + response.status));
                             return;
                         }
-                        // Refused, with the reason in the answer: let the browser show it.
-                        HTMLFormElement.prototype.submit.call(form);
+                        // Refused: the reason is waiting as a message. The dialog stays open.
+                        form.removeAttribute('aria-busy');
+                        leantime.showNotification();
                         return;
                     }
                     // Done, but this isn't a page to stay for (an error page, or signed out).

@@ -379,9 +379,31 @@ jQuery(document).ready(function() {
     // whole article, so the text being written is saved first, and once more before the refresh when
     // someone went on typing. Nothing is refreshed while text couldn't be saved.
     var finishWriting = function() { return Promise.resolve(true); };
+
+    // Saves go one after the other, so an older one never lands after a newer one.
+    var lastSave = Promise.resolve(true);
+    var sendSave = function(body) {
+        var answer = lastSave.then(function() {
+            return fetch(leantime.appUrl + '/hx/wiki/articleContent/save?articleId=' + @json($currentArticle->id), {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                credentials: 'include',
+                body: body
+            });
+        }).then(function(response) { return response.json(); });
+        lastSave = answer.then(function(data) { return !!data.success; }, function() { return false; });
+
+        return answer;
+    };
     var saveAndShow = function(field, value) {
         finishWriting().then(function(isSaved) {
-            if (!isSaved) return;
+            if (!isSaved) {
+                jQuery.growl({ message: leantime.i18n.__('short_notifications.not_saved'), style: 'error' });
+                return;
+            }
 
             saveField(field, value, function() {
                 finishWriting().then(function(isSaved) {
@@ -407,7 +429,7 @@ jQuery(document).ready(function() {
         var saveTimeout = null;
         var lastSavedContent = textarea.value;
         var toolbarClicking = false;
-        var lastSave = Promise.resolve(true);
+        var hasTyped = false;
 
         wrapper.addEventListener('mousedown', function(e) {
             if (isEditing && !editorEl.contains(e.target)) {
@@ -424,6 +446,7 @@ jQuery(document).ready(function() {
             },
             onUpdate: function(params) {
                 if (isEditing) {
+                    hasTyped = true;
                     clearTimeout(saveTimeout);
                     showIndicator('saving');
                     saveTimeout = setTimeout(function() {
@@ -502,31 +525,27 @@ jQuery(document).ready(function() {
             hideIndicator();
         }
 
-        finishWriting = function() {
+        // Resolves to false when the text couldn't be saved, also not on a second try.
+        finishWriting = function(isSecondTry) {
             exitEditMode();
             var save = lastSave;
 
-            return save.then(function(isSaved) {
-                return isSaved && (isEditing || save !== lastSave) ? finishWriting() : isSaved;
+            return save.then(function() {
+                if (isEditing || save !== lastSave) return finishWriting(isSecondTry);
+                // The text on the page is what counts: a save can have failed, or the text can be
+                // back to what it was before the last save.
+                if (!hasTyped || editor.getHTML() === lastSavedContent) return true;
+                if (isSecondTry) return false;
+                saveContent(editor.getHTML());
+
+                return finishWriting(true);
             });
         };
 
         function saveContent(content) {
             showIndicator('saving');
 
-            // One after the other, so an older text never lands after a newer one.
-            lastSave = lastSave.then(function() {
-                return fetch(leantime.appUrl + '/hx/wiki/articleContent/save?articleId=' + articleId, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
-                        'X-Requested-With': 'XMLHttpRequest'
-                    },
-                    credentials: 'include',
-                    body: 'description=' + encodeURIComponent(content)
-                });
-            })
-            .then(function(response) { return response.json(); })
+            sendSave('description=' + encodeURIComponent(content))
             .then(function(data) {
                 if (data.success) {
                     lastSavedContent = content;
@@ -538,14 +557,10 @@ jQuery(document).ready(function() {
                 } else {
                     showIndicator('error');
                 }
-
-                return !!data.success;
             })
             .catch(function(err) {
                 console.error('[Wiki] Save failed:', err);
                 showIndicator('error');
-
-                return false;
             });
         }
 
@@ -768,18 +783,7 @@ jQuery(document).ready(function() {
     }
 
     function saveField(field, value, onSuccess) {
-        var articleId = @json($currentArticle->id);
-
-        fetch(leantime.appUrl + '/hx/wiki/articleContent/save?articleId=' + articleId, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                'X-Requested-With': 'XMLHttpRequest'
-            },
-            credentials: 'include',
-            body: field + '=' + encodeURIComponent(value)
-        })
-        .then(function(response) { return response.json(); })
+        sendSave(field + '=' + encodeURIComponent(value))
         .then(function(data) {
             if (data.success) {
                 if (onSuccess) onSuccess(data);
