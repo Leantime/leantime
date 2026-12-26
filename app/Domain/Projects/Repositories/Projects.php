@@ -1451,6 +1451,41 @@ class Projects implements StoresProjectModules
     }
 
     /**
+     * When a project was created, and whether one of its to-dos was finished since a date (and
+     * is still finished). Milestones don't count. Read from the status history, so editing a
+     * finished to-do, or importing one, isn't finishing it.
+     *
+     * @param  int[]  $doneStatuses  The project's done statuses
+     * @param  string  $since  In database format (UTC)
+     * @return array{created: string|null, finishedSince: bool}
+     */
+    public function getFinishActivity(int $projectId, array $doneStatuses, string $since): array
+    {
+        $finished = $this->connection->table('zp_tickets')
+            ->select('zp_tickets.id')
+            ->join('zp_tickethistory', 'zp_tickethistory.ticketId', '=', 'zp_tickets.id')
+            ->where('zp_tickets.projectId', $projectId)
+            ->where('zp_tickets.type', '<>', 'milestone')
+            ->whereIn('zp_tickets.status', $doneStatuses)
+            ->where('zp_tickethistory.changeType', 'status')
+            // changeValue is a text column.
+            ->whereIn('zp_tickethistory.changeValue', array_map(strval(...), $doneStatuses))
+            ->where('zp_tickethistory.dateModified', '>=', $since)
+            ->limit(1);
+
+        $row = $this->connection->table('zp_projects')
+            ->select('created')
+            ->selectSub($finished, 'finishedId')
+            ->where('id', $projectId)
+            ->first();
+
+        return [
+            'created' => $row?->created,
+            'finishedSince' => $row?->finishedId !== null,
+        ];
+    }
+
+    /**
      * setPicture - set the profile picture for an individual
      *
      * @throws BindingResolutionException
