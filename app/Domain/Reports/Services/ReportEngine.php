@@ -618,69 +618,27 @@ class ReportEngine extends BaseService
      * Gives each goal its value for the report and says where it is from (valueSource: recorded,
      * today, start or none). A period that has ended uses the last value recorded by its last day.
      * Without a record that value is unknown, so it is today's, as for any other period; the start
-     * value is only for goals without one.
-     *
-     * Nobody records how a goal was marked in the past. So the mark someone set counts as long as
-     * the value is the same as today; for another value it follows from that value, and
-     * statusFromValue says so.
+     * value is only for goals without one. The status stays the one people set.
      *
      * @param  array<int, object>  $goals  Changed in place
      */
     private function readAtPeriodEnd(array $goals, ?ReportPeriod $period): void
     {
-        $asOf = $period !== null && $period->to->lessThan(CarbonImmutable::now('UTC')) ? $period->to : null;
-        $recorded = $asOf !== null
-            ? $this->goalService->getGoalValuesAsOf(array_map(fn (object $goal): array => (array) $goal, $goals), $asOf)
+        $recorded = $period !== null && $period->to->lessThan(CarbonImmutable::now('UTC'))
+            ? $this->goalService->getGoalValuesAsOf(array_map(fn (object $goal): array => (array) $goal, $goals), $period->to)
             : [];
 
         foreach ($goals as $goal) {
-            $past = $recorded[(int) $goal->id] ?? null;
-            $hasToday = is_numeric($goal->currentValue);
-            $goal->valueSource = match (true) {
-                $past !== null => 'recorded',
-                $hasToday => 'today',
-                is_numeric($goal->startValue) => 'start',
-                default => 'none',
-            };
-
-            $goal->statusFromValue = $past !== null && (! $hasToday || abs($past - (float) $goal->currentValue) >= 0.005);
-            if ($goal->statusFromValue) {
-                $goal->currentValue = $past;
-                $goal->status = $this->statusFromValue($goal, $asOf);
-            } elseif (! $hasToday) {
+            if (isset($recorded[(int) $goal->id])) {
+                $goal->currentValue = $recorded[(int) $goal->id];
+                $goal->valueSource = 'recorded';
+            } elseif (is_numeric($goal->currentValue)) {
+                $goal->valueSource = 'today';
+            } else {
                 $goal->currentValue = is_numeric($goal->startValue) ? (float) $goal->startValue : null;
+                $goal->valueSource = $goal->currentValue !== null ? 'start' : 'none';
             }
         }
-    }
-
-    /**
-     * On track while a goal has come at least as far as the share of its time that has passed,
-     * missed when its end date passed without reaching the target. Without a value, a target or
-     * dates there is nothing to go by.
-     */
-    private function statusFromValue(object $goal, CarbonImmutable $asOf): string
-    {
-        $numbers = $this->goalNumbers($goal);
-        $progress = GoalMath::exactPercent(...$numbers);
-        if ($progress === null) {
-            return '';
-        }
-        if (GoalMath::reached(...$numbers)) {
-            return 'status_ontrack';
-        }
-
-        $from = $this->parseDbDateOrNull($goal->startDate ?? null);
-        $until = $this->parseDbDateOrNull($goal->endDate ?? null);
-        if ($until !== null && $until->lessThan($asOf)) {
-            return 'status_miss';
-        }
-        if ($from === null || $until === null || $until->lessThanOrEqualTo($from)) {
-            return '';
-        }
-
-        $passed = ($asOf->getTimestamp() - $from->getTimestamp()) / ($until->getTimestamp() - $from->getTimestamp()) * 100;
-
-        return $progress >= $passed ? 'status_ontrack' : 'status_atrisk';
     }
 
     /**
@@ -688,21 +646,11 @@ class ReportEngine extends BaseService
      */
     private function calculateGoalProgress(object $goal): float
     {
-        return GoalMath::percent(...$this->goalNumbers($goal)) ?? 0.0;
-    }
-
-    /**
-     * Start, value and target of a goal. A value or target nobody set stays null; it is not 0.
-     *
-     * @return array{float, ?float, ?float}
-     */
-    private function goalNumbers(object $goal): array
-    {
-        return [
+        return GoalMath::percent(
             (float) $goal->startValue,
             is_numeric($goal->currentValue) ? (float) $goal->currentValue : null,
-            is_numeric($goal->endValue) ? (float) $goal->endValue : null,
-        ];
+            is_numeric($goal->endValue) ? (float) $goal->endValue : null
+        ) ?? 0.0;
     }
 
     /**
