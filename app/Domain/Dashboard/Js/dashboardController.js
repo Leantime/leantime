@@ -2,36 +2,66 @@ leantime.dashboardController = (function () {
 
     // Variables (underscore for private variables)
 
-    // One palette for every chart, plugins included. Each colour is at least 3:1 against the
-    // card it's drawn on (WCAG 1.4.11): light mode uses darker shades on white, dark mode keeps
-    // the brighter ones on dark cards. Grey is the empty part of a progress ring, a quiet track.
-    // Green, yellow and red sit side by side in Cumulative Flow. They differ in lightness too,
-    // so people with red-green colour blindness can tell them apart (checked with a colour
-    // blindness simulation, light and dark). Orange is too close to yellow for one chart.
+    // One palette for every chart, plugins included. The colours are Leantime's own, read from
+    // the theme, so a status looks the same in a chart as on the board: Done is green, In
+    // progress yellow, New dark blue. Where a colour is too light to see on the card, the theme
+    // has a darker shade of the same hue (--color-shape-green, --color-text-*), at least 3:1
+    // (WCAG 1.4.11). Yellow is the board's fill, 1.9:1 on white: use it for an area between other
+    // colours (Cumulative Flow), not for a line on the card. Green, yellow and dark blue stay
+    // apart with colour blindness too (checked with a simulation, light and dark). Orange is too
+    // close to yellow for one chart. Grey is the empty part of a progress ring, a quiet track.
+    // The values below are the light and dark themes' own: they are used for printing, and when
+    // a theme has no such token.
     // The colour mode (light or dark) is in the color-scheme meta tag. leantime.theme is the
     // theme's name ("default", "minimal"), so it never said "dark".
     var colorScheme = leantime.colorScheme || jQuery('meta[name=color-scheme]').attr('content');
     var palettes = {
         light: {
-            red: 'rgb(192, 22, 27)',
+            red: 'rgb(187, 27, 37)',
             orange: 'rgb(204, 102, 0)',
-            yellow: 'rgb(166, 124, 0)',
-            green: 'rgb(30, 107, 47)',
-            blue: 'rgb(37, 128, 200)',
+            yellow: 'rgb(253, 171, 61)',
+            green: 'rgb(77, 124, 15)',
+            blue: 'rgb(27, 117, 187)',
+            darkBlue: 'rgb(18, 79, 125)',
             purple: 'rgb(153, 102, 255)',
             grey: 'rgb(201, 203, 207)'
         },
         dark: {
-            red: 'rgb(239, 83, 80)',
+            red: 'rgb(255, 138, 128)',
             orange: 'rgb(255, 159, 64)',
-            yellow: 'rgb(255, 205, 86)',
-            green: 'rgb(129, 193, 92)',
-            blue: 'rgb(54, 162, 235)',
+            yellow: 'rgb(253, 184, 51)',
+            green: 'rgb(50, 150, 93)',
+            blue: 'rgb(107, 190, 255)',
+            darkBlue: 'rgb(131, 190, 242)',
             purple: 'rgb(153, 102, 255)',
             grey: 'rgb(71, 85, 105)'
         }
     };
     var chartColors = colorScheme === 'dark' ? palettes.dark : palettes.light;
+
+    // Any CSS colour as "rgb(r, g, b)", the form the palette, printing and the hours chart use.
+    var colourProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    var toRgb = function (colour) {
+        colourProbe.clearRect(0, 0, 1, 1);
+        colourProbe.fillStyle = colour;
+        colourProbe.fillRect(0, 0, 1, 1);
+        var rgb = colourProbe.getImageData(0, 0, 1, 1).data;
+        return 'rgb(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ')';
+    };
+    var themeTokens = {
+        red: '--color-text-red',
+        yellow: '--yellow',
+        green: '--color-shape-green',
+        blue: '--color-text-blue',
+        darkBlue: '--color-text-dark-blue'
+    };
+    var rootStyles = getComputedStyle(document.documentElement);
+    Object.keys(themeTokens).forEach(function (key) {
+        var value = rootStyles.getPropertyValue(themeTokens[key]).trim();
+        if (value) {
+            chartColors[key] = toRgb(value);
+        }
+    });
 
     // Axis labels, legend text and grid lines follow the theme's text colour, and the gaps
     // between ring segments follow the card colour, so charts read in dark mode too. Chart.js
@@ -49,12 +79,8 @@ leantime.dashboardController = (function () {
         if (!ink) {
             return;
         }
-        var probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-        probe.fillStyle = ink;
-        probe.fillRect(0, 0, 1, 1);
-        var rgb = probe.getImageData(0, 0, 1, 1).data;
         var withAlpha = function (alpha) {
-            return 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + alpha + ')';
+            return toRgb(ink).replace('rgb(', 'rgba(').replace(')', ', ' + alpha + ')');
         };
         Chart.defaults.color = withAlpha(0.78);
         Chart.defaults.borderColor = withAlpha(0.16);
@@ -329,7 +355,7 @@ leantime.dashboardController = (function () {
                 },
                     {
                         label: leantime.i18n.__("label.new_todos"),
-                        backgroundColor: leantime.dashboardController.chartColors.red,
+                        backgroundColor: leantime.dashboardController.chartColors.darkBlue,
                         borderColor: areaGap,
                         borderWidth: 2,
                         data: actualData.open.data,

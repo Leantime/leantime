@@ -20,7 +20,7 @@ class TimeSheetChartTest extends TestCase
         global.window = global;
         global.leantime = {
             i18n: { __: (key) => key },
-            dashboardController: { chartColors: { red: 'rgb(192, 22, 27)', blue: 'rgb(37, 128, 200)' } },
+            dashboardController: { chartColors: { red: 'rgb(187, 27, 37)', blue: 'rgb(27, 117, 187)' } },
         };
         global.Chart = class { constructor(context, config) { drawn.push([context, config.data.labels]); } };
         require(process.argv[1]);
