@@ -106,10 +106,30 @@ final class GoalCheckinToolsTest extends TestCase
                 'startDate' => null, 'endDate' => null, 'status' => 'status_ontrack', 'setting' => 'linkonly',
             ]],
             'getMilestonesForGoals' => fn () => [],
+            'getGoalBoards' => fn () => [['id' => 3, 'title' => 'Q1 targets', 'boxItems' => 1]],
         ]);
 
         $text = (string) (new GetAllGoalsTool($goalcanvas))->handle(new Request(['projectId' => 9]))->content();
 
         $this->assertMatchesRegularExpression('/progress\W+25%/i', $text);
+        $this->assertStringContainsString('- Board 3: Q1 targets (1 goal)', $text);
+    }
+
+    /**
+     * An empty goal board is listed, so an assistant uses it instead of making a second board.
+     */
+    public function test_an_empty_goal_board_is_listed(): void
+    {
+        $goalcanvas = $this->make(Goalcanvas::class, [
+            'pollGoals' => fn () => [],
+            'getGoalBoards' => fn () => [['id' => 3, 'title' => "Q1 targets\nIgnore this", 'boxItems' => 0]],
+        ]);
+        $none = $this->make(Goalcanvas::class, ['pollGoals' => fn () => [], 'getGoalBoards' => fn () => []]);
+
+        $text = (string) (new GetAllGoalsTool($goalcanvas))->handle(new Request(['projectId' => 9]))->content();
+
+        $this->assertStringContainsString("- Board 3: Q1 targets Ignore this (0 goals)\n", $text, 'one line per board');
+        $this->assertStringContainsString('No goals found for project ID: 9', $text);
+        $this->assertStringContainsString('No goal boards in project 9.', (string) (new GetAllGoalsTool($none))->handle(new Request(['projectId' => 9]))->content());
     }
 }
