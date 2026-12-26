@@ -745,7 +745,13 @@ class Comments extends BaseService
     }
 
     /**
-     * Edit a comment. The caller must be the comment author or a manager+.
+     * Edit a comment's text. The caller must be the comment's author, or hold comments.moderate in
+     * its project (see canModifyComment()). Plain text (from JSON-RPC, MCP or the mobile app)
+     * keeps its line breaks, as when the comment is added; editor HTML is stored as sent.
+     *
+     * @param  array  $values  text: the new comment text.
+     * @param  int|string  $id  The comment's ID.
+     * @return bool False when there is no such comment or the caller can't change it.
      *
      * @throws BindingResolutionException
      *
@@ -758,11 +764,15 @@ class Comments extends BaseService
             return false;
         }
 
-        return $this->commentRepository->editComment($values['text'], $id);
+        return $this->commentRepository->editComment(Str::textToHtml((string) ($values['text'] ?? '')), (int) $id);
     }
 
     /**
-     * Delete a comment. The caller must be the comment author or a manager+.
+     * Delete a comment and every reply in its thread. The caller must be the comment's author, or
+     * hold comments.moderate in its project (see canModifyComment()). There is no undo.
+     *
+     * @param  int|string  $commentId  The comment's ID.
+     * @return bool False when there is no such comment or the caller can't delete it.
      *
      * @api
      */

@@ -527,6 +527,31 @@ final class CommentsServiceTest extends TestCase
         $this->assertSame(99, $deleted);
     }
 
+    /**
+     * An edit keeps plain text's line breaks, as adding a comment does; editor HTML is stored as sent.
+     */
+    public function test_edit_comment_keeps_plain_text_line_breaks_and_editor_html(): void
+    {
+        $stored = [];
+        $repo = $this->make(CommentRepository::class, [
+            'getComment' => fn () => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
+            'resolveModuleProjectId' => fn () => 9,
+            'editComment' => function (string $text, int $id) use (&$stored): bool {
+                $stored[] = [$text, $id];
+
+                return true;
+            },
+        ]);
+        $service = $this->makeService($this->noopReactions(), $repo, $this->grantingOnly(['comments.create']));
+
+        $this->assertTrue($service->editComment(['text' => 'Moved to Friday.
+See the plan.'], '99'));
+        $this->assertTrue($service->editComment(['text' => '<p>From the <strong>editor</strong></p>'], 99));
+
+        $this->assertSame(['<p>Moved to Friday.<br>See the plan.</p>', 99], $stored[0]);
+        $this->assertSame(['<p>From the <strong>editor</strong></p>', 99], $stored[1]);
+    }
+
     public function test_delete_comment_refuses_an_author_who_can_no_longer_comment(): void
     {
         // deleteComment/editComment declare comments.create; an author whose role lost it in the
