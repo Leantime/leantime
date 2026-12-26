@@ -615,41 +615,40 @@ class ReportEngine extends BaseService
     }
 
     /**
-     * Gives each goal its value for the report and says where it is from (valueSource: today,
-     * recorded, start or none). A period that has ended uses the last value recorded by its last
-     * day, or else the start value, or else none. Any other period uses today's.
+     * Gives each goal its value for the report and says where it is from (valueSource: recorded,
+     * today, start or none). A period that has ended uses the last value recorded by its last day.
+     * Without a record that value is unknown, so it is today's, as for any other period; the start
+     * value is only for goals without one.
      *
      * Nobody records how a goal was marked in the past. So the mark someone set counts as long as
-     * the value is the same as today; for another value it follows from that value (none while
-     * nothing was recorded), and statusFromValue says so.
+     * the value is the same as today; for another value it follows from that value, and
+     * statusFromValue says so.
      *
      * @param  array<int, object>  $goals  Changed in place
      */
     private function readAtPeriodEnd(array $goals, ?ReportPeriod $period): void
     {
         $asOf = $period !== null && $period->to->lessThan(CarbonImmutable::now('UTC')) ? $period->to : null;
-        $values = $asOf !== null
+        $recorded = $asOf !== null
             ? $this->goalService->getGoalValuesAsOf(array_map(fn (object $goal): array => (array) $goal, $goals), $asOf)
             : [];
 
         foreach ($goals as $goal) {
-            $today = is_numeric($goal->currentValue) ? (float) $goal->currentValue : null;
-            $reading = $values[(int) $goal->id] ?? match (true) {
-                $today !== null => ['value' => $today, 'source' => 'today'],
-                is_numeric($goal->startValue) => ['value' => (float) $goal->startValue, 'source' => 'start'],
-                default => ['value' => null, 'source' => 'none'],
+            $past = $recorded[(int) $goal->id] ?? null;
+            $hasToday = is_numeric($goal->currentValue);
+            $goal->valueSource = match (true) {
+                $past !== null => 'recorded',
+                $hasToday => 'today',
+                is_numeric($goal->startValue) => 'start',
+                default => 'none',
             };
 
-            $goal->valueSource = $reading['source'];
-            $goal->statusFromValue = false;
-            if ($today !== null && $reading['value'] !== null && abs($reading['value'] - $today) < 0.005) {
-                continue;
-            }
-
-            $goal->currentValue = $reading['value'];
-            if ($asOf !== null) {
-                $goal->status = $reading['source'] === 'recorded' ? $this->statusFromValue($goal, $asOf) : '';
-                $goal->statusFromValue = true;
+            $goal->statusFromValue = $past !== null && (! $hasToday || abs($past - (float) $goal->currentValue) >= 0.005);
+            if ($goal->statusFromValue) {
+                $goal->currentValue = $past;
+                $goal->status = $this->statusFromValue($goal, $asOf);
+            } elseif (! $hasToday) {
+                $goal->currentValue = is_numeric($goal->startValue) ? (float) $goal->startValue : null;
             }
         }
     }

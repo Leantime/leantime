@@ -18,8 +18,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use Unit\TestCase;
 
 /**
- * What a goal stood at on a day in the past: the last value recorded by then, or else its start
- * value, or else nothing.
+ * What a goal stood at on a day in the past, when that was recorded.
  */
 final class GoalValuesAsOfTest extends TestCase
 {
@@ -39,67 +38,71 @@ final class GoalValuesAsOfTest extends TestCase
     {
         $this->record(22, [['2026-03-31 15:00:00', 96], ['2026-06-30 15:00:00', 142], ['2026-12-15 15:00:00', 231]]);
 
-        $this->assertSame(['value' => 142.0, 'source' => 'recorded'], $this->read(['id' => 22, 'startValue' => '0.00']));
+        $this->assertSame(142.0, $this->read(['id' => 22]));
     }
 
     public function test_the_last_minute_of_the_day_still_counts_and_the_next_one_does_not(): void
     {
         $this->record(1, [['2026-06-30 23:59:59', 10], ['2026-07-01 00:00:00', 11]]);
 
-        $this->assertSame(10.0, $this->read(['id' => 1, 'startValue' => '0.00'])['value']);
+        $this->assertSame(10.0, $this->read(['id' => 1]));
     }
 
     public function test_two_values_in_one_second_use_the_last_one(): void
     {
         $this->record(1, [['2026-06-01 10:00:00', 5], ['2026-06-01 10:00:00', 6]]);
 
-        $this->assertSame(6.0, $this->read(['id' => 1, 'startValue' => null])['value']);
+        $this->assertSame(6.0, $this->read(['id' => 1]));
     }
 
-    public function test_without_a_record_by_then_it_is_the_start_value_or_nothing(): void
+    public function test_nothing_is_said_without_a_record_by_then(): void
     {
-        $this->record(1, [['2026-12-15 15:00:00', 58]]);
+        $sum = ['id' => 1, 'setting' => 'linkAndReport'];
 
-        $this->assertSame(['value' => 41.0, 'source' => 'start'], $this->read(['id' => 1, 'startValue' => '41.00']));
-        $this->assertSame(['value' => null, 'source' => 'none'], $this->read(['id' => 1, 'startValue' => null]));
+        // No history at all, as before the update to 3.10.
+        $this->assertNull($this->read(['id' => 2, 'startValue' => '41.00', 'currentValue' => '58.00']));
+        $this->assertNull($this->read($sum, [$this->linked(2, 6, 90)]));
+        $this->assertNull($this->read($sum));
+
+        // The first record is from after that day. A record on the summing goal itself isn't its value.
+        $this->record(2, [['2026-07-01 06:00:00', 58]]);
+        $this->record(1, [['2026-06-01 06:00:00', 3]]);
+        $this->assertNull($this->read(['id' => 2, 'startValue' => '41.00', 'currentValue' => '58.00']));
+        $this->assertNull($this->read($sum, [$this->linked(2, 6, 90)]));
     }
 
     public function test_a_goal_that_sums_others_uses_their_values_on_that_day(): void
     {
         $this->record(2, [['2026-06-01 10:00:00', 30], ['2026-12-01 10:00:00', 90]]);
 
-        $this->assertSame(
-            ['value' => 37.0, 'source' => 'recorded'],
-            $this->read(['id' => 1, 'startValue' => '0.00', 'setting' => 'linkAndReport'], [$this->linked(2, 6, '0.00'), $this->linked(3, 6, '7.00')])
-        );
-        $this->assertSame(
-            ['value' => null, 'source' => 'none'],
-            $this->read(['id' => 1, 'startValue' => '0.00', 'setting' => 'linkAndReport'])
-        );
+        // Nothing was recorded for goal 3 by then, so it counts with today's 7.
+        $this->assertSame(37.0, $this->read(['id' => 1, 'setting' => 'linkAndReport'], [$this->linked(2, 6, 90), $this->linked(3, 6, 7)]));
     }
 
     public function test_linked_goals_of_a_project_with_goals_switched_off_say_nothing(): void
     {
         $this->record(2, [['2026-06-01 10:00:00', 30]]);
         $this->record(4, [['2026-06-01 10:00:00', 50]]);
-        $sum = ['id' => 1, 'startValue' => '0.00', 'setting' => 'linkAndReport'];
+        $sum = ['id' => 1, 'setting' => 'linkAndReport'];
 
-        // Goals are off in project 5. Only the start value of the other goal is left.
-        $this->assertSame(['value' => null, 'source' => 'none'], $this->read($sum, [$this->linked(2, 5, '0.00')], $this->goalsOffInProject5()));
-        $this->assertSame(['value' => 7.0, 'source' => 'start'], $this->read($sum, [
-            $this->linked(2, 5, '0.00'),
-            $this->linked(3, 6, '7.00'),
-            ['setting' => 'linkAndReport', 'childId' => 4, 'childProjectId' => 5] + $this->linked(8, 6, '0.00'),
+        // Goals are off in project 5, so nothing that counts has a record.
+        $this->assertNull($this->read($sum, [
+            $this->linked(2, 5, 90),
+            $this->linked(3, 6, 7),
+            ['setting' => 'linkAndReport', 'childId' => 4, 'childProjectId' => 5] + $this->linked(8, 6, 0),
         ], $this->goalsOffInProject5()));
+
+        $this->record(3, [['2026-06-02 10:00:00', 5]]);
+        $this->assertSame(5.0, $this->read($sum, [$this->linked(2, 5, 90), $this->linked(3, 6, 7)], $this->goalsOffInProject5()));
     }
 
     /**
      * @return array<string, mixed> A goal linked to goal 1
      */
-    private function linked(int $id, int $projectId, string $start): array
+    private function linked(int $id, int $projectId, float $today): array
     {
         return [
-            'kpi' => 1, 'id' => $id, 'startValue' => $start, 'currentValue' => 99, 'setting' => 'linkonly', 'projectId' => $projectId,
+            'kpi' => 1, 'id' => $id, 'startValue' => '0.00', 'currentValue' => $today, 'setting' => 'linkonly', 'projectId' => $projectId,
             'childId' => null, 'childStartValue' => null, 'childCurrentValue' => null, 'childProjectId' => null,
         ];
     }
@@ -118,9 +121,8 @@ final class GoalValuesAsOfTest extends TestCase
     /**
      * @param  array<string, mixed>  $goal
      * @param  array<int, array<string, mixed>>  $linkedRows
-     * @return array{value: ?float, source: string}
      */
-    private function read(array $goal, array $linkedRows = [], ?ProjectModules $modules = null): array
+    private function read(array $goal, array $linkedRows = [], ?ProjectModules $modules = null): ?float
     {
         /** @var GoalcanvasRepository&MockObject $repository */
         $repository = $this->getMockBuilder(GoalcanvasRepository::class)
@@ -136,7 +138,7 @@ final class GoalValuesAsOfTest extends TestCase
 
         $service = new GoalcanvasService($repository, $this->make(ProjectService::class), $modules ?? $this->allModulesOn());
 
-        return $service->getGoalValuesAsOf([$goal], new \DateTimeImmutable('2026-06-30 23:59:59', new \DateTimeZone('UTC')))[$goal['id']];
+        return $service->getGoalValuesAsOf([$goal], new \DateTimeImmutable('2026-06-30 23:59:59', new \DateTimeZone('UTC')))[$goal['id']] ?? null;
     }
 
     /**
