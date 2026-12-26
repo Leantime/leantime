@@ -27,6 +27,8 @@
 --}}
 
 
+@use('Leantime\Domain\Reports\Support\LogicModelMeasures')
+
 @php
     // Empty-state trigger is keyed on ITEM COUNT, not just board existence.
     // A blank Logic Model board (0 items) makes $hasLM true but leaves the
@@ -100,7 +102,6 @@
         $unaligned = $logicModel['coverageMatrix']['unalignedColumns'] ?? [];
         $healthBadges = $logicModel['healthBadges'] ?? [];
         $projectLinks = $logicModel['projectLinks'] ?? [];
-        $linkedGoals = $logicModel['linkedGoals'] ?? [];
         $projectMeta = $logicModel['projectMeta'] ?? [];
 
         $activityItems = $stages['activities']['items'] ?? [];
@@ -142,85 +143,17 @@
             $beliefLine = sprintf(__('stakeholder.lm.belief_activities_only'), $activitiesSummary);
         }
 
-        // Infer the item's expected metric unit ONCE from its authored label.
-        // Cached in $itemExpectedUnit so render never regexes. `%` → percent,
-        // `$` → currency, anything else → number. This is the label's contract;
-        // goals whose metricType disagrees are dropped from the item's rollup
-        // (rather than silently pretending unrelated units are the same thing).
-        $itemExpectedUnit = [];
-        $inferItemUnit = function (string $desc): string {
-            $d = trim($desc);
-            if ($d === '') return 'number';
-            if (str_contains($d, '%')) return 'percent';
-            if (str_contains($d, '$')) return 'currency';
-            return 'number';
-        };
-        foreach (array_merge($outputItems, $outcomeItems, $activityItems, $impactItems) as $it) {
-            $iid = (int) (((array) $it)['id'] ?? 0);
-            if ($iid > 0) $itemExpectedUnit[$iid] = $inferItemUnit((string) (((array) $it)['description'] ?? ''));
-        }
+        // What the goals linked to an item say; see Reports\Support\LogicModelMeasures.
+        // Null when no goal is linked.
+        $itemGoalAggregate = function ($item) use ($projectLinks, $logicModel, $projectMeta) {
+            $measures = LogicModelMeasures::forItem($item, $projectLinks[(int) (((array) $item)['id'] ?? 0)] ?? [], $logicModel['linkedGoals'] ?? [], $projectMeta);
+            if ($measures === []) return null;
 
-        // Goal-based aggregate for an item. Only goals whose unit matches the
-        // item's expected unit contribute — mismatched goals are logged and
-        // dropped (safety over silent lying). Returns null when no matching
-        // goals exist, or the ratio is impossible.
-        $itemGoalAggregate = function ($item) use ($projectLinks, $linkedGoals, $itemExpectedUnit) {
-            $itemId = (int) (((array) $item)['id'] ?? 0);
-            $expectedUnit = $itemExpectedUnit[$itemId] ?? 'number';
-            $links = $projectLinks[$itemId] ?? [];
-            $goals = [];
-            $mismatched = 0;
-            foreach ($links as $link) {
-                if (($link['linked_entity_type'] ?? '') !== 'goal') continue;
-                $gid = (int) ($link['linked_entity_id'] ?? 0);
-                if (! isset($linkedGoals[$gid])) continue;
-                $g = $linkedGoals[$gid];
-                $gUnit = ($g['metricType'] ?? 'number') === 'percent' ? 'percent'
-                       : (($g['metricType'] ?? 'number') === 'currency' ? 'currency' : 'number');
-                if ($gUnit !== $expectedUnit) {
-                    $mismatched++;
-                    \Illuminate\Support\Facades\Log::info('page2: unit mismatch on link', [
-                        'itemId' => $itemId, 'expected' => $expectedUnit,
-                        'goalId' => $gid,   'goalUnit' => $gUnit,
-                    ]);
-                    continue;
-                }
-                $goals[] = $g;
-            }
-            if (count($goals) === 0) return null;
+            $goals = array_merge(...array_column($measures, 'goals'));
 
-            $current = array_sum(array_column($goals, 'currentValue'));
-            $end     = array_sum(array_column($goals, 'endValue'));
-            $hasTarget = $end > 0;
-            $ratio = $hasTarget ? ($current / $end) : null;
-            if ($ratio !== null && $ratio > 5) {
-                \Illuminate\Support\Facades\Log::warning('page2: implausible ratio', ['itemId' => $itemId, 'current' => $current, 'target' => $end]);
-                $hasTarget = false;
-            }
+            $isPending = array_unique(array_column($measures, 'verdict')) === ['pending'];
 
-            $anyRisk = false; $allOnTrack = true;
-            foreach ($goals as $g) {
-                if ($g['status'] === 'status_atrisk' || $g['status'] === 'status_offtrack') $anyRisk = true;
-                if ($g['status'] !== 'status_ontrack') $allOnTrack = false;
-            }
-            return [
-                'goals'      => $goals,
-                'current'    => $current,
-                'end'        => $end,
-                'hasTarget'  => $hasTarget,
-                'pct'        => $hasTarget ? min(100, (int) round($ratio * 100)) : 0,
-                'metricType' => $expectedUnit,
-                'ragClass'   => $anyRisk ? 'risk' : ($allOnTrack ? 'ok' : 'wip'),
-                'mismatched' => $mismatched,
-            ];
-        };
-
-        // Format a metric respecting its type (percent vs number).
-        $fmtMetric = function ($value, string $metricType) {
-            $value = (float) $value;
-            if ($metricType === 'percent') return rtrim(rtrim(number_format($value, 1, '.', ''), '0'), '.').'%';
-            if ($value == floor($value)) return number_format($value, 0, '.', ',');
-            return number_format($value, 1, '.', ',');
+            return ['measures' => $measures, 'goals' => $goals, 'ragClass' => $isPending ? 'pending' : LogicModelMeasures::verdict($goals)];
         };
 
         // Strip leading numeric token from label when it's redundant with a goal
@@ -232,29 +165,22 @@
             return trim($desc);
         };
 
-        // Stage-level aggregate — total contributions across items in the stage.
+        // The linked goals of each item in a stage, by item id.
         $stageAgg = function (array $items) use ($isEvaluated, $itemGoalAggregate) {
-            $total = 0.0; $end = 0.0; $anyRisk = false; $rolled = [];
+            $rolled = [];
             foreach ($items as $item) {
-                if (! $isEvaluated($item)) continue;
-                $a = $itemGoalAggregate($item);
-                if ($a === null) continue;
-                $itemId = (int) (((array) $item)['id'] ?? 0);
-                $rolled[$itemId] = $a;
-                $total += $a['current'];
-                $end   += $a['end'];
-                if ($a['ragClass'] === 'risk') $anyRisk = true;
+                $a = $isEvaluated($item) ? $itemGoalAggregate($item) : null;
+                if ($a !== null) $rolled[(int) (((array) $item)['id'] ?? 0)] = $a;
             }
-            $pct = $end > 0 ? min(100, (int) round(($total / $end) * 100)) : 0;
-            return ['rolled' => $rolled, 'pct' => $pct, 'anyRisk' => $anyRisk, 'total' => $total, 'end' => $end];
+            return ['rolled' => $rolled];
         };
 
         // Per-program contribution across a stage — for Show-the-breakdown and
         // the templated read. Returns {contributors, unresolvedShare}.
         //
         // A goal is UNRESOLVED when its owning project is missing, has no
-        // parent program, or is itself the strategy — those are never
-        // contributors (a strategy is not its own program; a null bucket is
+        // parent, or is itself the strategy (LogicModelMeasures::contributor)
+        // — those are never contributors (a strategy is not its own program; a null bucket is
         // not a colleague). Unresolved value is tracked separately so the
         // page can render an honest data-quality note without personifying
         // the null bucket as a named entity.
@@ -273,24 +199,19 @@
 
                 foreach ($a['goals'] as $g) {
                     $pid    = $g['projectId'];
-                    $progId = $g['programId'];
-                    // Unresolved: no project, no program, or the "project" is
-                    // actually a strategy row (which happens when a goal lives
-                    // on the strategy's own canvas).
-                    $isUnresolved = ($pid === null)
-                        || ($progId === null)
-                        || (($g['projectType'] ?? '') === 'strategy');
-                    if ($isUnresolved) {
+                    $contributor = LogicModelMeasures::contributor($g, $projectMeta);
+                    if ($contributor === null) {
                         $unresolvedCurrent += $g['currentValue'];
                         $unresolvedEnd     += $g['endValue'];
                         continue;
                     }
 
-                    $key = $progId;
+                    $key = $contributor['id'];
                     if (! isset($perProgram[$key])) {
                         $perProgram[$key] = [
-                            'id'         => $progId,
-                            'name'       => $projectMeta[$pid]['programName'] ?? ('#'.$progId),
+                            'id'         => $contributor['id'],
+                            'name'       => $contributor['name'],
+                            'isProject'  => $contributor['isProject'],
                             'current'    => 0.0,
                             'end'        => 0.0,
                             'anyRisk'    => false,
@@ -301,7 +222,7 @@
                     }
                     $perProgram[$key]['current'] += $g['currentValue'];
                     $perProgram[$key]['end']     += $g['endValue'];
-                    if ($g['status'] === 'status_atrisk' || $g['status'] === 'status_offtrack') {
+                    if (LogicModelMeasures::verdict([$g]) === 'risk') {
                         $perProgram[$key]['anyRisk'] = true;
                         // Track the ITEM this contributor caused risk on — the read
                         // uses it to make exception lines cite what's off.
@@ -315,16 +236,15 @@
                     }
                     if ($g['status'] !== 'status_ontrack') $perProgram[$key]['allOnTrack'] = false;
 
-                    // Project row aggregation inside program. Skip strategy-typed
-                    // projects (defense-in-depth: already filtered above).
-                    if (($g['projectType'] ?? '') === 'strategy') continue;
+                    // Project rows inside a program; its own goals and a project on its own have none.
+                    if ($pid === $contributor['id']) continue;
 
                     $found = false;
                     foreach ($perProgram[$key]['projects'] as &$pj) {
                         if ($pj['id'] === $pid) {
                             $pj['current'] += $g['currentValue'];
                             $pj['end']     += $g['endValue'];
-                            if ($g['status'] === 'status_atrisk') $pj['ragClass'] = 'risk';
+                            if (LogicModelMeasures::verdict([$g]) === 'risk') $pj['ragClass'] = 'risk';
                             $found = true;
                             break;
                         }
@@ -336,7 +256,7 @@
                             'name'     => $projectMeta[$pid]['name'] ?? ('#'.$pid),
                             'current'  => $g['currentValue'],
                             'end'      => $g['endValue'],
-                            'ragClass' => $g['status'] === 'status_atrisk' ? 'risk' : ($g['status'] === 'status_ontrack' ? 'ok' : 'wip'),
+                            'ragClass' => LogicModelMeasures::verdict([$g]),
                         ];
                     }
                 }
@@ -394,7 +314,7 @@
                 return [[
                     'type' => $type,
                     'html' => sprintf(
-                        __('stakeholder.lm.read_only_program_scoped'),
+                        __($only['isProject'] ? 'stakeholder.lm.read_only_project_scoped' : 'stakeholder.lm.read_only_program_scoped'),
                         e($only['name']),
                         e($scopeLabel),
                         $statusLead($only)
@@ -586,13 +506,17 @@
                         // Label is ALWAYS the authored description, verbatim
                         // — never prefixed, never regex-parsed for a number.
                         $label = trim((string) ($arr['description'] ?? ''));
-                        // Aggregate carries only unit-matched goals (see
-                        // itemGoalAggregate). When present, we can safely
-                        // render the current value as its own element beside
-                        // the label — no splice.
+                        // The item's own number sits beside the label; goals that
+                        // measure something else get a line each below it.
                         $a = $agg['rolled'][$itemId] ?? null;
                         $currentDisplay = '';
-                        if ($a !== null) {
+                        $ownMeasure = null;
+                        $otherMeasures = [];
+                        foreach ($a['measures'] ?? [] as $measure) {
+                            if ($measure['label'] === null) $ownMeasure = $measure;
+                            else $otherMeasures[] = $measure;
+                        }
+                        if ($a !== null && $a['ragClass'] !== 'pending') {
                             // Row status = goal RAG (same as the contributor
                             // rollup that feeds the badge). Not a pct
                             // threshold — a row and its card must agree.
@@ -603,11 +527,11 @@
                             } else {
                                 $rowCls = 'wip'; $rowLbl = __('stakeholder.lm.status_in_progress');
                             }
-                            $currentDisplay = sprintf(__('stakeholder.lm.so_far'), $fmtMetric($a['current'], $a['metricType']));
                         } else {
                             $rowCls = 'pending';
                             $rowLbl = __('stakeholder.lm.status_pending');
                         }
+                        if ($ownMeasure !== null) $currentDisplay = LogicModelMeasures::valueText($ownMeasure, 'stakeholder.lm.so_far');
                     @endphp
                     @php
                         // Provenance for the row status — surfaced as a
@@ -616,9 +540,11 @@
                         // the page. Format: "Set by {Author} · {Date}". Falls
                         // back to a generic note when author/date is missing.
                         $statusBasis = '';
-                        if ($a !== null && count($a['goals']) > 0) {
+                        // A status read from a past value wasn't set by anyone.
+                        $markedGoals = array_filter($a['goals'] ?? [], fn (array $goal): bool => empty($goal['statusFromValue']));
+                        if ($a !== null && count($markedGoals) === count($a['goals'])) {
                             $sourceGoal = null;
-                            foreach ($a['goals'] as $ag) {
+                            foreach ($markedGoals as $ag) {
                                 if ($sourceGoal === null || (string) ($ag['modified'] ?? '') > (string) ($sourceGoal['modified'] ?? '')) {
                                     $sourceGoal = $ag;
                                 }
@@ -643,6 +569,15 @@
                         </div>
                         <span class="p2-row-status {{ $rowCls }}"@if ($statusBasis !== '') data-tippy-content="{{ $statusBasis }}"@endif><span class="sd"></span> {{ $rowLbl }}</span>
                     </div>
+                    @foreach ($otherMeasures as $measure)
+                        <div class="p2-row" style="padding-left: 24px;">
+                            <div class="p2-row-title">
+                                {{ $measure['label'] }}
+                                <span class="p2-row-value">{{ LogicModelMeasures::valueText($measure, 'stakeholder.lm.so_far') }}</span>
+                            </div>
+                            <span class="p2-row-status {{ $measure['verdict'] }}"><span class="sd"></span> {{ __(['risk' => 'stakeholder.lm.status_at_risk', 'ok' => 'stakeholder.lm.status_on_track', 'wip' => 'stakeholder.lm.status_in_progress', 'pending' => 'stakeholder.lm.status_pending'][$measure['verdict']]) }}</span>
+                        </div>
+                    @endforeach
                 @endforeach
             </div>
 
@@ -674,7 +609,7 @@
                                         <span class="pdot"></span>
                                         <div>
                                             <div class="pn">{{ $prog['name'] }}</div>
-                                            <div class="pmeta">{{ $nProjectsLbl }}</div>
+                                            @if ($projCount > 0)<div class="pmeta">{{ $nProjectsLbl }}</div>@endif
                                         </div>
                                         <span class="pstat {{ $prog['ragClass'] }}"><span class="sd"></span> {{ $pstatLbl }}</span>
                                     </div>
@@ -683,7 +618,7 @@
                                         <span class="pdot"></span>
                                         <div>
                                             <div class="pn">{{ $prog['name'] }}</div>
-                                            <div class="pmeta">{{ $nProjectsLbl }}</div>
+                                            @if ($projCount > 0)<div class="pmeta">{{ $nProjectsLbl }}</div>@endif
                                         </div>
                                         <div class="pbar"><i style="width:{{ min(100, $prog['pct']) }}%;"></i></div>
                                         <div class="pshare">{{ $prog['pct'] }}%</div>
