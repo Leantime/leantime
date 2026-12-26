@@ -2,7 +2,6 @@
 
 namespace Leantime\Domain\Oidc\Services;
 
-use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -243,6 +242,10 @@ class Oidc
         // echo '<pre>' . print_r($tokens, true) . '</pre>';
         if (isset($tokens['id_token'])) {
             $userInfo = $this->decodeJWT($tokens['id_token'], $expectedNonce);
+
+            if ($userInfo !== null && isset($tokens['access_token'])) {
+                $userInfo = $this->addMissingClaims($userInfo, (string) $tokens['access_token']);
+            }
         } elseif (isset($tokens['access_token'])) {
             // fallback to OAuth userinfo endpoint
             $userInfo = $this->pollUserInfo($tokens['access_token']);
@@ -264,6 +267,54 @@ class Oidc
     private function pollUserInfo(string $token): array
     {
         return $this->getMultiUrl($this->userInfoUrl, $token);
+    }
+
+    /**
+     * Fills in what the id_token leaves out from the userinfo endpoint. Providers may send the email
+     * and names only there (OpenID Connect Core 5.4), as Nextcloud and Authelia do by default.
+     *
+     * Asks only when the email or a name is missing. Values in the id_token win.
+     *
+     * @param  array  $claims  verified id_token claims
+     * @param  string  $accessToken  access token issued with the id_token
+     * @return array the claims, completed when userinfo answered for the same person
+     */
+    private function addMissingClaims(array $claims, string $accessToken): array
+    {
+        $missing = array_filter(
+            [$this->fieldEmail, $this->fieldFirstName, $this->fieldLastName],
+            fn (string $field): bool => $field !== '' && $this->readMultilayerKey($claims, $field) === ''
+        );
+
+        if ($missing === [] || $this->userInfoUrl === '') {
+            return $claims;
+        }
+
+        try {
+            $userInfo = $this->pollUserInfo($accessToken);
+        } catch (\Throwable $e) {
+            // The id_token is valid without it: a missing name must not stop the sign-in, and
+            // login() reports a missing email.
+            Log::error('OIDC: could not read the userinfo endpoint: '.$e->getMessage());
+
+            return $claims;
+        }
+
+        // OpenID Connect Core 5.3.2: claims about anyone else must not be used.
+        if (! isset($claims['sub'], $userInfo['sub']) || $userInfo['sub'] !== $claims['sub']) {
+            Log::error('OIDC: ignored the userinfo response, its sub does not match the id_token');
+
+            return $claims;
+        }
+
+        // email_verified speaks for the email it came with, so it must not vouch for the other one.
+        if (! in_array($this->fieldEmail, $missing, true)) {
+            unset($userInfo['email_verified']);
+        } elseif (! $this->emailVerificationAccepted($userInfo)) {
+            $claims['email_verified'] = false;
+        }
+
+        return array_filter($claims, fn (mixed $value): bool => $value !== null && $value !== '') + $userInfo;
     }
 
     private function login(array $userInfo): Response
@@ -765,21 +816,16 @@ class Oidc
     private function getMultiUrl(string $urls, string $token = ''): array
     {
         $urlList = explode(',', $urls);
-        $httpClient = new Client(['verify' => ! $this->skipTlsVerify]);
+        $httpClient = $this->providerHttp();
         $combinedArray = [];
 
-        $options = [];
         if ($token) {
-            $options = [
-                'headers' => [
-                    'Authorization' => 'Bearer '.$token,
-                ],
-            ];
+            $httpClient->withToken($token);
         }
 
         foreach ($urlList as $url) {
-            $response = $httpClient->get($url, $options);
-            $urlData = json_decode($response->getBody()->getContents(), true, 512, JSON_THROW_ON_ERROR);
+            $response = $httpClient->get($url)->throw();
+            $urlData = json_decode($response->body(), true, 512, JSON_THROW_ON_ERROR);
             if (is_array($urlData)) {
                 $combinedArray = array_merge_recursive($combinedArray, $urlData);
             }
