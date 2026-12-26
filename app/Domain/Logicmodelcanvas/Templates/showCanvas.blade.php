@@ -245,10 +245,8 @@
             window.history.pushState({}, document.title, '{{ BASE_URL }}/{{ $canvasName }}canvas/showCanvas/');
         @endif
 
-        // Reload page when sector fixture is loaded (items were added server-side by the plugin)
-        document.body.addEventListener('logicmodel.fixtureLoaded', function () {
-            window.location.reload();
-        });
+        // Show the items a plugin added on the server (a sector fixture).
+        document.addEventListener('logicmodel.fixtureLoaded', leantime.modals.softReload);
 
     });
 </script>

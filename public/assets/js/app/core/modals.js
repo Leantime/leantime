@@ -427,7 +427,8 @@ leantime.modals = (function () {
             });
     };
 
-    // After a modal closed: nothing changed -> no refresh; data changed -> refresh in place.
+    // After a modal closed: nothing changed -> no refresh; data changed -> refresh in place. Also the
+    // beforeClose of dialogs a page opens with its own options (jQuery.nmManual, .nyroModal()).
     var refreshAfterModalClose = function () {
         if (!modalChangedData) {
             return;
@@ -753,6 +754,7 @@ leantime.modals = (function () {
         setCustomModalCallback:setCustomModalCallback,
         closeModal:closeModal,
         softReload:softReload,
+        refreshAfterModalClose:refreshAfterModalClose,
         releaseContent:releaseContent
 
     };
@@ -778,4 +780,9 @@ window.addEventListener("lt:ui:modal.close", onCloseModalEvent);
 window.addEventListener("closeModal", onCloseModalEvent);
 window.addEventListener("HTMX.closemodal", onCloseModalEvent);
 window.addEventListener("Htmx.CloseModal", onCloseModalEvent);
+
+// A server response asks for the page's new content (HtmxUiEvents::UrlRefresh).
+window.addEventListener("lt:ui:url.refresh", function () {
+    leantime.modals.softReload();
+});
 

@@ -56,7 +56,7 @@ leantime.projectsController = (function () {
                     jQuery(".duplicateProjectModal, .formModal").nyroModal(regularModelConfig);
                 },
                 beforeClose: function () {
-                    location.reload();
+                    leantime.modals.refreshAfterModalClose();
                 }
             }
         };

@@ -713,14 +713,14 @@ jQuery(document).ready(function() {
     var milestoneSelect = document.getElementById('wikiMilestoneSelect');
     if (milestoneSelect) {
         milestoneSelect.addEventListener('change', function() {
-            saveField('milestoneId', milestoneSelect.value, function() { window.location.reload(); });
+            saveField('milestoneId', milestoneSelect.value, leantime.modals.softReload);
         });
     }
 
     var parentSelect = document.getElementById('wikiParentSelect');
     if (parentSelect) {
         parentSelect.addEventListener('change', function() {
-            saveField('parent', parentSelect.value, function() { window.location.reload(); });
+            saveField('parent', parentSelect.value, leantime.modals.softReload);
         });
     }
 
