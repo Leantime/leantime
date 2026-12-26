@@ -95,15 +95,6 @@
     <script type="text/javascript">
         jQuery(document).ready(function(){
 
-            let modalTypes = ["jpg", "jpeg", "png", "gif", "apng", "webp", "avif"];
-
-            jQuery(".imageLink").each(function(i) {
-                let ext = jQuery(this).attr("data-ext");
-                if(modalTypes.includes(ext)) {
-                    jQuery(this).nyroModal();
-                }
-            });
-
             //Replaces data-rel attribute to rel.
             //We use data-rel because of w3c validation issue
             jQuery('a[data-rel]').each(function() {
