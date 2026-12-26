@@ -3,7 +3,7 @@
 <head>
     @include('global::sections.header')
     <style>
-        .leantimeLogo { position: fixed; bottom: 10px; right: 10px; }
+        .leantimeLogo { position: fixed; bottom: 10px; inset-inline-end: 10px; }
     </style>
     @stack('styles')
     @php

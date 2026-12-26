@@ -43,7 +43,7 @@ EventDispatcher::add_filter_listener('leantime.domain.auth.*.belowWelcomeText', 
 
     return '
             <div class="socialProofContent">
-                <i>'.$quotes[$random].'</i>
+                <i lang="en" dir="ltr">'.$quotes[$random].'</i>
             </div>
     ';
 });
