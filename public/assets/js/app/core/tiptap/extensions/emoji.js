@@ -462,6 +462,19 @@ function createEmojiExtension() {
                                 return false;
                             }
 
+                            // The list was closed with Escape while the focus was elsewhere: stop suggesting,
+                            // the keys belong to the text.
+                            if (!emojiPopup || emojiPopup.style.display === 'none') {
+                                view.dispatch(view.state.tr.setMeta(emojiPluginKey, {
+                                    active: false,
+                                    query: '',
+                                    range: null,
+                                    selectedIndex: 0,
+                                }));
+                                hideEmojiPopup();
+                                return false;
+                            }
+
                             // Handle special keys
                             if (event.key === 'Escape') {
                                 view.dispatch(view.state.tr.setMeta(emojiPluginKey, {
