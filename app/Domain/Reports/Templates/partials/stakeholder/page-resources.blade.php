@@ -744,11 +744,9 @@
 
 {{-- ── Resource gaps & risks ────────────────────────────────────────
      Observations that aren't per-project capacity math: budget-vs-authorized
-     imbalances, and (at program scope only) per-person over-allocation and
-     idle capacity. Individual hours are the wrong altitude for a strategy
-     report — a portfolio audience reads at program/project scope; per-person
-     analysis belongs on the program report where a manager can act on it.
-     Capacity vs demand above already covers program-level tightness. --}}
+     imbalances, and the team's open and overplanned hours as one number each.
+     Hours of single people belong on the Resources page, where a manager can
+     act on them. Capacity vs demand above covers program-level tightness. --}}
 @if ($resourceSummary !== null && $hasResourceData)
     @php
         $gaps = [];
@@ -791,59 +789,28 @@
             }
         }
 
-        // Per-person over-allocation & idle capacity — PROGRAM SCOPE ONLY.
-        // On the strategy report these are wrong altitude: individual hour
-        // math is what a program manager needs, not what a portfolio reader
-        // needs. Duplicating them at strategy scope also reads as noise next
-        // to the program-level tightness read above.
-        if ($isProgramScope) {
-            $overPeople = [];
-            foreach ($resourceSummary->people as $p) {
-                if ($p->capacity > 0 && $p->totalAllocated() > $p->capacity) {
-                    $overPeople[] = [
-                        'name' => $p->displayName,
-                        'over' => round($p->totalAllocated() - $p->capacity, 1),
-                        'planned' => round($p->totalAllocated(), 1),
-                        'capacity' => round($p->capacity, 1),
-                    ];
-                }
+        // Open and overplanned hours of the whole team. A report goes to boards and funders, so
+        // it never names or counts people for their workload: who is meant is on the Resources page.
+        $openHours = 0.0;
+        $overHours = 0.0;
+        foreach ($resourceSummary->people as $p) {
+            $openHours += $p->available();
+            if ($p->capacity > 0) {
+                $overHours += max(0.0, $p->totalAllocated() - $p->capacity);
             }
-            if (count($overPeople) === 1) {
-                $g = $overPeople[0];
-                $gaps[] = [
-                    'sev' => 'red', 'icon' => 'fa-user-clock',
-                    'headline' => sprintf(__('stakeholder.rc.gap.over_alloc_one'), e($g['name']), $g['over']),
-                    'detail' => sprintf(__('stakeholder.rc.gap.over_alloc_one_detail'), $g['planned'], $g['capacity']),
-                ];
-            } elseif (count($overPeople) > 1) {
-                $totalOver = array_sum(array_column($overPeople, 'over'));
-                $names = array_slice(array_column($overPeople, 'name'), 0, 3);
-                $moreN = max(0, count($overPeople) - 3);
-                $namesStr = implode(', ', array_map('e', $names)) . ($moreN > 0 ? sprintf(__('stakeholder.rc.gap.and_more'), $moreN) : '');
-                $gaps[] = [
-                    'sev' => 'red', 'icon' => 'fa-user-clock',
-                    'headline' => sprintf(__('stakeholder.rc.gap.over_alloc_many'), count($overPeople), round($totalOver, 1)),
-                    'detail' => $namesStr,
-                ];
-            }
-
-            // Idle capacity — people with capacity but essentially no allocation.
-            $idlePeople = [];
-            foreach ($resourceSummary->people as $p) {
-                if ($p->capacity > 0 && $p->totalAllocated() / $p->capacity < 0.2) {
-                    $idlePeople[] = $p->displayName;
-                }
-            }
-            if (count($idlePeople) > 0) {
-                $names = array_slice($idlePeople, 0, 3);
-                $moreN = max(0, count($idlePeople) - 3);
-                $namesStr = implode(', ', array_map('e', $names)) . ($moreN > 0 ? sprintf(__('stakeholder.rc.gap.and_more'), $moreN) : '');
-                $gaps[] = [
-                    'sev' => 'blue', 'icon' => 'fa-user-slash',
-                    'headline' => sprintf(__('stakeholder.rc.gap.idle_capacity'), count($idlePeople)),
-                    'detail' => $namesStr,
-                ];
-            }
+        }
+        // The strategy report reads this per program, in the capacity block above.
+        if ($isProgramScope && round($overHours) > 0) {
+            $gaps[] = [
+                'sev' => 'red', 'icon' => 'fa-user-clock',
+                'headline' => sprintf(__('stakeholder.rc.gap.over_capacity'), round($overHours)),
+            ];
+        }
+        if (round($openHours) > 0) {
+            $gaps[] = [
+                'sev' => 'blue', 'icon' => 'fa-clock',
+                'headline' => sprintf(__('stakeholder.rc.gap.open_hours'), round($openHours)),
+            ];
         }
 
         // Budget: over-budget and burn-risk per project. Reuses the same per-project
