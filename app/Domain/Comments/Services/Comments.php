@@ -708,6 +708,23 @@ class Comments extends BaseService
     }
 
     /**
+     * A comment ID as a positive whole number (7 or "7"), or null for anything else ("7abc", 0,
+     * true, 4.5), so a malformed ID never reaches a comment.
+     *
+     * @param  mixed  $id  The ID as the caller sent it.
+     */
+    private static function commentId(mixed $id): ?int
+    {
+        if (! is_int($id) && ! is_string($id)) {
+            return null;
+        }
+
+        $valid = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $valid === false ? null : $valid;
+    }
+
+    /**
      * Checks whether the current user is authorized to modify a comment: they must be able to
      * post comments where it lives (`comments.create`, which editComment/deleteComment declare)
      * and be its author or hold `comments.moderate` there. Comments on another user's draft
@@ -766,11 +783,12 @@ class Comments extends BaseService
             return false;
         }
 
-        if (! $this->canModifyComment((int) $id)) {
+        $commentId = self::commentId($id);
+        if ($commentId === null || ! $this->canModifyComment($commentId)) {
             return false;
         }
 
-        return $this->commentRepository->editComment(Str::textToHtml($text), (int) $id);
+        return $this->commentRepository->editComment(Str::textToHtml($text), $commentId);
     }
 
     /**
@@ -785,11 +803,12 @@ class Comments extends BaseService
     #[RequiresPermission(CommentsPermissions::CREATE, entityScoped: true)]
     public function deleteComment($commentId): bool
     {
-        if (! $this->canModifyComment((int) $commentId)) {
+        $id = self::commentId($commentId);
+        if ($id === null || ! $this->canModifyComment($id)) {
             return false;
         }
 
-        return $this->commentRepository->deleteComment($commentId);
+        return $this->commentRepository->deleteComment($id);
     }
 
     /**

@@ -553,6 +553,24 @@ See the plan.'], '99'));
     }
 
     /**
+     * Only a positive whole number is a comment ID: "99abc", 0, true or 4.5 never reach comment 99.
+     */
+    public function test_a_malformed_comment_id_edits_and_deletes_nothing(): void
+    {
+        $repo = $this->make(CommentRepository::class, [
+            'getComment' => fn () => $this->fail('no comment may be read'),
+            'editComment' => fn () => $this->fail('nothing may be written'),
+            'deleteComment' => fn () => $this->fail('nothing may be deleted'),
+        ]);
+        $service = $this->makeService($this->noopReactions(), $repo, $this->grantingOnly(['comments.create']));
+
+        foreach (['99abc', '', 0, -99, '0', true, 99.0, null, [99]] as $id) {
+            $this->assertFalse($service->editComment(['text' => 'changed'], $id), var_export($id, true));
+            $this->assertFalse($service->deleteComment($id), var_export($id, true));
+        }
+    }
+
+    /**
      * An edit can't empty a comment: missing, null, non-string or blank text leaves it unchanged.
      */
     public function test_edit_comment_without_text_changes_nothing(): void
