@@ -28,7 +28,7 @@ leantime.ticketTableRows = (function () {
 
     var tableOf = function (tables, row) {
         for (var i = 0; i < tables.tables().context.length; i++) {
-            if (tables.table(i).body().contains(row)) {
+            if (tables.table(i).row(row).any()) {
                 return tables.table(i);
             }
         }
@@ -46,20 +46,35 @@ leantime.ticketTableRows = (function () {
     };
 
     // Cell by cell, not the row as a whole: DataTables holds on to the row and its cells, also those
-    // of columns that are switched off, and keeps the values it sorts by.
+    // of columns that are switched off. Returns whether a value was changed since the page loaded:
+    // sorting, totals and the export then use the new one.
     var complete = function (table, row, loadedRow) {
+        var changed = false;
         Array.from(loadedRow.cells).forEach(function (loadedCell, column) {
             var cell = table.cell(row, column).node();
-            if (cell) {
-                cell.replaceChildren.apply(cell, Array.from(loadedCell.childNodes));
-                if (loadedCell.hasAttribute('data-export')) {
-                    cell.setAttribute('data-export', loadedCell.getAttribute('data-export'));
-                }
+            if (!cell) {
+                return;
             }
+            ['data-order', 'data-export'].forEach(function (name) {
+                var value = loadedCell.getAttribute(name);
+                if (value !== null && value !== cell.getAttribute(name)) {
+                    changed = changed || name === 'data-order';
+                    cell.setAttribute(name, value);
+                }
+            });
+            cell.replaceChildren.apply(cell, Array.from(loadedCell.childNodes));
+            jQuery(cell).removeData('order'); // what the export remembered
         });
         row.removeAttribute('data-lt-row-plain');
         row.setAttribute('data-lt-row', loadedRow.getAttribute('data-lt-row'));
+        if (changed) {
+            table.row(row).invalidate('dom');
+        }
+
+        return changed;
     };
+
+    var stopLast = function () {};
 
     /**
      * @param {Object} tables DataTables API of the page's tables (one per group)
@@ -67,8 +82,9 @@ leantime.ticketTableRows = (function () {
      */
     var init = function (tables, onInputChange) {
         var waiting = new Map(); // to-do id -> plain row, for the next request
-        var asked = new Set(); // to-do ids of requests that aren't back yet
+        var asked = new Set(); // to-do ids that were asked for: one that is gone by now doesn't come back
         var timer = null;
+        var stopped = false;
         var editable = tables.table(0).node().hasAttribute('data-lt-editable');
 
         var initDatePickers = function () {
@@ -85,16 +101,19 @@ leantime.ticketTableRows = (function () {
             }
 
             post('rows', Array.from(rows.keys())).then(function (response) { return response.text(); }).then(function (html) {
+                if (stopped) {
+                    return;
+                }
                 var loaded = new DOMParser().parseFromString(html, 'text/html');
                 var page = tables.table(0).node().closest('.maincontentinner') || document.body;
-                var changed = new Set();
+                var completed = new Map(); // table -> whether one of its values changed
                 addMenus(loaded, page);
 
                 loaded.querySelectorAll('tr[data-lt-row]').forEach(function (loadedRow) {
                     var row = rows.get(loadedRow.getAttribute('data-lt-row'));
-                    var table = row && row.isConnected ? tableOf(tables, row) : null;
+                    var table = row ? tableOf(tables, row) : null;
                     if (!table) {
-                        return; // sorted to another page of the table meanwhile: loads when it is back
+                        return;
                     }
                     // Before the cells move to their row: those of columns that are switched off are on
                     // no page, and need this too.
@@ -103,18 +122,19 @@ leantime.ticketTableRows = (function () {
                     } else {
                         leantime.authController.makeInputReadonly(loadedRow);
                     }
-                    complete(table, row, loadedRow);
-                    changed.add(table.node());
+                    completed.set(table.node(), complete(table, row, loadedRow) || completed.get(table.node()) || false);
                     leantime.initLoadedContent(row);
                 });
 
-                if (changed.size > 0) {
+                if (completed.size > 0) {
                     initDatePickers();
                 }
-                changed.forEach(function (table) {
+                completed.forEach(function (changed, table) {
+                    if (changed) {
+                        tables.table(table).draw('page'); // the totals; the order stays
+                    }
                     table.dispatchEvent(new CustomEvent('lt:rows:completed'));
                 });
-                rows.forEach(function (row, id) { asked.delete(id); });
                 watch();
             }).catch(function (error) {
                 rows.forEach(function (row, id) { asked.delete(id); });
@@ -138,6 +158,9 @@ leantime.ticketTableRows = (function () {
 
         var watch = function () {
             nearScreen.disconnect();
+            if (stopped) {
+                return;
+            }
             tables.tables().nodes().toArray().forEach(function (table) {
                 table.querySelectorAll('tr[data-lt-row-plain]').forEach(function (row) {
                     var id = row.getAttribute('data-lt-row-plain');
@@ -146,6 +169,14 @@ leantime.ticketTableRows = (function () {
                     }
                 });
             });
+        };
+
+        // The page swaps in a new table after a to-do was saved in its window.
+        stopLast();
+        stopLast = function () {
+            stopped = true;
+            clearTimeout(timer);
+            nearScreen.disconnect();
         };
 
         // Another page of the table, or another order.
@@ -175,6 +206,9 @@ leantime.ticketTableRows = (function () {
                 return post('descriptions', part.map(function (row) { return row.getAttribute('data-lt-row-plain'); }));
             }).then(function (response) { return response.json(); }).then(function (descriptions) {
                 part.forEach(function (row) {
+                    if (!row.hasAttribute('data-lt-row-plain')) {
+                        return; // completed meanwhile, with its description
+                    }
                     var cell = table.cell(row, '.description-col').node();
                     cell.setAttribute('data-export', descriptions[row.getAttribute('data-lt-row-plain')] || '');
                     row.setAttribute('data-lt-described', '');

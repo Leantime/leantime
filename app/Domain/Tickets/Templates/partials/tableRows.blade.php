@@ -57,7 +57,7 @@
 
         @php
         if ($row['milestoneid'] != '' && $row['milestoneid'] != 0) {
-            $milestoneHeadline = $tpl->escape($row['milestoneHeadline']);
+            $milestoneHeadline = $row['milestoneHeadline'];
         } else {
             $milestoneHeadline = __('label.no_milestone');
         }
@@ -87,7 +87,7 @@
                 {{ $row['priority'] != '' && $row['priority'] > 0 ? $priorities[$row['priority']] ?? '' : '' }}
             @endif
         </td>
-        <td data-order="{{ $row['editorFirstname'] != '' ? $tpl->escape($row['editorFirstname']) : __('dropdown.not_assigned') }}">
+        <td data-order="{{ $row['editorFirstname'] != '' ? $row['editorFirstname'] : __('dropdown.not_assigned') }}">
             @if ($isFull)
                 <x-tickets::chip-user class="f-left" shared-menu="user" :ticket-id="$row['id']" :editor-id="$row['editorId']" :editor-name="$row['editorFirstname'] ?? ''" :users="$users" :collaborators="$row['collaboratorPreview'] ?? []" :collaborator-overflow="$row['collaboratorOverflow'] ?? 0" />
             @else
@@ -96,7 +96,7 @@
         </td>
         @php
         if ($row['sprint'] != '' && $row['sprint'] != 0 && $row['sprint'] != -1) {
-            $sprintHeadline = $tpl->escape($row['sprintName']);
+            $sprintHeadline = $row['sprintName'];
         } else {
             $sprintHeadline = __('label.not_assigned_to_sprint');
         }

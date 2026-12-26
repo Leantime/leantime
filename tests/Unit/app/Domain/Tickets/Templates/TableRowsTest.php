@@ -33,7 +33,7 @@ final class TableRowsTest extends TestCase
     {
         $row = [
             'status' => 3, 'type' => 'task', 'projectId' => 4, 'dependingTicketId' => 9, 'parentHeadline' => 'Open the kitchen', 'milestoneid' => 2,
-            'milestoneHeadline' => 'Launch', 'milestoneColor' => '#1b75bb', 'storypoints' => 5, 'priority' => 2, 'editorId' => 7, 'editorFirstname' => 'Ada',
+            'milestoneHeadline' => 'Launch R&D', 'milestoneColor' => '#1b75bb', 'storypoints' => 5, 'priority' => 2, 'editorId' => 7, 'editorFirstname' => 'Ada',
             'sprint' => 0, 'sprintName' => '', 'tags' => 'kitchen,web', 'dateToFinish' => '2026-12-24 20:00:00', 'planHours' => 3, 'hourRemaining' => 1.5,
             'bookedHours' => '2.25', 'description' => '<p>Flour  and   sugar</p>',
         ];
@@ -82,6 +82,8 @@ final class TableRowsTest extends TestCase
         $this->assertGreaterThan(5, $full->getElementsByTagName('input')->length + $full->getElementsByTagName('ul')->length);
         $this->assertSame(0, $plain->getElementsByTagName('input')->length + $plain->getElementsByTagName('ul')->length);
         $this->assertStringContainsString('Order > "flour" & sugar', $plain->textContent);
+        $this->assertStringContainsString('Launch R&D', $plain->textContent);
+        $this->assertSame('Launch R&D', $cells($plain)[3]->getAttribute('data-order'));
         $this->assertStringContainsString('kitchen,web', $plain->textContent);
         $this->assertSame('Flour and sugar', $cells($full)[14]->getAttribute('data-export'));
     }
