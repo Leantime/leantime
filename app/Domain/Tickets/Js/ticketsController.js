@@ -1889,6 +1889,12 @@ leantime.ticketsController = (function () {
         allTickets.on('draw.dt', realign);
         allTickets.tables().nodes().toArray().forEach(function (table) {
             table.addEventListener('lt:chip:changed', realign);
+            table.addEventListener('lt:rows:completed', function () {
+                if (table.ltOverflowing) {
+                    table.ltOverflowing = undefined; // the new chips' menus open against the window, too
+                }
+                realign();
+            });
         });
 
         fit();
@@ -2041,6 +2047,16 @@ leantime.ticketsController = (function () {
                 buttons: [
                     {
                         extend: 'csvHtml5',
+                        action: function (event, table, button, config) {
+                            var download = jQuery.fn.dataTable.ext.buttons.csvHtml5.action.bind(this, event, table, button, config);
+                            button.addClass('lt-chip-saving');
+                            leantime.ticketTableRows.addDescriptions(table).then(download).catch(function (error) {
+                                console.error('Could not export the table', error);
+                                jQuery.growl({ message: leantime.i18n.__('notification.internal_error'), style: 'error' });
+                            }).finally(function () {
+                                button.removeClass('lt-chip-saving');
+                            });
+                        },
                         title: leantime.i18n.__("label.filename_fileexport"),
                         charset: 'utf-8',
                         bom: true,
@@ -2092,12 +2108,14 @@ leantime.ticketsController = (function () {
             syncGroupedColumnVisibility(allTickets);
             fitTicketTableColumns(allTickets);
 
-            jQuery('.ticketTable input').on('change', function ( e, settings, column, state ) {
+            var onInputChange = function () {
 
                 jQuery(this).parent().attr('data-order',jQuery(this).val());
                 allTickets.draw();
 
-            });
+            };
+            jQuery('.ticketTable input').on('change', onInputChange);
+            leantime.ticketTableRows.init(allTickets, onInputChange);
         });
     };
 

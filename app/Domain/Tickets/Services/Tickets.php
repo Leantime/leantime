@@ -7243,6 +7243,54 @@ class Tickets extends BaseService
     }
 
     /**
+     * To-dos of the table by id, with what their rows show (partials/tableRows.blade.php).
+     *
+     * To-dos in projects the person can't see, or may not view to-dos in, are left out.
+     *
+     * @param  array<int, int>  $ticketIds
+     * @return array<string, mixed>
+     *
+     * @internal For Hxcontrollers\TableRows.
+     */
+    public function getTableRowAssignments(array $ticketIds): array
+    {
+        // Their projects, as far as the person may see them. Named below, so a closed project that is
+        // open on the page keeps its rows (a search without a project leaves closed ones out).
+        $projectIds = array_unique(array_map(intval(...), array_column(
+            $this->ticketRepository->simpleTicketQuery(null, null, ticketIds: $ticketIds) ?: [],
+            'projectId'
+        )));
+        $projectIds = array_values(array_filter($projectIds, fn (int $projectId): bool => $this->can(TicketsPermissions::VIEW, $projectId)));
+
+        $tickets = $projectIds === [] ? [] : ($this->ticketRepository->getAllBySearchCriteria(
+            ['ids' => implode(',', $ticketIds), 'projects' => implode(',', $projectIds), 'status' => 'all'],
+            includeCounts: false
+        ) ?: []);
+
+        // Plugins add to these to-dos as to the ones that came with the page.
+        $groups = $this->enrichGroupedTicketsWithCollaborators(['all' => ['items' => $tickets]]);
+        $groups = TicketListFilter::dispatch(tickets: $groups, legacyHook: 'getTicketTemplateAssignments');
+
+        $statusLabels = [];
+        foreach ($projectIds as $projectId) {
+            $statusLabels[$projectId] = $this->ticketRepository->getStateLabels($projectId);
+        }
+
+        return [
+            'rows' => $groups['all']['items'] ?? [],
+            'allTicketStates' => [],
+            'statusLabelsByProject' => $statusLabels,
+            'efforts' => $this->getEffortLabels(),
+            'priorities' => $this->getPriorityLabels(),
+            'onTheClock' => $this->timesheetService->isClocked(session('userdata.id')),
+            'milestones' => $projectIds === [] ? [] : $this->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'projects' => implode(',', $projectIds)]),
+            // Only for the menus, and the page printed those with its first row.
+            'users' => [],
+            'sprints' => [],
+        ];
+    }
+
+    /**
      * Builds what the board's cards need, for the cards a column loads after the page: the to-dos in
      * their lanes, and the choices of the menus on a card.
      *
