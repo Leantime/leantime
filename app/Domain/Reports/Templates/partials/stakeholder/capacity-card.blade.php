@@ -181,7 +181,7 @@
         <div class="name">{{ $c['name'] }}</div>
         <div class="summary">
             @if ($isUnestimated)
-                {{ __('stakeholder.rc.cap.summary_no_estimates') }}
+                {{-- The label says it all: open work, but no hours to compare. --}}
             @elseif ($c['verdict'] === 'no_work')
                 {{ __('stakeholder.rc.cap.summary_no_work') }}
             @else

@@ -6,6 +6,7 @@ use DateInterval;
 use DatePeriod;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\AccountStatus;
@@ -1452,8 +1453,9 @@ class Projects implements StoresProjectModules
 
     /**
      * Whether a project is closed, when it was created, and whether one of its to-dos was
-     * finished since a date (and is still finished). Milestones don't count. Read from the status history, so editing a
-     * finished to-do, or importing one, isn't finishing it.
+     * finished since a date (and is still finished). Milestones don't count. Read from the status
+     * history: it has to go from an open to a done status, so editing, importing, archiving or
+     * restoring a finished to-do isn't finishing it.
      *
      * @param  int[]  $doneStatuses  The project's done statuses; none to leave the last part out
      * @param  string  $since  In database format (UTC)
@@ -1461,16 +1463,30 @@ class Projects implements StoresProjectModules
      */
     public function getFinishActivity(int $projectId, array $doneStatuses, string $since): array
     {
+        // changeValue is a text column.
+        $doneValues = array_map(strval(...), $doneStatuses);
+
         $finished = $this->connection->table('zp_tickets')
             ->select('zp_tickets.id')
-            ->join('zp_tickethistory', 'zp_tickethistory.ticketId', '=', 'zp_tickets.id')
+            ->join('zp_tickethistory as finished', 'finished.ticketId', '=', 'zp_tickets.id')
             ->where('zp_tickets.projectId', $projectId)
             ->where('zp_tickets.type', '<>', 'milestone')
             ->whereIn('zp_tickets.status', $doneStatuses)
-            ->where('zp_tickethistory.changeType', 'status')
-            // changeValue is a text column.
-            ->whereIn('zp_tickethistory.changeValue', array_map(strval(...), $doneStatuses))
-            ->where('zp_tickethistory.dateModified', '>=', $since)
+            ->where('finished.changeType', 'status')
+            ->whereIn('finished.changeValue', array_diff($doneValues, ['-1']))
+            ->where('finished.dateModified', '>=', $since)
+            ->whereNotExists(function (Builder $query) use ($doneValues): void {
+                $query->select('before.id')
+                    ->from('zp_tickethistory as before')
+                    ->whereIn('before.changeValue', $doneValues)
+                    ->where('before.id', function (Builder $query): void {
+                        $query->selectRaw('MAX('.$this->dbHelper->wrapColumn('id').')')
+                            ->from('zp_tickethistory')
+                            ->whereColumn('zp_tickethistory.ticketId', 'finished.ticketId')
+                            ->where('zp_tickethistory.changeType', 'status')
+                            ->whereColumn('zp_tickethistory.id', '<', 'finished.id');
+                    });
+            })
             ->limit(1);
 
         $row = $this->connection->table('zp_projects')

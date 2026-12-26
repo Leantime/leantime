@@ -82,7 +82,7 @@ final class StakeholderSaysWhatIsKnownTest extends TestCase
     public static function capacityRows(): array
     {
         return [
-            'open, not estimated' => [3, 'Open work without estimates', 'No open work'],
+            'open, not estimated' => [3, 'No estimates yet', 'No open'],
             'nothing open' => [0, 'No open work', 'No estimates yet'],
         ];
     }
