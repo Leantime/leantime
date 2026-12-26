@@ -84,6 +84,33 @@ final class TimesheetReadToolsTest extends TestCase
         $this->assertSame([['2026-12-22 14:00:00 UTC', '2026-12-22 22:00:00 UTC']], $window);
     }
 
+    /**
+     * The summary's days and weeks are the person's: Monday 00:00 in Berlin (Sunday 23:00 UTC)
+     * belongs to that Monday's week, and weeks start on Monday for every language.
+     */
+    public function test_summary_days_and_weeks_are_the_persons(): void
+    {
+        session(['usersettings.timezone' => 'Europe/Berlin']);
+        app()->forgetInstance(DateTimeHelper::class);
+        CarbonImmutable::mixin(new CarbonMacros('Europe/Berlin', 'en-US', 'm/d/Y', 'h:i A'));
+        $entry = fn (string $workDate, float $hours) => ['projectId' => 5, 'name' => 'Website', 'hours' => $hours, 'workDate' => $workDate, 'headline' => 'Call', 'kind' => 'GENERAL_BILLABLE', 'firstname' => 'Ana', 'lastname' => 'Lopez', 'userId' => 1, 'ticketId' => 3];
+        $service = $this->make(Timesheets::class, ['getAll' => fn () => [
+            $entry('2026-12-19 23:00:00', 1.0), // Sunday Dec 20 in Berlin
+            $entry('2026-12-20 23:00:00', 2.0), // Monday Dec 21 in Berlin
+            $entry('2026-12-22 05:00:00', 3.0), // Tuesday Dec 22
+        ]]);
+        $tool = new GetTimesheetSummaryTool($service);
+        $summary = fn (string $groupBy) => (string) $tool->handle(new Request(['dateFrom' => '2026-12-14', 'dateTo' => '2026-12-27', 'groupBy' => $groupBy]))->content();
+
+        $weeks = $summary('week');
+        $this->assertStringContainsString('**Week of 12/21/2026**: 5.00 hours', $weeks, 'Monday and Tuesday share their Monday week');
+        $this->assertStringContainsString('**Week of 12/14/2026**: 1.00 hours', $weeks, 'Sunday ends the week before');
+
+        $days = $summary('day');
+        $this->assertStringContainsString('**12/21/2026**: 2.00 hours', $days, 'Monday in Berlin, not Sunday in UTC');
+        $this->assertStringContainsString('**12/20/2026**: 1.00 hours', $days);
+    }
+
     public function test_an_unreadable_date_is_refused_before_the_search(): void
     {
         $asked = false;
