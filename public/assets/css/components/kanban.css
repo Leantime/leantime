@@ -508,6 +508,7 @@ body .maincontent .priority-text-5 a:link {
     max-height:69px;
 }
 
+/* No extra space between checklist rows. !important, because the checklist rules further down use it. */
 .kanbanContent.tw-line-clamp-3 ul[data-type="taskList"] {
     margin: 0 !important;
 }
