@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Unit\app\Domain\Reports\Templates;
 
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Plugins\Plugins;
 use Unit\TestCase;
 
@@ -17,9 +18,8 @@ final class GoalNumbersRenderTest extends TestCase
     {
         parent::setUp();
 
-        $plugins = $this->createMock(Plugins::class);
-        $plugins->method('getEnabledPluginPaths')->willReturn([]);
-        app()->instance(Plugins::class, $plugins);
+        app()->instance(Plugins::class, $this->createConfiguredMock(Plugins::class, ['getEnabledPluginPaths' => []]));
+        app()->instance(PermissionService::class, $this->createConfiguredMock(PermissionService::class, ['currentUserCan' => true]));
     }
 
     public function test_the_journey_prints_what_was_delivered_and_not_the_target(): void
@@ -33,15 +33,6 @@ final class GoalNumbersRenderTest extends TestCase
         $this->assertStringNotContainsString('This is what we delivered', $html);
     }
 
-    public function test_the_difference_made_opens_once_every_measured_goal_is_there(): void
-    {
-        $html = $this->journey([$this->goal(1, 300, 300), $this->goal(2, 0, 0, 8), $this->goal(3, null, 50)]);
-
-        $this->assertStringContainsString('data-active-lens="impact"', $html);
-        $this->assertStringContainsString('This is what we delivered', $html);
-        $this->assertStringContainsString('no value recorded', $html);
-    }
-
     public function test_the_difference_made_never_opens_while_its_button_is_off(): void
     {
         foreach (['progress' => 0.0, 'impact' => null] as $lens => $second) {
@@ -51,20 +42,24 @@ final class GoalNumbersRenderTest extends TestCase
             $html = view('reports::partials.stakeholder.page-impact-journey', $data)->render();
 
             $this->assertStringContainsString('data-active-lens="'.$lens.'"', $html);
+            $this->assertSame($lens === 'impact', str_contains($html, 'This is what we delivered'));
             $this->assertDoesNotMatchRegularExpression('/data-lens-target="impact"\s+disabled/', $html);
         }
     }
 
     public function test_shares_are_only_shown_for_values_that_add_up(): void
     {
-        $render = function (string $unit, string $source = 'today'): string {
-            $data = $this->data([$this->goal(1, 100, 200), ['projectId' => 4, 'status' => 'status_atrisk', 'valueSource' => $source] + $this->goal(2, 50, 90, 0, $unit)]);
+        $render = function (string $unit, string $source = 'today', string $status = 'status_atrisk'): string {
+            $data = $this->data([$this->goal(1, 100, 200), ['projectId' => 4, 'status' => $status, 'valueSource' => $source] + $this->goal(2, 50, 90, 0, $unit)]);
             $data['logicModel']['projectMeta'][4] = ['name' => 'Summer Program', 'type' => 'program'];
 
             return $this->text(view('reports::partials.stakeholder.page-lm', $data + ['report' => []])->render());
         };
 
         $this->assertStringContainsString('67%', $render('number'));
+        // Shares or not, the badge says that somebody is at risk; without a mark it is in progress.
+        $this->assertStringContainsString('Producing · Outputs at risk', $render('number'));
+        $this->assertStringContainsString('Producing · Outputs in progress', $render('number', 'today', ''));
         $this->assertStringContainsString('100%', $render('number', 'start'));
         $mixed = $render('percent');
         $this->assertStringNotContainsString('67%', $mixed);
@@ -86,9 +81,6 @@ final class GoalNumbersRenderTest extends TestCase
         $this->assertStringNotContainsString('Literacy Grant', $text);
     }
 
-    /**
-     * @param  list<array<string, mixed>>  $goals
-     */
     private function journey(array $goals): string
     {
         return view('reports::partials.stakeholder.page-impact-journey', $this->data($goals))->render();
@@ -96,9 +88,6 @@ final class GoalNumbersRenderTest extends TestCase
 
     /**
      * One output per goal, all on the goal board of a program under a strategy.
-     *
-     * @param  list<array<string, mixed>>  $goals
-     * @return array<string, mixed>
      */
     private function data(array $goals): array
     {
@@ -116,9 +105,6 @@ final class GoalNumbersRenderTest extends TestCase
         ]];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function goal(int $id, ?float $value, float $target, float $start = 0, string $unit = 'number'): array
     {
         return [

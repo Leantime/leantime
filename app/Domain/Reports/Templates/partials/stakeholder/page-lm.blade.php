@@ -332,6 +332,7 @@
             $lead   = $programs[0];
             $second = $programs[1] ?? null;
             $lines  = [];
+            $leadType = ['ok' => 'good', 'risk' => 'risk'][$lead['ragClass']] ?? 'watch';
 
             // Helper: name the specific item this contributor is off on.
             // Cites the first risk item; if none, empty string skips the
@@ -345,6 +346,8 @@
                 $item = $riskItemName($prog);
                 $onClause = $item !== '' ? sprintf(__('stakeholder.lm.read_on_item_clause'), e($item)) : '';
                 $tmpl = $critical ? 'stakeholder.lm.read_critical_cited' : 'stakeholder.lm.read_watch_cited';
+                // Only a goal at risk or missed is critical; one nobody marked is something to watch.
+                $critical = $critical && $prog['ragClass'] === 'risk';
                 // Order: NAME is STATUS_WORD on ITEM — but at X% ...
                 // statusLead comes BEFORE onClause; onClause carries its own
                 // leading space so tokens don't run together.
@@ -376,7 +379,7 @@
                 if (! $secondIsException) {
                     $goingWellHtml .= sprintf(__('stakeholder.lm.read_second_clause'), e($second['name']));
                 }
-                $lines[] = ['type' => 'good', 'html' => $goingWellHtml];
+                $lines[] = ['type' => $leadType, 'html' => $goingWellHtml];
                 if ($secondIsException) {
                     $lines[] = $exceptionLine($second, $second['pct'] >= 20);
                 }
@@ -386,13 +389,14 @@
             // ── 3+ contributor branch: lead + weighted exception.
             $exception = null;
             foreach ($programs as $p) {
-                if ($p['ragClass'] !== 'ok') { $exception = $p; break; }
+                if ($p['ragClass'] === 'risk') { $exception = $p; break; }
+                if ($p['ragClass'] !== 'ok') $exception ??= $p;
             }
 
             $leadIsException = $exception !== null && $exception['id'] === $lead['id'];
             if (! $leadIsException) {
                 $lines[] = [
-                    'type' => 'good',
+                    'type' => $leadType,
                     'html' => sprintf(
                         __('stakeholder.lm.read_going_well'),
                         e($lead['name']),
