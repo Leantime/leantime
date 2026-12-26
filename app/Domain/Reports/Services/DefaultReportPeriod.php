@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Leantime\Domain\Reports\Services;
 
 use Leantime\Core\Domains\BaseService;
+use Leantime\Core\Modules\ProjectModules;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Reports\Models\ReportPeriod;
 use Leantime\Domain\Reports\Permissions\ReportsPermissions;
@@ -22,6 +23,7 @@ class DefaultReportPeriod extends BaseService
         private ReportActivity $activity,
         private ProjectService $projectService,
         private TicketRepository $ticketRepository,
+        private ProjectModules $projectModules,
     ) {}
 
     /**
@@ -31,13 +33,13 @@ class DefaultReportPeriod extends BaseService
     public function forProjectTree(int $projectId): ReportPeriod
     {
         $lastQuarter = ReportPeriod::lastQuarter();
-        $projectIds = array_values(array_filter(
-            array_intersect(
-                $this->activity->getProjectTree($projectId),
-                $this->projectService->getAccessibleProjectIds(null, 'all')
-            ),
-            fn (int $id): bool => $this->can(ReportsPermissions::VIEW, $id)
+        $projectIds = array_values(array_intersect(
+            $this->activity->getProjectTree($projectId),
+            $this->projectService->getAccessibleProjectIds(null, 'all')
         ));
+        // The permission check reads each project's module switches: load them in one query.
+        $this->projectModules->preload($projectIds);
+        $projectIds = array_values(array_filter($projectIds, fn (int $id): bool => $this->can(ReportsPermissions::VIEW, $id)));
 
         return $projectIds === [] || $this->hasActivity($projectIds, $lastQuarter)
             ? $lastQuarter

@@ -7,6 +7,7 @@ use Illuminate\Database\SQLiteConnection;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db;
+use Leantime\Core\Modules\ProjectModules;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Reports\Models\ReportPeriod;
 use Leantime\Domain\Reports\Repositories\ReportActivity;
@@ -73,7 +74,7 @@ final class DefaultReportPeriodTest extends TestCase
         $permissions = $this->createMock(PermissionService::class);
         $permissions->method('currentUserCan')->willReturnCallback(fn (string $permission, int $id): bool => $id !== self::REPORTS_OFF);
 
-        $service = new DefaultReportPeriod(new ReportActivity($db, new DatabaseHelper($this->connection)), $projects, $tickets);
+        $service = new DefaultReportPeriod(new ReportActivity($db, new DatabaseHelper($this->connection)), $projects, $tickets, $this->createMock(ProjectModules::class));
         $service->setPermissionService($permissions);
         $period = $service->forProjectTree(self::STRATEGY);
 
