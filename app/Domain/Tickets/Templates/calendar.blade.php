@@ -71,8 +71,9 @@
             $modalUrl = $_GET['showMilestoneModal'] == '' ? '' : '/'.(int) $_GET['showMilestoneModal'];
         @endphp
 
-        leantime.ticketsController.openMilestoneModalManually("{{ BASE_URL }}/tickets/editMilestone{{ $modalUrl }}");
         window.history.pushState({},document.title, '{{ BASE_URL }}/tickets/roadmap');
+        // The same dialog as a click on the milestone opens (core/modals.js).
+        window.location.hash = '#/tickets/editMilestone{{ $modalUrl }}';
 
     @endif
 

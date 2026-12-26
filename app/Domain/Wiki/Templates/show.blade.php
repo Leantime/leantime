@@ -375,6 +375,17 @@
 jQuery(document).ready(function() {
 
     @if($currentArticle && \Illuminate\Support\Facades\Gate::allows('wiki.edit', $currentArticle->projectId ?? null))
+    // Shows the page's new content in place, after the text being written is saved: a refresh that
+    // came first would show the older text. Nothing is refreshed when that text couldn't be saved.
+    var finishWriting = function() { return Promise.resolve(true); };
+    var showChanges = function() {
+        finishWriting().then(function(isSaved) {
+            if (isSaved) {
+                leantime.modals.softReload();
+            }
+        });
+    };
+
     (function() {
         var articleId = @json($currentArticle->id);
         var wrapper = document.getElementById('wikiDocumentWrapper');
@@ -391,6 +402,7 @@ jQuery(document).ready(function() {
         var saveTimeout = null;
         var lastSavedContent = textarea.value;
         var toolbarClicking = false;
+        var lastSave = Promise.resolve(true);
 
         wrapper.addEventListener('mousedown', function(e) {
             if (isEditing && !editorEl.contains(e.target)) {
@@ -472,6 +484,7 @@ jQuery(document).ready(function() {
         function exitEditMode() {
             if (!isEditing) return;
 
+            clearTimeout(saveTimeout);
             var currentContent = editor.getHTML();
             if (currentContent !== lastSavedContent) {
                 saveContent(currentContent);
@@ -484,10 +497,16 @@ jQuery(document).ready(function() {
             hideIndicator();
         }
 
+        finishWriting = function() {
+            exitEditMode();
+
+            return lastSave;
+        };
+
         function saveContent(content) {
             showIndicator('saving');
 
-            fetch(leantime.appUrl + '/hx/wiki/articleContent/save?articleId=' + articleId, {
+            lastSave = fetch(leantime.appUrl + '/hx/wiki/articleContent/save?articleId=' + articleId, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded',
@@ -508,10 +527,14 @@ jQuery(document).ready(function() {
                 } else {
                     showIndicator('error');
                 }
+
+                return !!data.success;
             })
             .catch(function(err) {
                 console.error('[Wiki] Save failed:', err);
                 showIndicator('error');
+
+                return false;
             });
         }
 
@@ -713,14 +736,14 @@ jQuery(document).ready(function() {
     var milestoneSelect = document.getElementById('wikiMilestoneSelect');
     if (milestoneSelect) {
         milestoneSelect.addEventListener('change', function() {
-            saveField('milestoneId', milestoneSelect.value, leantime.modals.softReload);
+            saveField('milestoneId', milestoneSelect.value, showChanges);
         });
     }
 
     var parentSelect = document.getElementById('wikiParentSelect');
     if (parentSelect) {
         parentSelect.addEventListener('change', function() {
-            saveField('parent', parentSelect.value, leantime.modals.softReload);
+            saveField('parent', parentSelect.value, showChanges);
         });
     }
 

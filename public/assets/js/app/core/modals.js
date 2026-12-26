@@ -437,6 +437,53 @@ leantime.modals = (function () {
         softReload();
     };
 
+    /**
+     * <form method="post" data-lt-close-on-save>: a form in a dialog whose answer is a page, like
+     * "Yes, delete". Instead of going to that page, show its message, close the dialog and refresh
+     * the page behind it.
+     */
+    document.addEventListener('submit', function (event) {
+        var form = event.target;
+        if (event.defaultPrevented || !isModalOpen() || !form.matches || !form.matches('.nyroModalCont form[data-lt-close-on-save]')) {
+            return;
+        }
+        event.preventDefault();
+        if (form.getAttribute('aria-busy') === 'true') {
+            return;
+        }
+        form.setAttribute('aria-busy', 'true');
+
+        // The pressed button is part of what a browser sends ("del").
+        if (event.submitter && event.submitter.name) {
+            var pressed = document.createElement('input');
+            pressed.type = 'hidden';
+            pressed.name = event.submitter.name;
+            pressed.value = event.submitter.value;
+            form.appendChild(pressed);
+        }
+
+        fetch(form.getAttribute('action'), { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
+            .then(function (response) {
+                return response.text().then(function (html) {
+                    var page = new DOMParser().parseFromString(html, 'text/html');
+                    // Not saved, or signed out: no redirect to a page of the app.
+                    if (!response.ok || !response.redirected || !page.querySelector('.primaryContent')) {
+                        throw new Error('HTTP ' + response.status);
+                    }
+                    var messages = document.createElement('div');
+                    page.querySelectorAll('[data-lt-notification]').forEach(function (message) { messages.appendChild(message); });
+                    runInlineScripts(messages);
+                    modalChangedData = true;
+                    closeModal();
+                });
+            })
+            .catch(function (error) {
+                // The browser sends it and shows the answer.
+                console.warn('[Modal] Could not save the dialog in place', error);
+                HTMLFormElement.prototype.submit.call(form);
+            });
+    });
+
     // Dialog semantics for nyroModal, which has none of its own (it already closes on Escape):
     // the dialog role and its title, focus moved into it on open and back to what opened it on
     // close, and Tab kept inside while it is open.
