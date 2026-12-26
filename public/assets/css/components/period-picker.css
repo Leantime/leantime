@@ -60,19 +60,9 @@
     outline-offset: 2px;
 }
 
-/* "Last quarter" in front of the pill, when the report opened on this quarter by itself. It
-   stands on the page background, like the tabs beside it. */
+/* "Last quarter" in front of the pill, when the report opened on this quarter by itself. */
 .lt-periodpicker-other {
-    margin-right: 10px;
-    color: var(--main-titles-color, #fff);
-    font-size: var(--font-size-s);
-    text-decoration: underline;
-}
-
-.lt-periodpicker-other:hover,
-.lt-periodpicker-other:focus {
-    color: var(--main-titles-color, #fff);
-    text-decoration: none;
+    margin-right: 8px;
 }
 
 /* Menu. Right-anchored: the picker lives at the right edge of a nav band, so a

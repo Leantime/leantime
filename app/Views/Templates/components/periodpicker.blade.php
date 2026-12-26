@@ -152,7 +152,7 @@
 <div {{ $attributes->merge(['class' => 'lt-periodpicker']) }} id="{{ $pickerId }}" data-lt-periodpicker>
     {{-- The report didn't open on the last quarter, its usual period: say where that is. --}}
     @if ($period->isSoFar)
-        <a class="lt-periodpicker-other" href="{{ $url }}?preset={{ ReportPeriod::PRESET_LAST_QUARTER }}">{{ $presets[ReportPeriod::PRESET_LAST_QUARTER] }}</a>
+        <x-global::forms.button tag="a" contentRole="link" class="lt-periodpicker-other" link="{{ $url }}?preset={{ ReportPeriod::PRESET_LAST_QUARTER }}">{{ $presets[ReportPeriod::PRESET_LAST_QUARTER] }}</x-global::forms.button>
     @endif
     <button type="button" class="lt-periodpicker-btn" aria-haspopup="true" aria-expanded="false">
         <i class="fa fa-calendar" aria-hidden="true"></i>
