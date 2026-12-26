@@ -516,6 +516,9 @@ final class PresetsTest extends TestCase
         $this->assertNull(Presets::writtenDate('Thu Feb 30 2023 10:00:00 GMT+0000 (GMT)', false), 'no rolling over to March');
         $this->assertNull(Presets::writtenDate('Mon May 11 2025 07:39:40 GMT+0000 (GMT)', false), 'a wrong weekday');
         $this->assertNull(Presets::writtenDate('2025-05-11', true), 'other dates are left to the date reading');
+        $this->assertNull(Presets::writtenDate('Sun May 11 2025 07:39:40 GMT+00001', false), 'a malformed offset');
+        $this->assertNull(Presets::writtenDate('Sun May 11 2025 07:39:40 GMT+0000 (GMT) later', false), 'text after the zone name');
+        $this->assertSame('2025-05-11T07:39:40+00:00', Presets::writtenDate('Sun May 11 2025 07:39:40 GMT+0000', false), 'without the zone name');
 
         // Only in a column matched to a date field, and only for a preset that asks for it.
         $cell = 'Sun May 11 2025 07:39:40 GMT+0000 (GMT)';

@@ -324,19 +324,20 @@ class Presets
      */
     public static function writtenDate(string $text, bool $end): ?string
     {
-        // The offset is the zone; the name in brackets after it says the same.
-        if (! preg_match('/^[A-Za-z]{3} [A-Za-z]{3} \d{2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4}/', $text, $match)) {
+        // The offset is the zone; the name in brackets after it says the same. Nothing else may
+        // follow, so "GMT+00001" isn't read as "GMT+0000".
+        if (! preg_match('/^([A-Za-z]{3} [A-Za-z]{3} \d{2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4})(?:\s+\([^()]*\))?$/', trim($text), $match)) {
             return null;
         }
 
         $format = 'D M d Y H:i:s \G\M\TO';
         try {
-            $date = CarbonImmutable::createFromFormat('!'.$format, $match[0]);
+            $date = CarbonImmutable::createFromFormat('!'.$format, $match[1]);
         } catch (\Exception) {
             return null;
         }
         // "Feb 30" or a wrong weekday would roll over to another day: not a date.
-        if ($date === null || $date->format($format) !== $match[0]) {
+        if ($date === null || $date->format($format) !== $match[1]) {
             return null;
         }
         if ($end) {
