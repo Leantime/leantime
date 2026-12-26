@@ -299,7 +299,7 @@ leantime.menus = (function () {
             event.stopPropagation();
             if (toggle.parentElement.classList.contains('open')) {
                 close(toggle.parentElement);
-            } else if (window.jQuery && jQuery.nmTop && jQuery.nmTop() && toggle.closest('.nyroModalCont')) {
+            } else if (!event.ltClosesMenu && window.jQuery && jQuery.nmTop && jQuery.nmTop() && toggle.closest('.nyroModalCont')) {
                 leantime.modals.closeModal();
             }
             return;
@@ -404,10 +404,11 @@ leantime.menus = (function () {
         for (var i = 0; i < SMALL_MENUS.length; i++) {
             var menu = Array.prototype.filter.call(document.querySelectorAll(SMALL_MENUS[i].open), isShown)[0];
             if (menu) {
+                var inPanel = menu.classList.contains('lt-drilled');
                 event.ltClosesMenu = true;
                 setTimeout(function (close) {
-                    // A dropdown that answered and is still open went back from a panel to its top level.
-                    var wentBack = event.defaultPrevented && menu.matches('.dropdown-menu');
+                    // A dropdown can answer Escape by going back from a panel to its top level.
+                    var wentBack = inPanel && !menu.classList.contains('lt-drilled');
                     if (isShown(menu) && !wentBack) {
                         close(menu);
                     }

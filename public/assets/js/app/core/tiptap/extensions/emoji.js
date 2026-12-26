@@ -458,7 +458,8 @@ function createEmojiExtension() {
                         handleKeyDown: function(view, event) {
                             var state = emojiPluginKey.getState(view.state);
 
-                            if (!state.active) {
+                            // No list on screen (closed with Escape while the focus was elsewhere): the keys belong to the text.
+                            if (!state.active || !emojiPopup || emojiPopup.style.display === 'none') {
                                 return false;
                             }
 
