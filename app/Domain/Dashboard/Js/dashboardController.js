@@ -55,13 +55,20 @@ leantime.dashboardController = (function () {
         blue: '--color-text-blue',
         darkBlue: '--color-text-dark-blue'
     };
-    var rootStyles = getComputedStyle(document.documentElement);
-    Object.keys(themeTokens).forEach(function (key) {
-        var value = rootStyles.getPropertyValue(themeTokens[key]).trim();
-        if (value) {
-            chartColors[key] = toRgb(value);
-        }
-    });
+    // This file loads before the theme stylesheet, so the tokens are read again once the page
+    // is parsed, before the charts are drawn. The palette object stays the same, so
+    // leantime.dashboardController.chartColors sees the theme's colours.
+    var applyThemeColours = function () {
+        var rootStyles = getComputedStyle(document.documentElement);
+        Object.keys(themeTokens).forEach(function (key) {
+            var value = rootStyles.getPropertyValue(themeTokens[key]).trim();
+            if (value) {
+                chartColors[key] = toRgb(value);
+            }
+        });
+    };
+    applyThemeColours();
+    document.addEventListener('DOMContentLoaded', applyThemeColours);
 
     // Axis labels, legend text and grid lines follow the theme's text colour, and the gaps
     // between ring segments follow the card colour, so charts read in dark mode too. Chart.js
