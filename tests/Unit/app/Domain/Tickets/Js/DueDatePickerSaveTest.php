@@ -29,7 +29,7 @@ class DueDatePickerSaveTest extends TestCase
         };
         global.jQuery = function (target) {
             if (target === '.date-picker-form-control .reset-button') {
-                return { on: (event, handler) => { hooks.reset = handler; } };
+                return { off: function () { return this; }, on: (event, handler) => { hooks.reset = handler; } };
             }
             if (typeof target === 'string') {
                 return { val: (value) => calls.push(['val', target, value]) };
