@@ -240,25 +240,20 @@ class Goalcanvas extends BaseService
     }
 
     /**
-     * Where goals stood at the end of a day in the past: the last value recorded by then, or else
-     * the start value, or else nothing. A goal set to "link and report" is the sum of its linked
-     * goals on that day. Callers must have authorized VIEW on the goals' projects first.
+     * The last value recorded for goals by the end of a day in the past. Goals nothing was recorded
+     * for by then are left out: the history only starts when a workspace updated to 3.10, so their
+     * value on that day is unknown. A goal set to "link and report" is the sum of its linked goals,
+     * with today's value for those without a record; without any record it is left out too.
+     * Callers must have authorized VIEW on the goals' projects first.
      *
-     * @param  array<int, array<string, mixed>>  $goals  Rows with id, startValue and setting
-     * @return array<int, array{value: ?float, source: string}> By goal id; source is recorded, start or none
+     * @param  array<int, array<string, mixed>>  $goals  Rows with id and setting
+     * @return array<int, float> By goal id
      */
     public function getGoalValuesAsOf(array $goals, \DateTimeInterface $asOf): array
     {
-        $reportingIds = [];
-        foreach ($goals as $goal) {
-            if (($goal['setting'] ?? '') === 'linkAndReport') {
-                $reportingIds[] = (int) $goal['id'];
-            }
-        }
-
-        $linkedRows = $reportingIds !== [] ? $this->goalRepository->getCanvasItemsByKPIs($reportingIds) : [];
+        $reporting = array_filter($goals, fn (array $goal): bool => ($goal['setting'] ?? '') === 'linkAndReport');
+        $linkedRows = $reporting !== [] ? $this->goalRepository->getCanvasItemsByKPIs(array_map(intval(...), array_column($reporting, 'id'))) : [];
         $this->projectModules->preload(array_merge(array_column($linkedRows, 'projectId'), array_column($linkedRows, 'childProjectId')));
-        $linkedRows = array_filter($linkedRows, $this->linkedGoalCounts(...));
 
         $recorded = $this->goalRepository->getLastGoalValues(
             array_map(intval(...), array_filter(array_merge(
@@ -268,42 +263,25 @@ class Goalcanvas extends BaseService
             ))),
             $asOf
         );
-        $read = fn (int $id, mixed $start): array => match (true) {
-            isset($recorded[$id]) => ['value' => $recorded[$id], 'source' => 'recorded'],
-            is_numeric($start) => ['value' => (float) $start, 'source' => 'start'],
-            default => ['value' => null, 'source' => 'none'],
-        };
 
         $linkedByParent = [];
-        $sourcesByParent = [];
-        foreach ($linkedRows as $row) {
+        $hasRecord = [];
+        foreach (array_filter($linkedRows, $this->linkedGoalCounts(...)) as $row) {
             $parentId = (int) $row['kpi'];
-            $linked = $read((int) $row['id'], $row['startValue'] ?? null);
-            $child = $read((int) ($row['childId'] ?? 0), $row['childStartValue'] ?? null);
-            $row['currentValue'] = $linked['value'] ?? 0;
-            $row['childCurrentValue'] = $child['value'] ?? 0;
+            $sumsOthers = ($row['setting'] ?? '') === 'linkAndReport';
+            $hasRecord[$parentId] = ($hasRecord[$parentId] ?? false) || isset($recorded[(int) $row[$sumsOthers ? 'childId' : 'id']]);
+            $row['currentValue'] = $recorded[(int) $row['id']] ?? $row['currentValue'] ?? $row['startValue'] ?? 0;
+            $row['childCurrentValue'] = $recorded[(int) $row['childId']] ?? $row['childCurrentValue'] ?? $row['childStartValue'] ?? 0;
             $linkedByParent[$parentId][] = $row;
-            $sourcesByParent[$parentId][] = (($row['setting'] ?? '') === 'linkAndReport' ? $child : $linked)['source'];
         }
 
-        $values = [];
-        foreach ($goals as $goal) {
-            $id = (int) $goal['id'];
-            if (($goal['setting'] ?? '') !== 'linkAndReport') {
-                $values[$id] = $read($id, $goal['startValue'] ?? null);
-
-                continue;
-            }
-
-            $sources = $sourcesByParent[$id] ?? [];
-            $source = in_array('recorded', $sources, true) ? 'recorded' : (in_array('start', $sources, true) ? 'start' : 'none');
-            $values[$id] = [
-                'value' => $source === 'none' ? null : (float) $this->sumLinkedGoalValues($linkedByParent[$id]),
-                'source' => $source,
-            ];
+        // What was recorded on a summing goal itself is not its value.
+        $values = array_diff_key($recorded, array_flip(array_column($reporting, 'id')));
+        foreach (array_keys(array_filter($hasRecord)) as $parentId) {
+            $values[$parentId] = (float) $this->sumLinkedGoalValues($linkedByParent[$parentId]);
         }
 
-        return $values;
+        return array_intersect_key($values, array_flip(array_column($goals, 'id')));
     }
 
     /**
