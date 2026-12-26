@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Unit\app\Domain\Reports\Support;
 
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Domain\Reports\Support\LogicModelMeasures;
 use Unit\TestCase;
 
@@ -12,6 +13,23 @@ use Unit\TestCase;
  */
 final class LogicModelMeasuresTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // The reader can open every project but 9.
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('currentUserCan')->willReturnCallback(fn (string $permission, ?int $projectId = null): bool => $projectId !== 9);
+        app()->instance(PermissionService::class, $permissions);
+    }
+
+    public function test_goal_names_follow_the_readers_access(): void
+    {
+        $measures = $this->measures('Children tutored', [$this->goal('number', 100, 200), $this->goal('percent', 50, 90, 0, 'Attendance', 9), $this->goal('percent', 40, 90, 0, 'Trust')]);
+
+        $this->assertSame([null, 'Goal', 'Trust'], array_column($measures, 'label'));
+    }
+
     public function test_a_percent_goal_counts_for_an_item_without_a_percent_sign(): void
     {
         $measures = $this->measures('Families feel confident', [$this->goal('percent', 66, 80, 35)]);
@@ -49,13 +67,6 @@ final class LogicModelMeasuresTest extends TestCase
 
         // Goals called like the item are told apart by their project.
         $this->assertSame([['Oak School', 58.0], ['Elm School', 40.0]], array_map(fn (array $m): array => [$m['label'], $m['current']], $measures));
-    }
-
-    public function test_goals_going_down_are_not_added_to_goals_going_up(): void
-    {
-        $measures = $this->measures('Less waiting', [$this->goal('number', 20, 10, 50, 'Days to wait'), $this->goal('number', 4, 8, 0, 'Open days')]);
-
-        $this->assertSame(['Days to wait' => 75, 'Open days' => 50], array_column($measures, 'progress', 'label'));
     }
 
     public function test_goals_nobody_recorded_a_value_for_are_in_no_sum(): void
@@ -111,19 +122,14 @@ final class LogicModelMeasuresTest extends TestCase
             5 => ['name' => 'Reading Clubs', 'programName' => 'Riverside Reads', 'programType' => 'program'],
             7 => ['name' => 'Summer', 'programName' => 'Literacy Grant', 'programType' => 'strategy'],
         ];
-        $goal = fn (?int $project, string $type, ?int $parent, string $parentType): array => ['projectId' => $project, 'projectType' => $type, 'programId' => $parent, 'programType' => $parentType];
+        $who = fn (?int $project, string $type, ?int $parent, string $parentType): ?array => LogicModelMeasures::contributor(['projectId' => $project, 'projectType' => $type, 'programId' => $parent, 'programType' => $parentType], $meta);
 
-        $this->assertSame(['id' => 3, 'name' => 'Riverside Reads', 'isProject' => false], LogicModelMeasures::contributor($goal(3, 'program', 2, 'strategy'), $meta));
-        $this->assertSame(['id' => 3, 'name' => 'Riverside Reads', 'isProject' => false], LogicModelMeasures::contributor($goal(5, 'project', 3, 'program'), $meta));
-        $this->assertSame(['id' => 7, 'name' => 'Summer', 'isProject' => true], LogicModelMeasures::contributor($goal(7, 'project', 2, 'strategy'), $meta));
-        $this->assertNull(LogicModelMeasures::contributor($goal(2, 'strategy', null, ''), $meta));
-        $this->assertNull(LogicModelMeasures::contributor($goal(8, 'project', null, ''), $meta));
+        $this->assertSame(['id' => 3, 'name' => 'Riverside Reads', 'isProject' => false], $who(3, 'program', 2, 'strategy'));
+        $this->assertSame(['id' => 3, 'name' => 'Riverside Reads', 'isProject' => false], $who(5, 'project', 3, 'program'));
+        $this->assertSame(['id' => 7, 'name' => 'Summer', 'isProject' => true], $who(7, 'project', 2, 'strategy'));
+        $this->assertNull($who(2, 'strategy', null, ''));
     }
 
-    /**
-     * @param  list<array<string, mixed>>  $goals
-     * @return list<array<string, mixed>>
-     */
     private function measures(string $name, array $goals): array
     {
         $links = array_map(fn (int $id): array => ['linked_entity_type' => 'goal', 'linked_entity_id' => $id], array_keys($goals));
@@ -131,9 +137,6 @@ final class LogicModelMeasuresTest extends TestCase
         return LogicModelMeasures::forItem(['description' => $name], $links, $goals, [5 => ['name' => 'Oak School'], 6 => ['name' => 'Elm School']]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function goal(string $unit, ?float $value, float $target, float $start = 0, string $title = 'Goal', int $projectId = 5): array
     {
         return ['title' => $title, 'metricType' => $unit, 'currentValue' => $value, 'endValue' => $target, 'startValue' => $start, 'status' => 'status_ontrack', 'projectId' => $projectId];

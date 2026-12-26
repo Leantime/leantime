@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Leantime\Domain\Reports\Support;
 
 use Leantime\Core\Support\Format;
+use Leantime\Domain\Goalcanvas\Permissions\GoalcanvasPermissions;
 use Leantime\Domain\Goalcanvas\Support\GoalMath;
 
 /**
@@ -55,7 +56,7 @@ final class LogicModelMeasures
     }
 
     /**
-     * How many of the goals can be measured (a value and a target), and how many reached the target.
+     * How many goals can be measured (a value and a target), and how many reached the target.
      *
      * @param  array<int, array<string, mixed>>  $goals
      * @return array{measured: int, reached: int}
@@ -95,9 +96,8 @@ final class LogicModelMeasures
     }
 
     /**
-     * Who works on a goal: the program it is in, its own project when that is the program, or the
-     * project itself when it sits right under the strategy. Null for the strategy's own goals and
-     * goals without a project.
+     * Who works on a goal: its program, or its project when that sits right under the strategy.
+     * Null for the strategy's own goals and goals without a project.
      *
      * @param  array<string, mixed>  $goal
      * @param  array<int, array<string, mixed>>  $projectMeta
@@ -202,11 +202,7 @@ final class LogicModelMeasures
         ];
     }
 
-    /**
-     * risk when one goal is at risk or missed, ok when all are on track, wip otherwise.
-     *
-     * @param  list<array<string, mixed>>  $goals
-     */
+    /** risk when one goal is at risk or missed, ok when all are on track, wip otherwise. */
     public static function verdict(array $goals): string
     {
         $statuses = array_map(fn (array $goal): string => (string) ($goal['status'] ?? ''), $goals);
@@ -218,35 +214,33 @@ final class LogicModelMeasures
     }
 
     /**
-     * The goal's own name, or its project's when the goal is called like the item.
+     * The goal's own name, or its project's when the goal is called like the item. Names follow the
+     * reader's access: just "Goal" for one they can't open.
      *
      * @param  array<int, array<string, mixed>>  $goals
      * @param  array<int, array<string, mixed>>  $projectMeta
      */
     private static function label(array $goals, string $itemName, array $projectMeta): string
     {
-        return implode(', ', array_map(function (array $goal) use ($itemName, $projectMeta): string {
+        return implode(', ', array_unique(array_map(function (array $goal) use ($itemName, $projectMeta): string {
+            if (! can(GoalcanvasPermissions::VIEW, (int) ($goal['projectId'] ?? 0))) {
+                return __('label.goal');
+            }
+
             $title = trim((string) ($goal['title'] ?? '')) ?: trim((string) ($goal['description'] ?? ''));
 
             return $title === $itemName || $title === ''
                 ? (string) ($projectMeta[$goal['projectId'] ?? 0]['name'] ?? $title)
                 : $title;
-        }, $goals));
+        }, $goals)));
     }
 
-    /**
-     * @param  array<string, mixed>  $goal
-     */
     private static function unit(array $goal): string
     {
         return in_array($goal['metricType'] ?? '', ['percent', 'currency'], true) ? $goal['metricType'] : 'number';
     }
 
-    /**
-     * The unit, with the direction for goals that count down.
-     *
-     * @param  array<string, mixed>  $goal
-     */
+    /** The unit, with the direction for goals that count down. */
     private static function kind(array $goal): string
     {
         $unit = self::unit($goal);
@@ -255,9 +249,6 @@ final class LogicModelMeasures
         return $unit !== 'percent' && $target !== null && $target < (float) ($goal['startValue'] ?? 0) ? $unit.'-down' : $unit;
     }
 
-    /**
-     * @param  array<string, mixed>  $goal
-     */
     private static function number(array $goal, string $field): ?float
     {
         return is_numeric($goal[$field] ?? null) ? (float) $goal[$field] : null;
