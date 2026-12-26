@@ -527,6 +527,66 @@ final class CommentsServiceTest extends TestCase
         $this->assertSame(99, $deleted);
     }
 
+    /**
+     * An edit keeps plain text's line breaks, as adding a comment does; editor HTML is stored as sent.
+     */
+    public function test_edit_comment_keeps_plain_text_line_breaks_and_editor_html(): void
+    {
+        $stored = [];
+        $repo = $this->make(CommentRepository::class, [
+            'getComment' => fn () => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
+            'resolveModuleProjectId' => fn () => 9,
+            'editComment' => function (string $text, int $id) use (&$stored): bool {
+                $stored[] = [$text, $id];
+
+                return true;
+            },
+        ]);
+        $service = $this->makeService($this->noopReactions(), $repo, $this->grantingOnly(['comments.create']));
+
+        $this->assertTrue($service->editComment(['text' => 'Moved to Friday.
+See the plan.'], '99'));
+        $this->assertTrue($service->editComment(['text' => '<p>From the <strong>editor</strong></p>'], 99));
+
+        $this->assertSame(['<p>Moved to Friday.<br>See the plan.</p>', 99], $stored[0]);
+        $this->assertSame(['<p>From the <strong>editor</strong></p>', 99], $stored[1]);
+    }
+
+    /**
+     * Only a positive whole number is a comment ID: "99abc", 0, true or 4.5 never reach comment 99.
+     */
+    public function test_a_malformed_comment_id_edits_and_deletes_nothing(): void
+    {
+        $repo = $this->make(CommentRepository::class, [
+            'getComment' => fn () => $this->fail('no comment may be read'),
+            'editComment' => fn () => $this->fail('nothing may be written'),
+            'deleteComment' => fn () => $this->fail('nothing may be deleted'),
+        ]);
+        $service = $this->makeService($this->noopReactions(), $repo, $this->grantingOnly(['comments.create']));
+
+        foreach (['99abc', '', 0, -99, '0', true, 99.0, null, [99]] as $id) {
+            $this->assertFalse($service->editComment(['text' => 'changed'], $id), var_export($id, true));
+            $this->assertFalse($service->deleteComment($id), var_export($id, true));
+        }
+    }
+
+    /**
+     * An edit can't empty a comment: missing, null, non-string or blank text leaves it unchanged.
+     */
+    public function test_edit_comment_without_text_changes_nothing(): void
+    {
+        $repo = $this->make(CommentRepository::class, [
+            'getComment' => fn () => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
+            'resolveModuleProjectId' => fn () => 9,
+            'editComment' => fn () => $this->fail('nothing may be written'),
+        ]);
+        $service = $this->makeService($this->noopReactions(), $repo, $this->grantingOnly(['comments.create']));
+
+        foreach ([[], ['text' => null], ['text' => ['x']], ['text' => 42], ['text' => " \n "]] as $values) {
+            $this->assertFalse($service->editComment($values, 99), var_export($values, true));
+        }
+    }
+
     public function test_delete_comment_refuses_an_author_who_can_no_longer_comment(): void
     {
         // deleteComment/editComment declare comments.create; an author whose role lost it in the

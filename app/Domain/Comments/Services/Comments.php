@@ -708,6 +708,23 @@ class Comments extends BaseService
     }
 
     /**
+     * A comment ID as a positive whole number (7 or "7"), or null for anything else ("7abc", 0,
+     * true, 4.5), so a malformed ID never reaches a comment.
+     *
+     * @param  mixed  $id  The ID as the caller sent it.
+     */
+    private static function commentId(mixed $id): ?int
+    {
+        if (! is_int($id) && ! is_string($id)) {
+            return null;
+        }
+
+        $valid = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $valid === false ? null : $valid;
+    }
+
+    /**
      * Checks whether the current user is authorized to modify a comment: they must be able to
      * post comments where it lives (`comments.create`, which editComment/deleteComment declare)
      * and be its author or hold `comments.moderate` there. Comments on another user's draft
@@ -745,7 +762,14 @@ class Comments extends BaseService
     }
 
     /**
-     * Edit a comment. The caller must be the comment author or a manager+.
+     * Edit a comment's text. The caller must be the comment's author, or hold comments.moderate in
+     * its project (see canModifyComment()). Plain text (from JSON-RPC, MCP or the mobile app)
+     * keeps its line breaks, as when the comment is added; editor HTML is stored as sent.
+     *
+     * @param  array  $values  text: the new comment text. Missing, not a string or only spaces
+     *                         changes nothing: an edit can't empty a comment (delete it instead).
+     * @param  int|string  $id  The comment's ID.
+     * @return bool False when the text is empty, there is no such comment or the caller can't change it.
      *
      * @throws BindingResolutionException
      *
@@ -754,26 +778,37 @@ class Comments extends BaseService
     #[RequiresPermission(CommentsPermissions::CREATE, entityScoped: true)]
     public function editComment($values, $id): bool
     {
-        if (! $this->canModifyComment((int) $id)) {
+        $text = $values['text'] ?? null;
+        if (! is_string($text) || trim($text) === '') {
             return false;
         }
 
-        return $this->commentRepository->editComment($values['text'], $id);
+        $commentId = self::commentId($id);
+        if ($commentId === null || ! $this->canModifyComment($commentId)) {
+            return false;
+        }
+
+        return $this->commentRepository->editComment(Str::textToHtml($text), $commentId);
     }
 
     /**
-     * Delete a comment. The caller must be the comment author or a manager+.
+     * Delete a comment and every reply in its thread. The caller must be the comment's author, or
+     * hold comments.moderate in its project (see canModifyComment()). There is no undo.
+     *
+     * @param  int|string  $commentId  The comment's ID.
+     * @return bool False when there is no such comment or the caller can't delete it.
      *
      * @api
      */
     #[RequiresPermission(CommentsPermissions::CREATE, entityScoped: true)]
     public function deleteComment($commentId): bool
     {
-        if (! $this->canModifyComment((int) $commentId)) {
+        $id = self::commentId($commentId);
+        if ($id === null || ! $this->canModifyComment($id)) {
             return false;
         }
 
-        return $this->commentRepository->deleteComment($commentId);
+        return $this->commentRepository->deleteComment($id);
     }
 
     /**
