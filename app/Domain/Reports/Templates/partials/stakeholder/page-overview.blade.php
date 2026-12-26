@@ -381,7 +381,7 @@
             // The report's own subject (the strategy, or the program): name it, so a
             // program's update doesn't read as "Portfolio".
             'label'     => ($subject ?? '') !== '' ? $subject : __('stakeholder.overview.narrative_portfolio'),
-            'text'      => trim(strip_tags((string) ($newest->text ?? ''))),
+            'text'      => \Leantime\Core\Support\Format::plainText($newest->text ?? ''),
             'date'      => (string) ($newest->date ?? ''),
             'portfolio' => true,
             'sortKey'   => (string) ($newest->date ?? ''),
@@ -402,7 +402,7 @@
         $newest = $notesArr[0]; // repo returns newest first
         $narrativeNotes[] = [
             'label'     => $programNameById[$projectId] ?? __('stakeholder.overview.narrative_program_fallback'),
-            'text'      => trim(strip_tags((string) ($newest->text ?? ''))),
+            'text'      => \Leantime\Core\Support\Format::plainText($newest->text ?? ''),
             'date'      => (string) ($newest->date ?? ''),
             'portfolio' => false,
             'sortKey'   => (string) ($newest->date ?? ''),
@@ -416,7 +416,7 @@
         if ($newest === null || $name === '') continue;
         $narrativeNotes[] = [
             'label'     => $name,
-            'text'      => trim(strip_tags((string) ($newest->text ?? ''))),
+            'text'      => \Leantime\Core\Support\Format::plainText($newest->text ?? ''),
             'date'      => (string) ($newest->date ?? ''),
             'portfolio' => false,
             'sortKey'   => (string) ($newest->date ?? ''),

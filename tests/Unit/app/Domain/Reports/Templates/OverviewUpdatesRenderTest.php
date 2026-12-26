@@ -40,6 +40,13 @@ final class OverviewUpdatesRenderTest extends TestCase
         $this->assertStringNotContainsString('Secret plans', $text);
     }
 
+    public function test_an_update_reads_as_plain_text(): void
+    {
+        $text = $this->overview([5 => [(object) ['text' => '<p>Tom &amp; Ana&nbsp;are back.</p><p>Doors open at 5.</p>', 'date' => '2026-06-16 16:00:00']]], [5 => 'Reading Clubs']);
+
+        $this->assertStringContainsString('Tom &amp; Ana are back. Doors open at 5.', $text);
+    }
+
     public function test_more_than_six_are_counted(): void
     {
         $updates = array_fill(1, 8, [$this->update('Fine.', '2026-06-16')]);
