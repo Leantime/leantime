@@ -2737,7 +2737,7 @@ class Tickets extends BaseService
 
             $statusLabels[$group['projectId']] ??= $this->ticketRepository->getStateLabels($group['projectId']);
             $status = $statusLabels[$group['projectId']][$group['status']] ?? null;
-            if ($status !== null && $status['statusType'] !== 'DONE') {
+            if ($status !== null && strtoupper((string) $status['statusType']) !== 'DONE') {
                 $milestoneIds[] = $group['milestoneid'];
             }
         }

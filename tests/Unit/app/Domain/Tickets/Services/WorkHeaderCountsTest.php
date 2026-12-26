@@ -88,6 +88,35 @@ class WorkHeaderCountsTest extends TestCase
         $this->assertSame([100], array_keys($this->service($todos, goals: $goals)->goalsRelatedToWork(7)));
     }
 
+    public function test_done_counts_however_the_project_wrote_it(): void
+    {
+        $asked = [];
+        $goals = $this->goalsRepository([61 => [300]], $asked);
+
+        $this->assertSame([], $this->service([['status' => 5] + $this->todo(1, 6, 61)], goals: $goals)->goalsRelatedToWork(7));
+    }
+
+    /** Each row of the count stands for all to-dos of one project, status, type and milestone. */
+    public function test_the_counter_adds_up_the_todos_of_each_group(): void
+    {
+        $repository = $this->make(TicketRepository::class, [
+            'countTicketGroups' => [
+                ['projectId' => 4, 'status' => 3, 'type' => 'task', 'milestoneid' => 0, 'count' => 5],
+                ['projectId' => 4, 'status' => 0, 'type' => 'task', 'milestoneid' => 0, 'count' => 20],
+                ['projectId' => 5, 'status' => 0, 'type' => 'bug', 'milestoneid' => 2, 'count' => 3],  // new there
+                ['projectId' => 5, 'status' => 99, 'type' => 'task', 'milestoneid' => 0, 'count' => 2], // a status that is gone
+            ],
+            'getStateLabels' => fn ($projectId) => $this->labels()[$projectId],
+        ]);
+        $service = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Tickets::class, 'ticketRepository'))->setValue($service, $repository);
+
+        $this->assertSame(30, $service->simpleTicketCounter(7));
+        $this->assertSame(10, $service->simpleTicketCounter(7, status: 'not_done'));
+        $this->assertSame(20, $service->simpleTicketCounter(7, status: 'DONE'));
+        $this->assertSame(8, $service->simpleTicketCounter(7, status: 'NEW'));
+    }
+
     public function test_goals_in_projects_the_person_may_not_view_are_left_out(): void
     {
         $asked = [];
@@ -121,13 +150,13 @@ class WorkHeaderCountsTest extends TestCase
         $this->change(5, 'status', '7', '-1 day');              // project 5's own "done"
         $this->change(6, 'status', '0', '-1 day');              // "0" is not done in project 5
         $this->change(7, 'status', '99', '-1 day');             // a status that is gone
-        $this->change(8, 'status', '0', '-1 day');              // a project without labels here
+        $this->change(8, 'status', '0', '-1 day');              // done and opened again
         $this->change(900, 'status', '0', '-1 day');            // another person's to-do
         $this->connection->table('zp_tickets')->insert(['id' => 900, 'editorId' => '8']);
 
         $todos = [
-            $this->todo(4, 4), $this->todo(1, 4), $this->todo(2, 4), $this->todo(3, 4), $this->todo(5, 5),
-            $this->todo(6, 5), $this->todo(7, 4), $this->todo(8, 6), $this->todo(9, 4),
+            $this->done(4, 4), $this->done(1, 4), $this->done(2, 4), $this->done(3, 4), $this->done(5, 5),
+            $this->done(6, 5), $this->done(7, 4), $this->todo(8, 4), $this->done(9, 4),
         ];
 
         $done = array_column($this->service($todos)->getRecentlyCompletedTicketsByUser(7), 'id');
@@ -138,7 +167,7 @@ class WorkHeaderCountsTest extends TestCase
 
     public function test_a_todo_the_person_collaborates_on_counts(): void
     {
-        $todo = $this->todo(1, 4);
+        $todo = $this->done(1, 4);
         $service = $this->service([$todo]);
         $this->connection->table('zp_tickets')->update(['editorId' => '8']);
         $this->change(1, 'status', '0', '-1 day');
@@ -154,7 +183,7 @@ class WorkHeaderCountsTest extends TestCase
     {
         $todos = [];
         for ($id = 1; $id <= 1500; $id++) {
-            $todos[] = $this->todo($id, 4);
+            $todos[] = $this->done($id, 4);
             $this->change($id, 'status', '0', '-1 day');
         }
         $service = $this->service($todos);
@@ -170,7 +199,7 @@ class WorkHeaderCountsTest extends TestCase
     {
         $this->change(2, 'status', '0', '-1 day');
         $this->change(3, 'status', '0', '-20 days');
-        $service = $this->service([$this->todo(1, 4), $this->todo(2, 4), $this->todo(3, 4)]);
+        $service = $this->service([$this->done(1, 4), $this->done(2, 4), $this->done(3, 4)]);
 
         $this->assertSame([2], array_column($service->getRecentlyCompletedTicketsByUser(7), 'id'));
         $this->assertSame(['2'], $this->askedIds);
@@ -178,7 +207,7 @@ class WorkHeaderCountsTest extends TestCase
 
     public function test_without_changes_no_todos_are_read(): void
     {
-        $this->assertSame([], $this->service([$this->todo(1, 4)])->getRecentlyCompletedTicketsByUser(7));
+        $this->assertSame([], $this->service([$this->done(1, 4)])->getRecentlyCompletedTicketsByUser(7));
         $this->assertSame([], $this->askedIds);
     }
 
@@ -192,7 +221,7 @@ class WorkHeaderCountsTest extends TestCase
     {
         $labels = $this->labels();
         $done = [];
-        foreach ($todos as $todo) {
+        foreach (array_filter($todos, $this->isDone(...)) as $todo) {
             $history = $this->connection->table('zp_tickethistory')
                 ->where('dateModified', '>=', (new \DateTime)->modify('-1 week')->format('Y-m-d'))
                 ->where('ticketId', $todo['id'])
@@ -218,6 +247,7 @@ class WorkHeaderCountsTest extends TestCase
         return [
             4 => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
             5 => [0 => ['name' => 'New', 'statusType' => 'NEW'], 7 => ['name' => 'Done', 'statusType' => 'DONE']],
+            6 => [5 => ['name' => 'Ready', 'statusType' => 'done']],
         ];
     }
 
@@ -225,6 +255,17 @@ class WorkHeaderCountsTest extends TestCase
     {
         // "New" in both projects.
         return ['id' => $id, 'projectId' => $projectId, 'milestoneid' => $milestoneId, 'status' => $projectId === 5 ? 0 : 3, 'type' => 'task'];
+    }
+
+    /** The same to-do with its project's done status. */
+    private function done(int $id, int $projectId): array
+    {
+        return ['status' => $projectId === 5 ? 7 : 0] + $this->todo($id, $projectId);
+    }
+
+    private function isDone(array $todo): bool
+    {
+        return strtoupper($this->labels()[$todo['projectId']][$todo['status']]['statusType'] ?? '') === 'DONE';
     }
 
     private function change(int $ticketId, string $type, string $value, string $when): void
@@ -279,8 +320,9 @@ class WorkHeaderCountsTest extends TestCase
             ticketRepository: $this->make(TicketRepository::class, [
                 'getAllBySearchCriteria' => function (array $searchCriteria) use ($todos): array {
                     $this->askedIds[] = $searchCriteria['ids'];
+                    $this->assertSame('done', $searchCriteria['status']);
 
-                    return array_values(array_filter($todos, fn (array $todo): bool => in_array($todo['id'], explode(',', $searchCriteria['ids']))));
+                    return array_values(array_filter($todos, fn (array $todo): bool => $this->isDone($todo) && in_array($todo['id'], explode(',', $searchCriteria['ids']))));
                 },
                 'countTicketGroups' => fn () => array_map(fn (array $todo): array => ['milestoneid' => (int) $todo['milestoneid'], 'count' => 1] + $todo, $todos),
                 'getStateLabels' => fn ($projectId) => $this->labels()[$projectId] ?? [],
