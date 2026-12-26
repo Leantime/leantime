@@ -553,11 +553,9 @@
                         // the page. Format: "Set by {Author} · {Date}". Falls
                         // back to a generic note when author/date is missing.
                         $statusBasis = '';
-                        // A status read from a past value wasn't set by anyone.
-                        $markedGoals = array_filter($a['goals'] ?? [], fn (array $goal): bool => empty($goal['statusFromValue']));
-                        if ($a !== null && count($markedGoals) === count($a['goals'])) {
+                        if ($a !== null && count($a['goals']) > 0) {
                             $sourceGoal = null;
-                            foreach ($markedGoals as $ag) {
+                            foreach ($a['goals'] as $ag) {
                                 if ($sourceGoal === null || (string) ($ag['modified'] ?? '') > (string) ($sourceGoal['modified'] ?? '')) {
                                     $sourceGoal = $ag;
                                 }
