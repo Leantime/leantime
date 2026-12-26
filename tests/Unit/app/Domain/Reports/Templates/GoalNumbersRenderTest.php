@@ -68,6 +68,17 @@ final class GoalNumbersRenderTest extends TestCase
         $this->assertStringContainsString('Summer Program', $mixed);
     }
 
+    public function test_the_breakdown_names_only_projects_the_reader_can_open(): void
+    {
+        app()->instance(PermissionService::class, $this->createConfiguredMock(PermissionService::class, ['currentUserCan' => false]));
+        $data = $this->data([['projectId' => 5, 'projectType' => 'project', 'programId' => 3, 'programType' => 'program'] + $this->goal(1, 100, 200)]);
+        $data['logicModel']['projectMeta'] = [5 => ['name' => 'Reading Clubs', 'programName' => 'Riverside Reads']];
+        $text = $this->text(view('reports::partials.stakeholder.page-lm', $data + ['report' => []])->render());
+
+        $this->assertStringContainsString('Riverside Reads', $text);
+        $this->assertStringNotContainsString('Reading Clubs', $text);
+    }
+
     public function test_the_logic_model_page_shows_every_goal_and_the_program_by_its_name(): void
     {
         $text = $this->text(view('reports::partials.stakeholder.page-lm', $this->data([

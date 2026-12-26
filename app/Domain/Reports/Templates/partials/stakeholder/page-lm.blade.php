@@ -255,7 +255,7 @@
                     if (! $found) {
                         $perProgram[$key]['projects'][] = [
                             'id'       => $pid,
-                            'name'     => $projectMeta[$pid]['name'] ?? ('#'.$pid),
+                            'name'     => LogicModelMeasures::projectName($pid, $projectMeta),
                             'current'  => LogicModelMeasures::achieved($g),
                             'end'      => $g['endValue'],
                             'ragClass' => LogicModelMeasures::verdict([$g]),
