@@ -164,6 +164,25 @@ final class WidgetsServiceTest extends TestCase
         $this->assertSame([10 => 'Acme', 20 => 'Globex'], $result['clients']);
     }
 
+    /**
+     * The widget's cards don't show progress, and reading it takes several queries per project.
+     */
+    public function test_my_projects_widget_data_can_leave_out_the_progress(): void
+    {
+        $projectService = $this->make(ProjectService::class, [
+            'getProjectsAssignedToUser' => fn () => [['id' => 1, 'clientId' => 10, 'clientName' => 'Acme']],
+            'getProjectProgress' => fn () => $this->fail('The progress was read.'),
+        ]);
+        $reportService = $this->make(ReportService::class, [
+            'getRealtimeReport' => fn () => $this->fail('The report was read.'),
+        ]);
+
+        $result = $this->makeService($projectService, $reportService)->getMyProjectsWidgetData(5, withProgress: false);
+
+        $this->assertSame([['id' => 1, 'clientId' => 10, 'clientName' => 'Acme']], $result['projects']);
+        $this->assertSame([10 => 'Acme'], $result['clients']);
+    }
+
     public function test_my_projects_widget_data_filters_by_client(): void
     {
         $projectService = $this->make(ProjectService::class, [
