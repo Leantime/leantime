@@ -244,11 +244,17 @@ class MyToDos extends HtmxController
     /**
      * Render the widget's first page (or as many to-dos as were already loaded) after a change.
      *
-     * @param  array  $params  The request parameters (filters; limit when the form sends one).
+     * @param  array  $params  The request parameters (filters, and the rows each group shows).
      */
     private function assignWidgetPage(array $params): void
     {
         $params['limit'] = $this->pageLimit($params);
+        // The forms are sent as JSON, which keeps a field name like "rows[later]" as it is.
+        foreach ($params as $name => $value) {
+            if (preg_match('/^rows\[(.+)\]$/', (string) $name, $group) === 1) {
+                $params['rows'][$group[1]] = $value;
+            }
+        }
         $tplVars = $this->dashboardService->getToDoWidgetData((int) session('userdata.id'), $params);
         array_map([$this->tpl, 'assign'], array_keys($tplVars), array_values($tplVars));
     }

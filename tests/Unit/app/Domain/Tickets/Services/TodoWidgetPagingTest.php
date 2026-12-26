@@ -6,6 +6,7 @@ use Illuminate\Database\SQLiteConnection;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\DateTimeHelper;
+use Leantime\Core\UI\UiState;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
@@ -119,6 +120,129 @@ final class TodoWidgetPagingTest extends TestCase
         $this->assertFalse($third['hasMoreTickets']);
         // Seven rows show for a limit of 4; load more continues from there, not from 4.
         $this->assertSame(7, $third['shownRows']);
+    }
+
+    public function test_a_closed_group_keeps_its_count_but_none_of_its_todos(): void
+    {
+        $states = $this->uiStates(['accordion_content-ticketBox1-'.self::PROJECT_ID.'-0' => 'closed']);
+
+        $closed = $this->widgetPage(50);
+        $group = $closed['tickets'][self::PROJECT_ID];
+        $this->assertSame([], $group['tickets']);
+        $this->assertTrue($group['more']);
+        $this->assertSame(3, $group['total']);
+        $this->assertSame(0, $group['shown']);
+
+        // Opening the group brings its to-dos and remembers it as open.
+        $opened = $this->widgetPage(50, ['group' => (string) self::PROJECT_ID, 'from' => 0]);
+        $this->assertSame([11, 12, 13, 14, 15], $this->taskIds($opened['tickets']));
+        $this->assertFalse($opened['tickets'][self::PROJECT_ID]['more']);
+        $this->assertSame('open', $states->get('accordion_content-ticketBox1-'.self::PROJECT_ID.'-0'));
+    }
+
+    public function test_the_open_groups_share_the_first_page_and_all_keep_their_heading(): void
+    {
+        $this->addSecondProjectWithTwoTodos();
+        $this->uiStates([]);
+
+        // The first group's seven rows fill the page: the second shows its heading and loads later.
+        $first = $this->widgetPage(7)['tickets'];
+        $this->assertFalse($first[1]['more']);
+        $this->assertSame([[], 2, 1, true], [$first[2]['tickets'], $first[2]['total'], $first[2]['position'], $first[2]['more']]);
+
+        $first = $this->widgetPage(8)['tickets'];
+        $this->assertSame([1, 1, true], [count($first[2]['tickets']), $first[2]['shown'], $first[2]['more']]);
+    }
+
+    public function test_the_next_page_of_a_group_holds_only_its_next_todos(): void
+    {
+        $this->addSecondProjectWithTwoTodos();
+        $this->uiStates([]);
+        $this->savedSorting = json_encode([
+            ['id' => 15, 'order' => 1], ['id' => 14, 'order' => 2], ['id' => self::MILESTONE_ID, 'order' => 3],
+        ]);
+
+        // To-do 14 is never split from its subtask, so a page of one holds two rows.
+        $next = $this->widgetPage(1, ['group' => '1', 'from' => 1])['tickets'];
+        $this->assertSame([1], array_keys($next), 'Other groups are not sent again');
+        $this->assertSame([14], $this->rootIds($next));
+        $this->assertSame([3, true], [$next[1]['shown'], $next[1]['more']]);
+
+        $last = $this->widgetPage(1, ['group' => '1', 'from' => 3])['tickets'];
+        $this->assertSame([self::MILESTONE_ID], $this->rootIds($last));
+        $this->assertSame([7, false], [$last[1]['shown'], $last[1]['more']]);
+
+        // A page on its way when the group is closed doesn't open it again.
+        $states = $this->uiStates(['accordion_content-ticketBox1-1-0' => 'closed']);
+        $this->assertSame([14], $this->rootIds($this->widgetPage(1, ['group' => '1', 'from' => 1])['tickets']));
+        $this->assertSame('closed', $states->get('accordion_content-ticketBox1-1-0'));
+
+        // The second group keeps its own place in the list, also when it is the only one sent.
+        $this->assertSame(1, $this->widgetPage(1, ['group' => '2', 'from' => 0])['tickets'][2]['position']);
+    }
+
+    public function test_a_refresh_keeps_the_rows_of_every_group(): void
+    {
+        $this->addSecondProjectWithTwoTodos();
+        $this->uiStates([]);
+
+        $groups = $this->widgetPage(1, ['rows' => ['1' => '7', '2' => '1']])['tickets'];
+        $this->assertSame([7, false], [$groups[1]['shown'], $groups[1]['more']]);
+        $this->assertSame([1, true], [$groups[2]['shown'], $groups[2]['more']]);
+
+        // Rows that aren't a number, or no list at all, count as not sent.
+        $firstPage = $this->widgetPage(1)['tickets'][1]['shown'];
+        $this->assertSame($firstPage, $this->widgetPage(1, ['rows' => ['1' => 'x']])['tickets'][1]['shown']);
+        $this->assertSame($firstPage, $this->widgetPage(1, ['rows' => 'x'])['tickets'][1]['shown']);
+    }
+
+    /**
+     * What the widget asks for, grouped by project.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    private function widgetPage(int $limit, array $params = []): array
+    {
+        return $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project', 'limit' => $limit, 'pagePerGroup' => true] + $params);
+    }
+
+    /** Project 2, with two open to-dos of user 1. */
+    private function addSecondProjectWithTwoTodos(): void
+    {
+        $this->connection->table('zp_projects')->insert([
+            'id' => 2, 'name' => 'Second project', 'details' => '', 'clientId' => 0, 'psettings' => 'restricted', 'state' => 0,
+        ]);
+        $this->connection->table('zp_relationuserproject')->insert(['userId' => 1, 'projectId' => 2]);
+        $base = (array) $this->connection->table('zp_tickets')->where('id', 15)->first();
+        foreach ([40, 41] as $id) {
+            $this->connection->table('zp_tickets')->insert(['id' => $id, 'headline' => 'To-do '.$id, 'projectId' => 2, 'milestoneid' => 0, 'dependingTicketId' => 0] + $base);
+        }
+    }
+
+    public function test_closed_groups_only_count_for_the_widget(): void
+    {
+        $this->uiStates(['accordion_content-ticketBox1-'.self::PROJECT_ID.'-0' => 'closed']);
+
+        $result = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['groupBy' => 'project', 'limit' => 50]);
+        $this->assertSame([11, 12, 13, 14, 15], $this->taskIds($result['tickets']));
+    }
+
+    /** @param  array<string, string>  $saved */
+    private function uiStates(array $saved): UiState
+    {
+        $connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection->getSchemaBuilder()->create('zp_settings', function ($table): void {
+            $table->string('key', 175)->primary();
+            $table->text('value')->nullable();
+        });
+        $states = new UiState($connection);
+        foreach ($saved as $name => $value) {
+            $states->set($name, $value);
+        }
+        app()->instance(UiState::class, $states);
+
+        return $states;
     }
 
     public function test_a_milestone_in_another_project_still_holds_its_todo(): void

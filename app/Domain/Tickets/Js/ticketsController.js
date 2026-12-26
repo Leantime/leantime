@@ -887,7 +887,8 @@ leantime.ticketsController = (function () {
 
     var initDueDateTimePickers = function () {
         // Reset due date by clicking a button on the task in the dashboard
-        jQuery(".date-picker-form-control .reset-button").on('click', function () {
+        // (off first: this runs again whenever to-dos are added to the page)
+        jQuery(".date-picker-form-control .reset-button").off('click.resetDueDate').on('click.resetDueDate', function () {
             // Ticket id for api patch call
             const id = jQuery(this).attr("data-id");
 
