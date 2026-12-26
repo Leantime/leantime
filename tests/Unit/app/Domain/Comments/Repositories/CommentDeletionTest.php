@@ -117,6 +117,24 @@ final class CommentDeletionTest extends TestCase
         $this->assertSame([4], $this->remainingCommentIds());
     }
 
+    public function test_replies_of_several_comments_come_grouped_by_comment(): void
+    {
+        $this->addComment(1);
+        $this->addComment(2);
+        $this->addComment(3);
+        $this->addComment(4, parent: 2);
+        $this->addComment(5, parent: 1);
+        $this->addComment(6, parent: 2);
+
+        $replies = $this->comments->getRepliesOf([1, 2, 3]);
+
+        $this->assertSame([4, 6], array_map('intval', array_column($replies[2], 'id')));
+        $this->assertSame($this->comments->getReplies(1), $replies[1]);
+        $this->assertArrayNotHasKey(3, $replies);
+        $this->assertSame([], $this->comments->getReplies(3));
+        $this->assertSame([], $this->comments->getRepliesOf([]));
+    }
+
     public function test_deleting_a_comment_deletes_legacy_nested_descendants(): void
     {
         $this->addComment(1);
