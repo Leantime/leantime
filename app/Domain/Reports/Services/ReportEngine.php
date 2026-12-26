@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Modules\ProjectModules;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas as GoalcanvasService;
+use Leantime\Domain\Goalcanvas\Support\GoalMath;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Reports\Models\ReportPeriod;
 use Leantime\Domain\Reports\Permissions\ReportsPermissions;
@@ -54,7 +55,7 @@ class ReportEngine extends BaseService
 
         $summaries = $this->getProjectSummaries($projectIds);
         $milestoneReport = $this->getMilestoneReportForProjects($projectIds, $period);
-        $goalReport = $this->getGoalReportForProjects($projectIds);
+        $goalReport = $this->getGoalReportForProjects($projectIds, $period);
         $statusUpdates = $this->getStatusUpdatesForProjects($projectIds, $period);
         $effort = $this->getEffortForProjects($projectIds, $period);
 
@@ -218,12 +219,15 @@ class ReportEngine extends BaseService
      * Goals of the given projects with metric progress and roll-up values resolved. Projects with
      * the Goals module switched off are left out.
      *
+     * With a period that has ended, each goal has the value it had on the last day (see
+     * {@see readAtPeriodEnd()}); otherwise today's.
+     *
      * @param  int[]  $projectIds
      * @return array{goals: array<int, object>, byProject: array<int, array<int, object>>, counts: array<string, int>}
      *
      * @api
      */
-    public function getGoalReportForProjects(array $projectIds): array
+    public function getGoalReportForProjects(array $projectIds, ?ReportPeriod $period = null): array
     {
         $projectIds = $this->filterAuthorizedProjects($projectIds);
         [$userId, $clientId] = $this->requestContext();
@@ -251,7 +255,10 @@ class ReportEngine extends BaseService
             if ($goal->setting === 'linkAndReport') {
                 $goal->currentValue = $this->goalService->getChildGoalsForReporting((int) $goal->id);
             }
+        }
+        $this->readAtPeriodEnd($goals, $period);
 
+        foreach ($goals as $goal) {
             $goal->goalProgress = $this->calculateGoalProgress($goal);
 
             $goalMilestones = $milestonesByGoal[(int) $goal->id] ?? [];
@@ -608,19 +615,83 @@ class ReportEngine extends BaseService
     }
 
     /**
-     * Metric progress percent, mirroring the goal dashboard math in
-     * {@see \Leantime\Domain\Goalcanvas\Services\Goalcanvas::getCanvasItemsById}.
+     * Gives each goal its value for the report and says where it is from (valueSource: today,
+     * recorded, start or none). A period that has ended uses the last value recorded by its last
+     * day, or else the start value, or else none. Any other period uses today's.
+     *
+     * Nobody records how a goal was marked in the past. So the mark someone set counts as long as
+     * the value is the same as today; for another value it follows from that value (none while
+     * nothing was recorded), and statusFromValue says so.
+     *
+     * @param  array<int, object>  $goals  Changed in place
+     */
+    private function readAtPeriodEnd(array $goals, ?ReportPeriod $period): void
+    {
+        $asOf = $period !== null && $period->to->lessThan(CarbonImmutable::now('UTC')) ? $period->to : null;
+        $values = $asOf !== null
+            ? $this->goalService->getGoalValuesAsOf(array_map(fn (object $goal): array => (array) $goal, $goals), $asOf)
+            : [];
+
+        foreach ($goals as $goal) {
+            $today = is_numeric($goal->currentValue) ? (float) $goal->currentValue : null;
+            $reading = $values[(int) $goal->id] ?? match (true) {
+                $today !== null => ['value' => $today, 'source' => 'today'],
+                is_numeric($goal->startValue) => ['value' => (float) $goal->startValue, 'source' => 'start'],
+                default => ['value' => null, 'source' => 'none'],
+            };
+
+            $goal->valueSource = $reading['source'];
+            $goal->statusFromValue = false;
+            if ($today !== null && $reading['value'] !== null && abs($reading['value'] - $today) < 0.005) {
+                continue;
+            }
+
+            $goal->currentValue = $reading['value'];
+            if ($asOf !== null) {
+                $goal->status = $reading['source'] === 'recorded' ? $this->statusFromValue($goal, $asOf) : '';
+                $goal->statusFromValue = true;
+            }
+        }
+    }
+
+    /**
+     * On track while a goal has come at least as far as the share of its time that has passed,
+     * missed when its end date passed without reaching the target. Without a value, a target or
+     * dates there is nothing to go by.
+     */
+    private function statusFromValue(object $goal, CarbonImmutable $asOf): string
+    {
+        $value = $goal->currentValue;
+        $progress = GoalMath::percent((float) $goal->startValue, $value, (float) $goal->endValue);
+        if ($progress === null) {
+            return '';
+        }
+        if (GoalMath::reached((float) $goal->startValue, $value, (float) $goal->endValue)) {
+            return 'status_ontrack';
+        }
+
+        $from = $this->parseDbDateOrNull($goal->startDate ?? null);
+        $until = $this->parseDbDateOrNull($goal->endDate ?? null);
+        if ($until !== null && $until->lessThan($asOf)) {
+            return 'status_miss';
+        }
+        if ($from === null || $until === null || $until->lessThanOrEqualTo($from)) {
+            return '';
+        }
+
+        $passed = ($asOf->getTimestamp() - $from->getTimestamp()) / ($until->getTimestamp() - $from->getTimestamp()) * 100;
+
+        return $progress >= $passed ? 'status_ontrack' : 'status_atrisk';
+    }
+
+    /**
+     * Progress in percent, counted as on the goal board; 0 when there is nothing to measure.
      */
     private function calculateGoalProgress(object $goal): float
     {
-        $total = (float) $goal->endValue - (float) $goal->startValue;
-        if ($total == 0.0) {
-            return 0.0;
-        }
+        $value = is_numeric($goal->currentValue) ? (float) $goal->currentValue : null;
 
-        $progress = (float) $goal->currentValue - (float) $goal->startValue;
-
-        return min(100, max(0, round($progress / $total, 2) * 100));
+        return GoalMath::percent((float) $goal->startValue, $value, (float) $goal->endValue) ?? 0.0;
     }
 
     /**

@@ -232,6 +232,72 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * Where goals stood at the end of a day in the past: the last value recorded by then, or else
+     * the start value, or else nothing. A goal set to "link and report" is the sum of its linked
+     * goals on that day. Callers must have authorized VIEW on the goals' projects first.
+     *
+     * @param  array<int, array<string, mixed>>  $goals  Rows with id, startValue and setting
+     * @return array<int, array{value: ?float, source: string}> By goal id; source is recorded, start or none
+     */
+    public function getGoalValuesAsOf(array $goals, \DateTimeInterface $asOf): array
+    {
+        $reportingIds = [];
+        foreach ($goals as $goal) {
+            if (($goal['setting'] ?? '') === 'linkAndReport') {
+                $reportingIds[] = (int) $goal['id'];
+            }
+        }
+
+        $linkedRows = $reportingIds !== [] ? $this->goalRepository->getCanvasItemsByKPIs($reportingIds) : [];
+        $this->projectModules->preload(array_merge(array_column($linkedRows, 'projectId'), array_column($linkedRows, 'childProjectId')));
+
+        $recorded = $this->goalRepository->getLastGoalValues(
+            array_map(intval(...), array_filter(array_merge(
+                array_column($goals, 'id'),
+                array_column($linkedRows, 'id'),
+                array_column($linkedRows, 'childId')
+            ))),
+            $asOf
+        );
+        $read = fn (int $id, mixed $start): array => match (true) {
+            isset($recorded[$id]) => ['value' => $recorded[$id], 'source' => 'recorded'],
+            is_numeric($start) => ['value' => (float) $start, 'source' => 'start'],
+            default => ['value' => null, 'source' => 'none'],
+        };
+
+        $linkedByParent = [];
+        $sourcesByParent = [];
+        foreach ($linkedRows as $row) {
+            $parentId = (int) $row['kpi'];
+            $linked = $read((int) $row['id'], $row['startValue'] ?? null);
+            $child = $read((int) ($row['childId'] ?? 0), $row['childStartValue'] ?? null);
+            $row['currentValue'] = $linked['value'] ?? 0;
+            $row['childCurrentValue'] = $child['value'] ?? 0;
+            $linkedByParent[$parentId][] = $row;
+            $sourcesByParent[$parentId][] = (($row['setting'] ?? '') === 'linkAndReport' ? $child : $linked)['source'];
+        }
+
+        $values = [];
+        foreach ($goals as $goal) {
+            $id = (int) $goal['id'];
+            if (($goal['setting'] ?? '') !== 'linkAndReport') {
+                $values[$id] = $read($id, $goal['startValue'] ?? null);
+
+                continue;
+            }
+
+            $sources = $sourcesByParent[$id] ?? [];
+            $source = in_array('recorded', $sources, true) ? 'recorded' : (in_array('start', $sources, true) ? 'start' : 'none');
+            $values[$id] = [
+                'value' => $source === 'none' ? null : (float) $this->sumLinkedGoalValues($linkedByParent[$id]),
+                'source' => $source,
+            ];
+        }
+
+        return $values;
+    }
+
+    /**
      * Sum the linked children's current values for a parent goal, authorized for VIEW against
      * the PARENT goal's project. The cross-project roll-up of linked children is the feature;
      * the gate is on the parent the caller asked about. Linked goals in projects with the Goals
