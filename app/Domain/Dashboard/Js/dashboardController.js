@@ -2,29 +2,167 @@ leantime.dashboardController = (function () {
 
     // Variables (underscore for private variables)
 
-    var chartColors = {};
-
-    if (leantime.theme == "dark") {
-        chartColors = {
-            red: 'rgb(201,48,44)',
-            orange: 'rgb(255, 159, 64)',
-            yellow: 'rgb(255, 205, 86)',
-            green: 'rgb(90,182,90)',
-            blue: 'rgb(54, 162, 235)',
-            purple: 'rgb(153, 102, 255)',
-            grey: 'rgb(56, 56, 56)'
-        };
-    } else {
-        chartColors = {
-            red: 'rgb(201,48,44)',
-            orange: 'rgb(255, 159, 64)',
-            yellow: 'rgb(255, 205, 86)',
-            green: 'rgb(90,182,90)',
-            blue: 'rgb(54, 162, 235)',
+    // One palette for every chart, plugins included. The colours are Leantime's own, read from
+    // the theme, so a status looks the same in a chart as on the board: Done is green, In
+    // progress yellow, New dark blue. Where a colour is too light to see on the card, the theme
+    // has a darker shade of the same hue (--color-shape-green, --color-text-*), at least 3:1
+    // (WCAG 1.4.11). Yellow is the board's fill, 1.9:1 on white: use it for an area between other
+    // colours (Cumulative Flow), not for a line on the card. Green, yellow and dark blue stay
+    // apart with colour blindness too (checked with a simulation, light and dark). Orange is too
+    // close to yellow for one chart. Grey is the empty part of a progress ring, a quiet track.
+    // The values below are the light and dark themes' own: they are used for printing, and when
+    // a theme has no such token.
+    // The colour mode (light or dark) is in the color-scheme meta tag. leantime.theme is the
+    // theme's name ("default", "minimal"), so it never said "dark".
+    var colorScheme = leantime.colorScheme || jQuery('meta[name=color-scheme]').attr('content');
+    var palettes = {
+        light: {
+            red: 'rgb(187, 27, 37)',
+            orange: 'rgb(204, 102, 0)',
+            yellow: 'rgb(253, 171, 61)',
+            green: 'rgb(77, 124, 15)',
+            blue: 'rgb(27, 117, 187)',
+            darkBlue: 'rgb(18, 79, 125)',
             purple: 'rgb(153, 102, 255)',
             grey: 'rgb(201, 203, 207)'
+        },
+        dark: {
+            red: 'rgb(255, 138, 128)',
+            orange: 'rgb(255, 159, 64)',
+            yellow: 'rgb(253, 184, 51)',
+            green: 'rgb(50, 150, 93)',
+            blue: 'rgb(107, 190, 255)',
+            darkBlue: 'rgb(131, 190, 242)',
+            purple: 'rgb(153, 102, 255)',
+            grey: 'rgb(71, 85, 105)'
+        }
+    };
+    var chartColors = colorScheme === 'dark' ? palettes.dark : palettes.light;
+
+    // Any CSS colour as "rgb(r, g, b)", the form the palette, printing and the hours chart use.
+    var colourProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    var toRgb = function (colour) {
+        colourProbe.clearRect(0, 0, 1, 1);
+        colourProbe.fillStyle = colour;
+        colourProbe.fillRect(0, 0, 1, 1);
+        var rgb = colourProbe.getImageData(0, 0, 1, 1).data;
+        return 'rgb(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ')';
+    };
+    var themeTokens = {
+        red: '--color-text-red',
+        yellow: '--yellow',
+        green: '--color-shape-green',
+        blue: '--color-text-blue',
+        darkBlue: '--color-text-dark-blue'
+    };
+    // This file loads before the theme stylesheet, so the tokens are read again once the page
+    // is parsed, before the charts are drawn. The palette object stays the same, so
+    // leantime.dashboardController.chartColors sees the theme's colours.
+    var applyThemeColours = function () {
+        var rootStyles = getComputedStyle(document.documentElement);
+        Object.keys(themeTokens).forEach(function (key) {
+            var value = rootStyles.getPropertyValue(themeTokens[key]).trim();
+            if (value) {
+                chartColors[key] = toRgb(value);
+            }
+        });
+    };
+    applyThemeColours();
+    document.addEventListener('DOMContentLoaded', applyThemeColours);
+
+    // Axis labels, legend text and grid lines follow the theme's text colour, and the gaps
+    // between ring segments follow the card colour, so charts read in dark mode too. Chart.js
+    // defaults to grey text, black grid lines and white ring borders, made for a white page.
+    // The chart library loads with `defer`, so this runs again once it's there; charts are
+    // drawn in jQuery ready callbacks, which run after DOMContentLoaded listeners.
+    var screenCard = '';
+    var applyChartDefaults = function () {
+        if (typeof Chart === 'undefined' || !Chart.defaults) {
+            return;
+        }
+        var styles = getComputedStyle(document.documentElement);
+        var ink = styles.getPropertyValue('--primary-font-color').trim();
+        var card = styles.getPropertyValue('--secondary-background').trim();
+        if (!ink) {
+            return;
+        }
+        var withAlpha = function (alpha) {
+            return toRgb(ink).replace('rgb(', 'rgba(').replace(')', ', ' + alpha + ')');
         };
-    }
+        Chart.defaults.color = withAlpha(0.78);
+        Chart.defaults.borderColor = withAlpha(0.16);
+        if (card) {
+            Chart.defaults.elements.arc.borderColor = card;
+            screenCard = card;
+        }
+    };
+    applyChartDefaults();
+    document.addEventListener('DOMContentLoaded', applyChartDefaults);
+
+    // Paper is white, but a canvas keeps the colours it was drawn with, and the print styles
+    // only reach the page around it. So in dark mode the charts take the light palette and the
+    // light theme's text colour (#333) before printing, and their screen colours after. Chart.js
+    // keeps each chart's axis colours once drawn, so those are set on the chart; an axis colour
+    // a chart chose itself (not the default) stays as it is.
+    var screenInk = {};
+    var printInk = { text: 'rgba(51, 51, 51, 0.78)', grid: 'rgba(51, 51, 51, 0.16)', card: '#fff' };
+    var swapChartColours = function (from, to, fromInk, toInk) {
+        var pairs = Object.keys(from).map(function (key) {
+            return [from[key].slice(4, -1), to[key].slice(4, -1)]; // "r, g, b", also inside rgba()
+        });
+        var swap = function (colour) {
+            if (Array.isArray(colour)) {
+                return colour.map(swap);
+            }
+            if (typeof colour !== 'string') {
+                return colour;
+            }
+            if (colour === fromInk.card) {
+                return toInk.card;
+            }
+            for (var i = 0; i < pairs.length; i++) {
+                if (colour.indexOf(pairs[i][0]) > -1) {
+                    return colour.replace(pairs[i][0], pairs[i][1]);
+                }
+            }
+            return colour;
+        };
+        var swapInk = function (options, key, kind) {
+            if (options && options[key] === fromInk[kind]) {
+                options[key] = toInk[kind];
+            }
+        };
+        Object.values(Chart.instances).forEach(function (chart) {
+            chart.data.datasets.forEach(function (dataset) {
+                dataset.backgroundColor = swap(dataset.backgroundColor);
+                dataset.borderColor = swap(dataset.borderColor);
+            });
+            Object.values(chart.options.scales || {}).forEach(function (scale) {
+                swapInk(scale.ticks, 'color', 'text');
+                swapInk(scale.title, 'color', 'text');
+                swapInk(scale.grid, 'color', 'grid');
+                swapInk(scale.grid, 'borderColor', 'grid');
+            });
+            chart.update('none');
+        });
+    };
+    window.addEventListener('beforeprint', function () {
+        if (colorScheme !== 'dark' || typeof Chart === 'undefined') {
+            return;
+        }
+        screenInk = { text: Chart.defaults.color, grid: Chart.defaults.borderColor, card: screenCard };
+        Chart.defaults.color = printInk.text;
+        Chart.defaults.borderColor = printInk.grid;
+        Chart.defaults.elements.arc.borderColor = printInk.card;
+        swapChartColours(palettes.dark, palettes.light, screenInk, printInk);
+    });
+    window.addEventListener('afterprint', function () {
+        if (colorScheme !== 'dark' || typeof Chart === 'undefined' || !screenInk.text) {
+            return;
+        }
+        applyChartDefaults();
+        swapChartColours(palettes.light, palettes.dark, printInk, screenInk);
+    });
 
     var _burndownConfig = '';
 
@@ -192,6 +330,9 @@ leantime.dashboardController = (function () {
         moment.locale(leantime.i18n.__("language.code"));
 
         var MONTHS = labels;
+        // A 2px line in the card's colour between the stacked areas, so each band has a clear
+        // edge even where two colours look alike (colour blindness, print, a dim screen).
+        var areaGap = getComputedStyle(document.documentElement).getPropertyValue('--secondary-background').trim() || '#fff';
         var config = {
             type: 'line',
             data: {
@@ -201,7 +342,8 @@ leantime.dashboardController = (function () {
                     {
                         label: leantime.i18n.__("label.done_todos"),
                         backgroundColor: leantime.dashboardController.chartColors.green,
-                        borderColor: leantime.dashboardController.chartColors.green,
+                        borderColor: areaGap,
+                        borderWidth: 2,
                         data: actualData.done.data,
                         fill: true,
                         lineTension: 0,
@@ -210,7 +352,8 @@ leantime.dashboardController = (function () {
                     {
                         label: leantime.i18n.__("label.progress_todos"),
                         backgroundColor: leantime.dashboardController.chartColors.yellow,
-                        borderColor: leantime.dashboardController.chartColors.yellow,
+                        borderColor: areaGap,
+                        borderWidth: 2,
                         data: actualData.progress.data,
                         fill: true,
                         lineTension: 0,
@@ -219,8 +362,9 @@ leantime.dashboardController = (function () {
                 },
                     {
                         label: leantime.i18n.__("label.new_todos"),
-                        backgroundColor: leantime.dashboardController.chartColors.red,
-                        borderColor: leantime.dashboardController.chartColors.red,
+                        backgroundColor: leantime.dashboardController.chartColors.darkBlue,
+                        borderColor: areaGap,
+                        borderWidth: 2,
                         data: actualData.open.data,
                         fill: true,
                         lineTension: 0,
