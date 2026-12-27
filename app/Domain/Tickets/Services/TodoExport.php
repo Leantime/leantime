@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Leantime\Domain\Tickets\Services;
 
 use Carbon\CarbonImmutable;
+use League\Csv\Bom;
+use League\Csv\Writer;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Support\Format;
 use Leantime\Domain\Comments\Permissions\CommentsPermissions;
-use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Sprints\Models\Sprints as SprintModel;
 use Leantime\Domain\Sprints\Services\Sprints;
@@ -19,16 +20,15 @@ use Leantime\Domain\Tickets\Support\DueDate;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 
 /**
- * The to-dos of one project, or of every project the person can open, as a CSV file, and the
- * comments on them as a second one.
+ * The to-dos of every project the person can open as a CSV file, and the comments on them as a
+ * second one.
  *
  * The files are a format other programs read: the headings are the same in every language, an
  * empty value is an empty cell, numbers are plain numbers, and dates are ISO 8601. Text that a
  * spreadsheet would run as a formula starts with a single quote ({@see Format::spreadsheetSafe()}).
  *
- * Only projects whose to-dos the person may view are read, and comments also need comments.view
- * there. Someone's email is filled in when the person can read it in Leantime already: with
- * users.view for everyone, else for people who have access to that project.
+ * The files hold people's email addresses, so users.view is needed. Only projects whose to-dos the
+ * person may view are read, and comments also need comments.view there.
  */
 class TodoExport extends BaseService
 {
@@ -52,22 +52,21 @@ class TodoExport extends BaseService
     ) {}
 
     /**
-     * Every to-do, subtask and milestone, archived ones too.
+     * Every to-do, subtask and milestone, archived ones and those of closed projects too.
      *
-     * @param  int|null  $projectId  The project; null for every project the person can open, closed ones too.
-     * @return resource The CSV file, at its start. The caller closes it.
+     * @return resource The CSV file, at its start. It is removed when it is closed.
      *
-     * @throws AuthorizationException When the person may not view the project's to-dos.
+     * @throws AuthorizationException Without users.view.
      */
-    public function todos(?int $projectId)
+    public function todos()
     {
         $file = self::newFile(self::TODO_HEADINGS);
 
-        foreach ($this->projectIds($projectId, [TicketsPermissions::VIEW]) as $id) {
+        foreach ($this->projectIds([TicketsPermissions::VIEW]) as $id) {
             $statuses = $this->tickets->getStatusLabels($id);
             // Only sprints this project can use: a stored sprint id may belong to another one.
             $sprints = array_column($this->sprints->getAllSprints($id), null, 'id');
-            $this->writeRows($file, $id, $this->export->getTodos(...), fn (array $row, callable $email): array => self::todo($row, $statuses, $sprints, $email));
+            self::writeProject($file, $id, $this->export->getTodos(...), fn (array $row): array => self::todo($row, $statuses, $sprints));
         }
 
         rewind($file);
@@ -78,17 +77,16 @@ class TodoExport extends BaseService
     /**
      * Every comment and reply on the to-dos, subtasks and milestones.
      *
-     * @param  int|null  $projectId  The project; null for every project the person can open, closed ones too.
-     * @return resource The CSV file, at its start. The caller closes it.
+     * @return resource The CSV file, at its start. It is removed when it is closed.
      *
-     * @throws AuthorizationException When the person may not view the project's to-dos or comments.
+     * @throws AuthorizationException Without users.view.
      */
-    public function comments(?int $projectId)
+    public function comments()
     {
         $file = self::newFile(self::COMMENT_HEADINGS);
 
-        foreach ($this->projectIds($projectId, [TicketsPermissions::VIEW, CommentsPermissions::VIEW]) as $id) {
-            $this->writeRows($file, $id, $this->export->getComments(...), self::comment(...));
+        foreach ($this->projectIds([TicketsPermissions::VIEW, CommentsPermissions::VIEW]) as $id) {
+            self::writeProject($file, $id, $this->export->getComments(...), self::comment(...));
         }
 
         rewind($file);
@@ -97,22 +95,16 @@ class TodoExport extends BaseService
     }
 
     /**
-     * The projects to read: the given one, or all the person can open and holds the permissions in.
+     * The projects the person can open and holds the permissions in, closed ones too.
      *
      * @param  array<int, string>  $permissions  What the person needs in each project.
      * @return array<int, int>
      *
-     * @throws AuthorizationException When one is missing in the given project.
+     * @throws AuthorizationException Without users.view.
      */
-    private function projectIds(?int $projectId, array $permissions): array
+    private function projectIds(array $permissions): array
     {
-        if ($projectId !== null) {
-            foreach ($permissions as $permission) {
-                $this->authorize($permission, $projectId);
-            }
-
-            return [$projectId];
-        }
+        $this->authorize(UsersPermissions::VIEW, forceGlobal: true);
 
         $projectIds = $this->projects->getAccessibleProjectIds(projectStatus: 'all');
         foreach ($permissions as $permission) {
@@ -127,46 +119,18 @@ class TodoExport extends BaseService
      *
      * @param  resource  $file
      * @param  callable(int, int, int): array<int, array<string, mixed>>  $read  Project id, last id read, batch size => rows with an id.
-     * @param  callable(array<string, mixed>, callable(mixed, mixed): string): array<int, string>  $cells  A row => its cells; the second argument gives a person's email, or nothing.
+     * @param  callable(array<string, mixed>): array<int, string>  $cells  A row => its cells.
      */
-    private function writeRows($file, int $projectId, callable $read, callable $cells): void
+    private static function writeProject($file, int $projectId, callable $read, callable $cells): void
     {
-        $visibleTo = null;
-        $email = function (mixed $userId, mixed $address) use ($projectId, &$visibleTo): string {
-            $visibleTo ??= $this->peopleWithVisibleEmail($projectId);
-
-            return $visibleTo === true || isset($visibleTo[(int) $userId]) ? (string) $address : '';
-        };
-
         $lastId = 0;
         do {
-            $rows = $read($projectId, $lastId, self::BATCH);
-            foreach ($rows as $row) {
-                $lastId = (int) $row['id'];
-                // Exact, as Comments::getComments(): MySQL matches other spellings of the module too.
-                if (($row['module'] ?? 'ticket') === 'ticket') {
-                    self::writeLine($file, $cells($row, $email));
-                }
-            }
-        } while (count($rows) === self::BATCH);
-    }
-
-    /**
-     * Whose email the person can read in Leantime: everyone's with users.view, else that of the
-     * people with access to the project, as {@see ProjectService::getUsersWithAccessToProject()}
-     * gives them with projects.view.
-     *
-     * @return true|array<int, true> True for everyone, else by user id.
-     */
-    private function peopleWithVisibleEmail(int $projectId): true|array
-    {
-        if ($this->can(UsersPermissions::VIEW, forceGlobal: true)) {
-            return true;
-        }
-
-        return $this->can(ProjectsPermissions::VIEW, $projectId)
-            ? array_fill_keys(array_map(intval(...), array_column($this->projects->getUsersWithAccessToProject($projectId), 'id')), true)
-            : [];
+            $batch = $read($projectId, $lastId, self::BATCH);
+            $lastId = (int) (end($batch)['id'] ?? 0);
+            // Exact, as Comments::getComments(): MySQL matches other spellings of the module too.
+            $rows = array_filter($batch, fn (array $row): bool => ($row['module'] ?? 'ticket') === 'ticket');
+            self::write($file, array_map($cells, $rows));
+        } while (count($batch) === self::BATCH);
     }
 
     /**
@@ -175,10 +139,9 @@ class TodoExport extends BaseService
      * @param  array<string, mixed>  $row
      * @param  array<int|string, array<string, mixed>>  $statuses  The project's statuses by id.
      * @param  array<int, SprintModel>  $sprints  The project's sprints by id.
-     * @param  callable(mixed, mixed): string  $email
      * @return array<int, string> Cells in the order of TODO_HEADINGS.
      */
-    private static function todo(array $row, array $statuses, array $sprints, callable $email): array
+    private static function todo(array $row, array $statuses, array $sprints): array
     {
         $isMilestone = $row['type'] === 'milestone';
         $status = $statuses[$row['status'] ?? ''] ?? [];
@@ -198,7 +161,7 @@ class TodoExport extends BaseService
             self::text(__($status['name'] ?? '')),
             self::text($status['statusType'] ?? ''),
             self::text(trim($row['assigneeFirstname'].' '.$row['assigneeLastname'])),
-            self::text($email($row['assigneeId'], $row['assigneeEmail'])),
+            self::text($row['assigneeEmail']),
             (float) $row['storypoints'] > 0 ? self::number($row['storypoints']) : '',
             self::id($row['priority']),
             // A milestone keeps its colour in its tags.
@@ -221,17 +184,16 @@ class TodoExport extends BaseService
      * One comment or reply as cells.
      *
      * @param  array<string, mixed>  $row
-     * @param  callable(mixed, mixed): string  $email
      * @return array<int, string> Cells in the order of COMMENT_HEADINGS.
      */
-    private static function comment(array $row, callable $email): array
+    private static function comment(array $row): array
     {
         return [
             (string) $row['moduleId'],
             (string) $row['id'],
             self::id($row['commentParent']),
             self::text(trim($row['authorFirstname'].' '.$row['authorLastname'])),
-            self::text($email($row['authorId'], $row['authorEmail'])),
+            self::text($row['authorEmail']),
             self::moment($row['date'])?->toIso8601String() ?? '',
             self::text($row['text']),
         ];
@@ -276,37 +238,36 @@ class TodoExport extends BaseService
     }
 
     /**
-     * A new file with its headings, on disk past 2 MB. Written whole before anything is sent.
+     * A new temporary file with its headings.
      *
      * @param  array<int, string>  $headings
      * @return resource
      */
     private static function newFile(array $headings)
     {
-        $file = fopen('php://temp', 'w+b');
+        $file = tmpfile();
         if ($file === false) {
             throw new \RuntimeException('Could not create the export file.');
         }
 
         // The byte order mark tells Excel the file is UTF-8.
-        self::writeLine($file, $headings, "\xEF\xBB\xBF");
+        self::write($file, [$headings], Bom::Utf8->value);
 
         return $file;
     }
 
     /**
-     * Adds one row; a full disk that takes only part of it is an error. Backslashes stay as they are.
+     * Adds rows; a full disk that takes only part of them is an error. Backslashes stay as they are.
      *
      * @param  resource  $file
-     * @param  array<int, string>  $cells
-     * @param  string  $before  Written in front of the row.
+     * @param  array<int, array<int, string>>  $rows
+     * @param  string  $before  Written in front of the rows.
      */
-    private static function writeLine($file, array $cells, string $before = ''): void
+    private static function write($file, array $rows, string $before = ''): void
     {
-        $line = fopen('php://memory', 'w+b');
-        fputcsv($line, $cells, escape: '');
-        $text = $before.stream_get_contents($line, offset: 0);
-        fclose($line);
+        $csv = Writer::createFromString()->setEscape('');
+        $csv->insertAll($rows);
+        $text = $before.$csv->toString();
 
         if (fwrite($file, $text) !== strlen($text)) {
             throw new \RuntimeException('Could not write the export file.');

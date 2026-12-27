@@ -57,8 +57,7 @@ class TodoExport
                 'todo.status', 'todo.storypoints', 'todo.priority', 'todo.tags', 'todo.editFrom', 'todo.editTo',
                 'todo.dateToFinish', 'todo.sprint', 'todo.planHours', 'todo.hourRemaining', 'todo.date',
                 'project.name as projectName', 'milestone.headline as milestoneHeadline',
-                'assignee.id as assigneeId', 'assignee.firstname as assigneeFirstname',
-                'assignee.lastname as assigneeLastname', 'assignee.username as assigneeEmail',
+                'assignee.firstname as assigneeFirstname', 'assignee.lastname as assigneeLastname', 'assignee.username as assigneeEmail',
             ]);
 
         $hours = $this->connection->table('zp_timesheets')
@@ -91,8 +90,7 @@ class TodoExport
             ->limit($limit)
             ->get([
                 'comment.id', 'comment.module', 'comment.moduleId', 'comment.commentParent', 'comment.date', 'comment.text',
-                'author.id as authorId', 'author.firstname as authorFirstname',
-                'author.lastname as authorLastname', 'author.username as authorEmail',
+                'author.firstname as authorFirstname', 'author.lastname as authorLastname', 'author.username as authorEmail',
             ])
             ->map(fn (object $row): array => (array) $row)
             ->all();
