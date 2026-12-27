@@ -15,6 +15,8 @@ use Leantime\Domain\Comments\Permissions\CommentsPermissions;
 use Leantime\Domain\CsvImport\Services\FileReader;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
+use Leantime\Domain\Sprints\Models\Sprints as SprintModel;
+use Leantime\Domain\Sprints\Services\Sprints as SprintService;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
 use Leantime\Domain\Tickets\Repositories\TodoExport as TodoExportRepository;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
@@ -53,7 +55,6 @@ final class TodoExportTest extends TestCase
         $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
         $this->createTable('zp_projects', ['name']);
         $this->createTable('zp_user', ['firstname', 'lastname', 'username']);
-        $this->createTable('zp_sprints', ['projectId', 'name', 'startDate', 'endDate']);
         $this->createTable('zp_timesheets', ['ticketId', 'hours', 'workDate']);
         $this->createTable('zp_comment', ['module', 'moduleId', 'userId', 'commentParent', 'date', 'text']);
         $this->createTable('zp_tickets', ['projectId', 'headline', 'description', 'date', 'dateToFinish', 'priority', 'status', 'editFrom', 'editTo', 'editorId', 'planHours', 'hourRemaining', 'type', 'storypoints', 'sprint', 'tags', 'milestoneid', 'dependingTicketId']);
@@ -63,7 +64,6 @@ final class TodoExportTest extends TestCase
             ['id' => 1, 'firstname' => 'Ada', 'lastname' => 'Byron', 'username' => 'ada@example.test'],
             ['id' => 2, 'firstname' => 'Former', 'lastname' => 'Member', 'username' => 'former@example.test'],
         ]);
-        $this->connection->table('zp_sprints')->insert(['id' => 6, 'projectId' => 3, 'name' => 'Sprint 1', 'startDate' => '2027-01-04 05:00:00', 'endDate' => '2027-01-18 04:59:59']);
 
         $this->todo(10, ['type' => 'milestone', 'headline' => 'Launch prep', 'tags' => '#1b75bb', 'status' => 4]);
         $this->todo(11, [
@@ -145,11 +145,31 @@ final class TodoExportTest extends TestCase
     {
         $this->todo(14, ['dateToFinish' => '2027-01-08 20:30:00']);
         $this->todo(15, ['dateToFinish' => '2027-01-08 05:00:00']);
+        $this->todo(16, ['dateToFinish' => '2027-01-09 04:59:00']);
 
         $rows = $this->todos(3);
 
         $this->assertSame('2027-01-08T15:30:00-05:00', $rows[14]['Due date']);
         $this->assertSame('2027-01-08', $rows[15]['Due date'], 'local midnight is a day');
+        $this->assertSame('2027-01-08T23:59:00-05:00', $rows[16]['Due date'], 'only 23:59:59 is a day');
+    }
+
+    public function test_a_sprint_the_project_cannot_use_is_left_out(): void
+    {
+        $this->todo(21, ['projectId' => 4, 'sprint' => 6]);
+
+        $row = $this->todos(4)[21];
+
+        $this->assertSame(['', '', ''], [$row['Sprint'], $row['Sprint start'], $row['Sprint end']]);
+    }
+
+    public function test_a_row_that_cannot_be_written_is_an_error(): void
+    {
+        $write = new \ReflectionMethod(TodoExport::class, 'writeLine');
+        $file = fopen('php://memory', 'rb');
+
+        $this->expectException(\RuntimeException::class);
+        @$write->invoke(null, $file, ['ID']);
     }
 
     public function test_text_that_a_spreadsheet_would_run_is_protected(): void
@@ -310,7 +330,15 @@ final class TodoExportTest extends TestCase
         $can = fn (string $permission, ?int $projectId = null): bool => ($this->granted[$permission] ?? []) === true
             || in_array($projectId, $this->granted[$permission] ?? [], true);
 
-        $service = new TodoExport(new TodoExportRepository($db, new DatabaseHelper($this->connection)), $tickets, $projects);
+        $sprint = new SprintModel;
+        $sprint->id = 6;
+        $sprint->name = 'Sprint 1';
+        $sprint->startDate = '2027-01-04 05:00:00';
+        $sprint->endDate = '2027-01-18 04:59:59';
+        $sprints = $this->createMock(SprintService::class);
+        $sprints->method('getAllSprints')->willReturnCallback(fn ($projectId) => (int) $projectId === 3 ? [$sprint] : []);
+
+        $service = new TodoExport(new TodoExportRepository($db, new DatabaseHelper($this->connection)), $tickets, $projects, $sprints);
         $service->setPermissionService($this->make(PermissionService::class, [
             'currentUserCan' => $can,
             'authorize' => function (string $permission, ?int $projectId = null) use ($can): void {

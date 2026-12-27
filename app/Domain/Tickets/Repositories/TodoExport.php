@@ -33,13 +33,12 @@ class TodoExport
      * @param  int  $projectId  The project.
      * @param  int  $afterId  The last id of the batch before; 0 for the first batch.
      * @param  int  $limit  Rows per batch.
-     * @return array<int, array<string, mixed>> Rows as stored (dates in UTC), with the names of the project, milestone, sprint and assignee and the logged hours.
+     * @return array<int, array<string, mixed>> Rows as stored (dates in UTC), with the names of the project, milestone and assignee and the logged hours.
      */
     public function getTodos(int $projectId, int $afterId, int $limit): array
     {
         $rows = $this->connection->table('zp_tickets as todo')
             ->leftJoin('zp_projects as project', 'todo.projectId', '=', 'project.id')
-            ->leftJoin('zp_sprints as sprint', 'todo.sprint', '=', 'sprint.id')
             ->leftJoin('zp_tickets as milestone', function (JoinClause $join): void {
                 $join->on('todo.milestoneid', '=', 'milestone.id')
                     ->on('todo.projectId', '=', 'milestone.projectId')
@@ -56,9 +55,8 @@ class TodoExport
             ->get([
                 'todo.id', 'todo.type', 'todo.dependingTicketId', 'todo.milestoneid', 'todo.headline', 'todo.description',
                 'todo.status', 'todo.storypoints', 'todo.priority', 'todo.tags', 'todo.editFrom', 'todo.editTo',
-                'todo.dateToFinish', 'todo.planHours', 'todo.hourRemaining', 'todo.date',
+                'todo.dateToFinish', 'todo.sprint', 'todo.planHours', 'todo.hourRemaining', 'todo.date',
                 'project.name as projectName', 'milestone.headline as milestoneHeadline',
-                'sprint.name as sprintName', 'sprint.startDate as sprintStart', 'sprint.endDate as sprintEnd',
                 'assignee.id as assigneeId', 'assignee.firstname as assigneeFirstname',
                 'assignee.lastname as assigneeLastname', 'assignee.username as assigneeEmail',
             ]);

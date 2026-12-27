@@ -11,6 +11,8 @@ use Leantime\Core\Support\Format;
 use Leantime\Domain\Comments\Permissions\CommentsPermissions;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
+use Leantime\Domain\Sprints\Models\Sprints as SprintModel;
+use Leantime\Domain\Sprints\Services\Sprints;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
 use Leantime\Domain\Tickets\Repositories\TodoExport as TodoExportRepository;
 use Leantime\Domain\Tickets\Support\DueDate;
@@ -41,15 +43,12 @@ class TodoExport extends BaseService
     /** Rows read from the database at once. */
     private const BATCH = 500;
 
-    /**
-     * @param  TodoExportRepository  $export  Reads the rows.
-     * @param  Tickets  $tickets  The projects' statuses.
-     * @param  ProjectService  $projects  The person's projects and who has access to them.
-     */
+    /** Statuses, projects and sprints come from the services that own them, with their access rules. */
     public function __construct(
         private readonly TodoExportRepository $export,
         private readonly Tickets $tickets,
         private readonly ProjectService $projects,
+        private readonly Sprints $sprints,
     ) {}
 
     /**
@@ -66,7 +65,9 @@ class TodoExport extends BaseService
 
         foreach ($this->projectIds($projectId, [TicketsPermissions::VIEW]) as $id) {
             $statuses = $this->tickets->getStatusLabels($id);
-            $this->writeRows($file, $id, $this->export->getTodos(...), fn (array $row, callable $email): array => self::todo($row, $statuses, $email));
+            // Only sprints this project can use: a stored sprint id may belong to another one.
+            $sprints = array_column($this->sprints->getAllSprints($id), null, 'id');
+            $this->writeRows($file, $id, $this->export->getTodos(...), fn (array $row, callable $email): array => self::todo($row, $statuses, $sprints, $email));
         }
 
         rewind($file);
@@ -170,13 +171,15 @@ class TodoExport extends BaseService
      *
      * @param  array<string, mixed>  $row
      * @param  array<int|string, array<string, mixed>>  $statuses  The project's statuses by id.
+     * @param  array<int, SprintModel>  $sprints  The project's sprints by id.
      * @param  callable(mixed, mixed): string  $email
      * @return array<int, string> Cells in the order of TODO_HEADINGS.
      */
-    private static function todo(array $row, array $statuses, callable $email): array
+    private static function todo(array $row, array $statuses, array $sprints, callable $email): array
     {
         $isMilestone = $row['type'] === 'milestone';
         $status = $statuses[$row['status'] ?? ''] ?? [];
+        $sprint = $sprints[(int) $row['sprint']] ?? null;
 
         return [
             (string) $row['id'],
@@ -197,9 +200,9 @@ class TodoExport extends BaseService
             self::id($row['priority']),
             // A milestone keeps its colour in its tags.
             $isMilestone ? '' : self::text($row['tags']),
-            self::text($row['sprintName']),
-            self::moment($row['sprintStart'])?->format('Y-m-d') ?? '',
-            self::moment($row['sprintEnd'])?->format('Y-m-d') ?? '',
+            self::text($sprint?->name),
+            self::moment($sprint?->startDate)?->format('Y-m-d') ?? '',
+            self::moment($sprint?->endDate)?->format('Y-m-d') ?? '',
             self::moment($row['editFrom'])?->toIso8601String() ?? '',
             self::moment($row['editTo'])?->toIso8601String() ?? '',
             self::dueDate($row['dateToFinish']),
@@ -264,7 +267,7 @@ class TodoExport extends BaseService
 
         return match (true) {
             $due === null => '',
-            in_array($due->format('H:i'), ['00:00', '23:59'], true) => $due->format('Y-m-d'),
+            in_array($due->format('H:i:s'), ['00:00:00', '23:59:59'], true) => $due->format('Y-m-d'),
             default => $due->toIso8601String(),
         };
     }
@@ -284,21 +287,27 @@ class TodoExport extends BaseService
         }
 
         // The byte order mark tells Excel the file is UTF-8.
-        fwrite($file, "\xEF\xBB\xBF");
-        self::writeLine($file, $headings);
+        self::writeLine($file, $headings, "\xEF\xBB\xBF");
 
         return $file;
     }
 
     /**
-     * Adds one row. The empty escape character writes backslashes as they are, as the importer reads them.
+     * Adds one row, complete or with an error: a full disk can take part of it without an error. The
+     * empty escape character writes backslashes as they are, as the importer reads them.
      *
      * @param  resource  $file
      * @param  array<int, string>  $cells
+     * @param  string  $before  Written in front of the row.
      */
-    private static function writeLine($file, array $cells): void
+    private static function writeLine($file, array $cells, string $before = ''): void
     {
-        if (fputcsv($file, $cells, escape: '') === false) {
+        $line = fopen('php://memory', 'w+b');
+        fputcsv($line, $cells, escape: '');
+        $text = $before.stream_get_contents($line, offset: 0);
+        fclose($line);
+
+        if (fwrite($file, $text) !== strlen($text)) {
             throw new \RuntimeException('Could not write the export file.');
         }
     }
