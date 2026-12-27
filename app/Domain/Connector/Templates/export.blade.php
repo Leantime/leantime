@@ -8,9 +8,7 @@
 
 <div class="maincontent">
     <x-global::layout.content-box>
-
         {!! $tpl->displayNotification() !!}
-
         <x-global::elements.section-header as="h5">{{ __('headlines.export_choose') }}</x-global::elements.section-header>
         <p>{{ __('text.export_intro') }}</p>
 
@@ -24,7 +22,6 @@
             </div>
             <x-global::forms.button inputType="submit" contentRole="primary">{{ __('links.export') }}</x-global::forms.button>
         </form>
-
     </x-global::layout.content-box>
 </div>
 

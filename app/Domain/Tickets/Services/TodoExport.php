@@ -8,7 +8,6 @@ use Carbon\CarbonImmutable;
 use League\Csv\Bom;
 use League\Csv\Writer;
 use Leantime\Core\Domains\BaseService;
-use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Support\Format;
 use Leantime\Domain\Comments\Permissions\CommentsPermissions;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
@@ -20,15 +19,12 @@ use Leantime\Domain\Tickets\Support\DueDate;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 
 /**
- * The to-dos of every project the person can open as a CSV file, and the comments on them as a
- * second one.
+ * The to-dos of every project the person can open as a CSV file, and the comments on them as a second.
  *
  * The files are a format other programs read: the headings are the same in every language, an
  * empty value is an empty cell, numbers are plain numbers, and dates are ISO 8601. Text that a
  * spreadsheet would run as a formula starts with a single quote ({@see Format::spreadsheetSafe()}).
- *
- * The files hold people's email addresses, so users.view is needed. Only projects whose to-dos the
- * person may view are read, and comments also need comments.view there.
+ * They hold people's email addresses, so users.view is needed.
  */
 class TodoExport extends BaseService
 {
@@ -55,82 +51,66 @@ class TodoExport extends BaseService
      * Every to-do, subtask and milestone, archived ones and those of closed projects too.
      *
      * @return resource The CSV file, at its start. It is removed when it is closed.
-     *
-     * @throws AuthorizationException Without users.view.
      */
     public function todos()
     {
-        $file = self::newFile(self::TODO_HEADINGS);
-
-        foreach ($this->projectIds([TicketsPermissions::VIEW]) as $id) {
-            $statuses = $this->tickets->getStatusLabels($id);
+        return $this->file(self::TODO_HEADINGS, [TicketsPermissions::VIEW], $this->export->getTodos(...), function (int $projectId): callable {
+            $statuses = $this->tickets->getStatusLabels($projectId);
             // Only sprints this project can use: a stored sprint id may belong to another one.
-            $sprints = array_column($this->sprints->getAllSprints($id), null, 'id');
-            self::writeProject($file, $id, $this->export->getTodos(...), fn (array $row): array => self::todo($row, $statuses, $sprints));
-        }
+            $sprints = array_column($this->sprints->getAllSprints($projectId), null, 'id');
 
-        rewind($file);
-
-        return $file;
+            return fn (array $row): array => self::todo($row, $statuses, $sprints);
+        });
     }
 
     /**
      * Every comment and reply on the to-dos, subtasks and milestones.
      *
      * @return resource The CSV file, at its start. It is removed when it is closed.
-     *
-     * @throws AuthorizationException Without users.view.
      */
     public function comments()
     {
-        $file = self::newFile(self::COMMENT_HEADINGS);
+        return $this->file(self::COMMENT_HEADINGS, [TicketsPermissions::VIEW, CommentsPermissions::VIEW], $this->export->getComments(...), fn (): callable => self::comment(...));
+    }
 
-        foreach ($this->projectIds([TicketsPermissions::VIEW, CommentsPermissions::VIEW]) as $id) {
-            self::writeProject($file, $id, $this->export->getComments(...), self::comment(...));
+    /**
+     * Writes a file: its headings, then each project's rows, batch by batch.
+     *
+     * @param  array<int, string>  $headings
+     * @param  array<int, string>  $permissions  What the person needs in a project to get its rows.
+     * @param  callable(int, int, int): array<int, array<string, mixed>>  $read  Project id, last id read, batch size => rows with an id.
+     * @param  callable(int): callable(array<string, mixed>): array<int, string>  $cellsOf  Project id => what turns a row into cells.
+     * @return resource
+     */
+    private function file(array $headings, array $permissions, callable $read, callable $cellsOf)
+    {
+        $this->authorize(UsersPermissions::VIEW, forceGlobal: true);
+
+        $file = tmpfile() ?: throw new \RuntimeException('Could not create the export file.');
+        // The byte order mark tells Excel the file is UTF-8.
+        self::write($file, [$headings], Bom::Utf8->value);
+
+        foreach ($this->projects->getAccessibleProjectIds(projectStatus: 'all') as $projectId) {
+            foreach ($permissions as $permission) {
+                if (! $this->can($permission, $projectId)) {
+                    continue 2;
+                }
+            }
+
+            $cells = $cellsOf($projectId);
+            $lastId = 0;
+            do {
+                $batch = $read($projectId, $lastId, self::BATCH);
+                $lastId = (int) (end($batch)['id'] ?? 0);
+                // Exact, as Comments::getComments(): MySQL matches other spellings of the module too.
+                $rows = array_filter($batch, fn (array $row): bool => ($row['module'] ?? 'ticket') === 'ticket');
+                self::write($file, array_map($cells, $rows));
+            } while (count($batch) === self::BATCH);
         }
 
         rewind($file);
 
         return $file;
-    }
-
-    /**
-     * The projects the person can open and holds the permissions in, closed ones too.
-     *
-     * @param  array<int, string>  $permissions  What the person needs in each project.
-     * @return array<int, int>
-     *
-     * @throws AuthorizationException Without users.view.
-     */
-    private function projectIds(array $permissions): array
-    {
-        $this->authorize(UsersPermissions::VIEW, forceGlobal: true);
-
-        $projectIds = $this->projects->getAccessibleProjectIds(projectStatus: 'all');
-        foreach ($permissions as $permission) {
-            $projectIds = array_filter($projectIds, fn (int $id): bool => $this->can($permission, $id));
-        }
-
-        return array_values($projectIds);
-    }
-
-    /**
-     * Writes one project's rows, batch by batch.
-     *
-     * @param  resource  $file
-     * @param  callable(int, int, int): array<int, array<string, mixed>>  $read  Project id, last id read, batch size => rows with an id.
-     * @param  callable(array<string, mixed>): array<int, string>  $cells  A row => its cells.
-     */
-    private static function writeProject($file, int $projectId, callable $read, callable $cells): void
-    {
-        $lastId = 0;
-        do {
-            $batch = $read($projectId, $lastId, self::BATCH);
-            $lastId = (int) (end($batch)['id'] ?? 0);
-            // Exact, as Comments::getComments(): MySQL matches other spellings of the module too.
-            $rows = array_filter($batch, fn (array $row): bool => ($row['module'] ?? 'ticket') === 'ticket');
-            self::write($file, array_map($cells, $rows));
-        } while (count($batch) === self::BATCH);
     }
 
     /**
@@ -235,25 +215,6 @@ class TodoExport extends BaseService
             in_array($due->utc()->format('i:s'), ['59:59', '29:59', '14:59'], true) => $due->format('Y-m-d'),
             default => $due->toIso8601String(),
         };
-    }
-
-    /**
-     * A new temporary file with its headings.
-     *
-     * @param  array<int, string>  $headings
-     * @return resource
-     */
-    private static function newFile(array $headings)
-    {
-        $file = tmpfile();
-        if ($file === false) {
-            throw new \RuntimeException('Could not create the export file.');
-        }
-
-        // The byte order mark tells Excel the file is UTF-8.
-        self::write($file, [$headings], Bom::Utf8->value);
-
-        return $file;
     }
 
     /**

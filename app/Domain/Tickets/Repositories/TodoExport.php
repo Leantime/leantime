@@ -10,18 +10,13 @@ use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Db\Db as DbCore;
 
 /**
- * Reads whole projects for the to-do and comment export, one batch at a time.
- *
- * Access-agnostic: callers must authorize the project first.
+ * Reads whole projects for the export, one batch at a time. Callers must authorize the project first.
  */
 class TodoExport
 {
     private ConnectionInterface $connection;
 
-    /**
-     * @param  DbCore  $db  The database.
-     * @param  DatabaseHelper  $dbHelper  SQL that differs between databases.
-     */
+    /** @param  DatabaseHelper  $dbHelper  SQL that differs between databases. */
     public function __construct(DbCore $db, private readonly DatabaseHelper $dbHelper)
     {
         $this->connection = $db->getConnection();

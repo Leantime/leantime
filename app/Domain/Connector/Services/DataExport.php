@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace Leantime\Domain\Connector\Services;
 
 use Leantime\Core\Domains\BaseService;
-use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Tickets\Services\TodoExport;
 
 /**
  * The download of the "Export data" page: one CSV file, or a ZIP when several things are ticked.
- *
- * Every file is complete before it is handed over; anything that goes wrong is an exception.
+ * It is complete before it is handed over; anything that goes wrong is an exception.
  */
 class DataExport extends BaseService
 {
@@ -23,12 +21,10 @@ class DataExport extends BaseService
     public function __construct(private readonly TodoExport $todoExport) {}
 
     /**
-     * Makes the file to download.
+     * Makes the file to download. Needs connector.manage and users.view.
      *
      * @param  array<int, string>  $contents  Keys of CONTENTS, at least one.
      * @return array{name: string, type: string, file: resource} The file, at its start. It is removed when it is closed.
-     *
-     * @throws AuthorizationException Without connector.manage or users.view.
      */
     public function create(array $contents): array
     {
@@ -37,10 +33,7 @@ class DataExport extends BaseService
         $date = dtHelper()->userNow()->format('Y-m-d');
         $files = [];
         foreach ($contents as $content) {
-            $files['leantime-'.self::CONTENTS[$content].'-'.$date.'.csv'] = match ($content) {
-                'todos' => $this->todoExport->todos(),
-                'comments' => $this->todoExport->comments(),
-            };
+            $files['leantime-'.self::CONTENTS[$content].'-'.$date.'.csv'] = $content === 'comments' ? $this->todoExport->comments() : $this->todoExport->todos();
         }
 
         return count($files) === 1
@@ -64,16 +57,11 @@ class DataExport extends BaseService
                 $complete = $complete && $zip->addFile(stream_get_meta_data($file)['uri'], $name);
             }
 
-            // The files are read and written here, so this is where a full disk shows.
-            $file = $complete && $zip->close() ? fopen($path, 'rb') : false;
-            if ($file === false) {
-                throw new \RuntimeException('Could not write the export file.');
-            }
-
-            return $file;
+            // close() reads and writes the files, so this is where a full disk shows.
+            return $complete && $zip->close() ? fopen($path, 'rb') : throw new \RuntimeException('Could not write the export file.');
         } finally {
-            // A ZIP that wasn't closed is still written when it goes, so that comes first. An open file
-            // stays readable, and nothing is left behind if the download stops halfway.
+            // A ZIP that wasn't closed is still written when it goes, so that comes first. The open
+            // file stays readable, and nothing is left behind if the download stops halfway.
             unset($zip);
             if (is_file($path)) {
                 unlink($path);

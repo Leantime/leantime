@@ -25,22 +25,14 @@ class Export extends Controller
         $this->export = $export;
     }
 
-    /**
-     * The page, with the to-dos ticked.
-     *
-     * @param  array<string, mixed>  $params  Request parameters.
-     */
+    /** The page, with the to-dos ticked. */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
-    public function get(array $params): Response
+    public function get(): Response
     {
         return $this->page(['todos']);
     }
 
-    /**
-     * Downloads what is ticked.
-     *
-     * @param  array<string, mixed>  $params  The form: contents[], keys of DataExport::CONTENTS.
-     */
+    /** @param  array<string, mixed>  $params  The form: contents[], keys of DataExport::CONTENTS to download. */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function post(array $params): Response
     {
