@@ -368,7 +368,8 @@ class Auth implements Authenticatable
      *
      * When the session does not already belong to this user (a fresh login) the session id is
      * regenerated first, so an id planted before authentication can never be carried into the
-     * authenticated session. The session is also pinned to the user's current password hash
+     * authenticated session. The same happens when a session that was still waiting for the
+     * two-factor code is completed by single sign-on. The session is also pinned to the user's current password hash
      * (see {@see PasswordFingerprint}) so a later password change logs it out.
      *
      * @param  mixed  $user  the zp_user row
@@ -388,13 +389,15 @@ class Auth implements Authenticatable
             return false;
         }
 
-        if ((int) session('userdata.id') !== (int) $user['id']) {
+        $isNewLogin = (int) session('userdata.id') !== (int) $user['id'];
+        $completesSecondFactor = $secondFactorSatisfied && ! session('userdata.twoFAVerified');
+        if ($isNewLogin || $completesSecondFactor) {
             session()->regenerate(true);
         }
 
         // Web-login session. Unless the caller says the second factor is satisfied, twoFAVerified is
-        // false and the AuthCheck gate asks for the code. Built via the shared factory (role NAME string + consistent fields), with
-        // the web-only globalUserId added on top.
+        // false and the AuthCheck gate asks for the code. Built via the shared factory (role NAME
+        // string + consistent fields), with the web-only globalUserId added on top.
         $currentUser = UserSessionBuilder::build($user, isExternalAuth: $isExternalAuth, twoFAVerified: $secondFactorSatisfied);
         $currentUser['globalUserId'] = Uuid::uuid5(Uuid::NAMESPACE_DNS, strtolower($user['username']));
 
