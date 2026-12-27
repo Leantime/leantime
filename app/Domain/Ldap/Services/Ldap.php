@@ -169,8 +169,12 @@ class Ldap
                     return true;
                 }
             } else {
+                // ldap_errno() is negative when the directory didn't answer at all. Asking it again
+                // would only make people with a local account wait longer.
                 $bind = $this->bindAsUsername($username, $passwordBind)
-                    || (str_contains($username, '@') && $this->bindAsEmail($username, $passwordBind));
+                    || (str_contains($username, '@')
+                        && ldap_errno($this->ldapConnection) > 0
+                        && $this->bindAsEmail($username, $passwordBind));
             }
             if ($bind) {
                 return true;
@@ -219,7 +223,7 @@ class Ldap
 
         $username = $entry['username'];
 
-        if (strcasecmp($this->getEmail($username), $email) !== 0) {
+        if (! in_array(strtolower($email), array_map(strtolower(...), $this->emailAddresses($username)), true)) {
             return false;
         }
 
@@ -265,10 +269,18 @@ class Ldap
 
     public function getEmail(string $username): string
     {
+        return $this->emailAddresses($username)[0] ?? '';
+    }
+
+    /**
+     * @return array<int, string> All email addresses of the entry. Leantime uses the first one for the account.
+     */
+    private function emailAddresses(string $username): array
+    {
         if (! $this->ldapConnection) {
             Log::error('LDAP: No connection established');
 
-            return '';
+            return [];
         }
         $filter = '('.$this->ldapKeys->username.'='.ldap_escape($this->directoryUsername($username), '', LDAP_ESCAPE_FILTER).')';
 
@@ -285,7 +297,9 @@ class Ldap
             }
         }
 
-        return $this->firstAttributeValue($entries[0] ?? [], $this->ldapKeys->email);
+        $addresses = $entries[0][strtolower($this->ldapKeys->email)] ?? [];
+
+        return is_array($addresses) ? array_map(strval(...), array_values(array_diff_key($addresses, ['count' => true]))) : [];
     }
 
     public function getSingleUser(string $username): array|false

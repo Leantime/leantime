@@ -11,6 +11,11 @@ namespace Leantime\Domain\Ldap\Services {
         return LdapEmailLoginTest::bind($dn, $password);
     }
 
+    function ldap_errno($connection): int
+    {
+        return LdapEmailLoginTest::errno();
+    }
+
     function ldap_search($connection, string $base, string $filter, array $attributes): array|false
     {
         return LdapEmailLoginTest::search($filter);
@@ -41,6 +46,7 @@ namespace Unit\app\Domain\Ldap\Services {
             'twin1' => 'shared@example.com',
             'twin2' => 'shared@example.com',
             'grace' => 'grace@example.com',
+            'alan' => ['alan@example.com', 'turing@example.com'],
         ];
 
         // Everybody else is directly below the configured DN.
@@ -50,6 +56,10 @@ namespace Unit\app\Domain\Ldap\Services {
 
         private static bool $signedIn = false;
 
+        private static bool $reachable = true;
+
+        private static int $requests = 0;
+
         protected function setUp(): void
         {
             if (! extension_loaded('ldap')) {
@@ -58,11 +68,24 @@ namespace Unit\app\Domain\Ldap\Services {
 
             self::$anonymousSearch = true;
             self::$signedIn = false;
+            self::$reachable = true;
+            self::$requests = 0;
+        }
+
+        /** -1: can't contact the server. 49: invalid credentials. */
+        public static function errno(): int
+        {
+            return self::$reachable ? 49 : -1;
         }
 
         public static function bind(string $dn, string $password): bool
         {
+            self::$requests++;
             self::$signedIn = false;
+
+            if (! self::$reachable) {
+                return false;
+            }
 
             foreach (array_keys(self::PEOPLE) as $uid) {
                 if ($dn === self::dn($uid) && $password === "$uid-password") {
@@ -80,14 +103,20 @@ namespace Unit\app\Domain\Ldap\Services {
 
         public static function search(string $filter): array|false
         {
-            if (! self::$signedIn && ! self::$anonymousSearch) {
+            self::$requests++;
+
+            if (! self::$reachable || (! self::$signedIn && ! self::$anonymousSearch)) {
                 return false;
             }
 
+            // Directories ignore case in these attributes.
+            $filter = strtolower($filter);
             $entries = [];
             foreach (self::PEOPLE as $uid => $mail) {
-                if (in_array($filter, ["(uid=$uid)", "(mail=$mail)"], true)) {
-                    $entries[] = ['dn' => self::dn($uid), 'uid' => ['count' => 1, $uid], 'mail' => ['count' => 1, $mail]];
+                $mails = (array) $mail;
+
+                if ($filter === "(uid=$uid)" || in_array($filter, array_map(fn ($address) => "(mail=$address)", $mails), true)) {
+                    $entries[] = ['dn' => self::dn($uid), 'uid' => ['count' => 1, $uid], 'mail' => ['count' => count($mails)] + $mails];
                 }
             }
 
@@ -157,6 +186,25 @@ namespace Unit\app\Domain\Ldap\Services {
 
             $this->assertTrue($ldap->bind('grace@example.com', 'grace-password'));
             $this->assertSame('grace@example.com', $ldap->getSingleUser('grace@example.com')['user']);
+        }
+
+        public function test_every_email_address_of_an_entry_signs_in_to_the_same_account(): void
+        {
+            foreach (['alan@example.com', 'turing@example.com', 'Turing@Example.com'] as $login) {
+                $ldap = $this->ldap();
+
+                $this->assertTrue($ldap->bind($login, 'alan-password'), $login);
+                $this->assertSame('alan@example.com', $ldap->getEmail($login));
+                $this->assertSame('alan@example.com', $ldap->getSingleUser($login)['user']);
+            }
+        }
+
+        public function test_a_directory_that_does_not_answer_is_asked_only_once(): void
+        {
+            self::$reachable = false;
+
+            $this->assertFalse($this->ldap()->bind('ada@example.com', 'ada-password'));
+            $this->assertSame(1, self::$requests);
         }
 
         /**
