@@ -16,7 +16,7 @@ use Unit\TestCase;
 /**
  * What the two lists on Plugins > Manage hold, in plain text and by name.
  */
-class PluginListTest extends TestCase
+final class PluginListTest extends TestCase
 {
     use Stub;
 
@@ -194,6 +194,32 @@ class PluginListTest extends TestCase
         }
 
         $this->assertLessThanOrEqual(201, mb_strlen(MarketplacePlugin::firstSentence(str_repeat('word ', 100))));
+    }
+
+    public function test_a_plugin_stays_new_until_it_is_turned_on_and_not_after_that(): void
+    {
+        $notes = $this->installedPlugin('Notes', 'Notes', enabled: false);
+        $notes->id = 7;
+        $week = $this->installedPlugin('Week', 'Week', enabled: false);
+        $week->id = 8;
+        $installedAs = fn (): array => array_map(fn (InstalledPlugin $plugin) => $plugin->installedAs, $this->pluginList(installed: [$notes, $week])->installed());
+
+        // Off for a reason nobody knows: not new.
+        $this->assertSame([null, null], $installedAs());
+
+        // Two installs, and as many reloads as someone likes.
+        $this->pluginList()->rememberInstalled(7, 'acme_notes');
+        $this->assertSame(['acme_notes', null], $installedAs());
+        $this->pluginList()->rememberInstalled(8, '');
+        $this->assertSame(['acme_notes', ''], $installedAs());
+        $this->assertSame(['acme_notes', ''], $installedAs());
+
+        $notes->enabled = true;
+        $this->assertSame([null, ''], $installedAs());
+
+        // Turned off on purpose.
+        $notes->enabled = false;
+        $this->assertSame([null, ''], $installedAs());
     }
 
     public function test_only_plugins_that_change_things_for_others_have_a_note(): void

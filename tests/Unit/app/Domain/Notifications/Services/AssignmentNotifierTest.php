@@ -27,7 +27,7 @@ use Unit\TestCase;
  * they kept email on, push when they kept push on. Self-assignments, deactivated assignees and
  * unreadable to-dos send nothing.
  */
-class AssignmentNotifierTest extends TestCase
+final class AssignmentNotifierTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

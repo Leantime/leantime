@@ -8,7 +8,7 @@ use Leantime\Core\UI\Template;
 use Unit\TestCase;
 
 /** The to-do picker has no blank option, so an entry whose to-do isn't listed moves to the first one on save. */
-class EditTimeRenderTest extends TestCase
+final class EditTimeRenderTest extends TestCase
 {
     /** Render the form without a plugin or permissions database. */
     protected function setUp(): void

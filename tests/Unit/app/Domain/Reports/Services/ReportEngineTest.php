@@ -21,7 +21,7 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use PHPUnit\Framework\MockObject\MockObject;
 use Unit\TestCase;
 
-class ReportEngineTest extends TestCase
+final class ReportEngineTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

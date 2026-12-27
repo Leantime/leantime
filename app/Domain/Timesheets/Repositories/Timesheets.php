@@ -38,7 +38,7 @@ class Timesheets extends Repository
     /**
      * Get database connection
      */
-    public function __construct(DbCore $db, DatabaseHelper $dbHelper, private TicketRepository $tickets)
+    public function __construct(DbCore $db, DatabaseHelper $dbHelper, private readonly TicketRepository $tickets)
     {
         $this->db = $db->getConnection();
         $this->dbHelper = $dbHelper;

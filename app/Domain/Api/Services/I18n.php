@@ -14,7 +14,7 @@ class I18n
 {
     private Language $language;
 
-    private Environment $config;
+    private readonly Environment $config;
 
     /**
      * @api

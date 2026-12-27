@@ -21,7 +21,7 @@ use Unit\TestCase;
  * another browser session must not dead-end: the login page resumes it, and the last step
  * never runs without the password it needs to log the person in.
  */
-class OnboardingResumeTest extends TestCase
+final class OnboardingResumeTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

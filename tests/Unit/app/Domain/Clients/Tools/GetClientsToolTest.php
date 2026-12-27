@@ -13,7 +13,7 @@ use Unit\TestCase;
  * getClients wraps Clients::getAll(), so it follows that method's permission (clients.view,
  * administrators by default). The check itself runs centrally for every tool call.
  */
-class GetClientsToolTest extends TestCase
+final class GetClientsToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

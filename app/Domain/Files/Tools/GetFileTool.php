@@ -29,7 +29,7 @@ class GetFileTool extends Tool
     private const TEXT_TYPES = ['application/json', 'application/csv', 'application/xml'];
 
     public function __construct(
-        private Files $filesService,
+        private readonly Files $filesService,
     ) {}
 
     /**

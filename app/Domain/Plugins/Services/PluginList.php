@@ -29,6 +29,9 @@ class PluginList
         'leantime_mcpserver' => 'text.plugin_turn_on_allows_assistants',
     ];
 
+    /** A session key per plugin: requests at the same time only overwrite each other's keys. */
+    private const INSTALLED = 'pluginInstalled-';
+
     public function __construct(
         private Plugins $plugins,
         private Menu $menu,
@@ -47,11 +50,24 @@ class PluginList
 
         foreach ($plugins as $plugin) {
             $plugin->filesMissing = $this->plugins->areFilesMissing($plugin);
+            $plugin->installedAs = $this->installedAs($plugin);
             $plugin->turnOnNote = $plugin->enabled ? null : $this->turnOnNote($plugin);
             $plugin->place = $plugin->enabled && $plugin->compatible !== false && ! $plugin->filesMissing ? $this->placeOf((string) $plugin->foldername) : null;
         }
 
         return $plugins;
+    }
+
+    /**
+     * Keeps for this session that a plugin was installed, so "Turn on all" is still about it after a reload.
+     * Until it is turned on: from then on it is off because someone wanted that.
+     *
+     * @param  string  $installedAs  {@see InstalledPlugin::$installedAs}
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function rememberInstalled(int $id, string $installedAs): void
+    {
+        session([self::INSTALLED.$id => $installedAs]);
     }
 
     /**
@@ -140,6 +156,16 @@ class PluginList
         }
 
         return $this->withPlainText([$listing])[0];
+    }
+
+    private function installedAs(InstalledPlugin $plugin): ?string
+    {
+        $key = self::INSTALLED.($plugin->id ?? 0);
+        if ($plugin->enabled) {
+            session()->forget($key);
+        }
+
+        return session($key);
     }
 
     /**

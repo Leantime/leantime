@@ -20,7 +20,7 @@ use Unit\TestCase;
  * the emailed token comes from the CSPRNG and only its sha256 hash reaches the database,
  * so every lookup (validate + change) hashes the incoming token first.
  */
-class PasswordResetTokenTest extends TestCase
+final class PasswordResetTokenTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

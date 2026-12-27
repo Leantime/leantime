@@ -17,7 +17,7 @@ use Unit\TestCase;
  * because the same status id can mean "Done" in one project and "In Progress" in another.
  * Exercised against a real query builder (MySQL grammar) — no DB.
  */
-class StatusTypeFilterTest extends TestCase
+final class StatusTypeFilterTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

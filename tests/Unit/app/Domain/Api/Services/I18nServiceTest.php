@@ -11,7 +11,7 @@ use Unit\TestCase;
  * Unit tests for the I18n service that assembles the JavaScript i18n
  * dictionary payload extracted from the I18n controller.
  */
-class I18nServiceTest extends TestCase
+final class I18nServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

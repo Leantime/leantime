@@ -118,22 +118,17 @@
 
                 @if ($showWhy)
                     <x-global::forms.field for="whyThisMatters" :label="__('logicmodel.field.why_this_matters')">
-                        <textarea id="whyThisMatters" style="width:100%" rows="3" name="why_this_matters"
+                        <x-global::forms.textarea id="whyThisMatters" style="width:100%" rows="3" name="why_this_matters"
                             maxlength="500"
                             placeholder="{{ $tpl->__('logicmodel.field.why_this_matters.placeholder') }}"
-                            class="modalTextArea">{{ $canvasItem['why_this_matters'] }}</textarea>
+                            class="modalTextArea">{{ $canvasItem['why_this_matters'] }}</x-global::forms.textarea>
                         @if (! $isImpact)
                             {{-- Suggest affordance for Outputs/Outcomes only. Impact
                                  deliberately has none — no draft, no pre-fill. --}}
-                            <div style="margin-top:4px;font-size:12px;color:var(--rd-text-3,#7a8790);">
-                                <button type="button"
-                                        class="lm-suggest-why"
-                                        data-source-title="{{ $canvasItem['description'] ?? '' }}"
-                                        data-source-body="{{ $canvasItem['conclusion'] ?? '' }}"
-                                        style="background:none;border:0;padding:0;color:var(--main-titles-color,#004666);cursor:pointer;font-size:12px;font-weight:600;">
-                                    <i class="fa fa-lightbulb"></i> {{ $tpl->__('logicmodel.field.why_this_matters.suggest') }}
-                                </button>
-                            </div>
+                            <x-global::forms.button inputType="button" contentRole="link" leadingVisual="fa fa-lightbulb"
+                                class="lm-suggest-why"
+                                data-source-title="{{ $canvasItem['description'] ?? '' }}"
+                                data-source-body="{{ $canvasItem['conclusion'] ?? '' }}">{{ $tpl->__('logicmodel.field.why_this_matters.suggest') }}</x-global::forms.button>
                         @endif
                     </x-global::forms.field>
                 @else
@@ -142,10 +137,10 @@
 
                 @if ($showStart)
                     <x-global::forms.field for="startingPicture" :label="__('logicmodel.field.starting_picture')">
-                        <textarea id="startingPicture" style="width:100%" rows="3" name="starting_picture"
+                        <x-global::forms.textarea id="startingPicture" style="width:100%" rows="3" name="starting_picture"
                             maxlength="500"
                             placeholder="{{ $tpl->__('logicmodel.field.starting_picture.placeholder') }}"
-                            class="modalTextArea">{{ $canvasItem['starting_picture'] }}</textarea>
+                            class="modalTextArea">{{ $canvasItem['starting_picture'] }}</x-global::forms.textarea>
                     </x-global::forms.field>
                 @else
                     <input type="hidden" name="starting_picture" value="{{ $canvasItem['starting_picture'] ?? '' }}" />

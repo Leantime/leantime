@@ -34,7 +34,7 @@ namespace Unit\app\Core\Support {
      * a fresh connection, with no proxy, TLS verification on and bounded timeouts. DNS is faked and
      * the handler records and answers instead of connecting, so nothing touches the network.
      */
-    class OutboundHttpClientTest extends TestCase
+    final class OutboundHttpClientTest extends TestCase
     {
         private const PUBLIC_V4 = '93.184.216.34';
 
@@ -92,7 +92,7 @@ namespace Unit\app\Core\Support {
 
             $handler = new class($responses, $record) extends CurlHandler
             {
-                public function __construct(private array $responses, private \Closure $record) {}
+                public function __construct(private array $responses, private readonly \Closure $record) {}
 
                 public function __invoke(RequestInterface $request, array $options): PromiseInterface
                 {

@@ -11,7 +11,7 @@ use Unit\TestCase;
  * PHP 8.6 warns when Laravel 12's session handlers load (they have no create_sid()). The error handler
  * makes an exception of a warning, so /install answered 500 and nobody could set up Leantime.
  */
-class SessionServiceProviderTest extends TestCase
+final class SessionServiceProviderTest extends TestCase
 {
     public function test_a_warning_about_a_session_handler_does_not_stop_the_request(): void
     {

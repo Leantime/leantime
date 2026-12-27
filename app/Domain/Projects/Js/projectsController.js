@@ -13,6 +13,8 @@ leantime.projectsController = (function () {
 
     //Functions
 
+    // Core dates use forms.date-picker, which sets itself up. Kept for the PgmPro pages that still
+    // print .projectDateFrom fields and call this.
     var initDates = function () {
 
         jQuery(".projectDateFrom, .projectDateTo").datepicker(
@@ -51,7 +53,6 @@ leantime.projectsController = (function () {
             callbacks: {
                 afterShowCont: function () {
                     jQuery(".showDialogOnLoad").show();
-                    initDates();
                     jQuery(".duplicateProjectModal, .formModal").nyroModal(regularModelConfig);
                 },
                 beforeClose: function () {

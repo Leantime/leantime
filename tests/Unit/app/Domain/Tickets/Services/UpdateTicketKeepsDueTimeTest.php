@@ -28,7 +28,7 @@ use Unit\TestCase;
  * the due date used to turn a stored 22:59:59 into 22:59:00, which counted as a due date change
  * and sent a "changed the due date" notification.
  */
-class UpdateTicketKeepsDueTimeTest extends TestCase
+final class UpdateTicketKeepsDueTimeTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

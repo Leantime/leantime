@@ -19,8 +19,8 @@ class BlueprintsExport
      * @param  TemplateRegistry  $templateRegistry  Canvas template registry
      */
     public function __construct(
-        private Blueprints $blueprintsService,
-        private TemplateRegistry $templateRegistry,
+        private readonly Blueprints $blueprintsService,
+        private readonly TemplateRegistry $templateRegistry,
     ) {}
 
     /**

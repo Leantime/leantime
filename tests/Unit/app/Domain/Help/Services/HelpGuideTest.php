@@ -24,7 +24,7 @@ use Unit\TestCase;
  * The help guide: page entries and plugin hooks, page checklists, the dot, the arrow on My To-Dos'
  * +, and opening by itself only once.
  */
-class HelpGuideTest extends TestCase
+final class HelpGuideTest extends TestCase
 {
     private const USER = 7;
 

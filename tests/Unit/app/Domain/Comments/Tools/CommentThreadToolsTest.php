@@ -13,7 +13,7 @@ use Unit\TestCase;
  * An assistant reads a whole discussion, replies included, and can answer in a thread. The
  * service decides where a reply may go; the tools only map arguments and format the result.
  */
-class CommentThreadToolsTest extends TestCase
+final class CommentThreadToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

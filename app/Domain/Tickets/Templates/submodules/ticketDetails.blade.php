@@ -83,12 +83,8 @@
 
                 <x-global::forms.field layout="inline" :labelWidth="100" for="deadline" :label="__('label.due_date')" class="tw-w-3/5 tw-pl-m">
                     <div class="lt-field-row">
-                        <input type="text" class="field-width-sm dates" id="deadline" autocomplete="off"
-                               value="{{ format($ticket->dateToFinish)->date() }}"
-                               name="dateToFinish" placeholder="{{ __('language.dateformat') }}"/>
-                        <input type="time" class="field-width-sm timepicker" id="dueTime" autocomplete="off"
-                               value="{{ format($ticket->dateToFinish)->time24() }}"
-                               name="timeToFinish"/>
+                        <x-global::forms.date-picker name="dateToFinish" id="deadline" :value="format($ticket->dateToFinish)->date()" />
+                        <x-global::forms.text-input type="time" width="sm" name="timeToFinish" id="dueTime" autocomplete="off" value="{{ format($ticket->dateToFinish)->time24() }}" />
                         @dispatchEvent('afterDates', ['ticket' => $ticket])
                     </div>
                 </x-global::forms.field>
@@ -235,21 +231,15 @@
                 <x-global::elements.accordion id="tickets-dates" icon="fa fa-calendar" :title="__('subtitles.schedule')" open>
                     <x-global::forms.field for="ticket-edit-from" :label="__('label.working_date_from')">
                         <div class="lt-field-row">
-                            <input type="text" class="field-width-sm editFrom" name="editFrom" id="ticket-edit-from" autocomplete="off"
-                                   value="{{ format($ticket->editFrom)->date() }}" placeholder="{{ __('language.dateformat') }}"/>
-                            <input type="time" class="field-width-sm timepicker" id="timeFrom" autocomplete="off"
-                                   value="{{ format($ticket->editFrom)->time24() }}"
-                                   name="timeFrom"/>
+                            <x-global::forms.date-picker name="editFrom" id="ticket-edit-from" range="from" rangeGroup="ticket-edit" :value="format($ticket->editFrom)->date()" />
+                            <x-global::forms.text-input type="time" width="sm" name="timeFrom" id="timeFrom" autocomplete="off" value="{{ format($ticket->editFrom)->time24() }}" />
                         </div>
                     </x-global::forms.field>
 
                     <x-global::forms.field for="ticket-edit-to" :label="__('label.working_date_to')">
                         <div class="lt-field-row">
-                            <input type="text" class="field-width-sm editTo" name="editTo" id="ticket-edit-to" autocomplete="off"
-                                   value="{{ format($ticket->editTo)->date() }}" placeholder="{{ __('language.dateformat') }}"/>
-                            <input type="time" class="field-width-sm timepicker" id="timeTo" autocomplete="off"
-                                   value="{{ format($ticket->editTo)->time24() }}"
-                                   name="timeTo"/>
+                            <x-global::forms.date-picker name="editTo" id="ticket-edit-to" range="to" rangeGroup="ticket-edit" :value="format($ticket->editTo)->date()" />
+                            <x-global::forms.text-input type="time" width="sm" name="timeTo" id="timeTo" autocomplete="off" value="{{ format($ticket->editTo)->time24() }}" />
                         </div>
                     </x-global::forms.field>
 

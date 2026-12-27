@@ -50,7 +50,7 @@
     gap: 16px;
 }
 
-/* Wide enough for "Installing 10 of 13", so the box beside it doesn't move. */
+/* Wide enough for "Installing (10 done)", so the box beside it doesn't move. */
 .maincontentinner .plugin-bundle .btn {
     flex: none;
     width: auto;

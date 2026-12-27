@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
  * configured spelling, so an Active Directory setup with userPrincipalName / memberOf got an
  * empty email (login failed) and never matched a group (everyone got the default role).
  */
-class LdapAttributeCaseTest extends TestCase
+final class LdapAttributeCaseTest extends TestCase
 {
     private function ldap(string $groupAssignments = '{}', int $defaultRole = 20): Ldap
     {

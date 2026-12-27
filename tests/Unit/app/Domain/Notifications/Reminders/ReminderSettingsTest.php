@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Reminder settings default to on at 08:00 in the person's timezone, ignore stored values that
  * aren't valid, and the workspace switch can only turn reminders off.
  */
-class ReminderSettingsTest extends TestCase
+final class ReminderSettingsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

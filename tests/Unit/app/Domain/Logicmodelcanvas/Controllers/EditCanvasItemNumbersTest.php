@@ -23,7 +23,7 @@ use Unit\TestCase;
  * Saving a Logic Model item keeps its Target and Current numbers and its two texts ("Why this
  * matters", "Starting picture"), or stores the ones the window sends, for new items too. Runs the real controller, service and repository on a small database.
  */
-class EditCanvasItemNumbersTest extends TestCase
+final class EditCanvasItemNumbersTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

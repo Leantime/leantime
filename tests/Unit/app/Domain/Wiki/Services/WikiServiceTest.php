@@ -18,7 +18,7 @@ use Unit\TestCase;
  * project-scoped; mutations and single-entity reads authorize against the entity's REAL project
  * (entityScoped), closing the IDORs where the id alone identified the row.
  */
-class WikiServiceTest extends TestCase
+final class WikiServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -32,11 +32,11 @@ class ImportReview extends BaseService
     public const MAX_ROWS = 5000;
 
     public function __construct(
-        private Connector $connector,
-        private Presets $presets,
-        private ReviewFixes $reviewFixes,
-        private ReviewTable $reviewTable,
-        private Integrations $integrations,
+        private readonly Connector $connector,
+        private readonly Presets $presets,
+        private readonly ReviewFixes $reviewFixes,
+        private readonly ReviewTable $reviewTable,
+        private readonly Integrations $integrations,
         private Language $language,
     ) {}
 

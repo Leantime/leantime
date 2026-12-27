@@ -15,7 +15,7 @@ use Leantime\Domain\Files\Services\Files as FileService;
  * Deleting a file in the project file browser must return to the file browser (#3780), keeping the
  * popup mode when the browser was opened as one, instead of landing on the files/showAll modal.
  */
-class BrowseTest extends \Unit\TestCase
+final class BrowseTest extends \Unit\TestCase
 {
     private Browse $controller;
 

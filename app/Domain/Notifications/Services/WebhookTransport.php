@@ -61,7 +61,7 @@ class WebhookTransport
 
     private const NOT_ALLOWED_MESSAGE = 'Webhook endpoint is not allowed';
 
-    private Client $httpClient;
+    private readonly Client $httpClient;
 
     /**
      * @param  CurlHandler  $curlHandler  The only handler requests go through — no stream fallback.

@@ -12,7 +12,7 @@ use Leantime\Domain\Oidc\Services\OidcMobileCode;
  * for a second/unknown code). Runs against the array cache store from
  * \Unit\TestCase, which supports the atomic lock consumeCode() takes.
  */
-class OidcMobileCodeTest extends \Unit\TestCase
+final class OidcMobileCodeTest extends \Unit\TestCase
 {
     private OidcMobileCode $codes;
 

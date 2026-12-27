@@ -10,7 +10,7 @@ use Unit\TestCase;
 /**
  * The delete dialog offers to delete the subtasks too (#2153), but only when there are any.
  */
-class DelTicketRenderTest extends TestCase
+final class DelTicketRenderTest extends TestCase
 {
     protected function setUp(): void
     {

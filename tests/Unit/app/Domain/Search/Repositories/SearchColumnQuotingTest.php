@@ -14,7 +14,7 @@ use Unit\TestCase;
  * name and every use of the user alias has to be quoted. Checks the SQL each search builds for
  * PostgreSQL, in pretend mode: nothing runs.
  */
-class SearchColumnQuotingTest extends TestCase
+final class SearchColumnQuotingTest extends TestCase
 {
     /** Columns whose real names are all lower case, so PostgreSQL finds them without quotes. */
     private const LOWER_CASE_NAMES = ['ticket.headline', 'item.title', 'item.description', 'comment.module'];

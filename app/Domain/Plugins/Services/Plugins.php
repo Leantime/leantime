@@ -132,6 +132,9 @@ class Plugins
      */
     private string $installTrigger = 'manual';
 
+    /** Seconds an install may take. Its lock is held no longer: a request that was killed can't release it. */
+    private const INSTALL_SECONDS = 300;
+
     /** Seconds to wait for a list or details that someone is looking at a loading page for. */
     private const BROWSE_TIMEOUT = 20;
 
@@ -886,13 +889,60 @@ class Plugins
     /** One change to an installed plugin at a time. */
     private function changeLock(int $id): Lock
     {
-        return Cache::lock('plugins.change.'.$id, 900);
+        return self::lock('plugins.change.'.$id, 900);
     }
 
     /** One install or update of a plugin at a time, however its identifier is spelled. */
-    private function installLock(string $identifier): Lock
+    private function installLock(string $identifier, int $seconds = 900): Lock
     {
-        return Cache::lock('plugins.install.'.self::plainIdentifier($identifier), 900);
+        return self::lock('plugins.install.'.self::plainIdentifier($identifier), $seconds);
+    }
+
+    /** One new install of a plugin at a time. */
+    private function addLock(string $identifier): Lock
+    {
+        return self::lock('plugins.add.'.self::plainIdentifier($identifier), self::INSTALL_SECONDS);
+    }
+
+    /**
+     * A lock that is also released when PHP stops the request because it took too long: `finally` doesn't
+     * run then, and nobody could try again until the lock ran out.
+     */
+    private static function lock(string $name, int $seconds): Lock
+    {
+        $lock = Cache::lock($name, $seconds);
+        register_shutdown_function(static fn () => rescue(static fn () => $lock->release(), report: false));
+
+        return $lock;
+    }
+
+    /**
+     * Gives this request the time a slow download needs, where the server allows that. Never less than it has.
+     */
+    private static function takeTime(): void
+    {
+        $limit = (int) ini_get('max_execution_time');
+        if ($limit > 0 && $limit < self::INSTALL_SECONDS && function_exists('set_time_limit')) {
+            set_time_limit(self::INSTALL_SECONDS);
+        }
+    }
+
+    /**
+     * Whether someone's request is installing this plugin right now.
+     *
+     * Not @api: only the plugin page needs it.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function isBeingInstalled(string $identifier): bool
+    {
+        foreach ([$this->addLock($identifier), $this->installLock($identifier)] as $lock) {
+            if (! $lock->get()) {
+                return true;
+            }
+            $lock->release();
+        }
+
+        return false;
     }
 
     /**
@@ -1474,13 +1524,14 @@ class Plugins
     public function installMarketplacePlugin(MarketplacePlugin $plugin, string $version, ?string $expectedFolder = null): void
     {
         $this->refuseWhenReadOnly();
+        self::takeTime();
 
         // Two installs of the same plugin at once would share the kept previous version (and the
         // second could restore the first one's files): one at a time per plugin.
         // Before the lock: if this lookup fails, no lock is left behind.
         $wasInstalled = $expectedFolder !== null || $this->findInstalledMarketplacePlugin((string) $plugin->identifier) !== null;
 
-        $lock = $this->installLock((string) $plugin->identifier);
+        $lock = $this->installLock((string) $plugin->identifier, $wasInstalled ? 900 : self::INSTALL_SECONDS);
         if (! $lock->get()) {
             throw new \RuntimeException(__('notification.plugin_update_busy'));
         }
@@ -1712,7 +1763,7 @@ class Plugins
         $licenseKey = self::cleanLicenseKey($licenseKey);
 
         // From two windows at once, the second one has to see what the first one installed.
-        $lock = Cache::lock('plugins.add.'.self::plainIdentifier($identifier), 900);
+        $lock = $this->addLock($identifier);
         if (! $lock->get()) {
             throw new \RuntimeException(__('notification.plugin_update_busy'));
         }
@@ -1742,6 +1793,7 @@ class Plugins
     {
         // Before the key is sent anywhere.
         $this->refuseWhenReadOnly();
+        self::takeTime();
 
         if (! $this->marketplaceIsHttps()) {
             throw new \RuntimeException(__('notification.plugin_cant_download'));

@@ -50,15 +50,15 @@ class Calendar extends BaseService
      */
     public const SHOW_PLANNED_DAYS_SETTING = 'calendar.showPlannedDays';
 
-    private CalendarRepository $calendarRepo;
+    private readonly CalendarRepository $calendarRepo;
 
     private LanguageCore $language;
 
     private Setting $settingsRepo;
 
-    private Environment $config;
+    private readonly Environment $config;
 
-    private OutboundHttpClient $outboundHttpClient;
+    private readonly OutboundHttpClient $outboundHttpClient;
 
     public function __construct(
         CalendarRepository $calendarRepo,

@@ -31,7 +31,7 @@ use Unit\TestCase;
  * Those cases use SqliteStandInForInstalledDatabase presented as MySQL or MariaDB; the real engines
  * were checked separately.
  */
-class UpdateSql30527Test extends TestCase
+final class UpdateSql30527Test extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

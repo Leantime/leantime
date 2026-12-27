@@ -23,19 +23,19 @@ use Symfony\Component\HttpFoundation\Response;
 
 class Oidc
 {
-    private AuthService $authService;
+    private readonly AuthService $authService;
 
     public UserRepository $userRepo;
 
     private bool $configLoaded = false;
 
-    private string $providerUrl;
+    private readonly string $providerUrl;
 
-    private string $autoDiscoverUrl;
+    private readonly string $autoDiscoverUrl;
 
-    private string $clientId;
+    private readonly string $clientId;
 
-    private string $clientSecret;
+    private readonly string $clientSecret;
 
     private string $authUrl;
 
@@ -45,35 +45,35 @@ class Oidc
 
     private string $userInfoUrl;
 
-    private string $certificateString;
+    private readonly string $certificateString;
 
-    private string $certificateFile;
+    private readonly string $certificateFile;
 
-    private string $scopes;
+    private readonly string $scopes;
 
-    private bool $createUser;
+    private readonly bool $createUser;
 
-    private int $defaultRole; // 20 == editor
+    private readonly int $defaultRole; // 20 == editor
 
-    private string $fieldEmail;
+    private readonly string $fieldEmail;
 
-    private string $fieldFirstName;
+    private readonly string $fieldFirstName;
 
-    private string $fieldLastName;
+    private readonly string $fieldLastName;
 
-    private string $fieldPhone;
+    private readonly string $fieldPhone;
 
-    private string $fieldJobtitle;
+    private readonly string $fieldJobtitle;
 
-    private string $fieldJoblevel;
+    private readonly string $fieldJoblevel;
 
-    private string $fieldDepartment;
+    private readonly string $fieldDepartment;
 
     private Language $language;
 
-    private bool $requireVerifiedEmail;
+    private readonly bool $requireVerifiedEmail;
 
-    private bool $skipTlsVerify;
+    private readonly bool $skipTlsVerify;
 
     /**
      * Allowed clock skew in seconds between Leantime and the provider when checking exp/nbf/iat.

@@ -4,6 +4,7 @@
     'priorities' => [],   // priority key => label
     'float' => true,
     'align' => 'start',
+    'sharedMenu' => '',   // a name: print this menu's choices once per page and fill the menu when it opens (forms.chip)
 ])
 
 {{-- A to-do's priority chip, colored priority-bg-{key}. Saves `priority`. --}}
@@ -20,8 +21,11 @@
     :color-class="$hasPriority ? 'priority-bg-'.$priority : ''"
     :toggle-class="$float ? 'label-default priority f-left' : 'label-default priority'"
     :header="__('dropdown.select_priority')"
-    :align="$align">
-    @foreach ($priorities as $priorityKey => $priorityLabel)
-        <x-global::forms.chip.option :value="$priorityKey" :label="$priorityLabel" :color-class="'priority-bg-'.$priorityKey" id="ticketPriorityChange{{ $ticketId }}{{ $priorityKey }}">{{ $priorityLabel }}</x-global::forms.chip.option>
-    @endforeach
+    :align="$align"
+    :shared-menu="$sharedMenu">
+    @if ($sharedMenu === '' || ! $__env->hasRenderedOnce('chip-menu-'.$sharedMenu))
+        @foreach ($priorities as $priorityKey => $priorityLabel)
+            <x-global::forms.chip.option :value="$priorityKey" :label="$priorityLabel" :color-class="'priority-bg-'.$priorityKey" :id="$sharedMenu === '' ? 'ticketPriorityChange'.$ticketId.$priorityKey : null">{{ $priorityLabel }}</x-global::forms.chip.option>
+        @endforeach
+    @endif
 </x-global::forms.chip>

@@ -17,7 +17,7 @@ use Unit\TestCase;
  * Unit tests for the Widgets Dashboard service that backs the Welcome and
  * "My To-Dos" dashboard widgets.
  */
-class DashboardServiceTest extends TestCase
+final class DashboardServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

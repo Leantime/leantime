@@ -1,6 +1,6 @@
 {{--
-    "Bought a bundle?": one place for its key, always the first section. pluginsController.js puts the key in
-    the empty boxes of the list, and the button installs every plugin with a key, one after the other. How it
+    "Bought a bundle?": one place for its key, always the first section. The button installs every plugin with
+    it, one after the other (pluginsController.js); a plugin with a key of its own in its box uses that. How it
     went stays here. Nothing is turned on. The box has no name, so its key is never sent from here.
 
     $canUseBundleKey  {@see \Leantime\Domain\Plugins\Services\PluginList::canUseBundleKey()}
@@ -9,7 +9,7 @@
     <x-global::elements.section-header as="h2" class="plugin-section-title" :description="__('text.plugin_bundle_how')">
         {{ __('text.plugin_bought_bundle') }}
         <x-slot:actions>
-            <form method="post" class="plugin-key-form" novalidate data-plugin-bundle-form>
+            <form method="post" class="plugin-key-form" novalidate data-plugin-bundle-form data-ending="{{ __('text.plugin_key_ending') }}">
                 <x-global::forms.text-input id="pluginBundleKey" autocomplete="off" spellcheck="false" autocapitalize="off" data-plugin-bundle-key
                     :placeholder="__('label.plugin_bundle_key')" :aria-label="__('label.plugin_bundle_key')" aria-describedby="pluginBundleError" :data-empty="__('text.plugin_bundle_key_missing')" />
                 <x-global::forms.button contentRole="default" inputType="submit" data-plugin-bundle-install

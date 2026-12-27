@@ -26,7 +26,7 @@ use Unit\TestCase;
  * (to-do 16, assigned to user 2, is done). Subtask 17 of to-do 14 is due last of all.
  * Grouped by project, the saved order is 15, 14, then the milestone.
  */
-class TodoWidgetPagingTest extends TestCase
+final class TodoWidgetPagingTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

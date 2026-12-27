@@ -10,7 +10,7 @@ use Tests\Language;
 use Tests\MockObject;
 use Unit\TestCase;
 
-class FormatTest extends TestCase
+final class FormatTest extends TestCase
 {
     /**
      * @var DateTimeHelper|MockObject

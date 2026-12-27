@@ -14,7 +14,7 @@ use Unit\TestCase;
  * A database update that fails says at which step it stopped and how many steps before it are
  * done, so the update page can name it. The reason goes to the log, also when a step crashes.
  */
-class UpdateNamesFailedStepTest extends TestCase
+final class UpdateNamesFailedStepTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

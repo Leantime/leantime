@@ -11,7 +11,7 @@ use Leantime\Core\Modules\ProjectModules;
  * Per-project module switches: defaults, stored overrides, and the two questions the gates ask
  * (may this permission be granted here, is this route switched off here).
  */
-class ProjectModulesTest extends \Unit\TestCase
+final class ProjectModulesTest extends \Unit\TestCase
 {
     /** In-memory stand-in for the zp_projects.metadata column. */
     private StoresProjectModules $store;

@@ -15,7 +15,7 @@ use Unit\TestCase;
  * Blueprints::addCanvasItems() against a real (SQLite) database: all items are saved in the
  * order given, or, when one insert fails, none.
  */
-class AddCanvasItemsTest extends TestCase
+final class AddCanvasItemsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

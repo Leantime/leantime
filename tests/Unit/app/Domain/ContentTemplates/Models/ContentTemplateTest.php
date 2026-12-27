@@ -12,7 +12,7 @@ use Unit\TestCase;
  *  - From a parsed YAML array, pull metadata fields and the appliesTo-keyed payload.
  *  - Mark itself as "usable" only when key, appliesTo, and a non-empty payload are present.
  */
-class ContentTemplateTest extends TestCase
+final class ContentTemplateTest extends TestCase
 {
     public function test_from_array_extracts_canvas_payload_under_applies_to_key(): void
     {

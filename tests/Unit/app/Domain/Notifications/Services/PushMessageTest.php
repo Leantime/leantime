@@ -11,7 +11,7 @@ use Unit\TestCase;
  * (thread-id), quiet delivery (interruption-level) and summary ranking
  * (relevance-score). Tier and category default sensibly when a caller omits them.
  */
-class PushMessageTest extends TestCase
+final class PushMessageTest extends TestCase
 {
     public function test_tier_defaults_to_quiet_and_category_follows_the_module(): void
     {

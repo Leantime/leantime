@@ -26,9 +26,9 @@ class BlueprintsProvider implements SearchProvider
     private const BOARD_HITS = 5;
 
     public function __construct(
-        private SearchRepository $searchRepository,
-        private TemplateRegistry $templateRegistry,
-        private PermissionService $permissions,
+        private readonly SearchRepository $searchRepository,
+        private readonly TemplateRegistry $templateRegistry,
+        private readonly PermissionService $permissions,
     ) {}
 
     public function key(): string

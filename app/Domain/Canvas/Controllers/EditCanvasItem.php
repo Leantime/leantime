@@ -35,15 +35,15 @@ class EditCanvasItem extends Controller
      */
     protected const CANVAS_NAME = '??';
 
-    private TicketService $ticketService;
+    private readonly TicketService $ticketService;
 
     private ProjectService $projectService;
 
-    private CommentRepository $commentsRepo;
+    private readonly CommentRepository $commentsRepo;
 
-    private BlueprintsService $blueprintsService;
+    private readonly BlueprintsService $blueprintsService;
 
-    private object $canvasRepo;
+    private readonly object $canvasRepo;
 
     /**
      * __construct - constructor

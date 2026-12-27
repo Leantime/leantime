@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Plugin updates used to insert a second zp_plugins row (new version, disabled) next to the
  * enabled one (stale version). update_sql_30530 merges them into one row per plugin folder.
  */
-class UpdateSql30530Test extends TestCase
+final class UpdateSql30530Test extends TestCase
 {
     private function connection(): Connection
     {

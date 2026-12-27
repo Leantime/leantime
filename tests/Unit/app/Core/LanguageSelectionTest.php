@@ -9,7 +9,7 @@ use Leantime\Core\Language;
  * The selected language becomes part of the language file path, so only codes from the list
  * of available languages may be selected — a tampered cookie or setting must fall back.
  */
-class LanguageSelectionTest extends \Unit\TestCase
+final class LanguageSelectionTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

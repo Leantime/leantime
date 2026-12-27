@@ -11,7 +11,29 @@
 <meta name="color-scheme" content="{{ $themeColorMode }}">
 @if ($themeColorMode === 'dark')
 {{-- The editor, Docs and the reverse wizard keep their dark styles under [data-theme="dark"]. --}}
-<script>document.documentElement.setAttribute('data-theme', 'dark');</script>
+{{-- Paper is always light, so the dark markers come off while the page is printed. --}}
+<script>
+    document.documentElement.setAttribute('data-theme', 'dark');
+    (function () {
+        var pageTheme = null, darkParts = [];
+        window.addEventListener('beforeprint', function () {
+            pageTheme = document.documentElement.getAttribute('data-theme');
+            document.documentElement.removeAttribute('data-theme');
+            ['rd-dark', 'ra-dark'].forEach(function (name) {
+                document.querySelectorAll('.' + name).forEach(function (el) {
+                    el.classList.remove(name);
+                    darkParts.push([el, name]);
+                });
+            });
+        });
+        window.addEventListener('afterprint', function () {
+            if (pageTheme) {
+                document.documentElement.setAttribute('data-theme', pageTheme);
+            }
+            darkParts.splice(0).forEach(function (part) { part[0].classList.add(part[1]); });
+        });
+    })();
+</script>
 @endif
 <meta name="theme" content="{{ $theme }}">
 <meta name="identifier-URL" content="{!! BASE_URL !!}">
@@ -90,7 +112,7 @@
 
 @foreach ($themeStyles as $style)
     @if(! empty($style['url']))
-        <link rel="stylesheet" @isset($style['id']) id="{{{ $style['id'] }}}" @endisset href="{!! $style['url'] !!}"/>
+        <link rel="stylesheet" @isset($style['id']) id="{{{ $style['id'] }}}" @endisset @isset($style['media']) media="{{ $style['media'] }}" @endisset href="{!! $style['url'] !!}"/>
     @endif
 @endforeach
 
@@ -180,6 +202,14 @@
             }
         @endif
     @endforeach
+    @if($themeColorMode === 'dark')
+        @media print {
+            :root { color-scheme: light; }
+            @if(! empty($printAccents))
+                :root { --accent1: {{{ $printAccents[0] }}}; --accent2: {{{ $printAccents[1] }}}; }
+            @endif
+        }
+    @endif
 </style>
 
 <style id="fontStyleSetter">

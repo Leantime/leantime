@@ -14,7 +14,7 @@ use Unit\TestCase;
 /**
  * The check step shared by the import page and the MCP tools: rows imported before.
  */
-class ImportReviewTest extends TestCase
+final class ImportReviewTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

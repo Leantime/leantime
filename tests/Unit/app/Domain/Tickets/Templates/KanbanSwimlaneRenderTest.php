@@ -12,7 +12,7 @@ use Leantime\Core\UI\UiState;
 use PDO;
 use Unit\TestCase;
 
-class KanbanSwimlaneRenderTest extends TestCase
+final class KanbanSwimlaneRenderTest extends TestCase
 {
     private SQLiteConnection $db;
 

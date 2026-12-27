@@ -9,7 +9,7 @@ use Unit\TestCase;
  * Priority is rendered into css class names and used as a lookup key, so only the canonical
  * forms may reach the database: '' (none) or a single digit '0'-'5'.
  */
-class NormalizePriorityTest extends TestCase
+final class NormalizePriorityTest extends TestCase
 {
     public function test_canonical_values_are_accepted(): void
     {

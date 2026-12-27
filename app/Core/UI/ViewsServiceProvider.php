@@ -47,6 +47,9 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         // without a usable database still render (with default states).
         $this->app->scoped(UiState::class, fn () => new UiState);
 
+        // The apps on the right-hand rail (core domains and plugins register into it).
+        $this->app->singleton(SideApps\SideAppRegistry::class);
+
         $this->app->terminating(static function (): void {
             \Illuminate\View\Component::flushCache();
         });

@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 class Authorize
 {
     public function __construct(
-        private OAuthServer $oauthServer,
+        private readonly OAuthServer $oauthServer,
         private Template $tpl,
     ) {}
 

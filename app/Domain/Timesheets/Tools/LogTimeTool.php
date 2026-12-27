@@ -23,7 +23,7 @@ use Leantime\Domain\Timesheets\Services\Timesheets;
 class LogTimeTool extends Tool
 {
     public function __construct(
-        private Timesheets $timesheetsService,
+        private readonly Timesheets $timesheetsService,
     ) {}
 
     /**

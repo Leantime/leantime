@@ -10,7 +10,7 @@ use Unit\TestCase;
  * 4.5:1 or better on white, the grey tabs (#e6e6e6) and the picked menu row (#e0e0e0) for every hue, and that the fallback for
  * browsers without relative colours does too.
  */
-class LightThemeAccentTextTest extends TestCase
+final class LightThemeAccentTextTest extends TestCase
 {
     private const SURFACES = ['#ffffff', '#e6e6e6', '#e0e0e0'];
 

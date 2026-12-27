@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * The per-user push switch: on unless stored as '0', read from a preloaded settings map.
  */
-class PushPreferencesTest extends TestCase
+final class PushPreferencesTest extends TestCase
 {
     public function test_setting_key_is_scoped_to_the_user(): void
     {

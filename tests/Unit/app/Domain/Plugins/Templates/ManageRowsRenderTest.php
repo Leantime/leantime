@@ -19,7 +19,7 @@ use Unit\TestCase;
  * The rows on Plugins > Manage: what each one says, which one button it has, and what never shows:
  * a whole license key, or marketplace text as HTML.
  */
-class ManageRowsRenderTest extends TestCase
+final class ManageRowsRenderTest extends TestCase
 {
     use Stub;
 
@@ -267,27 +267,27 @@ class ManageRowsRenderTest extends TestCase
 
     public function test_a_plugin_that_was_just_installed_looks_like_any_other_that_is_off(): void
     {
-        $row = fn (array $plugin, array $data = []) => $this->row('installedRow', ['plugin' => $this->installed($plugin + ['enabled' => false])] + $data);
+        $row = fn (array $plugin = [], array $data = []) => $this->row('installedRow', ['plugin' => $this->installed($plugin + ['enabled' => false])] + $data);
         $isNew = ['installedAs' => 'acme_notes'];
 
-        foreach ([[], $isNew] as $data) {
-            $this->assertSame(['Turn on'], $this->buttons($row([], $data)));
+        foreach ([[], $isNew] as $plugin) {
+            $this->assertSame(['Turn on'], $this->buttons($row($plugin)));
             // The button says it; the words are for screen readers.
-            $this->assertStringContainsString('sr-only', $row([], $data)->query('//*[contains(@class, "plugin-state")]')->item(0)->getAttribute('class'));
+            $this->assertStringContainsString('sr-only', $row($plugin)->query('//*[contains(@class, "plugin-state")]')->item(0)->getAttribute('class'));
         }
         $this->assertStringNotContainsString('sr-only', $row(['availableUpdate' => '1.6.0'])->query('//*[contains(@class, "plugin-state")]')->item(0)->getAttribute('class'));
 
-        // "Turn on all" goes by these: installed on this page, and without a note about other people.
-        $this->assertSame(1, $row([], $isNew)->query('//li[@data-plugin-installed][not(@data-plugin-note)]//button[@data-plugin-turn-on]')->length);
-        $this->assertSame(0, $row([])->query('//li[@data-plugin-installed]|//button[@data-plugin-turn-on]')->length);
-        $note = $row(['turnOnNote' => 'Others can do more.'], $isNew);
+        // "Turn on all" goes by these: installed in this session and never on, and without a note about other people.
+        $this->assertSame(1, $row($isNew)->query('//li[@data-plugin-installed][not(@data-plugin-note)]//button[@data-plugin-turn-on]')->length);
+        $this->assertSame(0, $row()->query('//li[@data-plugin-installed]|//button[@data-plugin-turn-on]')->length);
+        $note = $row($isNew + ['turnOnNote' => 'Others can do more.']);
         $this->assertSame(1, $note->query('//li[@data-plugin-note]')->length);
         $this->assertSame('Others can do more.', $this->text($note, '//*[contains(@class, "lt-accordion-subtitle")]'));
 
         // A reason doesn't hide the note, and trying again stays in place.
-        $refused = $row(['turnOnNote' => 'Others can do more.'], $isNew + ['problem' => $this->problem()]);
+        $refused = $row($isNew + ['turnOnNote' => 'Others can do more.'], ['problem' => $this->problem()]);
         $this->assertSame(2, $refused->query('//*[contains(@class, "lt-accordion-subtitle")]')->length);
-        $this->assertStringContainsString('"installedAs":"acme_notes"', $refused->query('//button[@data-plugin-turn-on]')->item(0)->getAttribute('hx-vals'));
+        $this->assertSame(1, $refused->query('//button[@data-plugin-turn-on][@hx-post]')->length);
     }
 
     public function test_a_plugin_that_can_be_installed_has_a_key_box_and_shows_what_went_wrong(): void
@@ -303,6 +303,9 @@ class ManageRowsRenderTest extends TestCase
         $form = $row->query('//form')->item(0);
         $this->assertSame(BASE_URL.'/hx/plugins/manage/install', $form->getAttribute('hx-post'));
         $this->assertSame('post', $form->getAttribute('method'), 'without htmx the key does not go in an address either');
+        // Where the page asks how an install without an answer ended: by name, without the key.
+        $this->assertSame(BASE_URL.'/hx/plugins/manage/installed?identifier=acme_week', $row->query('//li')->item(0)->getAttribute('data-plugin-ask'));
+        $this->assertStringNotContainsString('Reload', $form->getAttribute('data-failed'));
         $this->assertSame('License key for <i>Week</i>', $row->query('//input[@name="license"]')->item(0)->getAttribute('aria-label'));
         $this->assertStringContainsString('Free. Get your key in the store.', $this->text($row));
         $this->assertSame(0, $row->query('//script|//i[text()="Week"]')->length);
@@ -343,7 +346,7 @@ class ManageRowsRenderTest extends TestCase
             (new \ReflectionClass(Manage::class))->getMethods(\ReflectionMethod::IS_PUBLIC),
             fn (\ReflectionMethod $method) => $method->getDeclaringClass()->getName() === Manage::class && ! in_array($method->getName(), ['init', '__construct'], true)
         );
-        $this->assertCount(6, $actions);
+        $this->assertCount(7, $actions);
 
         foreach ($actions as $action) {
             $permission = ($action->getAttributes(RequiresPermission::class)[0] ?? null)?->newInstance();

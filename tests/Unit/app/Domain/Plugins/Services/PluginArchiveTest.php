@@ -13,7 +13,7 @@ use Unit\TestCase;
  * and the installed version is only replaced once both pass. Phars are assembled byte-for-byte in
  * the phar file format (phar.readonly forbids building them with the Phar class in tests).
  */
-class PluginArchiveTest extends TestCase
+final class PluginArchiveTest extends TestCase
 {
     private string $workDir;
 

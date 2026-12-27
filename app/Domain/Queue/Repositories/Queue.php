@@ -14,7 +14,7 @@ class Queue
 {
     private ConnectionInterface $db;
 
-    private UserRepo $users;
+    private readonly UserRepo $users;
 
     public function __construct(DbCore $db, UserRepo $users)
     {

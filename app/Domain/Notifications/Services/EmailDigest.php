@@ -28,9 +28,9 @@ class EmailDigest
     public function __construct(
         private Setting $settingsRepo,
         private Language $language,
-        private UserLocales $locales,
-        private ?ProjectRepository $projects = null,
-        private ?TrustedAppUrl $trustedAppUrl = null,
+        private readonly UserLocales $locales,
+        private readonly ?ProjectRepository $projects = null,
+        private readonly ?TrustedAppUrl $trustedAppUrl = null,
     ) {}
 
     /**

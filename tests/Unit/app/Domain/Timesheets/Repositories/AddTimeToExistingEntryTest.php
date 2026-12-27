@@ -11,7 +11,7 @@ use Unit\TestCase;
  * Logging time again on the same to-do and day adds to the entry that's there, in one raw UPDATE.
  * Checks the statement built for PostgreSQL, in pretend mode: nothing runs.
  */
-class AddTimeToExistingEntryTest extends TestCase
+final class AddTimeToExistingEntryTest extends TestCase
 {
     public function test_the_update_quotes_names_and_types_the_description_prefix_for_postgresql(): void
     {

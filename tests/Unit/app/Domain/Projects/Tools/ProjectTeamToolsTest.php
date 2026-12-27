@@ -14,7 +14,7 @@ use Unit\TestCase;
  * MCP tools call services directly (no RPC permission gate), so the team tools check
  * projects.edit themselves and refuse a project the caller cannot view.
  */
-class ProjectTeamToolsTest extends TestCase
+final class ProjectTeamToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -21,7 +21,7 @@ use Leantime\Domain\Ideas\Services\Ideas;
 class GetIdeaBoardsTool extends Tool
 {
     public function __construct(
-        private Ideas $ideasService,
+        private readonly Ideas $ideasService,
     ) {}
 
     /**

@@ -66,14 +66,41 @@ class Manage extends HtmxController
                 throw new \RuntimeException(__('notification.plugin_install_error'));
             }
         } catch (\Throwable $e) {
+            // Another request is at it: the page asks how that ended ({@see installed()}).
+            if ($identifier !== '' && $e->getMessage() === __('notification.plugin_update_busy')) {
+                return $this->tpl->emptyResponse(Response::HTTP_NO_CONTENT);
+            }
+
             $plugin = $folder !== '' ? $this->byHand($folder) : $this->pluginList->listing($identifier);
 
             return $this->availableRow($plugin, $this->problem($e));
         }
 
-        $this->tpl->assign('installedAs', $folder !== '' ? '' : $identifier);
+        return $this->newRow($id, $folder !== '' ? '' : $identifier);
+    }
 
-        return $this->installedRow($this->pluginList->find($id));
+    /**
+     * Whether a plugin was installed, for when the answer of {@see install()} got lost: its row as it is
+     * now, or nothing (204) while it is still being installed.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function installed(): Response
+    {
+        $identifier = (string) $this->incomingRequest->query->get('identifier', '');
+
+        if ($this->pluginService->isBeingInstalled($identifier)) {
+            return $this->tpl->emptyResponse(Response::HTTP_NO_CONTENT);
+        }
+
+        $folder = $this->pluginService->installedFolder($identifier);
+        $plugin = $folder === null ? null : collect($this->pluginList->installed())->firstWhere('foldername', $folder);
+        if ($plugin !== null) {
+            return $this->newRow((int) $plugin->id, $identifier);
+        }
+
+        $listing = $this->pluginList->listing($identifier);
+
+        return $this->availableRow($listing, PluginProblem::notInstalled((string) $listing?->name));
     }
 
     /**
@@ -172,16 +199,19 @@ class Manage extends HtmxController
         return $this->tpl->displayPartial('plugins::partials.manage.availableRow');
     }
 
+    /** The row of a plugin that was just installed. "Turn on all" is about these. */
+    private function newRow(int $id, string $installedAs): Response
+    {
+        $this->pluginList->rememberInstalled($id, $installedAs);
+
+        return $this->installedRow($this->pluginList->find($id));
+    }
+
     private function installedRow(?InstalledPlugin $plugin): Response
     {
         // Deleted in another window: the row goes away.
         if ($plugin === null) {
             return $this->tpl->emptyResponse();
-        }
-
-        // Still "installed just now" when it couldn't be turned on, or got another key.
-        if ($this->incomingRequest->request->has('installedAs')) {
-            $this->tpl->assign('installedAs', $this->posted('installedAs'));
         }
 
         $this->tpl->assign('plugin', $plugin);

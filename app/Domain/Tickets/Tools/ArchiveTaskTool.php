@@ -28,7 +28,7 @@ class ArchiveTaskTool extends Tool
     public const MAX_IDS = 100;
 
     public function __construct(
-        private Tickets $ticketsService,
+        private readonly Tickets $ticketsService,
     ) {}
 
     /**

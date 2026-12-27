@@ -8,7 +8,7 @@ use Leantime\Core\Support\CarbonMacros;
 use Leantime\Core\Support\UserLocale;
 use Unit\TestCase;
 
-class CarbonMacrosTest extends TestCase
+final class CarbonMacrosTest extends TestCase
 {
     protected function setUp(): void
     {

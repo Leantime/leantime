@@ -7,8 +7,6 @@
     $problem       Why it could not be turned on just now: {@see \Leantime\Domain\Plugins\Services\Plugins::lastEnableProblem()}.
     $keyProblem    PluginProblem when another key was refused just now.
     $keySaved      Another key was saved just now.
-    $installedAs   Installed just now: the marketplace identifier it was installed with, or empty for a folder
-                   someone copied in. "Turn on all" is about these.
     $loadAgain     Just turned on: ask for this row once more, now that the plugin is loaded.
     $pluginsReadOnly  Plugins can only be turned on and off here (LEAN_PLUGINS_READ_ONLY).
 --}}
@@ -39,13 +37,14 @@
         $plugin->renewalUpdate !== null && $plugin->availableUpdate === null => sprintf(__('text.plugin_update_needs_renewal'), dtHelper()->userNow()->setDate(...array_map('intval', explode('-', (string) $plugin->updatesEndedOn)))->formatDateForUser()),
         default => null,
     };
-    $isNew = isset($installedAs);
+    // "Turn on all" is about these.
+    $isNew = $plugin->installedAs !== null;
     $turnOn = $problem !== null ? __('buttons.try_again') : __('buttons.enable');
     $turnOnNote = $plugin->enabled ? null : $plugin->turnOnNote;
     // The button says that it is off. Without that button the words do.
     $canTurnOn = ! $filesMissing && ! $isSystem && ! $plugin->enabled && $fits && $plugin->availableUpdate === null && ($problem['problem'] ?? '') !== 'too_many_users';
 @endphp
-<li class="plugin-row" id="plugin-{{ $plugin->foldername }}" data-plugin-row @if ($isNew) data-plugin-installed="{{ $installedAs }}" @endif @if ($turnOnNote) data-plugin-note @endif
+<li class="plugin-row" id="plugin-{{ $plugin->foldername }}" data-plugin-row @if ($isNew) data-plugin-installed="{{ $plugin->installedAs }}" @endif @if ($turnOnNote) data-plugin-note @endif
     @if (! empty($loadAgain)) hx-get="{{ BASE_URL }}/hx/plugins/manage/row?id={{ (int) $plugin->id }}" hx-trigger="load" hx-swap="outerHTML" @endif>
     <x-global::elements.accordion size="sm" row class="plugin-installed" :open="$needsKey || ! empty($keySaved)">
         <x-slot:title>
@@ -101,7 +100,7 @@
                 {{-- In place, so what was just installed stays in view. --}}
                 <span class="plugin-action">
                     <x-global::forms.button contentRole="default" inputType="button" data-plugin-turn-on :data-plugin-focus="empty($keySaved) ? '' : null" :ariaLabel="$turnOn.': '.$plugin->name" aria-describedby="pluginState-{{ $key }}"
-                        hx-post="{{ BASE_URL }}/hx/plugins/manage/enable" :hx-vals="json_encode(['id' => (int) $plugin->id, 'installedAs' => $installedAs])" hx-target="closest [data-plugin-row]" hx-swap="outerHTML" hx-disabled-elt="this">{{ $turnOn }}</x-global::forms.button>
+                        hx-post="{{ BASE_URL }}/hx/plugins/manage/enable" :hx-vals="json_encode(['id' => (int) $plugin->id])" hx-target="closest [data-plugin-row]" hx-swap="outerHTML" hx-disabled-elt="this">{{ $turnOn }}</x-global::forms.button>
                 </span>
             @elseif ($canTurnOn)
                 <span class="plugin-action">
@@ -166,7 +165,7 @@
                         <div id="pluginKeyBox-{{ $key }}" class="plugin-key-box" @if (! $needsKey) hidden @endif>
                             @include('plugins::partials.manage.keyForm', [
                                 'action' => BASE_URL.'/hx/plugins/manage/changeKey',
-                                'fields' => ['id' => (int) $plugin->id] + ($isNew ? ['installedAs' => $installedAs] : []),
+                                'fields' => ['id' => (int) $plugin->id],
                                 'button' => __('buttons.save'),
                                 'busy' => __('text.plugin_checking_key'),
                                 'errorId' => 'pluginError-'.$key,

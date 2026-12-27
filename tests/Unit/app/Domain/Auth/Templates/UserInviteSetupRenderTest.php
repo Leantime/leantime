@@ -11,7 +11,7 @@ use Unit\TestCase;
  * The set-up screens carry what their script (Auth/Js/signupSetup.js) needs as data attributes:
  * no scripts or click handlers in the page itself.
  */
-class UserInviteSetupRenderTest extends TestCase
+final class UserInviteSetupRenderTest extends TestCase
 {
     private string $layoutDir;
 

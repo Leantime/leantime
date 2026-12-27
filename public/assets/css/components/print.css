@@ -13,6 +13,34 @@
         width:100%;
         mso-page-orientation: landscape;
     }
+
+    /*
+     * The page itself, without the app around it: no menu, top bar or background picture. Paper is
+     * narrower than most screens, so the phone styles apply here and would show the menu (mobile.css).
+     */
+    .mainwrapper .leftpanel,
+    .mainwrapper .header,
+    .mainwrapper .menu-backdrop,
+    .mainwrapper .overlay .rightpanel:before {
+        display: none !important;
+    }
+
+    /* Chat bubbles, messages and other things that float over the page sit next to it in the body. */
+    body:has(> .mainwrapper) > :not(.mainwrapper, :has(.nyroModalCont), dialog) {
+        display: none !important;
+    }
+
+    /* On screen the shell is as high as the window. On paper it runs on over as many pages as it needs. */
+    html, body,
+    .mainwrapper,
+    .mainwrapper .overlay,
+    .mainwrapper .rightpanel,
+    .mainwrapper .primaryContent {
+        display: block !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
     .mainwrapper.menuopen .rightpanel {
         margin-left:0px;
         padding-top:0px;
@@ -112,6 +140,15 @@
         display: none !important;
     }
 
+    /* Shadows come out as grey blocks in a PDF. */
+    .rd-scope, .rd-scope *,
+    #reportBody, #reportBody * {
+        box-shadow: none !important;
+    }
+
+    /* A box moves to the next sheet instead of being cut in two; its title stays with it. */
+    #reportBody .lt-card,
+    #reportBody .lt-stat,
     .reportMilestone,
     .reportStatusUpdate,
     .reportGoalTable tr,

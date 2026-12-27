@@ -255,14 +255,16 @@ class Language
      */
     public function readIni(): array
     {
-        if (@Cache::store('installation')->has($this->languageCacheKey())) {
+        // Read once: another request can clear the cache between two reads.
+        $cachedStrings = @Cache::store('installation')->get($this->languageCacheKey());
+        if (is_array($cachedStrings)) {
             $this->ini_array = self::dispatchFilter(
                 'language_resources',
-                Cache::store('installation')->get($this->languageCacheKey()),
+                $cachedStrings,
                 [
                     'language' => $this->language,
                 ]
-            ) ?? Cache::store('installation')->get($this->languageCacheKey());
+            ) ?? $cachedStrings;
 
             Cache::store('installation')->set($this->languageCacheKey(), $this->ini_array);
 
@@ -348,8 +350,10 @@ class Language
      */
     public function getLanguageList(): bool|array
     {
-        if (Cache::store('installation')->has(self::languageListCacheKey())) {
-            return Cache::store('installation')->get(self::languageListCacheKey());
+        // Read once: another request can clear the cache between two reads.
+        $cachedList = Cache::store('installation')->get(self::languageListCacheKey());
+        if ($cachedList !== null) {
+            return $cachedList;
         }
 
         $langlist = false;

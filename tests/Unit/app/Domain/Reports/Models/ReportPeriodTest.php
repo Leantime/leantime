@@ -10,7 +10,7 @@ use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Domain\Reports\Models\ReportPeriod;
 use Unit\TestCase;
 
-class ReportPeriodTest extends TestCase
+final class ReportPeriodTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

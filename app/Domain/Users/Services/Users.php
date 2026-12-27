@@ -24,12 +24,14 @@ use Leantime\Domain\Clients\Permissions\ClientsPermissions;
 use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
 use Leantime\Domain\Files\Services\Files;
 use Leantime\Domain\Ldap\Services\Ldap as LdapService;
+use Leantime\Domain\Notifications\Models\EmailFrequency;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\PushPreferences;
 use Leantime\Domain\Notifications\Services\Webhooks;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
+use Leantime\Domain\Queue\Workers\EmailWorker;
 use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Users\Events\AppearanceUpdated;
 use Leantime\Domain\Users\Events\InviteSent;
@@ -983,10 +985,10 @@ class Users extends BaseService
             $timezone = app()->make(\Leantime\Core\Configuration\Environment::class)->defaultTimezone;
         }
 
-        $messagesfrequency = $this->settingsService->getSetting('usersettings.'.$row['id'].'.messageFrequency');
-        if (! $messagesfrequency) {
-            $messagesfrequency = $this->settingsService->getSetting('companysettings.messageFrequency');
-        }
+        // The company value is the shortest wait for everyone, see EmailWorker::frequencyFor(). A
+        // shorter own choice has no effect, so the page shows the company setting for it.
+        $ownFrequency = EmailFrequency::seconds($this->settingsService->getSetting('usersettings.'.$row['id'].'.messageFrequency'));
+        $companyFrequency = EmailFrequency::seconds($this->settingsService->getSetting('companysettings.messageFrequency'));
 
         $daySchedule = $this->getStoredDaySchedule($userId);
         try {
@@ -1007,12 +1009,17 @@ class Users extends BaseService
             'department' => $row['department'],
             'notifications' => $row['notifications'],
             'twoFAEnabled' => $row['twoFAEnabled'],
-            'messagesfrequency' => $messagesfrequency,
+            'messagesfrequency' => $ownFrequency ?: $companyFrequency,
         ];
 
         return [
             'user' => $row,
             'values' => $values,
+            'emailFrequency' => [
+                'chosen' => $ownFrequency >= $companyFrequency ? $ownFrequency : 0,
+                'company' => $companyFrequency ?: EmailWorker::DEFAULT_FREQUENCY_SECONDS,
+                'choices' => EmailFrequency::choicesFrom($companyFrequency),
+            ],
             'profilePic' => $this->userRepo->getProfilePicture($userId),
             'userLang' => $userLang,
             'userTheme' => $userTheme,
@@ -1416,7 +1423,9 @@ class Users extends BaseService
         $this->userRepo->editOwn($values, $userId);
 
         // Storing option messagefrequency
-        $this->settingsService->saveSetting('usersettings.'.$userId.'.messageFrequency', (int) ($post['messagesfrequency'] ?? 3600));
+        // An empty choice means "company setting" and arrives as null; only a missing key gets the default.
+        $frequency = array_key_exists('messagesfrequency', $post) ? $post['messagesfrequency'] : 3600;
+        $this->settingsService->saveSetting('usersettings.'.$userId.'.messageFrequency', EmailFrequency::seconds($frequency));
 
         // The push switch is its own channel setting. Unlike the email checkbox, a missing key
         // leaves it unchanged, so clients that predate the switch never turn it off by omission;

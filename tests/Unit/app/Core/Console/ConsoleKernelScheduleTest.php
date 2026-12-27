@@ -11,7 +11,7 @@ use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
  * Scheduled jobs all need the database, so before install nothing is scheduled; otherwise a fresh
  * container's cron reports queue:emails, reports:telemetry, ... as FAIL every minute (#3134).
  */
-class ConsoleKernelScheduleTest extends \Unit\TestCase
+final class ConsoleKernelScheduleTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -51,7 +51,7 @@ class Calendar extends RepositoryCore
     public function __construct(
         DbCore $dbCore,
         private LanguageCore $language,
-        private Environment $config
+        private readonly Environment $config
     ) {
         $this->db = $dbCore->getConnection();
     }

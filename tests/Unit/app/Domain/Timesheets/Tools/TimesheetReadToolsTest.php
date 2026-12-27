@@ -18,7 +18,7 @@ use Unit\TestCase;
  * whole day, in UTC. Before, the current time of day was added, which cut most of the first day
  * off. The weekly view labels its columns with the week's own dates.
  */
-class TimesheetReadToolsTest extends TestCase
+final class TimesheetReadToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

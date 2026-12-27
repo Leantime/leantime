@@ -7,7 +7,7 @@ use Leantime\Core\Mailer;
 /**
  * LEAN_EMAIL_FROM_NAME sets the brand shown in the From display name; unset keeps "Leantime".
  */
-class MailerFromNameTest extends \Unit\TestCase
+final class MailerFromNameTest extends \Unit\TestCase
 {
     public function test_unset_from_name_keeps_leantime_default(): void
     {
