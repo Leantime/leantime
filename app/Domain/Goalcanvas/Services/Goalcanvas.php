@@ -244,13 +244,16 @@ class Goalcanvas extends BaseService
      * for by then are left out: the history only starts when a workspace updated to 3.10, so their
      * value on that day is unknown. A goal set to "link and report" is the sum of its linked goals,
      * with today's value for those without a record; without any record it is left out too.
-     * Callers must have authorized VIEW on the goals' projects first.
+     * Such a sum needs the right to see goals in the goal's project, as in getChildGoalsForReporting();
+     * for the other goals, callers must have checked access to their projects first.
      *
-     * @param  array<int, array<string, mixed>>  $goals  Rows with id and setting
+     * @param  array<int, array<string, mixed>>  $goals  Rows with id, setting and projectId
      * @return array<int, float> By goal id
      */
     public function getGoalValuesAsOf(array $goals, \DateTimeInterface $asOf): array
     {
+        $goals = array_filter($goals, fn (array $goal): bool => ($goal['setting'] ?? '') !== 'linkAndReport'
+            || $this->can(GoalcanvasPermissions::VIEW, (int) ($goal['projectId'] ?? 0)));
         $reporting = array_filter($goals, fn (array $goal): bool => ($goal['setting'] ?? '') === 'linkAndReport');
         $linkedRows = $reporting !== [] ? $this->goalRepository->getCanvasItemsByKPIs(array_map(intval(...), array_column($reporting, 'id'))) : [];
         $this->projectModules->preload(array_merge(array_column($linkedRows, 'projectId'), array_column($linkedRows, 'childProjectId')));
