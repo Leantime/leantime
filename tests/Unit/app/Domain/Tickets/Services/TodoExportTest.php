@@ -150,7 +150,7 @@ final class TodoExportTest extends TestCase
         $rows = $this->todos(3);
 
         $this->assertSame('2027-01-08T15:30:00-05:00', $rows[14]['Due date']);
-        $this->assertSame('2027-01-08', $rows[15]['Due date'], 'local midnight is a day');
+        $this->assertSame('2027-01-08T00:00:00-05:00', $rows[15]['Due date'], 'midnight is a time');
         $this->assertSame('2027-01-08T23:59:00-05:00', $rows[16]['Due date'], 'only 23:59:59 is a day');
     }
 
