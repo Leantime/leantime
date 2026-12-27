@@ -28,8 +28,9 @@ final class NewProjectParentTest extends TestCase
      * @dataProvider choices
      *
      * @param  array<string, string|null>  $sent
+     * @param  array<int, int>  $offered  the programs and strategies the person is on the team of
      */
-    public function test_the_choice_in_the_form_counts(array $sent, string $expected): void
+    public function test_the_choice_in_the_form_counts(array $sent, string $expected, array $offered = [3, 4]): void
     {
         session(['userdata.id' => 5, 'currentProject' => 8]);
         $_GET = ['parent' => '3'];
@@ -38,6 +39,7 @@ final class NewProjectParentTest extends TestCase
 
         $projects = $this->createMock(Projects::class);
         $projects->method('getProject')->willReturnCallback(fn (int $id): array => ['id' => $id, 'type' => 'strategy']);
+        $projects->method('getProjectHierarchyAssignedToUser')->willReturn(['allAssignedProjects' => array_map(fn (int $id): array => ['id' => $id], $offered)]);
 
         $shown = [];
         $tpl = $this->createMock(Template::class);
@@ -56,7 +58,7 @@ final class NewProjectParentTest extends TestCase
     }
 
     /**
-     * @return array<string, array{array<string, string|null>, string}>
+     * @return array<string, array{0: array<string, string|null>, 1: string, 2?: array<int, int>}>
      */
     public static function choices(): array
     {
@@ -65,6 +67,8 @@ final class NewProjectParentTest extends TestCase
             'none' => [['parent' => ''], ''],
             'none, turned into null on the way in' => [['parent' => null], ''],
             'a form without the field' => [[], '3'],
+            'none, but the one they came from was not in the list' => [['parent' => ''], '3', [4]],
+            'another one, while the one they came from was not in the list' => [['parent' => '4'], '4', [4]],
         ];
     }
 }

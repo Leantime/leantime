@@ -98,6 +98,13 @@ class NewProject extends Controller
         // An empty choice can arrive as null, so isset() would take it for a missing field.
         if (array_key_exists('parent', $_POST)) {
             $parentCandidate = (string) $_POST['parent'];
+
+            // The list has only the person's own programs and strategies. When the one they came
+            // from wasn't in it, the empty choice isn't theirs: keep the project where they made it.
+            $cameFrom = (string) ($_GET['parent'] ?? '');
+            if ($parentCandidate === '' && $cameFrom !== '' && ! $this->isOfferedAsParent((int) $cameFrom)) {
+                $parentCandidate = $cameFrom;
+            }
         } else {
             $parentCandidate = $_GET['parent'] ?? (string) session('currentProject');
         }
@@ -158,5 +165,16 @@ class NewProject extends Controller
         $this->tpl->assign('info', '');
 
         return $this->tpl->display('projects.newProject');
+    }
+
+    /**
+     * Whether the form's list of programs and strategies has this one: it lists the containers the
+     * signed-in person is on the team of.
+     */
+    private function isOfferedAsParent(int $projectId): bool
+    {
+        $hierarchy = $this->projectService->getProjectHierarchyAssignedToUser((int) session('userdata.id'));
+
+        return in_array($projectId, array_map('intval', array_column($hierarchy['allAssignedProjects'] ?? [], 'id')), true);
     }
 }
