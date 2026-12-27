@@ -278,6 +278,9 @@ final class ManageRowsRenderTest extends TestCase
         $form = $row->query('//form')->item(0);
         $this->assertSame(BASE_URL.'/hx/plugins/manage/install', $form->getAttribute('hx-post'));
         $this->assertSame('post', $form->getAttribute('method'), 'without htmx the key does not go in an address either');
+        // Where the page asks how an install without an answer ended: by name, without the key.
+        $this->assertSame(BASE_URL.'/hx/plugins/manage/installed?identifier=acme_week', $row->query('//li')->item(0)->getAttribute('data-plugin-ask'));
+        $this->assertStringNotContainsString('Reload', $form->getAttribute('data-failed'));
         $this->assertSame('License key for <i>Week</i>', $row->query('//input[@name="license"]')->item(0)->getAttribute('aria-label'));
         $this->assertStringContainsString('Free. Get your key in the store.', $this->text($row));
         $this->assertSame(0, $row->query('//script|//i[text()="Week"]')->length);
@@ -318,7 +321,7 @@ final class ManageRowsRenderTest extends TestCase
             (new \ReflectionClass(Manage::class))->getMethods(\ReflectionMethod::IS_PUBLIC),
             fn (\ReflectionMethod $method) => $method->getDeclaringClass()->getName() === Manage::class && ! in_array($method->getName(), ['init', '__construct'], true)
         );
-        $this->assertCount(6, $actions);
+        $this->assertCount(7, $actions);
 
         foreach ($actions as $action) {
             $permission = ($action->getAttributes(RequiresPermission::class)[0] ?? null)?->newInstance();
