@@ -106,6 +106,13 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
 }
 
 
+/* A second line under a menu link that says what it does. */
+.dropdown-menu > li > a > .lt-menu-hint {
+    display: block;
+    color: var(--color-text-secondary, var(--primary-font-color));
+    font-size: var(--font-size-s);
+}
+
 .dropdown-menu .nav-header {
     padding-left: 10px;
     padding-right: 10px;
