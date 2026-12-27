@@ -2686,7 +2686,8 @@ min-width: 1200px
     .nyroModalCont .lt-field input[type="text"] {
         width: 100% !important;
     }
-    /* Save/footer bar must not float over content on small screens */
+    /* Save/footer bar must not float over content on small screens. On phones the to-do's own bar
+       (.lt-save-bar, at the end of this file) stays in view with its own space instead. */
     .nyroModalCont .sticky-modal-footer {
         position: relative !important;
         bottom: auto !important;
@@ -2990,5 +2991,90 @@ min-width: 1200px
     .ticketBox .due-date-container.is-overdue .reset-button,
     .ticketBox .due-date-container.is-overdue > :not(:first-child) {
         display: none !important;
+    }
+}
+
+/* ============================================================================
+   Phones: Save and Save & Close stay at the bottom of the to-do window while its
+   fields scroll. In one column the project, milestone and planned date come after
+   the buttons, so people changed them and found no Save.
+
+   A sticky bar keeps its own space after the last field, so nothing ends up behind
+   it. It can only stick inside its parent, which is the main column, so that column
+   steps aside (display: contents) and the form is one column with the bar last.
+   Tablets and computers (768px and up) keep the buttons under the description.
+   ============================================================================ */
+@media (max-width: 767.98px) {
+    /* The window opens 50px from the top. It ends above the bottom of the screen, also with the
+       browser's own bars showing (dvh), and stays the same size on every tab. */
+    .nyroModalCont:has(.lt-save-bar) {
+        min-height: calc(100vh - 62px) !important;
+        min-height: calc(100dvh - 62px) !important;
+        max-height: calc(100vh - 62px) !important;
+        max-height: calc(100dvh - 62px) !important;
+        margin-bottom: 0;
+        /* A field the browser scrolls to stops above the bar. */
+        scroll-padding-bottom: 80px;
+        overscroll-behavior: contain;
+    }
+    /* The bar brings the space at the bottom. Other tabs keep the window's own. */
+    .nyroModalCont:has([role="tabpanel"]:not([hidden]) .lt-save-bar) {
+        padding-bottom: 0 !important;
+    }
+    .nyroModalCont [role="tabpanel"]:has(.lt-save-bar) {
+        padding-bottom: 0;
+    }
+    .nyroModalCont .row:has(> .col-md-9 > .lt-save-bar) {
+        display: flex;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        margin-right: 0 !important;
+        margin-left: 0 !important;
+        padding: 0 5px;
+    }
+    .nyroModalCont .col-md-9:has(> .lt-save-bar) {
+        display: contents !important;
+    }
+    .nyroModalCont .col-md-9:has(> .lt-save-bar) ~ .col-md-3 {
+        padding-right: 0 !important;
+        padding-left: 0 !important;
+    }
+
+    .nyroModalCont .lt-save-bar {
+        order: 1;
+        position: sticky !important;
+        bottom: 0 !important;
+        z-index: var(--zlayer-5, 20); /* over the fields, under the header's open menu (--zlayer-7) */
+        /* Out to the window's edges, in line with the fields. */
+        margin: 8px -17px 0;
+        padding: 10px 22px max(10px, env(safe-area-inset-bottom));
+        border-top: 1px solid var(--main-border-color);
+        background: var(--secondary-background);
+    }
+    .nyroModalCont .lt-save-bar > .row {
+        margin: 0 !important;
+    }
+    .nyroModalCont .lt-save-bar .col-md-12 {
+        display: flex;
+        gap: 8px;
+        margin: 0 !important; /* the template's margin-top is inline */
+        padding: 0 !important;
+    }
+    .nyroModalCont .lt-save-bar input[type="submit"] {
+        flex: 1 1 0;
+        min-height: var(--tap-target-size, 44px);
+        margin: 0;
+    }
+
+    /* Writing a comment or a new subtask: that form has its own Save, so there is only one. The bar
+       keeps its space, so nothing moves. */
+    .nyroModalCont form:has([data-comments-section] :is(input, textarea, [contenteditable]):focus) .lt-save-bar,
+    .nyroModalCont form:has(#subticket_new:focus-within) .lt-save-bar {
+        visibility: hidden;
+    }
+
+    /* Someone who may only view the to-do gets no Save. */
+    .nyroModalCont .sticky-modal-footer:not(.lt-save-bar) {
+        display: none;
     }
 }
