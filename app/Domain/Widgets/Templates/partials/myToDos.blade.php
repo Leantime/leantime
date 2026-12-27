@@ -69,23 +69,22 @@
                         hx-vals="{{ json_encode(['projectFilter' => (string) $projectFilter, 'groupBy' => $groupKey]) }}">{!! __($groupLabel) !!}</x-global::forms.radio>
                 </li>
             @endforeach
-            {{-- Dragging saves an own order that wins over the dates from then on. This is the way back. --}}
-            @if ($hasOwnOrder)
-                <li class="nav-header border">{{ __('text.todo_order') }}</li>
-                <li>
-                    <a href="javascript:void(0);" class="todo-clear-order"
-                        hx-post="{{ BASE_URL }}/widgets/myToDos/clearSorting"
-                        hx-trigger="click"
-                        hx-target="#yourToDoContainer"
-                        hx-sync="#yourToDoContainer:replace"
-                        hx-swap="outerHTML"
-                        hx-indicator="#todoWidgetLoader"
-                        hx-vals="{{ json_encode(['projectFilter' => (string) $projectFilter ?: 'all', 'groupBy' => $groupBy, 'limit' => (int) ($limit ?? 0)]) }}">
-                        {{ __($groupBy === 'priority' ? 'links.sort_by_priority' : 'links.sort_by_due_date') }}
-                        <small class="lt-menu-hint">{{ __('text.clears_dragged_order') }}</small>
-                    </a>
-                </li>
-            @endif
+            {{-- Dragging saves an own order that wins over the dates from then on. This is the way back.
+                 Hidden without one; nestedSortable.js shows it after a drag, which doesn't draw the menu again. --}}
+            <li class="nav-header border" data-own-order @if (! $hasOwnOrder) hidden @endif>{{ __('text.todo_order') }}</li>
+            <li data-own-order @if (! $hasOwnOrder) hidden @endif>
+                <a href="javascript:void(0);" class="todo-clear-order"
+                    hx-post="{{ BASE_URL }}/widgets/myToDos/clearSorting"
+                    hx-trigger="click"
+                    hx-target="#yourToDoContainer"
+                    hx-sync="#yourToDoContainer:replace"
+                    hx-swap="outerHTML"
+                    hx-indicator="#todoWidgetLoader"
+                    hx-vals="{{ json_encode(['projectFilter' => (string) $projectFilter ?: 'all', 'groupBy' => $groupBy, 'limit' => (int) ($limit ?? 0)]) }}">
+                    {{ __($groupBy === 'priority' ? 'links.sort_by_priority' : 'links.sort_by_due_date') }}
+                    <small class="lt-menu-hint">{{ __('text.clears_dragged_order') }}</small>
+                </a>
+            </li>
 
         </x-global::actions.dropdown>
         <x-global::actions.dropdown variant="filter" menu-class="pull-right" class="left" :ariaLabel="__('label.filter')">
