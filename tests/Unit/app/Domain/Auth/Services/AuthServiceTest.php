@@ -314,6 +314,16 @@ final class AuthServiceTest extends TestCase
         );
     }
 
+    public function test_login_input_label_depends_on_ldap(): void
+    {
+        foreach ([[true, 'label.email_or_username'], [false, 'label.email']] as [$useLdap, $label]) {
+            $config = new EnvironmentCore;
+            $config->set('useLdap', $useLdap);
+
+            $this->assertSame($label, $this->makeService($config)->getLoginInputLabel());
+        }
+    }
+
     /**
      * The login page caches the logged-out localization (server default timezone and formats) in the
      * session. Logging in must drop that cache so the user's own timezone is loaded; otherwise

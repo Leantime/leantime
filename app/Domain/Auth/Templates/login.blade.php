@@ -27,7 +27,7 @@
         <input type="hidden" name="redirectUrl" value="{{ $redirectUrl }}" />
 
         <div class="">
-            <x-global::forms.label for="username">{{ __('label.email') }}</x-global::forms.label>
+            <x-global::forms.label for="username">{{ __($inputLabel) }}</x-global::forms.label>
             <x-global::forms.text-input name="username" id="username" placeholder="{{ __($inputPlaceholder) }}" value="" />
         </div>
         <div class="">
