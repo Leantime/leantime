@@ -196,7 +196,10 @@ leantime.ticketTableRows = (function () {
         // its column was switched off.
         tables.on('draw.dt', function () {
             watch();
-            initDatePickers();
+            // Every table of a grouped page draws: only look at all fields when one still needs it.
+            if (document.querySelector('.quickDueDates:not(.hasDatepicker)')) {
+                initDatePickers();
+            }
         });
         tables.on('column-visibility.dt', initDatePickers);
         watch();

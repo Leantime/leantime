@@ -45,7 +45,7 @@ final class TicketTableRowsTest extends TestCase
         const table = { node: () => tableNode, row: () => ({ any: () => true, invalidate: () => {} }), cell: (of, column) => ({ node: () => of.cells[column] }), draw: () => {} };
         const tables = { table: () => table, tables: () => ({ context: [0], nodes: () => ({ toArray: () => [tableNode] }) }), on: (name, does) => { on[name] = does; } };
 
-        global.document = { querySelector: () => ({ content: '' }), body: { querySelector: () => null } };
+        global.document = { querySelector: (selector) => selector.startsWith('.quickDueDates') ? (isOpen && row.hasAttribute('data-lt-row') && ! row.hasDatePicker ? {} : null) : { content: '' }, body: { querySelector: () => null } };
         global.fetch = () => new Promise((resolve) => { answer = () => resolve({ ok: true, text: () => '' }); });
         global.DOMParser = class { parseFromString() { return { querySelectorAll: (selector) => selector.startsWith('tr') ? [loadedRow] : [] }; } };
         global.IntersectionObserver = class {

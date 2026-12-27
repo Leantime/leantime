@@ -65,6 +65,10 @@ final class TableRowsTest extends TestCase
 
         $cells = static fn (DOMElement $row): array => iterator_to_array($row->getElementsByTagName('td'));
         $this->assertCount(count($cells($full)), $cells($plain));
+        foreach ([$full, $plain] as $row) {
+            $parent = $cells($row)[1]->getElementsByTagName('small')->item(0);
+            $this->assertTrue($parent->hasAttribute('data-lt-parent'), 'ticketTableRows.js finds the parent by this.');
+        }
         foreach ($cells($full) as $column => $cell) {
             // The id differs, and descriptions come with the export.
             if ($column > 0 && $column < 14) {
