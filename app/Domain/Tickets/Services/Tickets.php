@@ -3391,6 +3391,14 @@ class Tickets extends BaseService
 
         $values = $this->prepareTicketDates($values);
 
+        // A date that was sent but couldn't be read comes back empty: keep the stored one, so saving
+        // something else on the to-do never erases it. An emptied field was sent empty.
+        foreach (['dateToFinish', 'editFrom', 'editTo'] as $dateField) {
+            if (! empty($submittedValues[$dateField]) && empty($values[$dateField])) {
+                $values[$dateField] = $currentTicket->$dateField;
+            }
+        }
+
         $values = $this->keepStoredSecondsForUnchangedTimes($values, $submittedValues, $currentTicket);
 
         $values = $this->keepStoredValuesForOmittedFields($values, $submittedValues, $currentTicket);
