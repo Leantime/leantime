@@ -66,15 +66,41 @@ class Manage extends HtmxController
                 throw new \RuntimeException(__('notification.plugin_install_error'));
             }
         } catch (\Throwable $e) {
+            // Another request is at it: the page asks how that ended ({@see installed()}).
+            if ($identifier !== '' && $e->getMessage() === __('notification.plugin_update_busy')) {
+                return $this->tpl->emptyResponse(Response::HTTP_NO_CONTENT);
+            }
+
             $plugin = $folder !== '' ? $this->byHand($folder) : $this->pluginList->listing($identifier);
 
             return $this->availableRow($plugin, $this->problem($e));
         }
 
-        $plugin = $this->pluginList->find($id);
+        return $this->newRow($this->pluginList->find($id), $folder !== '' ? '' : $identifier);
+    }
 
-        // Installed again over a plugin that is on (from another window): nothing to ask.
-        return $plugin === null || $plugin->enabled ? $this->installedRow($plugin) : $this->questionRow($plugin, $folder !== '' ? '' : $identifier);
+    /**
+     * Whether a plugin was installed, for when the answer of {@see install()} got lost: its row as it is
+     * now, or nothing (204) while it is still being installed.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function installed(): Response
+    {
+        $identifier = (string) $this->incomingRequest->query->get('identifier', '');
+
+        if ($this->pluginService->isBeingInstalled($identifier)) {
+            return $this->tpl->emptyResponse(Response::HTTP_NO_CONTENT);
+        }
+
+        $folder = $this->pluginService->installedFolder($identifier);
+        $plugin = $folder === null ? null : collect($this->pluginList->installed())->firstWhere('foldername', $folder);
+        if ($plugin !== null) {
+            return $this->newRow($plugin, $identifier);
+        }
+
+        $listing = $this->pluginList->listing($identifier);
+
+        return $this->availableRow($listing, PluginProblem::notInstalled((string) $listing?->name));
     }
 
     /**
@@ -171,6 +197,13 @@ class Manage extends HtmxController
         $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
 
         return $this->tpl->displayPartial('plugins::partials.manage.availableRow');
+    }
+
+    /** The row of a plugin that was just installed. */
+    private function newRow(?InstalledPlugin $plugin, string $installedAs): Response
+    {
+        // Installed again over a plugin that is on (from another window): nothing to ask.
+        return $plugin === null || $plugin->enabled ? $this->installedRow($plugin) : $this->questionRow($plugin, $installedAs);
     }
 
     private function questionRow(InstalledPlugin $plugin, string $installedAs): Response
