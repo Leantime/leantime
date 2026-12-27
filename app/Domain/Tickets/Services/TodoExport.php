@@ -79,7 +79,7 @@ class TodoExport extends BaseService
      * @param  array<int, string>  $headings
      * @param  array<int, string>  $permissions  What the person needs in a project to get its rows.
      * @param  callable(int, int, int): array<int, array<string, mixed>>  $read  Project id, last id read, batch size => rows with an id.
-     * @param  callable(int): callable(array<string, mixed>): array<int, string>  $cellsOf  Project id => what turns a row into cells.
+     * @param  callable(int): (callable(array<string, mixed>): array<int, string>)  $cellsOf  Project id => what turns a row into cells.
      * @return resource
      */
     private function file(array $headings, array $permissions, callable $read, callable $cellsOf)
