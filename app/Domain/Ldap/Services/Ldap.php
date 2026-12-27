@@ -193,13 +193,17 @@ class Ldap
      */
     private function bindAsUsername(string $username, string $password): bool
     {
-        $usernameDN = $this->ldapKeys->username.'='.ldap_escape($username, '', LDAP_ESCAPE_DN).','.$this->ldapDn;
+        return @ldap_bind($this->ldapConnection, $this->dnFromUsername($username), $password);
+    }
 
-        return @ldap_bind($this->ldapConnection, $usernameDN, $password);
+    private function dnFromUsername(string $username): string
+    {
+        return $this->ldapKeys->username.'='.ldap_escape($username, '', LDAP_ESCAPE_DN).','.$this->ldapDn;
     }
 
     /**
-     * Signs in the person whose directory entry has this email address.
+     * Signs in the person whose directory entry has this email address, with the DN of that entry.
+     * It doesn't have to be <username attribute>=...,<LEAN_LDAP_DN>.
      *
      * Directories that refuse anonymous searches can't tell us the username, so there the part
      * before the @ is tried. Either way the entry must carry the email address that was typed:
@@ -207,11 +211,13 @@ class Ldap
      */
     private function bindAsEmail(string $email, string $password): bool
     {
-        $username = $this->findUsernameByEmail($email);
+        $entry = $this->findEntryByEmail($email);
 
-        if ($username === '' || ! $this->bindAsUsername($username, $password)) {
+        if ($entry === null || ! @ldap_bind($this->ldapConnection, $entry['dn'], $password)) {
             return false;
         }
+
+        $username = $entry['username'];
 
         if (strcasecmp($this->getEmail($username), $email) !== 0) {
             return false;
@@ -223,9 +229,9 @@ class Ldap
     }
 
     /**
-     * @return string The username, or '' when no entry, or more than one, has this email address.
+     * @return array{dn: string, username: string}|null Null when no entry, or more than one, has this email address.
      */
-    private function findUsernameByEmail(string $email): string
+    private function findEntryByEmail(string $email): ?array
     {
         $filter = '('.$this->ldapKeys->email.'='.ldap_escape($email, '', LDAP_ESCAPE_FILTER).')';
 
@@ -233,16 +239,20 @@ class Ldap
         $result = @ldap_search($this->ldapConnection, $this->ldapDn, $filter, [$this->ldapKeys->username]);
 
         if ($result === false) {
-            return $this->extractLdapFromUsername($email);
+            $username = $this->extractLdapFromUsername($email);
+
+            return $username === '' ? null : ['dn' => $this->dnFromUsername($username), 'username' => $username];
         }
 
         $entries = ldap_get_entries($this->ldapConnection, $result);
 
         if ($entries === false || $entries['count'] !== 1) {
-            return '';
+            return null;
         }
 
-        return $this->firstAttributeValue($entries[0], $this->ldapKeys->username);
+        $username = $this->firstAttributeValue($entries[0], $this->ldapKeys->username);
+
+        return $username === '' ? null : ['dn' => $entries[0]['dn'], 'username' => $username];
     }
 
     /**

@@ -40,7 +40,11 @@ namespace Unit\app\Domain\Ldap\Services {
             'bob' => 'bobby@example.com',
             'twin1' => 'shared@example.com',
             'twin2' => 'shared@example.com',
+            'grace' => 'grace@example.com',
         ];
+
+        // Everybody else is directly below the configured DN.
+        private const OTHER_DNS = ['grace' => 'cn=Grace,ou=sales,ou=people,dc=example,dc=com'];
 
         private static bool $anonymousSearch = true;
 
@@ -61,12 +65,17 @@ namespace Unit\app\Domain\Ldap\Services {
             self::$signedIn = false;
 
             foreach (array_keys(self::PEOPLE) as $uid) {
-                if ($dn === "uid=$uid,ou=people,dc=example,dc=com" && $password === "$uid-password") {
+                if ($dn === self::dn($uid) && $password === "$uid-password") {
                     self::$signedIn = true;
                 }
             }
 
             return self::$signedIn;
+        }
+
+        private static function dn(string $uid): string
+        {
+            return self::OTHER_DNS[$uid] ?? "uid=$uid,ou=people,dc=example,dc=com";
         }
 
         public static function search(string $filter): array|false
@@ -78,7 +87,7 @@ namespace Unit\app\Domain\Ldap\Services {
             $entries = [];
             foreach (self::PEOPLE as $uid => $mail) {
                 if (in_array($filter, ["(uid=$uid)", "(mail=$mail)"], true)) {
-                    $entries[] = ['uid' => ['count' => 1, $uid], 'mail' => ['count' => 1, $mail]];
+                    $entries[] = ['dn' => self::dn($uid), 'uid' => ['count' => 1, $uid], 'mail' => ['count' => 1, $mail]];
                 }
             }
 
@@ -140,6 +149,14 @@ namespace Unit\app\Domain\Ldap\Services {
             $this->assertTrue($ldap->bind('bob@example.com', 'robert-password'));
             $this->assertSame('bob@example.com', $ldap->getEmail('bob@example.com'));
             $this->assertSame('bob@example.com', $ldap->getSingleUser('bob@example.com')['user']);
+        }
+
+        public function test_the_email_address_signs_in_an_entry_that_is_not_directly_below_the_configured_dn(): void
+        {
+            $ldap = $this->ldap();
+
+            $this->assertTrue($ldap->bind('grace@example.com', 'grace-password'));
+            $this->assertSame('grace@example.com', $ldap->getSingleUser('grace@example.com')['user']);
         }
 
         /**
