@@ -76,7 +76,8 @@
         @if (count($allCanvas) > 0)
             <div id="sortableIdeaKanban" class="sortableTicketList" data-lt-board="ideas-{{ (int) ($currentCanvas ?? 0) }}">
 
-                <div class="row-fluid">
+                {{-- --board-columns: the columns have their final width before the last one has arrived (kanban.css). --}}
+                <div class="row-fluid" style="--board-columns: {{ max(1, count($canvasLabels)) }}">
 
                     @foreach ($canvasLabels as $key => $statusRow)
                     <div class="column" style="width:{{ $size }}%;">
