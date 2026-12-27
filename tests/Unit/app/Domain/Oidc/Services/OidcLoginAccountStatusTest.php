@@ -8,6 +8,7 @@ use Leantime\Core\Language;
 use Leantime\Domain\Auth\Services\Auth as AuthService;
 use Leantime\Domain\Oidc\Events\OidcSignInFilter;
 use Leantime\Domain\Oidc\Services\Oidc;
+use Leantime\Domain\Oidc\Services\OidcMobileCode;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 
 /**
@@ -20,6 +21,9 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
 class OidcLoginAccountStatusTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
+
+    /** @var array<int, mixed> arguments of the last setUserSession() call */
+    private array $sessionArguments = [];
 
     private function oidc(array $row, array &$writes, int &$sessionsStarted): Oidc
     {
@@ -49,7 +53,8 @@ class OidcLoginAccountStatusTest extends \Unit\TestCase
         ]);
 
         $authService = $this->make(AuthService::class, [
-            'setUserSession' => function () use (&$sessionsStarted): void {
+            'setUserSession' => function (...$arguments) use (&$sessionsStarted): void {
+                $this->sessionArguments = $arguments;
                 $sessionsStarted++;
             },
             'learnTrustedAppUrl' => fn () => null,
@@ -126,6 +131,22 @@ class OidcLoginAccountStatusTest extends \Unit\TestCase
 
         $this->assertSame(['editUser'], $writes);
         $this->assertSame(1, $sessionsStarted);
+        $this->assertTrue($this->sessionArguments[2] ?? false, 'single sign-on does not owe the two-factor code');
+    }
+
+    public function test_the_app_gets_a_code_that_does_not_owe_the_second_factor(): void
+    {
+        $writes = [];
+        $sessionsStarted = 0;
+        $oidc = $this->oidc($this->row('a'), $writes, $sessionsStarted);
+        session(['oidc.mobile' => true, 'oidc.mobileRedirect' => 'leantime://oidc-callback', 'oidc.mobileChallenge' => 'challenge']);
+
+        $location = $this->login($oidc, ['email' => 'ada@example.com', 'email_verified' => true])->headers->get('Location');
+
+        parse_str((string) parse_url((string) $location, PHP_URL_QUERY), $query);
+        $data = app(OidcMobileCode::class)->peekCode($query['code'] ?? '');
+        $this->assertSame(7, $data['userId'] ?? null);
+        $this->assertTrue($data['secondFactorSatisfied']);
     }
 
     public function test_a_sign_in_rule_can_refuse_before_the_account_is_touched(): void

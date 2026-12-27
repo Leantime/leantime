@@ -358,7 +358,8 @@ class Oidc
             $user = $this->userRepo->getUserByEmail($userName);
         }
 
-        $this->authService->setUserSession($user, false);
+        // Single sign-on: the provider's own sign-in stands, so Leantime's two-factor code isn't asked for.
+        $this->authService->setUserSession($user, false, true);
         $this->authService->learnTrustedAppUrl($user);
         if (is_array($user)) {
             $this->authService->dispatchLoginSucceeded($user, 'oidc');
@@ -372,7 +373,7 @@ class Oidc
             session()->forget(['oidc.mobile', 'oidc.mobileRedirect', 'oidc.mobileChallenge']);
 
             $code = app(\Leantime\Domain\Oidc\Services\OidcMobileCode::class)
-                ->createCode((int) $user['id'], $mobileChallenge !== '' ? $mobileChallenge : null);
+                ->createCode((int) $user['id'], $mobileChallenge !== '' ? $mobileChallenge : null, true);
 
             $separator = str_contains($mobileRedirect, '?') ? '&' : '?';
 

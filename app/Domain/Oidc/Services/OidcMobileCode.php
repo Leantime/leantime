@@ -28,7 +28,9 @@ use Illuminate\Support\Str;
  * requires the matching verifier, so a code intercepted from the app-scheme
  * redirect is useless without the secret the app kept (see Controllers/Mobile).
  *
- * Second factor: when the code's user has Leantime 2FA, the exchange answers the
+ * Second factor: a code minted with $secondFactorSatisfied (single sign-on) is
+ * exchanged without Leantime's two-factor code. For one minted without it, when
+ * the code's user has Leantime 2FA, the exchange answers the
  * first PKCE-verified request with two_factor_required and the app asks for the
  * code. extendForSecondFactor() gives that one code 180s to come back (once, and
  * only after PKCE proved the caller is the app); recordSecondFactorFailure()
@@ -58,8 +60,12 @@ class OidcMobileCode
      * Mint a code bound to a user id + the PKCE code_challenge. Returns the RAW
      * code (only its hash is used as the cache key, so the raw value is never
      * persisted).
+     *
+     * @param  bool  $secondFactorSatisfied  true when a single sign-on provider signed the user in, so the
+     *                                       exchange doesn't ask for Leantime's two-factor code. False by
+     *                                       default: a caller that doesn't say so is asked for it.
      */
-    public function createCode(int $userId, ?string $codeChallenge = null): string
+    public function createCode(int $userId, ?string $codeChallenge = null, bool $secondFactorSatisfied = false): string
     {
         $code = Str::random(64);
 
@@ -67,6 +73,7 @@ class OidcMobileCode
             'userId' => $userId,
             'challenge' => $codeChallenge,
             'expiresAt' => time() + self::TTL_SECONDS,
+            'secondFactorSatisfied' => $secondFactorSatisfied,
             'secondFactorExtended' => false,
             'secondFactorFailures' => 0,
         ]);
@@ -81,7 +88,7 @@ class OidcMobileCode
      * an intercepted code with a bad verifier (which would delete the code
      * before the real client's exchange arrived).
      *
-     * @return array{userId: int, challenge: ?string, secondFactorFailures: int}|null
+     * @return array{userId: int, challenge: ?string, secondFactorSatisfied: bool, secondFactorFailures: int}|null
      */
     public function peekCode(string $rawCode): ?array
     {
@@ -94,6 +101,7 @@ class OidcMobileCode
         return [
             'userId' => (int) $data['userId'],
             'challenge' => $data['challenge'] ?? null,
+            'secondFactorSatisfied' => ($data['secondFactorSatisfied'] ?? false) === true,
             'secondFactorFailures' => (int) ($data['secondFactorFailures'] ?? 0),
         ];
     }
