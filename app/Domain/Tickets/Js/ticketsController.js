@@ -2006,7 +2006,7 @@ leantime.ticketsController = (function () {
             var onInputChange = function () {
 
                 jQuery(this).parent().attr('data-order',jQuery(this).val());
-                allTickets.draw();
+                allTickets.draw(false); // stay on this page of the table
 
             };
             jQuery('.ticketTable input').on('change', onInputChange);
