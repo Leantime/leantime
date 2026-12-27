@@ -2832,6 +2832,25 @@ class Tickets
     }
 
     /**
+     * The milestones of the given projects, archived ones included, by project. No access check:
+     * the caller passes projects the person can open.
+     *
+     * @param  array<int, int>  $projectIds
+     * @return array<int, array<int, string>> Project id => milestone id => its title; projects without milestones are left out.
+     */
+    public function getMilestoneNames(array $projectIds): array
+    {
+        $names = [];
+        foreach (array_chunk($projectIds, 1000) as $chunk) {
+            foreach ($this->connection->table('zp_tickets')->whereIn('projectId', $chunk)->where('type', 'milestone')->get(['id', 'headline', 'projectId']) as $row) {
+                $names[(int) $row->projectId][(int) $row->id] = (string) $row->headline;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
      * The project of each of the given to-dos or milestones, read in batches of 1,000.
      *
      * @param  array<int, int>  $ticketIds
