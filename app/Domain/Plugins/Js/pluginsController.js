@@ -341,7 +341,7 @@ leantime.pluginsController = (function () {
         }
     };
 
-    /* "Turn on all": every plugin that was installed in this session and never turned on. Not one someone
+    /* "Turn on all": every plugin that was installed and never turned on, by whoever installed it. Not one someone
        turned off, and not one with a note about what changes for other people. */
 
     var part = function (name) {

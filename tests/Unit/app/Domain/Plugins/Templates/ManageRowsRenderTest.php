@@ -268,7 +268,7 @@ final class ManageRowsRenderTest extends TestCase
     public function test_a_plugin_that_was_just_installed_looks_like_any_other_that_is_off(): void
     {
         $row = fn (array $plugin = [], array $data = []) => $this->row('installedRow', ['plugin' => $this->installed($plugin + ['enabled' => false])] + $data);
-        $isNew = ['installedAs' => 'acme_notes'];
+        $isNew = ['neverTurnedOn' => true];
 
         foreach ([[], $isNew] as $plugin) {
             $this->assertSame(['Turn on'], $this->buttons($row($plugin)));
@@ -277,7 +277,7 @@ final class ManageRowsRenderTest extends TestCase
         }
         $this->assertStringNotContainsString('sr-only', $row(['availableUpdate' => '1.6.0'])->query('//*[contains(@class, "plugin-state")]')->item(0)->getAttribute('class'));
 
-        // "Turn on all" goes by these: installed in this session and never on, and without a note about other people.
+        // "Turn on all" goes by these: installed and never on, and without a note about other people.
         $this->assertSame(1, $row($isNew)->query('//li[@data-plugin-installed][not(@data-plugin-note)]//button[@data-plugin-turn-on]')->length);
         $this->assertSame(0, $row()->query('//li[@data-plugin-installed]|//button[@data-plugin-turn-on]')->length);
         $note = $row($isNew + ['turnOnNote' => 'Others can do more.']);

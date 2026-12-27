@@ -25,7 +25,7 @@
                 <x-global::elements.section-header as="h2">
                     {{ __('text.installed_plugins') }}
                     @if (! $pluginsReadOnly)
-                        {{-- Shown when two or more plugins were installed in this session and never turned on. --}}
+                        {{-- Shown when two or more plugins were installed and never turned on. --}}
                         <x-slot:actions>
                             <x-global::forms.button contentRole="default" inputType="button" hidden data-plugin-turn-on-all
                                 :data-label="__('buttons.turn_on_all')" :data-running="__('text.plugin_turning_on')">{{ __('buttons.turn_on_all') }}</x-global::forms.button>

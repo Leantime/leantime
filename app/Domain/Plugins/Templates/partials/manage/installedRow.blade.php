@@ -38,13 +38,13 @@
         default => null,
     };
     // "Turn on all" is about these.
-    $isNew = $plugin->installedAs !== null;
+    $isNew = $plugin->neverTurnedOn;
     $turnOn = $problem !== null ? __('buttons.try_again') : __('buttons.enable');
     $turnOnNote = $plugin->enabled ? null : $plugin->turnOnNote;
     // The button says that it is off. Without that button the words do.
     $canTurnOn = ! $filesMissing && ! $isSystem && ! $plugin->enabled && $fits && $plugin->availableUpdate === null && ($problem['problem'] ?? '') !== 'too_many_users';
 @endphp
-<li class="plugin-row" id="plugin-{{ $plugin->foldername }}" data-plugin-row @if ($isNew) data-plugin-installed="{{ $plugin->installedAs }}" @endif @if ($turnOnNote) data-plugin-note @endif
+<li class="plugin-row" id="plugin-{{ $plugin->foldername }}" data-plugin-row @if ($isNew) data-plugin-installed @endif @if ($turnOnNote) data-plugin-note @endif
     @if (! empty($loadAgain)) hx-get="{{ BASE_URL }}/hx/plugins/manage/row?id={{ (int) $plugin->id }}" hx-trigger="load" hx-swap="outerHTML" @endif>
     <x-global::elements.accordion size="sm" row class="plugin-installed" :open="$needsKey || ! empty($keySaved)">
         <x-slot:title>

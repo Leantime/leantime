@@ -76,7 +76,7 @@ class Manage extends HtmxController
             return $this->availableRow($plugin, $this->problem($e));
         }
 
-        return $this->newRow($id, $folder !== '' ? '' : $identifier);
+        return $this->installedRow($this->pluginList->find($id));
     }
 
     /**
@@ -95,7 +95,7 @@ class Manage extends HtmxController
         $folder = $this->pluginService->installedFolder($identifier);
         $plugin = $folder === null ? null : collect($this->pluginList->installed())->firstWhere('foldername', $folder);
         if ($plugin !== null) {
-            return $this->newRow((int) $plugin->id, $identifier);
+            return $this->installedRow($plugin);
         }
 
         $listing = $this->pluginList->listing($identifier);
@@ -197,14 +197,6 @@ class Manage extends HtmxController
         $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
 
         return $this->tpl->displayPartial('plugins::partials.manage.availableRow');
-    }
-
-    /** The row of a plugin that was just installed. "Turn on all" is about these. */
-    private function newRow(int $id, string $installedAs): Response
-    {
-        $this->pluginList->rememberInstalled($id, $installedAs);
-
-        return $this->installedRow($this->pluginList->find($id));
     }
 
     private function installedRow(?InstalledPlugin $plugin): Response

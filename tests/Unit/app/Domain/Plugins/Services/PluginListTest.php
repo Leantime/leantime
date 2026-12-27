@@ -59,13 +59,14 @@ final class PluginListTest extends TestCase
      * @param  array<int, InstalledPlugin>  $inFolder
      * @param  array<int, MarketplacePlugin>|null  $listed  Null: the marketplace can't be reached.
      */
-    private function pluginList(array $installed = [], array $inFolder = [], ?array $listed = [], array $menuItems = [], array $widgets = [], bool $readOnly = false): PluginList
+    private function pluginList(array $installed = [], array $inFolder = [], ?array $listed = [], array $menuItems = [], array $widgets = [], bool $readOnly = false, array $neverTurnedOn = []): PluginList
     {
         return new PluginList(
             $this->make(Plugins::class, [
                 'config' => $this->make(Environment::class, ['plugins' => '']),
                 'isPluginFolderReadOnly' => $readOnly,
                 'getAllPlugins' => $installed,
+                'neverTurnedOn' => $neverTurnedOn,
                 'discoverNewPlugins' => $inFolder,
                 'unreadablePluginFolders' => [],
                 'areFilesMissing' => fn (InstalledPlugin $plugin) => $plugin->foldername === 'Gone',
@@ -196,30 +197,20 @@ final class PluginListTest extends TestCase
         $this->assertLessThanOrEqual(201, mb_strlen(MarketplacePlugin::firstSentence(str_repeat('word ', 100))));
     }
 
-    public function test_a_plugin_stays_new_until_it_is_turned_on_and_not_after_that(): void
+    public function test_only_a_plugin_that_is_off_and_was_never_on_is_new(): void
     {
-        $notes = $this->installedPlugin('Notes', 'Notes', enabled: false);
-        $notes->id = 7;
-        $week = $this->installedPlugin('Week', 'Week', enabled: false);
-        $week->id = 8;
-        $installedAs = fn (): array => array_map(fn (InstalledPlugin $plugin) => $plugin->installedAs, $this->pluginList(installed: [$notes, $week])->installed());
+        $plugins = [];
+        foreach (['On' => 7, 'New' => 8, 'Off' => 9] as $name => $id) {
+            $plugins[$id] = $this->installedPlugin($name, $name, enabled: $name === 'On');
+            $plugins[$id]->id = $id;
+        }
 
-        // Off for a reason nobody knows: not new.
-        $this->assertSame([null, null], $installedAs());
+        // What yesterday's version kept in the session says nothing any more.
+        session(['pluginInstalled-9' => 'acme_off']);
 
-        // Two installs, and as many reloads as someone likes.
-        $this->pluginList()->rememberInstalled(7, 'acme_notes');
-        $this->assertSame(['acme_notes', null], $installedAs());
-        $this->pluginList()->rememberInstalled(8, '');
-        $this->assertSame(['acme_notes', ''], $installedAs());
-        $this->assertSame(['acme_notes', ''], $installedAs());
+        $new = array_filter($this->pluginList(installed: $plugins, neverTurnedOn: [7, 8])->installed(), fn (InstalledPlugin $plugin) => $plugin->neverTurnedOn);
 
-        $notes->enabled = true;
-        $this->assertSame([null, ''], $installedAs());
-
-        // Turned off on purpose.
-        $notes->enabled = false;
-        $this->assertSame([null, ''], $installedAs());
+        $this->assertSame(['New'], array_values($this->names($new)));
     }
 
     public function test_only_plugins_that_change_things_for_others_have_a_note(): void

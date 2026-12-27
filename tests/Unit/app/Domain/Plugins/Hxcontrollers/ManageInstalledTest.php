@@ -24,9 +24,6 @@ final class ManageInstalledTest extends TestCase
     /** @var array<string, mixed> what the controller handed the template */
     private array $assigned = [];
 
-    /** @var array<int, string> what "Turn on all" is about */
-    private array $remembered = [];
-
     private function controller(IncomingRequest $request, array $service): Manage
     {
         $this->assigned = [];
@@ -50,9 +47,7 @@ final class ManageInstalledTest extends TestCase
         (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, $request);
         $controller->init(
             $this->make(Plugins::class, $service + ['isPluginFolderReadOnly' => false, 'showsStorePictures' => false, 'isBeingInstalled' => false, 'installedFolder' => null]),
-            $this->make(PluginList::class, ['installed' => [$installed], 'listing' => $listing, 'find' => $installed, 'rememberInstalled' => function (int $id, string $installedAs): void {
-                $this->remembered[$id] = $installedAs;
-            }])
+            $this->make(PluginList::class, ['installed' => [$installed], 'listing' => $listing, 'find' => $installed])
         );
 
         return $controller;
@@ -67,7 +62,6 @@ final class ManageInstalledTest extends TestCase
     {
         $this->assertStringEndsWith('installedRow', (string) $this->ask(['installedFolder' => 'Notes'])->getContent());
         $this->assertSame('Notes', $this->assigned['plugin']->foldername);
-        $this->assertSame([7 => 'acme_notes'], $this->remembered);
     }
 
     public function test_nothing_is_said_while_it_is_being_installed(): void
