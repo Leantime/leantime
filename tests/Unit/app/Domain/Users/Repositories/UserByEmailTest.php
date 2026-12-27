@@ -4,6 +4,9 @@ namespace Unit\app\Domain\Users\Repositories;
 
 use Codeception\Test\Feature\Stub;
 use Illuminate\Database\SQLiteConnection;
+use Illuminate\Support\Facades\Log;
+use Leantime\Domain\Auth\Repositories\Auth as AuthRepository;
+use Leantime\Domain\Auth\Services\AuthUser;
 use Leantime\Domain\Users\Repositories\Users;
 use Unit\TestCase;
 
@@ -65,5 +68,32 @@ final class UserByEmailTest extends TestCase
 
         $this->assertSame(4, $users->getUserByEmail('andre@example.com')['id']);
         $this->assertSame(5, $users->getUserByEmail('andré@example.com')['id']);
+    }
+
+    public function test_an_address_the_database_already_has_adds_no_account(): void
+    {
+        $users = $this->users([['id' => 4, 'username' => 'andré@example.com', 'status' => '']]);
+        $connection = (new \ReflectionProperty(Users::class, 'connection'))->getValue($users);
+        foreach (['firstname', 'lastname', 'phone', 'role', 'notifications', 'clientId', 'password', 'source', 'pwReset',
+            'createdOn', 'jobTitle', 'jobLevel', 'department', 'weekly_hours', 'employment_type', 'modified'] as $column) {
+            $connection->statement('ALTER TABLE zp_user ADD COLUMN '.$column.' TEXT');
+        }
+        $connection->statement('CREATE UNIQUE INDEX username ON zp_user (username)');
+        $new = ['role' => 20, 'password' => '', 'status' => 'a', 'source' => 'oidc'];
+        Log::spy();
+
+        // How Google, Microsoft and SAML sign-ins find or add an account.
+        config()->set('auth.create_user', true);
+        $signIn = $this->make(AuthUser::class, [
+            'userRepo' => $users,
+            'authRepo' => $this->make(AuthRepository::class, ['userRepo' => $users]),
+        ]);
+        $this->assertFalse($signIn->getOrCreateUser(['email' => 'andre@example.com', 'firstname' => 'A', 'lastname' => ''], 'google'));
+
+        $this->assertFalse($users->addUser(['user' => 'andre@example.com'] + $new));
+        $this->assertSame(1, $connection->table('zp_user')->count());
+        Log::shouldHaveReceived('error')->twice()->withArgs(fn (string $message, array $context) => ! str_contains($message.json_encode($context), 'example.com'));
+
+        $this->assertSame('5', $users->addUser(['user' => 'jane@example.com'] + $new));
     }
 }

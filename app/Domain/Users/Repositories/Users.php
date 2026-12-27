@@ -5,6 +5,8 @@ namespace Leantime\Domain\Users\Repositories;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\AccountStatus;
 use Leantime\Core\Auth\PasswordFingerprint;
 use Leantime\Core\Auth\Permissions\PermissionService;
@@ -458,11 +460,15 @@ class Users
     }
 
     /**
-     * addUser - add User to db
+     * Adds a user account.
+     *
+     * @param  array<string, mixed>  $values  The account's fields; 'user' is the email address.
+     * @return string|false The new user's id, or false when the database already has this address,
+     *                      for example spelled with other accents.
      */
     public function addUser(array $values): false|string
     {
-        $userId = $this->connection->table('zp_user')->insertGetId([
+        $account = [
             'firstname' => $values['firstname'] ?? '',
             'lastname' => $values['lastname'] ?? '',
             'phone' => $values['phone'] ?? '',
@@ -481,9 +487,16 @@ class Users
             'weekly_hours' => $this->normalizeWeeklyHours($values['weekly_hours'] ?? null),
             'employment_type' => $this->normalizeEmploymentType($values['employment_type'] ?? null),
             'modified' => dtHelper()->dbNow()->formatDateTimeForDb(),
-        ]);
+        ];
 
-        return (string) $userId;
+        try {
+            return (string) $this->connection->table('zp_user')->insertGetId($account);
+        } catch (UniqueConstraintViolationException) {
+            // The exception's text holds the person's details, so it isn't logged.
+            Log::error('No user account was added: the database already has this email address, maybe spelled with other accents.', ['source' => $account['source']]);
+
+            return false;
+        }
     }
 
     /**
