@@ -54,9 +54,14 @@ final class LdapUpsertUsersTest extends TestCase
 
     public function test_a_person_who_cannot_be_added_is_named_and_the_rest_are_imported(): void
     {
+        $tried = [];
         app()->instance(UserRepository::class, $this->make(UserRepository::class, [
             'getUserByEmail' => fn () => false,
-            'addUser' => fn (array $values) => $values['user'] === 'andre@example.com' ? false : '99',
+            'addUser' => function (array $values) use (&$tried) {
+                $tried[] = $values['user'];
+
+                return $values['user'] === 'andre@example.com' ? false : '99';
+            },
         ]));
         $ldap = (new \ReflectionClass(Ldap::class))->newInstanceWithoutConstructor();
         $person = ['firstname' => 'A', 'lastname' => 'B', 'phone' => '', 'role' => 20, 'jobTitle' => '', 'jobLevel' => '', 'department' => ''];
@@ -65,5 +70,6 @@ final class LdapUpsertUsersTest extends TestCase
             ['user' => 'andre@example.com'] + $person,
             ['user' => 'jane@example.com'] + $person,
         ]));
+        $this->assertSame(['andre@example.com', 'jane@example.com'], $tried);
     }
 }
