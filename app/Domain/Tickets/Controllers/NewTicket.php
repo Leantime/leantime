@@ -7,7 +7,6 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\ValidationException;
-use Leantime\Core\Support\FromFormat;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Sprints\Services\Sprints as SprintService;
 use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
@@ -99,10 +98,6 @@ class NewTicket extends Controller
     public function post($params): Response
     {
         if (isset($params['saveTicket']) || isset($params['saveAndCloseTicket'])) {
-
-            $params['timeToFinish'] = format(value: $params['timeToFinish'] ?? '', fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
-            $params['timeFrom'] = format(value: $params['timeFrom'] ?? '', fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
-            $params['timeTo'] = format(value: $params['timeTo'] ?? '', fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
 
             // With no project picked, addTicket() falls back to the open project; a strategy or
             // program is refused there (#4015) and the form comes back with the message.
