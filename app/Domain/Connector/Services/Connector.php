@@ -1309,6 +1309,11 @@ class Connector
             return null;
         }
 
+        // What was chosen on the check step comes first: a status may be named like a choice.
+        if (str_starts_with($cell, 'kind:') || self::newStatus($cell) !== null) {
+            return $this->statusIdFor($cell, $projectId);
+        }
+
         $statusId = $this->ticketService->findStatusId($cell, $projectId);
 
         // A number is a status id only, never the name of another status.
