@@ -63,8 +63,7 @@ class TodoExport
 
         $hours = $this->connection->table('zp_timesheets')
             ->whereIn('ticketId', $rows->pluck('id')->all())
-            // As the to-do itself counts them: only entries with a day.
-            ->whereNotNull('workDate')
+            ->whereNotNull('workDate') // As the to-do itself counts them.
             ->groupBy('ticketId')
             ->selectRaw($this->dbHelper->wrapColumn('ticketId').', SUM(hours) AS hours')
             ->pluck('hours', 'ticketId');
@@ -78,7 +77,7 @@ class TodoExport
      * @param  int  $projectId  The project.
      * @param  int  $afterId  The last id of the batch before; 0 for the first batch.
      * @param  int  $limit  Rows per batch.
-     * @return array<int, array<string, mixed>> Rows as stored (dates in UTC), with the author's name.
+     * @return array<int, array<string, mixed>> Rows as stored (dates in UTC), with the author's name. MySQL also returns "TICKET": callers check the module.
      */
     public function getComments(int $projectId, int $afterId, int $limit): array
     {
@@ -91,7 +90,7 @@ class TodoExport
             ->orderBy('comment.id')
             ->limit($limit)
             ->get([
-                'comment.id', 'comment.moduleId', 'comment.commentParent', 'comment.date', 'comment.text',
+                'comment.id', 'comment.module', 'comment.moduleId', 'comment.commentParent', 'comment.date', 'comment.text',
                 'author.id as authorId', 'author.firstname as authorFirstname',
                 'author.lastname as authorLastname', 'author.username as authorEmail',
             ])

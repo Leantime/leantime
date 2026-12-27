@@ -123,7 +123,7 @@ class TodoExport extends BaseService
     }
 
     /**
-     * Writes one project's rows, batch by batch, so a large project never sits in memory whole.
+     * Writes one project's rows, batch by batch.
      *
      * @param  resource  $file
      * @param  callable(int, int, int): array<int, array<string, mixed>>  $read  Project id, last id read, batch size => rows with an id.
@@ -142,8 +142,11 @@ class TodoExport extends BaseService
         do {
             $rows = $read($projectId, $lastId, self::BATCH);
             foreach ($rows as $row) {
-                self::writeLine($file, $cells($row, $email));
                 $lastId = (int) $row['id'];
+                // Exact, as Comments::getComments(): MySQL matches other spellings of the module too.
+                if (($row['module'] ?? 'ticket') === 'ticket') {
+                    self::writeLine($file, $cells($row, $email));
+                }
             }
         } while (count($rows) === self::BATCH);
     }
@@ -273,8 +276,7 @@ class TodoExport extends BaseService
     }
 
     /**
-     * A new file with its headings, in memory until it grows past 2 MB and then on disk. It is
-     * written whole before anything is sent, so an error never ends in a file with rows missing.
+     * A new file with its headings, on disk past 2 MB. Written whole before anything is sent.
      *
      * @param  array<int, string>  $headings
      * @return resource
@@ -293,8 +295,7 @@ class TodoExport extends BaseService
     }
 
     /**
-     * Adds one row, complete or with an error: a full disk can take part of it without an error. The
-     * empty escape character writes backslashes as they are, as the importer reads them.
+     * Adds one row; a full disk that takes only part of it is an error. Backslashes stay as they are.
      *
      * @param  resource  $file
      * @param  array<int, string>  $cells

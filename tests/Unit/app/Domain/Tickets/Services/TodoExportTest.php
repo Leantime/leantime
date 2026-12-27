@@ -56,7 +56,8 @@ final class TodoExportTest extends TestCase
         $this->createTable('zp_projects', ['name']);
         $this->createTable('zp_user', ['firstname', 'lastname', 'username']);
         $this->createTable('zp_timesheets', ['ticketId', 'hours', 'workDate']);
-        $this->createTable('zp_comment', ['module', 'moduleId', 'userId', 'commentParent', 'date', 'text']);
+        // MySQL compares text without regard to case.
+        $this->createTable('zp_comment', ['module COLLATE NOCASE', 'moduleId', 'userId', 'commentParent', 'date', 'text']);
         $this->createTable('zp_tickets', ['projectId', 'headline', 'description', 'date', 'dateToFinish', 'priority', 'status', 'editFrom', 'editTo', 'editorId', 'planHours', 'hourRemaining', 'type', 'storypoints', 'sprint', 'tags', 'milestoneid', 'dependingTicketId']);
 
         $this->connection->table('zp_projects')->insert([['id' => 3, 'name' => 'Launch'], ['id' => 4, 'name' => 'Website'], ['id' => 5, 'name' => 'Private']]);
@@ -228,6 +229,7 @@ final class TodoExportTest extends TestCase
         $this->comment(2, 11, 2, 'Thanks', parent: 1);
         $this->comment(3, 11, 1, 'On a project', module: 'project');
         $this->comment(4, 30, 1, 'Secret');
+        $this->comment(5, 11, 1, 'Another module', module: 'TICKET');
 
         $rows = $this->comments(null);
 
@@ -258,6 +260,16 @@ final class TodoExportTest extends TestCase
         }
 
         $this->assertCount(1101, $this->todos(4));
+    }
+
+    public function test_a_batch_of_another_module_does_not_end_the_file(): void
+    {
+        foreach (range(1, 500) as $id) {
+            $this->comment($id, 11, 1, 'Another module', module: 'Ticket');
+        }
+        $this->comment(501, 11, 1, 'The last one');
+
+        $this->assertSame([501], array_keys($this->comments(3)));
     }
 
     public function test_the_importer_reads_the_file(): void
