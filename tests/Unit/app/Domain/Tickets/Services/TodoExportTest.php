@@ -149,6 +149,8 @@ final class TodoExportTest extends TestCase
         $this->todo(16, ['dateToFinish' => '2027-01-09 04:59:00']);
         $this->todo(17, ['dateToFinish' => '2027-01-08 22:59:59']);
         $this->todo(18, ['dateToFinish' => '2027-01-09 18:29:59']);
+        $this->todo(19, ['dateToFinish' => '2027-01-08 18:14:59']);
+        $this->todo(22, ['dateToFinish' => '2027-01-08 20:30:59']);
 
         $rows = $this->todos(3);
 
@@ -157,6 +159,8 @@ final class TodoExportTest extends TestCase
         $this->assertSame('2027-01-08T23:59:00-05:00', $rows[16]['Due date'], 'only the last second of a day is a day');
         $this->assertSame('2027-01-08', $rows[17]['Due date'], 'a day set in Berlin, as shown in New York');
         $this->assertSame('2027-01-09', $rows[18]['Due date'], 'a day set in Kolkata, as shown in New York');
+        $this->assertSame('2027-01-08', $rows[19]['Due date'], 'a day set in Kathmandu, as shown in New York');
+        $this->assertSame('2027-01-08T15:30:59-05:00', $rows[22]['Due date'], 'no day ends there anywhere');
     }
 
     public function test_a_sprint_the_project_cannot_use_is_left_out(): void
