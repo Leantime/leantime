@@ -111,9 +111,10 @@ final class LocalizationTimezoneTest extends TestCase
 
     public function test_a_session_that_already_has_the_settings_drops_an_early_date_helper_too(): void
     {
-        session(['localization.cached' => true, 'usersettings.timezone' => 'Asia/Tokyo']);
+        session(['usersettings.timezone' => 'America/Los_Angeles']);
         app()->forgetInstance(DateTimeHelper::class);
         dtHelper();
+        session(['localization.cached' => true, 'usersettings.timezone' => 'Asia/Tokyo']);
 
         $zone = '';
         $this->middleware()->handle($this->make(IncomingRequest::class), function () use (&$zone) {
