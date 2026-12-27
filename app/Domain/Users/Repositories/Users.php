@@ -125,7 +125,11 @@ class Users
     }
 
     /**
-     * getUserByEmail - get on user from db
+     * Gets one user by email address. Accents are part of the address on every database.
+     *
+     * @param  string  $email  The address to look for.
+     * @param  string  $status  'a' for active users only, 'i' for invited ones, '' for any status.
+     * @return array<string, mixed>|false The user row, or false when no account has this address.
      */
     public function getUserByEmail(string $email, string $status = 'a'): array|false
     {
@@ -140,9 +144,15 @@ class Users
             $query->whereRaw('LOWER(status) = ?', ['i']);
         }
 
-        $result = $query->limit(1)->first();
+        $address = mb_strtolower(trim($email));
 
-        return $result ? (array) $result : false;
+        foreach ($query->get() as $user) {
+            if (mb_strtolower(trim((string) $user->username)) === $address) {
+                return (array) $user;
+            }
+        }
+
+        return false;
     }
 
     /**
