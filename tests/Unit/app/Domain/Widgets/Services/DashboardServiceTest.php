@@ -337,6 +337,41 @@ final class DashboardServiceTest extends TestCase
         $this->assertSame([2, 1, 7, 4, 9], array_column($persisted, 'id'));
     }
 
+    public function test_clearing_the_todo_order_removes_only_the_signed_in_persons_order(): void
+    {
+        session(['userdata.id' => 7]);
+        $deleted = [];
+        $settings = $this->make(SettingService::class, [
+            'deleteSetting' => function ($key) use (&$deleted): void {
+                $deleted[] = $key;
+            },
+        ]);
+
+        $this->makeService(['settings' => $settings])->clearTodoSorting();
+
+        session()->forget('userdata.id');
+
+        $this->assertSame(['user.7.myTodosSorting'], $deleted);
+    }
+
+    public function test_the_widget_knows_whether_the_person_has_their_own_order(): void
+    {
+        $tickets = $this->make(TicketService::class, ['getToDoWidgetHierarchicalAssignments' => fn () => ['tickets' => []]]);
+        $ownOrder = function (string|false $saved) use ($tickets): array {
+            $settings = $this->make(SettingService::class, ['getSetting' => $saved]);
+            $service = $this->makeService(['tickets' => $tickets, 'settings' => $settings]);
+
+            return [
+                $service->getToDoWidgetData(99, ['limit' => 50])['hasOwnOrder'],
+                $service->getToDoWidgetLoadMoreData(99, ['limit' => 50], 50)['hasOwnOrder'],
+            ];
+        };
+
+        $this->assertSame([true, true], $ownOrder(json_encode([['id' => 1, 'order' => 10]])));
+        $this->assertSame([false, false], $ownOrder(false));
+        $this->assertSame([false, false], $ownOrder('[]'));
+    }
+
     public function test_widget_limit_continues_from_the_rows_shown(): void
     {
         // An item is shown whole: 120 rows for a limit of 50. Load more and refresh go on from 120.
