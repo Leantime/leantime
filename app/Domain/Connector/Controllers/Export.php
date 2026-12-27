@@ -6,6 +6,7 @@ namespace Leantime\Domain\Connector\Controllers;
 
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
+use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Files\FileManager;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Services\DataExport;
@@ -13,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The "Export data" page (Administration): choose what to export and download it.
+ * The download of the "Export your data" section on the Integrations page.
  */
 class Export extends Controller
 {
@@ -25,13 +26,6 @@ class Export extends Controller
         $this->export = $export;
     }
 
-    /** The page, with the to-dos ticked. */
-    #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
-    public function get(): Response
-    {
-        return $this->page(['todos']);
-    }
-
     /** @param  array<string, mixed>  $params  The form: contents[], keys of DataExport::CONTENTS to download. */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function post(array $params): Response
@@ -41,7 +35,7 @@ class Export extends Controller
         if ($contents === []) {
             $this->tpl->setNotification('notification.export_nothing_chosen', 'error');
 
-            return $this->page([], Response::HTTP_UNPROCESSABLE_ENTITY);
+            return Frontcontroller::redirect(BASE_URL.'/connector/show');
         }
 
         ['name' => $name, 'type' => $type, 'file' => $file] = $this->export->create($contents);
@@ -56,13 +50,5 @@ class Export extends Controller
             'Content-Disposition' => FileManager::contentDisposition('attachment', $name),
             'Cache-Control' => 'no-store, private',
         ]);
-    }
-
-    /** @param  array<int, string>  $ticked  Keys of DataExport::CONTENTS. */
-    private function page(array $ticked, int $status = Response::HTTP_OK): Response
-    {
-        $this->tpl->assign('ticked', $ticked);
-
-        return $this->tpl->display('connector.export', responseCode: $status);
     }
 }

@@ -12,25 +12,20 @@ use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Services\DataExport;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 use PHPUnit\Framework\MockObject\MockObject;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Unit\TestCase;
 
 /**
- * The "Export data" page: who may open it, what it asks for, and how the file is sent.
+ * The export on the Integrations page: who may use it, what it asks for, and how the file is sent.
  */
 final class ExportTest extends TestCase
 {
-    /** @var array<int, string>|null What the page shows as ticked; null when it wasn't shown. */
-    private ?array $ticked = null;
-
     private ?string $notification = null;
 
-    public function test_only_admins_and_owners_may_open_it_and_they_see_every_email(): void
+    public function test_only_admins_and_owners_may_use_it_and_they_see_every_email(): void
     {
-        foreach (['get', 'post'] as $method) {
-            $rule = (new \ReflectionMethod(Export::class, $method))->getAttributes(RequiresPermission::class)[0]->newInstance();
-            $this->assertSame([ConnectorPermissions::MANAGE, true], [$rule->permission, $rule->global]);
-        }
+        $rule = (new \ReflectionMethod(Export::class, 'post'))->getAttributes(RequiresPermission::class)[0]->newInstance();
+        $this->assertSame([ConnectorPermissions::MANAGE, true], [$rule->permission, $rule->global]);
 
         $catalog = [...(new ConnectorPermissions)->permissions(), ...(new UsersPermissions)->permissions()];
         foreach (['readonly' => false, 'commenter' => false, 'editor' => false, 'manager' => false, 'admin' => true, 'owner' => true] as $role => $allowed) {
@@ -38,12 +33,6 @@ final class ExportTest extends TestCase
             $this->assertSame($allowed, in_array(ConnectorPermissions::MANAGE, $grants, true), $role);
             $this->assertSame($allowed, in_array(UsersPermissions::VIEW, $grants, true), $role);
         }
-    }
-
-    public function test_the_page_opens_with_the_to_dos_ticked(): void
-    {
-        $this->assertSame(200, $this->controller($this->createMock(DataExport::class))->get([])->getStatusCode());
-        $this->assertSame(['todos'], $this->ticked);
     }
 
     public function test_what_is_ticked_is_sent_as_a_file(): void
@@ -66,7 +55,6 @@ final class ExportTest extends TestCase
         ob_start();
         $response->sendContent();
         $this->assertSame("ID\n11\n", ob_get_clean());
-        $this->assertNull($this->ticked);
     }
 
     /**
@@ -79,8 +67,10 @@ final class ExportTest extends TestCase
         $export = $this->createMock(DataExport::class);
         $export->expects($this->never())->method('create');
 
-        $this->assertSame(422, $this->controller($export)->post($params)->getStatusCode());
-        $this->assertSame([], $this->ticked);
+        $response = $this->controller($export)->post($params);
+
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertStringEndsWith('/connector/show', $response->getTargetUrl());
         $this->assertSame('notification.export_nothing_chosen', $this->notification);
     }
 
@@ -98,13 +88,9 @@ final class ExportTest extends TestCase
     private function controller(DataExport&MockObject $export): Export
     {
         $template = $this->createMock(Template::class);
-        $template->method('assign')->willReturnCallback(function (string $name, mixed $value): void {
-            $this->ticked = $value;
-        });
         $template->method('setNotification')->willReturnCallback(function (string $message): void {
             $this->notification = $message;
         });
-        $template->method('display')->willReturnCallback(fn (string $template, string $layout = 'app', int $responseCode = 200) => new Response('', $responseCode));
 
         $controller = (new \ReflectionClass(Export::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty($controller, 'tpl'))->setValue($controller, $template);

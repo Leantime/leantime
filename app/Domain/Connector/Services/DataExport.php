@@ -9,7 +9,7 @@ use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Tickets\Services\TodoExport;
 
 /**
- * The download of the "Export data" page: one CSV file, or a ZIP when several things are ticked.
+ * The download of "Export your data" on the Integrations page: one CSV file, or a ZIP when several things are ticked.
  * It is complete before it is handed over; anything that goes wrong is an exception.
  */
 class DataExport extends BaseService
