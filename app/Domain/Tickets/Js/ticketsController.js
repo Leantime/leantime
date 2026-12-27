@@ -2078,6 +2078,12 @@ leantime.ticketsController = (function () {
                 ]
             }).container().appendTo(jQuery('#tableButtons'));
 
+            // This file is "The list as shown" in the Export menu (exportMenu.blade.php), not a button of its own.
+            var listAsShown = buttons.find('.buttons-csv').detach();
+            jQuery('[data-lt-export-list]').on('click', function () {
+                listAsShown.trigger('click');
+            });
+
             // Buttons keeps the menu inside the window, but measures from the bar's offset
             // parent and can end a few pixels past the edge: nudge it fully on screen.
             jQuery('#tableButtons').on('buttons-popover.dt', '.dt-button-collection', function () {

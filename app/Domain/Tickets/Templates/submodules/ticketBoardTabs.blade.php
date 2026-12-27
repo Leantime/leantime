@@ -36,8 +36,9 @@
             @dispatchEvent('filters.beforeLefthandSectionClose')
             @if ($tableButtons ?? false)
                 {{-- The table is this page's content, so its Export / Columns live in the bar too
-                     (DataTables appends them to #tableButtons). --}}
+                     (DataTables appends Columns to #tableButtons). --}}
                 @dispatchEvent('filters.afterRighthandSectionOpen')
+                @include('tickets::submodules.exportMenu')
                 <div id="tableButtons" class="tableButtons"></div>
                 @dispatchEvent('filters.beforeRighthandSectionClose')
             @endif

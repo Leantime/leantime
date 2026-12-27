@@ -1,0 +1,325 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Unit\app\Domain\Tickets\Services;
+
+use Codeception\Test\Feature\Stub;
+use Illuminate\Database\SQLiteConnection;
+use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Db\DatabaseHelper;
+use Leantime\Core\Db\Db;
+use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Support\DateTimeHelper;
+use Leantime\Domain\Comments\Permissions\CommentsPermissions;
+use Leantime\Domain\CsvImport\Services\FileReader;
+use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
+use Leantime\Domain\Projects\Services\Projects as ProjectService;
+use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
+use Leantime\Domain\Tickets\Repositories\TodoExport as TodoExportRepository;
+use Leantime\Domain\Tickets\Services\Tickets as TicketService;
+use Leantime\Domain\Tickets\Services\TodoExport;
+use Leantime\Domain\Users\Permissions\UsersPermissions;
+use Unit\TestCase;
+
+/**
+ * The to-do and comment files, written from a real (SQLite) database: which rows and columns they
+ * hold, how values are written, and that nobody gets a project, comment or email they can't see.
+ */
+final class TodoExportTest extends TestCase
+{
+    use Stub;
+
+    private const TZ = 'America/New_York';
+
+    private SQLiteConnection $connection;
+
+    /** @var array<string, array<int, int>|true> What the person may do: in these projects, or everywhere. */
+    private array $granted;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        session(['userdata' => ['id' => 7, 'role' => 'editor', 'name' => 'Editor'], 'usersettings.timezone' => self::TZ]);
+        app()->forgetInstance(DateTimeHelper::class);
+
+        $this->granted = [
+            TicketsPermissions::VIEW => [3, 4],
+            CommentsPermissions::VIEW => [3, 4],
+            ProjectsPermissions::VIEW => [3, 4],
+        ];
+
+        $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $this->createTable('zp_projects', ['name']);
+        $this->createTable('zp_user', ['firstname', 'lastname', 'username']);
+        $this->createTable('zp_sprints', ['projectId', 'name', 'startDate', 'endDate']);
+        $this->createTable('zp_timesheets', ['ticketId', 'hours', 'workDate']);
+        $this->createTable('zp_comment', ['module', 'moduleId', 'userId', 'commentParent', 'date', 'text']);
+        $this->createTable('zp_tickets', ['projectId', 'headline', 'description', 'date', 'dateToFinish', 'priority', 'status', 'editFrom', 'editTo', 'editorId', 'planHours', 'hourRemaining', 'type', 'storypoints', 'sprint', 'tags', 'milestoneid', 'dependingTicketId']);
+
+        $this->connection->table('zp_projects')->insert([['id' => 3, 'name' => 'Launch'], ['id' => 4, 'name' => 'Website'], ['id' => 5, 'name' => 'Private']]);
+        $this->connection->table('zp_user')->insert([
+            ['id' => 1, 'firstname' => 'Ada', 'lastname' => 'Byron', 'username' => 'ada@example.test'],
+            ['id' => 2, 'firstname' => 'Former', 'lastname' => 'Member', 'username' => 'former@example.test'],
+        ]);
+        $this->connection->table('zp_sprints')->insert(['id' => 6, 'projectId' => 3, 'name' => 'Sprint 1', 'startDate' => '2027-01-04 05:00:00', 'endDate' => '2027-01-18 04:59:59']);
+
+        $this->todo(10, ['type' => 'milestone', 'headline' => 'Launch prep', 'tags' => '#1b75bb', 'status' => 4]);
+        $this->todo(11, [
+            'headline' => 'Write the plan', 'description' => '<p>Outline, <strong>dates</strong></p>', 'status' => 4, 'editorId' => '1',
+            'storypoints' => '5', 'priority' => '2', 'tags' => 'planning,launch', 'sprint' => 6, 'milestoneid' => 10,
+            'editFrom' => '2027-01-05 14:00:00', 'editTo' => '2027-01-05 22:00:00', 'dateToFinish' => '2027-01-09 04:59:59',
+            'planHours' => 8, 'hourRemaining' => 2.5, 'date' => '2026-12-27 07:00:00',
+        ]);
+        $this->todo(12, ['type' => 'subtask', 'headline' => 'Outline', 'dependingTicketId' => 11, 'status' => 3, 'editorId' => '2']);
+        $this->todo(13, ['headline' => 'Dropped idea', 'status' => -1]);
+        $this->todo(20, ['projectId' => 4, 'headline' => 'New homepage', 'status' => 3]);
+        $this->todo(30, ['projectId' => 5, 'headline' => 'Secret', 'status' => 3]);
+        $this->connection->table('zp_timesheets')->insert([
+            ['ticketId' => 11, 'hours' => 1.5, 'workDate' => '2027-01-05 05:00:00'],
+            ['ticketId' => 11, 'hours' => 2, 'workDate' => '2027-01-06 05:00:00'],
+            ['ticketId' => 11, 'hours' => 9, 'workDate' => null],
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        app()->forgetInstance(DateTimeHelper::class);
+
+        parent::tearDown();
+    }
+
+    public function test_a_to_do_has_every_column(): void
+    {
+        $this->assertSame([
+            'ID' => '11',
+            'Type' => 'task',
+            'Parent ID' => '',
+            'Milestone ID' => '10',
+            'Milestone' => 'Launch prep',
+            'Project' => 'Launch',
+            'Title' => 'Write the plan',
+            'Description' => '<p>Outline, <strong>dates</strong></p>',
+            'Status' => 'In Progress',
+            'Status type' => 'INPROGRESS',
+            'Assigned to' => 'Ada Byron',
+            'Assigned to email' => 'ada@example.test',
+            'Effort' => '5',
+            'Priority' => '2',
+            'Tags' => 'planning,launch',
+            'Sprint' => 'Sprint 1',
+            'Sprint start' => '2027-01-04',
+            'Sprint end' => '2027-01-17',
+            'Start' => '2027-01-05T09:00:00-05:00',
+            'End' => '2027-01-05T17:00:00-05:00',
+            'Due date' => '2027-01-08',
+            'Planned hours' => '8',
+            'Hours left' => '2.5',
+            'Logged hours' => '3.5',
+            'Created on' => '2026-12-27T02:00:00-05:00',
+            'Color' => '',
+        ], $this->todos(3)[11]);
+    }
+
+    public function test_a_project_has_its_milestones_subtasks_and_archived_to_dos(): void
+    {
+        $rows = $this->todos(3);
+
+        $this->assertSame([10, 11, 12, 13], array_keys($rows));
+        $this->assertSame(['milestone', '', '#1b75bb'], [$rows[10]['Type'], $rows[10]['Tags'], $rows[10]['Color']], 'a milestone keeps its colour in its tags');
+        $this->assertSame(['subtask', '11'], [$rows[12]['Type'], $rows[12]['Parent ID']]);
+        $this->assertSame(['Archived', 'DONE'], [$rows[13]['Status'], $rows[13]['Status type']]);
+    }
+
+    public function test_nothing_set_is_an_empty_cell(): void
+    {
+        $this->todo(14, ['headline' => 'Bare', 'status' => 99, 'type' => '', 'priority' => '', 'storypoints' => '0', 'editorId' => '-1', 'sprint' => 0, 'milestoneid' => 0, 'dependingTicketId' => 0, 'editFrom' => '0000-00-00 00:00:00', 'dateToFinish' => '1969-12-31 00:00:00']);
+
+        $filled = array_filter($this->todos(3)[14], fn (string $cell) => $cell !== '');
+
+        $this->assertSame(['ID' => '14', 'Type' => 'task', 'Project' => 'Launch', 'Title' => 'Bare', 'Logged hours' => '0'], $filled);
+    }
+
+    public function test_a_due_date_with_a_time_keeps_it(): void
+    {
+        $this->todo(14, ['dateToFinish' => '2027-01-08 20:30:00']);
+        $this->todo(15, ['dateToFinish' => '2027-01-08 05:00:00']);
+
+        $rows = $this->todos(3);
+
+        $this->assertSame('2027-01-08T15:30:00-05:00', $rows[14]['Due date']);
+        $this->assertSame('2027-01-08', $rows[15]['Due date'], 'local midnight is a day');
+    }
+
+    public function test_text_that_a_spreadsheet_would_run_is_protected(): void
+    {
+        $this->todo(14, ['headline' => '=HYPERLINK("https://example.test")', 'description' => '@SUM(A1)', 'tags' => '-1+1']);
+        $this->comment(1, 14, 1, '+1 from me');
+
+        $row = $this->todos(3)[14];
+
+        $this->assertSame(["'=HYPERLINK(\"https://example.test\")", "'@SUM(A1)", "'-1+1"], [$row['Title'], $row['Description'], $row['Tags']]);
+        $this->assertSame("'+1 from me", $this->comments(3)[1]['Text']);
+    }
+
+    public function test_all_projects_leaves_out_what_the_person_may_not_view(): void
+    {
+        $this->assertSame([10, 11, 12, 13, 20], array_keys($this->todos(null)));
+
+        $this->granted[TicketsPermissions::VIEW] = [4];
+        $this->assertSame([20], array_keys($this->todos(null)), 'open to them, but not its to-dos');
+    }
+
+    public function test_a_project_the_person_may_not_view_is_refused(): void
+    {
+        $this->expectException(AuthorizationException::class);
+
+        $this->service()->todos(5);
+    }
+
+    public function test_emails_are_only_those_the_person_can_see_already(): void
+    {
+        $rows = $this->todos(3);
+        $this->assertSame('ada@example.test', $rows[11]['Assigned to email']);
+        $this->assertSame(['Former Member', ''], [$rows[12]['Assigned to'], $rows[12]['Assigned to email']], 'no access to the project any more');
+
+        $this->granted[ProjectsPermissions::VIEW] = [];
+        $this->assertSame('', $this->todos(3)[11]['Assigned to email'], 'without projects.view');
+
+        $this->granted[UsersPermissions::VIEW] = true;
+        $this->assertSame('former@example.test', $this->todos(3)[12]['Assigned to email'], 'users.view shows every account');
+    }
+
+    public function test_the_comments_have_their_replies_and_authors(): void
+    {
+        $this->comment(1, 11, 1, '<p>First draft</p>');
+        $this->comment(2, 11, 2, 'Thanks', parent: 1);
+        $this->comment(3, 11, 1, 'On a project', module: 'project');
+        $this->comment(4, 30, 1, 'Secret');
+
+        $rows = $this->comments(null);
+
+        $this->assertSame([1, 2], array_keys($rows));
+        $this->assertSame([
+            'To-do ID' => '11', 'Comment ID' => '1', 'Reply to' => '', 'Author' => 'Ada Byron',
+            'Author email' => 'ada@example.test', 'Date' => '2027-01-05T05:00:00-05:00', 'Text' => '<p>First draft</p>',
+        ], $rows[1]);
+        $this->assertSame(['1', 'Former Member', ''], [$rows[2]['Reply to'], $rows[2]['Author'], $rows[2]['Author email']]);
+    }
+
+    public function test_comments_need_the_right_to_view_them(): void
+    {
+        $this->comment(1, 11, 1, 'Launch');
+        $this->comment(2, 20, 1, 'Website');
+        $this->granted[CommentsPermissions::VIEW] = [4];
+
+        $this->assertSame([2], array_keys($this->comments(null)));
+
+        $this->expectException(AuthorizationException::class);
+        $this->service()->comments(3);
+    }
+
+    public function test_a_project_larger_than_one_batch_comes_out_whole(): void
+    {
+        foreach (range(1001, 2100) as $id) {
+            $this->todo($id, ['projectId' => 4]);
+        }
+
+        $this->assertCount(1101, $this->todos(4));
+    }
+
+    public function test_the_importer_reads_the_file(): void
+    {
+        $this->todo(14, ['headline' => 'Quotes "here", commas; and a \\ backslash"', 'description' => "<p>Two\nlines — é</p>"]);
+
+        $csv = (string) stream_get_contents($this->service()->todos(3));
+        $this->assertStringStartsWith("\xEF\xBB\xBFID,", $csv);
+
+        $table = app()->make(FileReader::class)->readText($csv);
+
+        $this->assertSame(TodoExport::TODO_HEADINGS, $table->headers);
+        $this->assertCount(5, $table->rows);
+        $this->assertSame('Quotes "here", commas; and a \\ backslash"', $table->rows[4]['Title']);
+        $this->assertSame("<p>Two\nlines — é</p>", $table->rows[4]['Description']);
+    }
+
+    /** @param array<int, string> $columns */
+    private function createTable(string $table, array $columns): void
+    {
+        $this->connection->statement('CREATE TABLE '.$table.' (id INTEGER PRIMARY KEY, '.implode(' NULL, ', $columns).' NULL)');
+    }
+
+    /** @param array<string, mixed> $values */
+    private function todo(int $id, array $values): void
+    {
+        $this->connection->table('zp_tickets')->insert($values + ['id' => $id, 'projectId' => 3, 'headline' => 'To-do '.$id, 'status' => 3, 'type' => 'task']);
+    }
+
+    private function comment(int $id, int $todoId, int $userId, string $text, int $parent = 0, string $module = 'ticket'): void
+    {
+        $this->connection->table('zp_comment')->insert(['id' => $id, 'module' => $module, 'moduleId' => $todoId, 'userId' => $userId, 'commentParent' => $parent, 'date' => '2027-01-05 10:00:00', 'text' => $text]);
+    }
+
+    /** @return array<int, array<string, string>> The to-do file's rows by to-do id. */
+    private function todos(?int $projectId): array
+    {
+        return self::rows($this->service()->todos($projectId), 'ID');
+    }
+
+    /** @return array<int, array<string, string>> The comment file's rows by comment id. */
+    private function comments(?int $projectId): array
+    {
+        return self::rows($this->service()->comments($projectId), 'Comment ID');
+    }
+
+    /**
+     * @param  resource  $file
+     * @return array<int, array<string, string>>
+     */
+    private static function rows($file, string $idColumn): array
+    {
+        fseek($file, 3);
+        $headings = fgetcsv($file, escape: '');
+        $rows = [];
+        while (($cells = fgetcsv($file, escape: '')) !== false) {
+            $row = array_combine($headings, $cells);
+            $rows[(int) $row[$idColumn]] = $row;
+        }
+
+        return $rows;
+    }
+
+    private function service(): TodoExport
+    {
+        $db = $this->createMock(Db::class);
+        $db->method('getConnection')->willReturn($this->connection);
+
+        $tickets = $this->createMock(TicketService::class);
+        $tickets->method('getStatusLabels')->willReturn([
+            3 => ['name' => 'New', 'statusType' => 'NEW'],
+            4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'],
+            // As a project's own statuses get it back when they leave it out.
+            -1 => ['name' => 'status.archived', 'statusType' => 'DONE'],
+        ]);
+
+        $projects = $this->createMock(ProjectService::class);
+        $projects->method('getAccessibleProjectIds')->willReturn([3, 4]);
+        $projects->method('getUsersWithAccessToProject')->willReturn([['id' => 1]]);
+
+        $can = fn (string $permission, ?int $projectId = null): bool => ($this->granted[$permission] ?? []) === true
+            || in_array($projectId, $this->granted[$permission] ?? [], true);
+
+        $service = new TodoExport(new TodoExportRepository($db, new DatabaseHelper($this->connection)), $tickets, $projects);
+        $service->setPermissionService($this->make(PermissionService::class, [
+            'currentUserCan' => $can,
+            'authorize' => function (string $permission, ?int $projectId = null) use ($can): void {
+                if (! $can($permission, $projectId)) {
+                    throw new AuthorizationException;
+                }
+            },
+        ]));
+
+        return $service;
+    }
+}
