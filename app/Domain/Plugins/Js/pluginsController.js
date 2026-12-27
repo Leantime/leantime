@@ -147,7 +147,7 @@ leantime.pluginsController = (function () {
             return;
         }
 
-        // A key that covers none of them says "0 of 12", not "0 of 0". Reloaded before the end: nobody knows out of how many.
+        // A key that covers none of them says "0 of 12", not "0 of 0". Without every answer nobody knows out of how many.
         var included = run.total - run.notIncluded.length;
         if (!run.isPart) {
             done.append(done.getAttribute('data-text').replace('%1$s', included - run.failed.length).replace('%2$s', included || run.total));
@@ -179,7 +179,7 @@ leantime.pluginsController = (function () {
     // For after a reload, in this tab: what was asked for and isn't there. Names only, never a key.
     var remember = function () {
         try {
-            window.sessionStorage.setItem('leantime.pluginInstalls', JSON.stringify({ sent: sent, done: Math.max(0, countDone()), isPart: run.isRestored ? run.isPart : run.left.length > 0 }));
+            window.sessionStorage.setItem('leantime.pluginInstalls', JSON.stringify({ sent: sent, done: Math.max(0, countDone()), isPart: run.isRestored ? run.isPart : run.isPart === true || run.left.length > 0 }));
         } catch (e) {
             // No storage: then nothing is said after a reload.
         }
@@ -338,6 +338,7 @@ leantime.pluginsController = (function () {
             bundle('error').textContent = error.firstElementChild.textContent;
             bundle('key').setAttribute('aria-invalid', 'true');
             error.textContent = '';
+            useKey(keyBox(form), '');
         }
     };
 
@@ -445,6 +446,7 @@ leantime.pluginsController = (function () {
 
         event.preventDefault();
         setState(form, null);
+        useKey(keyBox(form), '');
         settled(form.elements.identifier.value);
     });
 
@@ -492,12 +494,16 @@ leantime.pluginsController = (function () {
         }
 
         var row = form.closest('[data-plugin-row]');
-        window.htmx.ajax('GET', row.getAttribute('data-plugin-ask'), { source: row, target: row, swap: 'outerHTML' });
+        window.htmx.ajax('GET', row.getAttribute('data-plugin-ask'), { source: row, target: row, swap: 'outerHTML' }).catch(function () {
+            // htmx:afterRequest below handles it.
+        });
     };
 
     // The server can't be reached at all. Trying again is safe: a plugin that is installed stays as it is.
     var giveUp = function (identifier) {
         var form = installForm(identifier);
+        // The store may not have been asked, so it isn't known whether the bundle has this one.
+        run.isPart = run.isPart || run.left.indexOf(identifier) !== -1;
         setState(form, null);
         showError(form, form.getAttribute('data-failed'));
         var button = form.querySelector('button');
