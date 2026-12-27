@@ -8,6 +8,7 @@
     laneKey      string  The lane's value ("" without grouping).
     columnKey    string  The column's status key.
     moreCardsUrl string  Where the next cards come from; without it the board shows every card.
+    printMenus   bool    False on the board, which prints the chips' menus itself after the last column.
 --}}
 @php
     $programBoard = $programBoard ?? false;
@@ -64,22 +65,23 @@
         <div class="timerContainer " id="timerContainer-{{ $row['id'] }}" >
 
                 @if ($cardFields['milestone'])
-                <x-tickets::chip-milestone class="firstDropdown" :ticket-id="$row['id']" :milestone-id="$row['milestoneid']" :headline="$row['milestoneHeadline'] ?? ''" :color="$row['milestoneColor'] ?? ''" :milestones="$milestones" />
+                {{-- The menu of a milestone leaves itself out, so it is printed for that card alone. --}}
+                <x-tickets::chip-milestone class="firstDropdown" :shared-menu="strtolower((string) $row['type']) === 'milestone' ? '' : 'milestone'" :ticket-id="$row['id']" :milestone-id="$row['milestoneid']" :headline="$row['milestoneHeadline'] ?? ''" :color="$row['milestoneColor'] ?? ''" :milestones="$milestones" />
                 @endif
 
 
             @if ($cardFields['effort'] && $row['storypoints'] != '' && $row['storypoints'] > 0)
-                <x-tickets::chip-effort :ticket-id="$row['id']" :storypoints="$row['storypoints']" :efforts="$efforts" />
+                <x-tickets::chip-effort shared-menu="effort" :ticket-id="$row['id']" :storypoints="$row['storypoints']" :efforts="$efforts" />
             @endif
 
 
             @if ($cardFields['priority'])
-            <x-tickets::chip-priority :ticket-id="$row['id']" :priority="$row['priority']" :priorities="$priorities" />
+            <x-tickets::chip-priority shared-menu="priority" :ticket-id="$row['id']" :priority="$row['priority']" :priorities="$priorities" />
             @endif
 
 
             @if ($cardFields['assignee'])
-            <x-tickets::chip-user class="right lastDropdown dropRight" :float="true" :show-name="false" :compact="true" :ticket-id="$row['id']" :editor-id="$row['editorId']" :editor-name="$row['editorFirstname'] ?? ''" :users="$users" :collaborators="$row['collaboratorPreview'] ?? []" :collaborator-overflow="$row['collaboratorOverflow'] ?? 0" />
+            <x-tickets::chip-user class="right lastDropdown dropRight" shared-menu="user" :float="true" :show-name="false" :compact="true" :ticket-id="$row['id']" :editor-id="$row['editorId']" :editor-name="$row['editorFirstname'] ?? ''" :users="$users" :collaborators="$row['collaboratorPreview'] ?? []" :collaborator-overflow="$row['collaboratorOverflow'] ?? 0" />
             @endif
 
         </div>
@@ -94,7 +96,7 @@
             @php $rowProjectStatuses = $statusLabelsByProject[$row['projectId']] ?? []; @endphp
             @php $rowProjectStatus = $rowProjectStatuses[$row['status']] ?? null; @endphp
             <div style="margin-top:4px;">
-                <x-tickets::chip-status style="display:inline-block;" :ticket-id="$row['id']" :status="$row['status']" :labels="$rowProjectStatuses" />
+                <x-tickets::chip-status style="display:inline-block;" :shared-menu="'status-'.$row['projectId']" :ticket-id="$row['id']" :status="$row['status']" :labels="$rowProjectStatuses" />
                 <small class="tw-text-[var(--secondary-font-color)]">{{ $tpl->escape($row['projectName'] ?? '') }}</small>
             </div>
         @endif
@@ -142,4 +144,8 @@
             hx-post="{{ $moreCardsUrl }}"
             hx-vals="{{ json_encode(['projectId' => $kanbanViewProjectId, 'sprint' => (string) ($searchCriteria['sprint'] ?? ''), 'lane' => $laneKey, 'column' => $columnKey]) }}"
             hx-trigger="{{ in_array($searchCriteria['groupBy'] ?? '', ['', 'all'], true) ? 'click, intersect once' : 'click' }}" hx-sync="this:drop" hx-target="this" hx-swap="outerHTML">{{ sprintf(__('links.show_more_cards'), min($moreCards, \Leantime\Domain\Tickets\Support\KanbanCells::NEXT_CARDS)) }}</x-global::forms.button>
+@endif
+@if ($printMenus ?? true)
+    {{-- The chips' menus, printed once for these cards; core/chips.js fills a menu when it opens. --}}
+    @stack('chip-menus')
 @endif

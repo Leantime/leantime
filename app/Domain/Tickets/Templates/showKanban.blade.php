@@ -172,6 +172,7 @@
                                         'moreCards' => max(0, count($columnCards) - $cardsShown),
                                         'laneKey' => $laneGroupValue,
                                         'columnKey' => (string) $key,
+                                        'printMenus' => false,
                                     ])
                                 </div>
 
@@ -187,6 +188,9 @@
             @endif
 
         @endforeach
+
+        {{-- The chips' menus, printed once for all cards; core/chips.js fills a menu when it opens. --}}
+        @stack('chip-menus')
 
     </x-global::layout.content-box>
 
