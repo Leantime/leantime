@@ -147,4 +147,27 @@ final class SecondFactorAtSignInTest extends TestCase
         $this->assertFalse(session('userdata.twoFAVerified'), 'the earlier sign-in must not carry over');
         $this->assertSame([], $this->reported);
     }
+
+    public function test_single_sign_on_renews_a_session_that_was_waiting_for_the_code(): void
+    {
+        $service = $this->service();
+        $service->login('ada@example.com', 'secret');
+        $waiting = session()->getId();
+
+        $service->setUserSession($this->user(), false, true);
+
+        $this->assertNotSame($waiting, session()->getId());
+        $this->assertTrue(session('userdata.twoFAVerified'));
+    }
+
+    public function test_refreshing_a_completed_session_keeps_its_id(): void
+    {
+        $service = $this->service();
+        $service->setUserSession($this->user(), false, true);
+        $completed = session()->getId();
+
+        $service->setUserSession($this->user(), secondFactorSatisfied: true);
+
+        $this->assertSame($completed, session()->getId());
+    }
 }
