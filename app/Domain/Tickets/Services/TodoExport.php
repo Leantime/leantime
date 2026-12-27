@@ -193,7 +193,7 @@ class TodoExport extends BaseService
             self::text($row['description']),
             // Archived keeps its language key when a project's own statuses leave it out.
             self::text(__($status['name'] ?? '')),
-            (string) ($status['statusType'] ?? ''),
+            self::text($status['statusType'] ?? ''),
             self::text(trim($row['assigneeFirstname'].' '.$row['assigneeLastname'])),
             self::text($email($row['assigneeId'], $row['assigneeEmail'])),
             (float) $row['storypoints'] > 0 ? self::number($row['storypoints']) : '',
@@ -208,7 +208,7 @@ class TodoExport extends BaseService
             self::dueDate($row['dateToFinish']),
             self::number($row['planHours']),
             self::number($row['hourRemaining']),
-            self::number($row['loggedHours']),
+            self::number(round((float) $row['loggedHours'], 4)),
             self::moment($row['date'])?->toIso8601String() ?? '',
             $isMilestone ? self::text($row['tags']) : '',
         ];
@@ -246,10 +246,10 @@ class TodoExport extends BaseService
         return (int) $value > 0 ? (string) (int) $value : '';
     }
 
-    /** A number with at most two decimals; empty when there is none. */
+    /** A number as stored; empty when there is none. (Logged hours are a sum, rounded to hide float noise.) */
     private static function number(mixed $value): string
     {
-        return is_numeric($value) ? (string) round((float) $value, 2) : '';
+        return is_numeric($value) ? (string) (float) $value : '';
     }
 
     /** A stored date in the person's timezone; null when there is none. */

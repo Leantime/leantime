@@ -172,14 +172,25 @@ final class TodoExportTest extends TestCase
         @$write->invoke(null, $file, ['ID']);
     }
 
+    public function test_fractions_come_out_as_stored(): void
+    {
+        $this->todo(14, ['storypoints' => 0.001, 'planHours' => 1.125, 'hourRemaining' => 0.333]);
+        $this->connection->table('zp_timesheets')->insert([['ticketId' => 14, 'hours' => 0.1, 'workDate' => '2027-01-05'], ['ticketId' => 14, 'hours' => 0.225, 'workDate' => '2027-01-06']]);
+
+        $row = $this->todos(3)[14];
+
+        $this->assertSame(['0.001', '1.125', '0.333', '0.325'], [$row['Effort'], $row['Planned hours'], $row['Hours left'], $row['Logged hours']]);
+    }
+
     public function test_text_that_a_spreadsheet_would_run_is_protected(): void
     {
-        $this->todo(14, ['headline' => '=HYPERLINK("https://example.test")', 'description' => '@SUM(A1)', 'tags' => '-1+1']);
+        $this->todo(14, ['headline' => '=HYPERLINK("https://example.test")', 'description' => '@SUM(A1)', 'tags' => '-1+1', 'status' => 8]);
         $this->comment(1, 14, 1, '+1 from me');
 
         $row = $this->todos(3)[14];
 
         $this->assertSame(["'=HYPERLINK(\"https://example.test\")", "'@SUM(A1)", "'-1+1"], [$row['Title'], $row['Description'], $row['Tags']]);
+        $this->assertSame(["'=1+1", "'=2+2"], [$row['Status'], $row['Status type']], "a project's own status");
         $this->assertSame("'+1 from me", $this->comments(3)[1]['Text']);
     }
 
@@ -318,6 +329,7 @@ final class TodoExportTest extends TestCase
         $tickets = $this->createMock(TicketService::class);
         $tickets->method('getStatusLabels')->willReturn([
             3 => ['name' => 'New', 'statusType' => 'NEW'],
+            8 => ['name' => '=1+1', 'statusType' => '=2+2'],
             4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'],
             // As a project's own statuses get it back when they leave it out.
             -1 => ['name' => 'status.archived', 'statusType' => 'DONE'],
