@@ -3044,7 +3044,7 @@ min-width: 1200px
         order: 1;
         position: sticky !important;
         bottom: 0 !important;
-        z-index: 20; /* over the fields, under the header's open menu (30) */
+        z-index: var(--zlayer-5, 20); /* over the fields, under the header's open menu (--zlayer-7) */
         /* Out to the window's edges, in line with the fields. */
         margin: 8px -17px 0;
         padding: 10px 22px max(10px, env(safe-area-inset-bottom));
