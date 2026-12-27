@@ -1075,12 +1075,12 @@ min-width: 1200px
 
     /* Sign-in and other entry pages: the brand panel (.regLeft) is hidden
        here, so the form side takes the whole row. Without this, the desktop
-       margin-left: 35% pushed the form off the right edge and made the page
+       margin-inline-start: 35% pushed the form off the right edge and made the page
        scroll sideways. */
     .loginpage .row .regRight {
         flex: 0 0 100%;
         max-width: 100%;
-        margin-left: 0;
+        margin-inline-start: 0;
     }
 
     .maincontentinner {
