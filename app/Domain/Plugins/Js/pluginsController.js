@@ -59,8 +59,9 @@ leantime.pluginsController = (function () {
         var count = filledForms().length;
         var isRunning = run.left.length > 0;
         if (!isRunning && isListLoaded) {
-            // The box stays while the key has a use, or was refused. "12 of 12 installed" stays until the page is left.
-            var isDone = run.total > 0 && run.key !== '' && run.failed.length === 0;
+            // The box stays while the key has a use, was refused or covered none of these plugins. "12 of 12
+            // installed" stays until the page is left.
+            var isDone = run.total > run.notIncluded.length && run.key !== '' && run.failed.length === 0;
             var hasBox = !isDone && (installForms().length > 1 || run.failed.length > 0 || bundle('error').textContent !== '');
             bundle().hidden = !hasBox && run.total === 0;
             bundle().classList.toggle('plugin-bundle--done', !hasBox);
@@ -114,7 +115,9 @@ leantime.pluginsController = (function () {
             return;
         }
 
-        done.append(done.getAttribute('data-text').replace('%1$s', run.total - run.notIncluded.length - run.failed.length).replace('%2$s', run.total - run.notIncluded.length));
+        // A key that covers none of them says "0 of 12", not "0 of 0".
+        var included = run.total - run.notIncluded.length;
+        done.append(done.getAttribute('data-text').replace('%1$s', included - run.failed.length).replace('%2$s', included || run.total));
         Object.keys(reasons).forEach(function (reason) {
             var line = document.createElement('div');
             line.className = 'plugin-error';
