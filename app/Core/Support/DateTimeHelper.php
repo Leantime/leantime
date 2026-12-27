@@ -203,7 +203,11 @@ class DateTimeHelper extends CarbonImmutable
         }
 
         $day = (int) $parts['day'];
-        $year = (int) $parts['year'] + (strlen($parts['year']) === 2 ? 2000 : 0);
+        // Two digits mean what they mean to PHP: 70 to 99 are 1970 to 1999, the others 2000 to 2069.
+        $year = (int) $parts['year'];
+        if (strlen($parts['year']) === 2) {
+            $year += $year >= 70 ? 1900 : 2000;
+        }
         $months = array_filter(range(1, 12), fn (int $month): bool => in_array(
             $this->plainName($parts['month']),
             $this->monthNames($month),

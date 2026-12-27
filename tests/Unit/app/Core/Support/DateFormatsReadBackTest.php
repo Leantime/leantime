@@ -50,6 +50,9 @@ final class DateFormatsReadBackTest extends TestCase
             'Russian page' => ['ru-RU', 'd F Y', '29 декабря 2026', '2026-12-29'],
             'Vietnamese page, month name with a number' => ['vi-VN', 'F d, Y', 'tháng 12 05, 2026', '2026-12-05'],
             'English' => ['en-US', 'F d, Y', 'December 29, 2026', '2026-12-29'],
+            'Two-digit year, last century' => ['en-US', 'D, d M y', 'Wed, 29 Dec 99', '1999-12-29'],
+            'Two-digit year, first of last century' => ['en-US', 'D, d M y', 'Thu, 01 Jan 70', '1970-01-01'],
+            'Two-digit year, last of this century' => ['en-US', 'D, d M y', 'Tue, 31 Dec 69', '2069-12-31'],
             'Numbers only' => ['de-DE', 'd.m.Y', '29.12.2026', '2026-12-29'],
             'A plain day, as the app sends it' => ['de-DE', 'D, d M y', '2026-12-29', '2026-12-29'],
         ];
