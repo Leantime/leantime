@@ -873,7 +873,8 @@ class Users extends BaseService
         // 2FA verification breaks for the user after a profile edit (#3556).
         $user = $this->userRepo->getUser($id);
 
-        $this->authService->setUserSession($user);
+        // Same session, new profile data: whoever got past the second factor stays past it.
+        $this->authService->setUserSession($user, secondFactorSatisfied: (bool) session('userdata.twoFAVerified'));
 
         self::dispatch_event('editUser', ['id' => $id, 'values' => $values]);
     }
