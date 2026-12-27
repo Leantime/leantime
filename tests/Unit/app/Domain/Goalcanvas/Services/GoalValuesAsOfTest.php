@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Unit\app\Domain\Goalcanvas\Services;
 
 use Illuminate\Database\SQLiteConnection;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Db\DatabaseHelper;
 use Leantime\Core\Modules\Contracts\StoresProjectModules;
 use Leantime\Core\Modules\Module;
@@ -96,6 +97,16 @@ final class GoalValuesAsOfTest extends TestCase
         $this->assertSame(5.0, $this->read($sum, [$this->linked(2, 5, 90), $this->linked(3, 6, 7)], $this->goalsOffInProject5()));
     }
 
+    public function test_a_sum_needs_the_right_to_see_goals_in_its_project(): void
+    {
+        $this->record(2, [['2026-06-01 10:00:00', 30]]);
+
+        $this->assertSame(30.0, $this->read(['id' => 1, 'setting' => 'linkAndReport', 'projectId' => 6], [$this->linked(2, 6, 90)]));
+        $this->assertNull($this->read(['id' => 1, 'setting' => 'linkAndReport', 'projectId' => 7], [$this->linked(2, 6, 90)]));
+        // The value of a single goal is part of the report itself.
+        $this->assertSame(30.0, $this->read(['id' => 2, 'projectId' => 7]));
+    }
+
     /**
      * @return array<string, mixed> A goal linked to goal 1
      */
@@ -137,6 +148,10 @@ final class GoalValuesAsOfTest extends TestCase
         (new \ReflectionProperty(Blueprints::class, 'dbHelper'))->setValue($repository, $dbHelper);
 
         $service = new GoalcanvasService($repository, $this->make(ProjectService::class), $modules ?? $this->allModulesOn());
+        // Nobody may see the goals of project 7.
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('currentUserCan')->willReturnCallback(fn (string $permission, ?int $projectId): bool => $projectId !== 7);
+        $service->setPermissionService($permissions);
 
         return $service->getGoalValuesAsOf([$goal], new \DateTimeImmutable('2026-06-30 23:59:59', new \DateTimeZone('UTC')))[$goal['id']] ?? null;
     }
