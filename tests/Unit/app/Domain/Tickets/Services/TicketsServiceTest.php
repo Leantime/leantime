@@ -26,7 +26,7 @@ use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
 use Leantime\Domain\Timesheets\Services\Timesheets as TimesheetService;
 use Unit\TestCase;
 
-class TicketsServiceTest extends TestCase
+final class TicketsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

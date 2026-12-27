@@ -13,7 +13,7 @@ use Unit\TestCase;
  * page once. Windows, htmx and other background requests never switch. A failed switch never
  * redirects, so the reload can't loop.
  */
-class OpenForPageLoadTest extends TestCase
+final class OpenForPageLoadTest extends TestCase
 {
     /** The project open before. */
     private const OPEN_PROJECT = 5;

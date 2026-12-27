@@ -9,7 +9,7 @@ use Unit\TestCase;
  * The status report's Goals & KPIs metric cell renders the goal values in the
  * unit the goal board uses. Internal type names are not user-facing units.
  */
-class GoalTableRenderTest extends TestCase
+final class GoalTableRenderTest extends TestCase
 {
     protected function setUp(): void
     {

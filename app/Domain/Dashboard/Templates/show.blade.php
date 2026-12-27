@@ -54,13 +54,9 @@
                     <x-global::forms.button contentRole="primary" onclick="leantime.snippets.copyUrl('projectUrl')">{{ __('links.copy_url') }}</x-global::forms.button>
                 </x-global::actions.dropdown>
 
-                <a
-                    href="javascript:void(0);"
-                    id="favoriteProject"
-                    class="btn pull-right margin-right {{ $isFavorite ? 'isFavorite' : ''}} tw-mr-[5px] round-button"
-                    data-tippy-content="{{ __('label.favorite_tooltip') }}"
-                    aria-label="{{ __('label.favorite_tooltip') }}"
-                ><i class="{{ $isFavorite ? 'fa-solid' : 'fa-regular' }} fa-star"></i></a>
+                <x-global::forms.button tag="a" link="javascript:void(0);" id="favoriteProject"
+                    :icon="($isFavorite ? 'fa-solid' : 'fa-regular') . ' fa-star'" :ariaLabel="__('label.favorite_tooltip')"
+                    class="pull-right margin-right tw-mr-[5px] {{ $isFavorite ? 'isFavorite' : '' }}" />
 
 
 
@@ -236,12 +232,7 @@
 
                                 <div class="commentReply">
                                     <textarea rows="5" cols="50" class="tiptapSimple tw-w-full" name="text"></textarea>
-                                    <input
-                                        type="submit"
-                                        value="{{ __('buttons.save') }}"
-                                        name="comment"
-                                        class="btn btn-primary btn-success tw-ml-0"
-                                    />
+                                    <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="comment" class="tw-ml-0" />
                                     <x-global::forms.button
                                         tag="a"
                                         link="javascript:void(0);"

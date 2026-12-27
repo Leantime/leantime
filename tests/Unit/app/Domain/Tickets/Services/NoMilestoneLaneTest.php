@@ -21,7 +21,7 @@ use Unit\TestCase;
  * A to-do without a milestone may store milestoneid as NULL or 0. Grouped by milestone, both
  * belong in the one "No Milestone" lane; a NULL one used to drop off the board, table and list.
  */
-class NoMilestoneLaneTest extends TestCase
+final class NoMilestoneLaneTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -26,16 +26,16 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class DelCanvas
 {
-    private string $canvasSlug;
+    private readonly string $canvasSlug;
 
-    private ?CanvasTemplate $template;
+    private readonly ?CanvasTemplate $template;
 
     public function __construct(
-        private IncomingRequest $request,
+        private readonly IncomingRequest $request,
         private Template $tpl,
         private Language $language,
-        private BlueprintsService $blueprintsService,
-        private BlueprintsRepository $blueprintsRepo,
+        private readonly BlueprintsService $blueprintsService,
+        private readonly BlueprintsRepository $blueprintsRepo,
         TemplateRegistry $templateRegistry,
     ) {
         $this->canvasSlug = strip_tags((string) ($request->route('canvasSlug') ?? ''));

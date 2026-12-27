@@ -499,86 +499,17 @@ leantime.ticketsController = (function () {
 
     };
 
+    // Picking a first day moves the last day to two weeks later (forms.date-picker does the rest).
     var initSprintDates = function () {
+        jQuery("#sprintStart").on("change", function () {
+            var firstDay = leantime.dateController.getDate(this);
 
-        jQuery.datepicker.setDefaults(
-            { beforeShow: function (i) {
-                if (jQuery(i).attr('readonly')) {
-                    return false; } } }
-        );
-
-        var dateFormat = leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-
-            from = jQuery("#sprintStart")
-                .datepicker(
-                    {
-                        numberOfMonths: 1,
-                        dateFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-                        dayNames: leantime.i18n.__("language.dayNames").split(","),
-                        dayNamesMin:  leantime.i18n.__("language.dayNamesMin").split(","),
-                        dayNamesShort: leantime.i18n.__("language.dayNamesShort").split(","),
-                        monthNames: leantime.i18n.__("language.monthNames").split(","),
-                        currentText: leantime.i18n.__("language.currentText"),
-                        closeText: leantime.i18n.__("language.closeText"),
-                        buttonText: leantime.i18n.__("language.buttonText"),
-                        isRTL: leantime.i18n.__("language.isRTL") === "true" ? 1 : 0,
-                        nextText: leantime.i18n.__("language.nextText"),
-                        prevText: leantime.i18n.__("language.prevText"),
-                        weekHeader: leantime.i18n.__("language.weekHeader"),
-                        firstDay: leantime.i18n.__("language.firstDayOfWeek"),
-                    }
-                )
-                .on(
-                    "change",
-                    function () {
-                        to.datepicker("option", "minDate", getDate(this));
-
-                        // Empty or not a date: the last day stays as it is.
-                        var newEndDate = getDate(this);
-                        if (newEndDate) {
-                            to.datepicker('setDate', newEndDate.addDays(13));
-                        }
-                    }
-                ),
-
-            to = jQuery("#sprintEnd").datepicker(
-                {
-                    defaultDate: "+1w",
-                    numberOfMonths: 1,
-                    dateFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-                    dayNames: leantime.i18n.__("language.dayNames").split(","),
-                    dayNamesMin:  leantime.i18n.__("language.dayNamesMin").split(","),
-                    dayNamesShort: leantime.i18n.__("language.dayNamesShort").split(","),
-                    monthNames: leantime.i18n.__("language.monthNames").split(","),
-                    currentText: leantime.i18n.__("language.currentText"),
-                    closeText: leantime.i18n.__("language.closeText"),
-                    buttonText: leantime.i18n.__("language.buttonText"),
-                    isRTL: leantime.i18n.__("language.isRTL") === "true" ? 1 : 0,
-                    nextText: leantime.i18n.__("language.nextText"),
-                    prevText: leantime.i18n.__("language.prevText"),
-                    weekHeader: leantime.i18n.__("language.weekHeader"),
-                    firstDay: leantime.i18n.__("language.firstDayOfWeek"),
-                }
-            )
-            .on(
-                "change",
-                function () {
-                    from.datepicker("option", "maxDate", getDate(this));
-                }
-            );
-
-        function getDate( element )
-        {
-            var date;
-            try {
-                date = jQuery.datepicker.parseDate(dateFormat, element.value);
-            } catch ( error ) {
-                date = null;
-                console.log(error);
+            // Empty or not a date: the last day stays as it is.
+            if (firstDay) {
+                // Without the limit of a later first day picked before, which would hold it back.
+                jQuery("#sprintEnd").datepicker('option', 'minDate', null).datepicker('setDate', firstDay.addDays(13));
             }
-
-            return date;
-        }
+        });
     };
 
     var _initMilestoneDates = function () {

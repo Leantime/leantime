@@ -23,7 +23,7 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  * (a bad verifier must NOT burn the code), and orphan-token prevention
  * (mint only after user existence is confirmed).
  */
-class MobileTest extends \Unit\TestCase
+final class MobileTest extends \Unit\TestCase
 {
     private OidcMobileCode $codes;
 

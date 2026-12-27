@@ -20,9 +20,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class Export
 {
-    private string $canvasSlug;
+    private readonly string $canvasSlug;
 
-    private ?CanvasTemplate $template;
+    private readonly ?CanvasTemplate $template;
 
     /**
      * __construct - resolve dependencies and determine the canvas slug from the request.
@@ -33,7 +33,7 @@ class Export
      */
     public function __construct(
         IncomingRequest $request,
-        private BlueprintsExport $exportService,
+        private readonly BlueprintsExport $exportService,
         TemplateRegistry $templateRegistry,
     ) {
         $this->canvasSlug = strip_tags((string) ($request->route('canvasSlug') ?? ''));

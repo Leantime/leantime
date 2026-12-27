@@ -25,7 +25,8 @@ class DelClient extends Controller
     }
 
     /**
-     * Displays the delete client confirmation page, listing the projects that are deleted with it.
+     * Displays the delete client confirmation page, listing the projects that are deleted with it,
+     * or the projects that have to go first when the client can't be deleted.
      *
      * @param  array  $params  Request parameters
      */
@@ -36,13 +37,7 @@ class DelClient extends Controller
             return $this->tpl->display('errors.error403', responseCode: 403);
         }
 
-        $id = (int) $params['id'];
-
-        if ($this->clientService->hasTickets($id)) {
-            $this->tpl->setNotification($this->language->__('notification.client_has_todos'), 'error');
-        }
-
-        $this->assignConfirmationData($id);
+        $this->assignConfirmationData((int) $params['id']);
 
         return $this->tpl->display('clients.delClient');
     }
@@ -82,7 +77,7 @@ class DelClient extends Controller
     }
 
     /**
-     * Assigns the client and the projects that are deleted along with it.
+     * Assigns the client, the projects that are deleted along with it and the ones that keep it from being deleted.
      *
      * @param  int  $id  Client id
      */
@@ -90,5 +85,6 @@ class DelClient extends Controller
     {
         $this->tpl->assign('client', $this->clientService->get($id));
         $this->tpl->assign('clientProjects', $this->clientService->getProjectsDeletedWithClient($id));
+        $this->tpl->assign('blockingProjects', $this->clientService->getProjectsBlockingDeletion($id));
     }
 }

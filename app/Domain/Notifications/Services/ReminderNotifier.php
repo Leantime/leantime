@@ -34,11 +34,11 @@ class ReminderNotifier
     public const MODULE = 'reminders';
 
     public function __construct(
-        private NotificationService $notifications,
-        private SettingRepository $settings,
+        private readonly NotificationService $notifications,
+        private readonly SettingRepository $settings,
         private LanguageCore $language,
-        private Push $push,
-        private TrustedAppUrl $trustedAppUrl,
+        private readonly Push $push,
+        private readonly TrustedAppUrl $trustedAppUrl,
     ) {}
 
     /**

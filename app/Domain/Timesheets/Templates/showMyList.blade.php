@@ -20,10 +20,10 @@
             <x-global::actions.dropdown variant="filter" menu-as="div" menu-class="filterBar" menu-style="width:250px;" keep-open class="filterWrapper">
                 <x-slot:trigger class="btn-link">{!! __('links.filter') !!} <span class="badge badge-primary">1</span></x-slot:trigger>
                 <x-global::forms.field for="dateFrom" :label="__('label.date_from')">
-                    <input type="text" id="dateFrom" class="dateFrom" name="dateFrom" form="form" value="{{ $dateFrom->formatDateForUser() }}" />
+                    <x-global::forms.date-picker form="form" id="dateFrom" name="dateFrom" range="from" :value="$dateFrom->formatDateForUser()" />
                 </x-global::forms.field>
                 <x-global::forms.field for="dateTo" :label="__('label.until')">
-                    <input type="text" id="dateTo" class="dateTo" name="dateTo" form="form" value="{{ $dateTo->formatDateForUser() }}" />
+                    <x-global::forms.date-picker form="form" id="dateTo" name="dateTo" range="to" :value="$dateTo->formatDateForUser()" />
                 </x-global::forms.field>
                 <x-global::forms.field for="kind" :label="__('label.type')">
                     <x-global::forms.select id="kind" name="kind" form="form" onchange="this.form.submit();">
@@ -158,7 +158,6 @@
     jQuery(document).ready(function(){
         leantime.timesheetsController.initTimesheetsTable();
         leantime.timesheetsController.initEditTimeModal();
-        leantime.dateController.initDateRangePicker(".dateFrom", ".dateTo", 1);
     });
 </script>
 @endpush @endonce

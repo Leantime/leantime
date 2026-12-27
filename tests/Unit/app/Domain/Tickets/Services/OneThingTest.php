@@ -17,7 +17,7 @@ use Unit\TestCase;
  * range reads, strict dates, visibility (hidden or deleted to-dos never leak), and that the
  * to-do itself is never written to.
  */
-class OneThingTest extends TestCase
+final class OneThingTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

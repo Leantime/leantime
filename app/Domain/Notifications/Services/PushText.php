@@ -47,8 +47,8 @@ class PushText
 
     public function __construct(
         private LanguageCore $language,
-        private UserRepository $userRepository,
-        private ProjectRepository $projectRepository,
+        private readonly UserRepository $userRepository,
+        private readonly ProjectRepository $projectRepository,
         private TicketRepository $ticketRepository,
     ) {}
 

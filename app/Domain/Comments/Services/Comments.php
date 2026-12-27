@@ -28,13 +28,13 @@ class Comments extends BaseService
     /** Most options a decision can list. */
     private const MAX_DECISION_OPTIONS = 10;
 
-    private CommentRepository $commentRepository;
+    private readonly CommentRepository $commentRepository;
 
     private ProjectService $projectService;
 
     private LanguageCore $language;
 
-    private ReactionsService $reactionsService;
+    private readonly ReactionsService $reactionsService;
 
     public function __construct(
         CommentRepository $commentRepository,

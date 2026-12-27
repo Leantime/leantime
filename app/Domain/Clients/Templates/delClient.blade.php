@@ -14,6 +14,15 @@
 
             <x-slot:title>{!! __('subtitles.delete') !!}</x-slot:title>
 
+            @if (! empty($blockingProjects))
+                <p>{{ __('text.client_projects_have_todos') }}</p>
+                <ul>
+                    @foreach ($blockingProjects as $project)
+                        <li><a href="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}">{{ $project['name'] }}</a></li>
+                    @endforeach
+                </ul>
+                <x-global::forms.button tag="a" link="/clients/showClient/{{ $client['id'] }}" contentRole="tertiary">{!! __('buttons.back') !!}</x-global::forms.button>
+            @else
             <form method="post">
 
                 @dispatchEvent('afterFormOpen')
@@ -33,6 +42,7 @@
                 @dispatchEvent('beforeFormClose')
 
             </form>
+            @endif
         </x-global::elements.card>
 
     </x-global::layout.content-box>

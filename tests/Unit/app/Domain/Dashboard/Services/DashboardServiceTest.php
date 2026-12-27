@@ -14,7 +14,7 @@ use Unit\TestCase;
  * Unit tests for the Dashboard service logic extracted from the
  * Dashboard\Show controller.
  */
-class DashboardServiceTest extends TestCase
+final class DashboardServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -4,11 +4,15 @@ namespace Leantime\Views\Composers;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\UI\Composer;
+use Leantime\Core\UI\SideApps\SideApp;
+use Leantime\Core\UI\SideApps\SideAppRegistry;
 use Leantime\Core\UI\Theme;
+use Leantime\Core\UI\UiState;
 use Leantime\Domain\Menu\Repositories\Menu;
 
 class App extends Composer
@@ -25,11 +29,33 @@ class App extends Composer
 
     private TrustedAppUrl $trustedAppUrl;
 
-    public function init(Menu $menuRepo, Theme $themeCore, TrustedAppUrl $trustedAppUrl): void
-    {
+    private SideAppRegistry $sideApps;
+
+    private PermissionService $permissions;
+
+    private UiState $uiState;
+
+    /** Panel width in px when the user never resized it, and the range a saved width is kept in. */
+    private const SIDE_APP_DEFAULT_WIDTH = 360;
+
+    public const SIDE_APP_MIN_WIDTH = 280;
+
+    public const SIDE_APP_MAX_WIDTH = 720;
+
+    public function init(
+        Menu $menuRepo,
+        Theme $themeCore,
+        TrustedAppUrl $trustedAppUrl,
+        SideAppRegistry $sideApps,
+        PermissionService $permissions,
+        UiState $uiState,
+    ): void {
         $this->menuRepo = $menuRepo;
         $this->themeCore = $themeCore;
         $this->trustedAppUrl = $trustedAppUrl;
+        $this->sideApps = $sideApps;
+        $this->permissions = $permissions;
+        $this->uiState = $uiState;
     }
 
     /**
@@ -47,13 +73,60 @@ class App extends Composer
         $announcement = null;
         $announcement = self::dispatch_filter('appAnnouncement', $announcement);
 
+        $sideApps = $this->visibleSideApps();
+
         return [
+            'sideApps' => $sideApps,
+            'openSideApp' => $this->openSideApp($sideApps),
+            'sideAppWidth' => $this->sideAppWidth(),
             'module' => strtolower(FrontcontrollerCore::getModuleName()),
             'section' => $menuType,
             'appAnnouncement' => $announcement,
             'appUrlWarning' => $this->appUrlWarning(),
             'themeBgUrl' => $this->themeCore->getBackgroundImage(),
         ];
+    }
+
+    /**
+     * The rail apps the signed-in user may see. Empty when signed out (no rail is rendered then).
+     *
+     * @return array<int, SideApp>
+     */
+    private function visibleSideApps(): array
+    {
+        if (! session()->exists('userdata')) {
+            return [];
+        }
+
+        return $this->sideApps->visibleToCurrentUser($this->permissions);
+    }
+
+    /**
+     * The app the user left open, so the panel renders open without a jump after page load.
+     *
+     * @param  array<int, SideApp>  $sideApps  The apps the user may see.
+     */
+    private function openSideApp(array $sideApps): ?SideApp
+    {
+        $openId = strtolower((string) $this->uiState->get('sideApps.open', ''));
+
+        foreach ($sideApps as $sideApp) {
+            if (strtolower($sideApp->id) === $openId) {
+                return $sideApp;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The panel width the user dragged it to, in px.
+     */
+    private function sideAppWidth(): int
+    {
+        $savedWidth = (int) $this->uiState->get('sideApps.width', (string) self::SIDE_APP_DEFAULT_WIDTH);
+
+        return max(self::SIDE_APP_MIN_WIDTH, min(self::SIDE_APP_MAX_WIDTH, $savedWidth));
     }
 
     /**

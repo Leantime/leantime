@@ -21,7 +21,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
 class AddStatusTool extends Tool
 {
     public function __construct(
-        private Tickets $ticketsService,
+        private readonly Tickets $ticketsService,
     ) {}
 
     /**

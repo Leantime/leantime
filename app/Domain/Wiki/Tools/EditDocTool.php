@@ -21,7 +21,7 @@ use Leantime\Domain\Wiki\Services\Wiki;
 class EditDocTool extends Tool
 {
     public function __construct(
-        private Wiki $wikiService,
+        private readonly Wiki $wikiService,
     ) {}
 
     /**

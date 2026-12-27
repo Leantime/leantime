@@ -11,7 +11,7 @@ use Unit\TestCase;
  * to apply app.timezone to the process, so cron, queue and logged-out requests wrote local time
  * (America/Los_Angeles by default) into UTC columns.
  */
-class LoadConfigTimezoneTest extends TestCase
+final class LoadConfigTimezoneTest extends TestCase
 {
     public function test_boot_pins_the_process_to_utc_and_keeps_the_default_user_timezone(): void
     {

@@ -142,17 +142,8 @@
                     @continue
                 @endif
                 <li>
-                    <span class="radio">
-                        <input
-                            type="radio"
-                            name="groupBy"
-                            @if ($searchCriteria['groupBy'] == $input['field']) checked='checked' @endif
-                            value="{{ $input['field'] }}"
-                            id="{{ $input['id'] }}"
-                            onclick="leantime.ticketsController.initTicketSearchUrlBuilder('{{ $searchFormUrl }}')"
-                        />
-                        <x-global::forms.label for="{{ $input['id'] }}">{!! __("label.{$input['label']}") !!}</x-global::forms.label>
-                    </span>
+                    <x-global::forms.radio name="groupBy" :value="$input['field']" :id="$input['id']" :checked="$searchCriteria['groupBy'] == $input['field']"
+                        onclick="leantime.ticketsController.initTicketSearchUrlBuilder('{{ $searchFormUrl }}')">{!! __("label.{$input['label']}") !!}</x-global::forms.radio>
                 </li>
             @endforeach
 

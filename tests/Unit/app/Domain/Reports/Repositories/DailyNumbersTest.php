@@ -13,7 +13,7 @@ use Unit\TestCase;
  * PostgreSQL refuses it for the number column zp_stats.tickets, so it is neither stored nor summed.
  * Checks the SQL built for PostgreSQL, in pretend mode: nothing runs.
  */
-class DailyNumbersTest extends TestCase
+final class DailyNumbersTest extends TestCase
 {
     public function test_the_list_of_to_dos_is_neither_stored_nor_summed(): void
     {

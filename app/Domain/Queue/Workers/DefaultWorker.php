@@ -9,7 +9,7 @@ use PHPUnit\Exception;
 class DefaultWorker
 {
     public function __construct(
-        private Queue $queue
+        private readonly Queue $queue
     ) {}
 
     public function handleQueue($messages)

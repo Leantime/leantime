@@ -19,7 +19,7 @@ class Format
 
     private mixed $value2 = '';
 
-    private DateTimeHelper $dateTimeHelper;
+    private readonly DateTimeHelper $dateTimeHelper;
 
     private Language $language;
 

@@ -21,37 +21,38 @@
     <br />
 
     @fragment('current-background')
+    @php $hasImage = $backgroundType === 'image' && $backgroundImage !== ''; @endphp
     <div id="currentBackground">
         <label><strong>{{ __('label.background_type') }}</strong></label>
-        {{-- Native buttons (not global::selectable) so the choice works with the keyboard. --}}
-        <div class="tw-flex tw-gap-4" role="group" aria-label="{{ __('label.background_type') }}">
-            <button type="button"
-                    @class(['selectable tw-bg-transparent tw-border-0 tw-p-0', 'active' => $backgroundType !== 'image'])
-                    aria-pressed="{{ $backgroundType !== 'image' ? 'true' : 'false' }}"
-                    hx-post="{{ BASE_URL }}/hx/users/background/setType"
-                    hx-sync="#backgroundPicker:drop"
-                    hx-indicator="#backgroundPicker"
-                    hx-vals='{"type": "gradient"}'
-                    hx-target="#currentBackground"
-                    hx-swap="outerHTML">
-                <span class="selectableContent tw-block">
+        {{-- The background in use is shown, not a control: with the gradient there is nothing to
+             pick. While an image is in use, the gradient is the button that goes back to it. --}}
+        <div class="tw-max-w-md" role="group" aria-label="{{ __('label.background_type') }}">
+            @if($hasImage)
+                <button type="button"
+                        class="selectable selectable--row tw-w-full tw-bg-transparent tw-border-0 tw-p-0"
+                        hx-post="{{ BASE_URL }}/hx/users/background/setType"
+                        hx-sync="#backgroundPicker:drop"
+                        hx-indicator="#backgroundPicker"
+                        hx-vals='{"type": "gradient"}'
+                        hx-target="#currentBackground"
+                        hx-swap="outerHTML">
+            @else
+                <div class="selectable selectable--row active tw-cursor-default" aria-current="true">
+            @endif
+                <span class="selectableContent">
                     <span class="tw-block"
-                          style="width:65px; height:65px; border-radius:10px; background:linear-gradient(135deg, {{ $primaryColor }} 20%, {{ $secondaryColor }} 100%);"></span>
+                          style="width:44px; height:44px; border-radius:10px; background:linear-gradient(135deg, {{ $primaryColor }} 20%, {{ $secondaryColor }} 100%);"></span>
+                    <span class="selectable-title">{{ __('label.gradient') }}</span>
                 </span>
-                <span class="selectable-label">{{ __('label.gradient') }}</span>
-            </button>
-
-            @if($backgroundType === 'image' && $backgroundImage !== '')
-                {{-- The current image: shown, not a control (pick another image below). --}}
-                <div class="selectable active">
-                    <span class="selectableContent tw-block">
-                        <img src="{{ $backgroundImage }}" alt="" style="width:65px; height:65px; object-fit:cover; border-radius:10px;" />
+            @if($hasImage)
+                </button>
+                <div class="selectable selectable--row active tw-cursor-default" aria-current="true">
+                    <span class="selectableContent">
+                        <img src="{{ $backgroundImage }}" alt="" style="width:44px; height:44px; object-fit:cover; border-radius:10px;" />
+                        <span class="selectable-title">{{ __('label.image') }}</span>
                     </span>
-                    <span class="selectable-label">{{ __('label.image') }}</span>
                 </div>
             @else
-                <div class="tw-flex tw-items-center tw-w-[150px] tw-text-sm tw-opacity-70">
-                    {{ __('text.pick_background_image_below') }}
                 </div>
             @endif
         </div>

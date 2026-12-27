@@ -9,6 +9,7 @@
     'align' => 'start',
     'showName' => true,          // false: avatar only (kanban cards); the name stays in the DOM for screen readers/updates
     'compact' => false,          // smaller collaborator avatars (kanban cards)
+    'sharedMenu' => '',   // a name: print this menu's choices once per page and fill the menu when it opens (forms.chip)
 ])
 
 {{-- A to-do's assignee chip (avatar + name). Saves `editorId`.
@@ -26,7 +27,8 @@
     :value="$hasEditor ? $editorId : 0"
     :toggle-class="$float ? 'f-left' : ''"
     :header="__('dropdown.choose_user')"
-    :align="$align">
+    :align="$align"
+    :shared-menu="$sharedMenu">
     <x-slot:toggle>
         <span class="text" style="display:inline-flex; align-items:center;{{ $showName ? ' gap:6px;' : '' }}">
             <span id="userImage{{ $ticketId }}"><img data-chip-image src="{{ $avatarUrl($hasEditor ? $editorId : 'false') }}" width="25" style="vertical-align: middle;{{ $showName ? ' margin-right:5px;' : '' }}" alt=""/></span><span id="user{{ $ticketId }}" data-chip-label @unless ($showName) class="sr-only" @endunless>{{ $hasEditor ? $editorName : __('dropdown.not_assigned') }}</span>
@@ -42,9 +44,11 @@
             @endif
         </span>
     </x-slot:toggle>
-    <x-global::forms.chip.option value="0" :label="__('label.not_assigned_to_user')" id="userStatusChange{{ $ticketId }}0">{{ __('label.not_assigned_to_user') }}</x-global::forms.chip.option>
-    @foreach ($users as $user)
-        @php $fullName = sprintf(__('text.full_name'), $user['firstname'], $user['lastname']); @endphp
-        <x-global::forms.chip.option :value="$user['id']" :label="$fullName" id="userStatusChange{{ $ticketId }}{{ $user['id'] }}"><img src="{{ $avatarUrl($user['id']) }}" width="25" style="vertical-align: middle; margin-right:5px;"/>{{ $fullName }}</x-global::forms.chip.option>
-    @endforeach
+    @if ($sharedMenu === '' || ! $__env->hasRenderedOnce('chip-menu-'.$sharedMenu))
+        <x-global::forms.chip.option value="0" :label="__('label.not_assigned_to_user')" :id="$sharedMenu === '' ? 'userStatusChange'.$ticketId.'0' : null">{{ __('label.not_assigned_to_user') }}</x-global::forms.chip.option>
+        @foreach ($users as $user)
+            @php $fullName = sprintf(__('text.full_name'), $user['firstname'], $user['lastname']); @endphp
+            <x-global::forms.chip.option :value="$user['id']" :label="$fullName" :id="$sharedMenu === '' ? 'userStatusChange'.$ticketId.$user['id'] : null"><img src="{{ $avatarUrl($user['id']) }}" width="25" style="vertical-align: middle; margin-right:5px;"/>{{ $fullName }}</x-global::forms.chip.option>
+        @endforeach
+    @endif
 </x-global::forms.chip>

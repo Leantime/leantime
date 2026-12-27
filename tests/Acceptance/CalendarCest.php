@@ -70,7 +70,7 @@ class CalendarCest
             calendar.addEvent({ id: '42', title: 'stale copy', start: '2026-10-04T08:00:00', extendedProps: { enitityType: 'ticket', enitityId: '42' } });
             calendar.addEvent({ id: '7', title: 'other ticket', start: '2026-10-04T09:00:00', extendedProps: { enitityType: 'ticket', enitityId: '7' } });
             var dropped = calendar.addEvent({ id: '42', title: 'dropped', start: '2026-10-04T13:00:00', extendedProps: { enitityType: 'ticket', enitityId: '42' } });
-            leantime.calendarController.removeStaleTicketCopies(calendar, dropped);
+            leantime.calendarController.removeStaleCopies(calendar, dropped);
             var titles = calendar.getEvents().map(function (event) { return event.title; }).sort();
             calendar.destroy();
             el.remove();
@@ -78,6 +78,109 @@ class CalendarCest
         JS);
 
         Assert::assertSame(['dropped', 'other ticket'], $remaining);
+    }
+
+    #[Group('calendar')]
+    #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
+    public function twoCalendarsOnAPageStayInStep(AcceptanceTester $I)
+    {
+        $I->wantTo('Move entries with two calendars on the page: one save each, the due date and the planned time apart');
+
+        $I->amOnPage('/dashboard/home');
+        $I->waitForJS('return typeof FullCalendar !== "undefined" && typeof leantime.calendarController !== "undefined";', 60);
+
+        $result = $I->executeAsyncJS(<<<'JS'
+            var done = arguments[arguments.length - 1];
+            var controller = leantime.calendarController;
+            var realRpc = leantime.rpc;
+            var answer = true;
+            var saves = [];
+            leantime.rpc = function (method, params) {
+                saves.push(method + ' ' + Object.keys(params.values || params.params).sort().join(','));
+                return Promise.resolve(answer);
+            };
+
+            var newCalendar = function () {
+                var el = document.createElement('div');
+                document.body.appendChild(el);
+                var calendar = new FullCalendar.Calendar(el, Object.assign({}, controller.planningOptions, {
+                    timeZone: 'UTC',
+                    initialView: 'timeGridDay',
+                    initialDate: '2026-10-04',
+                    events: [
+                        { title: 'due', start: '2026-10-04T15:00:00', enitityType: 'ticket', enitityId: 42, dateContext: 'due' },
+                        { title: 'planned', start: '2026-10-04T10:00:00', enitityType: 'ticket', enitityId: 42, dateContext: 'edit' },
+                        { title: 'event', start: '2026-10-04T08:00:00', enitityType: 'event', enitityId: 42, dateContext: 'plan' }
+                    ]
+                }));
+                calendar.render();
+                controller.addPageCalendar(calendar);
+                return calendar;
+            };
+            var first = newCalendar();
+            var second = newCalendar();
+            var entries = function (calendar) {
+                return calendar.getEvents().map(function (event) { return event.title + ' ' + event.start.toISOString().slice(11, 16); }).sort().join(', ');
+            };
+            var reverted = 0;
+            var move = function (title, start) {
+                var event = first.getEvents().find(function (candidate) { return candidate.title === title; });
+                event.setStart(start, { maintainDuration: true }); // the whole entry moves, as in a drag
+                controller.planningOptions.eventDrop({ event: event, view: first.view, revert: function () { reverted++; } });
+                return new Promise(function (resolve) { setTimeout(resolve, 50); });
+            };
+
+            move('planned', '2026-10-04T11:00:00Z')
+                .then(function () { return move('due', '2026-10-04T16:00:00Z'); })
+                .then(function () { return move('event', '2026-10-04T09:00:00Z'); })
+                .then(function () { answer = false; return move('event', '2026-10-04T12:00:00Z'); })
+                .then(function () {
+                    var resizable = function (calendar) {
+                        return Array.from(calendar.el.querySelectorAll('.fc-event-resizable')).map(function (entry) { return entry.querySelector('.fc-event-title').textContent; }).sort().join(', ');
+                    };
+                    var state = { resizable: [resizable(first), resizable(second)], saves: saves, second: entries(second), reverted: reverted, acceptsOtherCalendars: Boolean(first.getOption('editable')) };
+                    [first, second].forEach(function (calendar) { calendar.destroy(); calendar.el.remove(); });
+                    leantime.rpc = realRpc;
+                    done(state);
+                });
+        JS);
+
+        Assert::assertSame([
+            'Tickets.Tickets.patchTicket editFrom,editTo,timeFrom,timeTo',
+            'Tickets.Tickets.patchTicket dateToFinish',
+            'Calendar.Calendar.patch allDay,dateFrom,dateTo',
+            'Calendar.Calendar.patch allDay,dateFrom,dateTo',
+        ], $result['saves']);
+        Assert::assertSame('due 16:00, event 09:00, planned 11:00', $result['second'], 'A refused move must not reach the other calendar.');
+        Assert::assertSame(1, $result['reverted']);
+        Assert::assertSame(['event, planned', 'event, planned'], $result['resizable'], 'A due date has no length to change.');
+        Assert::assertFalse($result['acceptsOtherCalendars'], 'Entries dragged in from another calendar would vanish from both.');
+    }
+
+    #[Group('calendar')]
+    #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
+    public function movedPersonalEventsKeepARealEnd(AcceptanceTester $I)
+    {
+        $I->wantTo('Save a personal event moved between the hours and the all-day row with its dates in UTC');
+
+        $I->amOnPage('/dashboard/home');
+        $I->waitForJS('return typeof FullCalendar !== "undefined" && typeof leantime.calendarController !== "undefined";', 60);
+
+        $values = $I->executeJS(<<<'JS'
+            var build = function (event) { return leantime.calendarController.buildEventValues(event, 'America/Los_Angeles'); };
+            return [
+                build({ startStr: '2026-10-04', endStr: '', allDay: true }),
+                build({ startStr: '2026-10-04T10:00:00-07:00', endStr: '', allDay: false }),
+                build({ startStr: '2026-10-04T10:00:00-07:00', endStr: '2026-10-04T10:30:00-07:00', allDay: false })
+            ];
+        JS);
+
+        // assertEquals: WebDriver doesn't preserve the JS object's key order.
+        Assert::assertEquals([
+            ['dateFrom' => '2026-10-04 07:00:00', 'dateTo' => '2026-10-04 07:00:00', 'allDay' => 'true'],
+            ['dateFrom' => '2026-10-04 17:00:00', 'dateTo' => '2026-10-04 18:00:00', 'allDay' => 'false'],
+            ['dateFrom' => '2026-10-04 17:00:00', 'dateTo' => '2026-10-04 17:30:00', 'allDay' => 'false'],
+        ], $values);
     }
 
     #[Group('calendar')]

@@ -17,7 +17,7 @@ use Unit\TestCase;
  * The delete confirmation is offered by the goal's own project (canvasDialog), so it is
  * authorized against that project, not the session project.
  */
-class DelCanvasItemTest extends TestCase
+final class DelCanvasItemTest extends TestCase
 {
     /** @var array<int, array{0: string, 1: int|null}> */
     private array $authorizedChecks = [];

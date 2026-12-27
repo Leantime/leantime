@@ -13,7 +13,7 @@ use Unit\TestCase;
  * addProject works for someone who doesn't know a client: clientId is optional, and the
  * tool tells the assistant to ask about a client first.
  */
-class AddProjectToolTest extends TestCase
+final class AddProjectToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

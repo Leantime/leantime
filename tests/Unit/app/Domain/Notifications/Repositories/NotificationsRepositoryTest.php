@@ -12,7 +12,7 @@ use Unit\TestCase;
  * about, the newest datetime among the user's READ rows and among the UNREAD ones, and nothing for
  * entities with no notification at all.
  */
-class NotificationsRepositoryTest extends TestCase
+final class NotificationsRepositoryTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

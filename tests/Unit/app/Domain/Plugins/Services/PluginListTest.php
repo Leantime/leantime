@@ -16,7 +16,7 @@ use Unit\TestCase;
 /**
  * What the two lists on Plugins > Manage hold, in plain text and by name.
  */
-class PluginListTest extends TestCase
+final class PluginListTest extends TestCase
 {
     use Stub;
 

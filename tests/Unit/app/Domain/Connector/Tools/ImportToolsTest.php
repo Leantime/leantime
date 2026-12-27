@@ -21,7 +21,7 @@ use Unit\TestCase;
  * The MCP import tools: they read the file the assistant passes and call ImportReview::reviewRows()
  * and importRows(), which run the import page's review.
  */
-class ImportToolsTest extends TestCase
+final class ImportToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

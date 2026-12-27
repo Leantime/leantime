@@ -20,8 +20,8 @@ use Leantime\Domain\Plugins\Services\Plugins as PluginsService;
 class Config
 {
     public function __construct(
-        private AppSettings $appSettings,
-        private PluginsService $pluginsService,
+        private readonly AppSettings $appSettings,
+        private readonly PluginsService $pluginsService,
     ) {}
 
     /**

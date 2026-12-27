@@ -9,7 +9,7 @@ use Leantime\Core\UI\Theme;
 use SVG\SVG;
 use Unit\TestCase;
 
-class AvatarcreatorTest extends TestCase
+final class AvatarcreatorTest extends TestCase
 {
     private $avatarGenerator;
 

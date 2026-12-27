@@ -14,7 +14,7 @@ use Unit\TestCase;
  * getStateLabels(fresh: true) reads the stored statuses even when the cache holds an older list,
  * so writers inside withStatusLabelsLock() never build on a list a reader put back in the cache.
  */
-class StatusLabelsFreshReadTest extends TestCase
+final class StatusLabelsFreshReadTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

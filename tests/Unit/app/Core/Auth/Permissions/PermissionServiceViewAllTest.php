@@ -12,7 +12,7 @@ use Leantime\Core\Auth\RoleResolver;
  * Seeing every project without being a member is the `projects.viewAll` permission, not a rank:
  * a custom role can hold it, and a role without it needs membership like everyone else.
  */
-class PermissionServiceViewAllTest extends \Unit\TestCase
+final class PermissionServiceViewAllTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

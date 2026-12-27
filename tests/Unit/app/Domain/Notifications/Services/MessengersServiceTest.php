@@ -14,7 +14,7 @@ use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Unit\TestCase;
 
-class MessengersServiceTest extends TestCase
+final class MessengersServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -239,7 +239,7 @@ class MessengersServiceTest extends TestCase
         $handlerCalls = new \ArrayObject;
         $handler = new class($handlerCalls) extends CurlHandler
         {
-            public function __construct(private \ArrayObject $calls) {}
+            public function __construct(private readonly \ArrayObject $calls) {}
 
             public function __invoke($request, array $options): never
             {

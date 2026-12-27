@@ -23,7 +23,7 @@ use Unit\TestCase;
  *   4. Every case has both a human label AND an i18n key so admin UIs
  *      can render translated selects without special-casing.
  */
-class EmploymentTypeTest extends TestCase
+final class EmploymentTypeTest extends TestCase
 {
     public function test_volunteer_is_the_only_case_excluded_from_capacity(): void
     {

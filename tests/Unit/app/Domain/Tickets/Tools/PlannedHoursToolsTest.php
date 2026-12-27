@@ -13,7 +13,7 @@ use Unit\TestCase;
  * Planned hours reach the service from addTask and bulkAddTasks, and every add tool takes them as
  * a number, so half an hour stays 0.5.
  */
-class PlannedHoursToolsTest extends TestCase
+final class PlannedHoursToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

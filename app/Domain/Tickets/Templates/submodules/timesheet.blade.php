@@ -26,7 +26,7 @@ $currentPay = $userHours * $userInfo['wage'];
                     </x-global::forms.field>
 
                     <x-global::forms.field for="timesheetdate" :label="__('label.date')">
-                        <input type="text" id="timesheetdate" name="date" class="dates" value="{{ format($values['date'])->date() }}" />
+                        <x-global::forms.date-picker id="timesheetdate" name="date" :value="format($values['date'])->date()" />
                     </x-global::forms.field>
 
                     <x-global::forms.field for="hours" :label="__('label.hours')">

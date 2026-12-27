@@ -12,6 +12,7 @@
     'header' => '',           // menu heading, e.g. __('dropdown.choose_status')
     'align' => 'start',       // end -> the menu opens right-aligned (pull-right)
     'canvasType' => null,     // canvas adapter: the board type the item must belong to
+    'sharedMenu' => '',       // a name: chips with this name share one printed menu (see below)
 ])
 
 {{--
@@ -34,21 +35,40 @@
               <x-global::forms.chip.option :value="$key" :label="$label['name']" :color-class="$label['class']" />
           @endforeach
       </x-global::forms.chip>
+
+    On a page with hundreds of rows, printing every choice in every chip makes the page huge. Give chips
+    with the same choices the same `shared-menu` name: the first one puts the menu in the page's
+    'chip-menus' stack (the page prints @stack('chip-menus') after the rows, inside its content), and
+    core/chips.js fills a chip's menu from it when it opens. Skip the option loop when it's printed already:
+    @if ($sharedMenu === '' || ! $__env->hasRenderedOnce('chip-menu-'.$sharedMenu)).
 --}}
 @php
     $toggleId = $type.'DropdownMenuLink'.$entityId;
     $toggleClasses = trim('dropdown-toggle '.$toggleClass.' '.$colorClass);
     $textColor = $textColor !== '' ? $textColor : (\Leantime\Core\Support\ColorContrast::labelTextColor($color) ?? '');
 @endphp
+@if ($sharedMenu !== '' && ! $__env->hasRenderedOnce('chip-menu-'.$sharedMenu))
+    @php $__env->markAsRenderedOnce('chip-menu-'.$sharedMenu); @endphp
+    @push('chip-menus')
+        <template data-lt-chip-choices="{{ $sharedMenu }}">
+            @if ($header !== '')
+                <li class="nav-header border">{{ $header }}</li>
+            @endif
+            {{ $slot }}
+        </template>
+    @endpush
+@endif
 <div {{ $attributes->class(['dropdown', 'ticketDropdown', $type.'Dropdown', 'show']) }} data-lt-chip="{{ $adapter }}" data-chip-type="{{ $type }}" data-entity-id="{{ $entityId }}" data-field="{{ $field }}" data-current-value="{{ $value }}"@if ($canvasType) data-canvas-type="{{ $canvasType }}"@endif>
     <a class="{{ $toggleClasses }}" href="javascript:void(0);" role="button" id="{{ $toggleId }}" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"@if ($color !== '') style="background-color:{{ $color }};@if ($textColor !== '') color:{{ $textColor }};@endif"@endif>
         @isset($toggle){{ $toggle }}@else<span class="text">{{ $label }}</span>@endisset
         &nbsp;<i class="fa fa-caret-down" aria-hidden="true"></i>
     </a>
-    <ul @class(['dropdown-menu', 'pull-right' => $align === 'end']) aria-labelledby="{{ $toggleId }}">
-        @if ($header !== '')
-            <li class="nav-header border">{{ $header }}</li>
+    <ul @class(['dropdown-menu', 'pull-right' => $align === 'end']) aria-labelledby="{{ $toggleId }}"@if ($sharedMenu !== '') data-lt-chip-menu="{{ $sharedMenu }}"@endif>
+        @if ($sharedMenu === '')
+            @if ($header !== '')
+                <li class="nav-header border">{{ $header }}</li>
+            @endif
+            {{ $slot }}
         @endif
-        {{ $slot }}
     </ul>
 </div>

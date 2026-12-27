@@ -22,7 +22,7 @@ use Leantime\Domain\Sprints\Services\Sprints;
 class DeleteSprintTool extends Tool
 {
     public function __construct(
-        private Sprints $sprintsService,
+        private readonly Sprints $sprintsService,
     ) {}
 
     /**

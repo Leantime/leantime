@@ -14,7 +14,7 @@ use Unit\TestCase;
  * Unit tests for the pure project-selector helper logic extracted from the
  * Menu ProjectSelector HxController into the Menu service.
  */
-class MenuServiceTest extends TestCase
+final class MenuServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

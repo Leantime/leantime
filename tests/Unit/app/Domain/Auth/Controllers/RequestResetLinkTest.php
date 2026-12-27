@@ -16,7 +16,7 @@ use Unit\TestCase;
  * server couldn't send one. It now says what was tried, the same for every address, and comes
  * before the email is sent instead of waiting for the mail server.
  */
-class RequestResetLinkTest extends TestCase
+final class RequestResetLinkTest extends TestCase
 {
     /** @var list<array{0: string, 1: string}> */
     private array $notifications = [];

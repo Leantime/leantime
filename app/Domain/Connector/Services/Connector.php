@@ -239,12 +239,12 @@ class Connector
     private array $userIdsByEmail = [];
 
     public function __construct(
-        private Users $userService,
+        private readonly Users $userService,
         private Projects $projectService,
-        private Tickets $ticketService,
+        private readonly Tickets $ticketService,
         private \Leantime\Domain\Tickets\Repositories\Tickets $ticketRepository,
-        private Goalcanvas $goalCanvasRepo,
-        private Ideas $ideaRepo,
+        private readonly Goalcanvas $goalCanvasRepo,
+        private readonly Ideas $ideaRepo,
         private Language $language,
         private ?ReviewedRows $reviewedRows = null,
         private ?ImportedItems $importedItems = null,

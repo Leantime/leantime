@@ -26,7 +26,7 @@ use Unit\TestCase;
 /**
  * Tickets::moveTicket() on a milestone moves its to-dos too, and they stay linked to it.
  */
-class MoveMilestoneTest extends TestCase
+final class MoveMilestoneTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

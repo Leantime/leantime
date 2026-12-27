@@ -17,7 +17,7 @@ use Unit\TestCase;
  * has a server. Each builds a throwaway database next to the one the browser tests use. The rules
  * that need no server are in tests/Unit/app/Domain/Install/UpdateSql30543Test.php.
  */
-class LongTextColumnsTest extends TestCase
+final class LongTextColumnsTest extends TestCase
 {
     /** Columns every install upgraded from before 3.7.0 already has as MEDIUMTEXT. */
     private const WIDE_SINCE_2_4_6 = [

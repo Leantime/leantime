@@ -13,7 +13,7 @@ use Unit\TestCase;
  * user only, and every entry point is fenced to the reacted-on entity's REAL project (resolved
  * server-side from module/moduleId; unknown modules fail closed).
  */
-class ReactionsServiceTest extends TestCase
+final class ReactionsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

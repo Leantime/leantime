@@ -13,7 +13,7 @@ use Unit\TestCase;
  * button, says what Leantime is, writes the link out under the card and escapes everything it
  * puts into the HTML.
  */
-class InviteEmailTest extends TestCase
+final class InviteEmailTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

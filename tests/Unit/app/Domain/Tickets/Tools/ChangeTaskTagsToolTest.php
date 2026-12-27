@@ -12,7 +12,7 @@ use Unit\TestCase;
  * changeTaskTags calls Tickets::changeTags once per to-do and lists each to-do's tags after the
  * change; one to-do that can't be changed doesn't stop the others.
  */
-class ChangeTaskTagsToolTest extends TestCase
+final class ChangeTaskTagsToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

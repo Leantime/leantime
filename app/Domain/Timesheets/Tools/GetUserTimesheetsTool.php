@@ -21,7 +21,7 @@ use Leantime\Domain\Timesheets\Services\Timesheets;
 class GetUserTimesheetsTool extends Tool
 {
     public function __construct(
-        private Timesheets $timesheetsService,
+        private readonly Timesheets $timesheetsService,
     ) {}
 
     /**

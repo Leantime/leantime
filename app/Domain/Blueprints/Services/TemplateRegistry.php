@@ -10,7 +10,7 @@ class TemplateRegistry
     /** @var array<string, CanvasTemplate|null> */
     private array $templates = [];
 
-    private string $definitionsPath;
+    private readonly string $definitionsPath;
 
     public function __construct()
     {

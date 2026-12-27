@@ -14,7 +14,7 @@ use Unit\TestCase;
  * Planning a to-do for a day writes a date-only Work Start (local midnight, no end) and nothing
  * else: never the due date, never over a time box, never on a milestone or a hidden to-do.
  */
-class PlanningTest extends TestCase
+final class PlanningTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

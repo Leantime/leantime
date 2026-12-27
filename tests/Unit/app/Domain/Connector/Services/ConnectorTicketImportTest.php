@@ -26,7 +26,7 @@ use Unit\TestCase;
 /**
  * To-do imports: what is sent to the ticket service per row, and how failed rows are reported.
  */
-class ConnectorTicketImportTest extends TestCase
+final class ConnectorTicketImportTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

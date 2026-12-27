@@ -16,7 +16,7 @@ use Unit\TestCase;
  * prop texts are escaped (labels can carry user data, e.g. custom field names) while the label
  * slot takes markup, and the inline layout's column width lands on the label only when asked.
  */
-class FieldTest extends TestCase
+final class FieldTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string

@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Before it creates or updates tables, the installer selects the database. On PostgreSQL the
  * connection already uses the schema from LEAN_DB_SCHEMA, and selecting must not change that.
  */
-class SelectDatabaseTest extends TestCase
+final class SelectDatabaseTest extends TestCase
 {
     /**
      * @return array<int, string> The statements sent to the database.

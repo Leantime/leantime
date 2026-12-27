@@ -22,9 +22,9 @@ namespace Leantime\Core\Auth\Permissions;
 class PermissionSeeder
 {
     public function __construct(
-        private PermissionRepository $repo,
-        private PermissionRegistry $registry,
-        private PermissionService $permissions,
+        private readonly PermissionRepository $repo,
+        private readonly PermissionRegistry $registry,
+        private readonly PermissionService $permissions,
     ) {}
 
     /**

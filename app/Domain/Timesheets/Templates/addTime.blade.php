@@ -96,7 +96,7 @@ $values = $values ?? [];
                             </x-global::forms.field>
 
                             <x-global::forms.field layout="inline" for="date" :label="__('label.date')">
-                                <input type="text" autocomplete="off" id="date" name="date" value="{{ $values['date'] }}" size="7"/>
+                                <x-global::forms.date-picker id="date" name="date" :value="$values['date']" />
                             </x-global::forms.field>
 
                             <x-global::forms.field layout="inline" for="hours" :label="__('label.hours')">
@@ -112,7 +112,7 @@ $values = $values ?? [];
                                     <x-global::forms.checkbox variant="toggle" name="invoicedEmpl" id="invoicedEmpl" value="on"
                                         :checked="isset($values['invoicedEmpl']) && $values['invoicedEmpl'] == '1'" />
                                     <x-global::forms.label for="invoicedEmplDate">{!! __('label.ondate') !!}</x-global::forms.label>
-                                    <input type="text" id="invoicedEmplDate" name="invoicedEmplDate" value="{{ $values['invoicedEmplDate'] }}" size="7"/>
+                                    <x-global::forms.date-picker id="invoicedEmplDate" name="invoicedEmplDate" :value="$values['invoicedEmplDate']" />
                                 </div>
                             </x-global::forms.field>
 
@@ -122,7 +122,7 @@ $values = $values ?? [];
                                         <x-global::forms.checkbox variant="toggle" name="invoicedComp" id="invoicedComp" value="on"
                                             :checked="$values['invoicedComp'] == '1'" />
                                         <x-global::forms.label for="invoicedCompDate">{!! __('label.ondate') !!}</x-global::forms.label>
-                                        <input type="text" autocomplete="off" id="invoicedCompDate" name="invoicedCompDate" value="{{ $values['invoicedCompDate'] }}" size="7"/>
+                                        <x-global::forms.date-picker id="invoicedCompDate" name="invoicedCompDate" :value="$values['invoicedCompDate']" />
                                     </div>
                                 </x-global::forms.field>
 
@@ -131,7 +131,7 @@ $values = $values ?? [];
                                         <x-global::forms.checkbox variant="toggle" name="paid" id="paid" value="on"
                                             :checked="$values['paid'] == '1'" />
                                         <x-global::forms.label for="paidDate">{!! __('label.ondate') !!}</x-global::forms.label>
-                                        <input type="text" autocomplete="off" id="paidDate" name="paidDate" value="{{ $values['paidDate'] }}" size="7"/>
+                                        <x-global::forms.date-picker id="paidDate" name="paidDate" :value="$values['paidDate']" />
                                     </div>
                                 </x-global::forms.field>
                             @endcan
@@ -170,24 +170,6 @@ $values = $values ?? [];
             // Reset project selection to "all"
             projectSelect.val('all');
         }
-
-        jQuery("#date, #invoicedCompDate, #invoicedEmplDate, #paidDate").datepicker({
-
-                dateFormat:  leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-                dayNames: leantime.i18n.__("language.dayNames").split(","),
-                dayNamesMin:  leantime.i18n.__("language.dayNamesMin").split(","),
-                dayNamesShort: leantime.i18n.__("language.dayNamesShort").split(","),
-                monthNames: leantime.i18n.__("language.monthNames").split(","),
-                currentText: leantime.i18n.__("language.currentText"),
-                closeText: leantime.i18n.__("language.closeText"),
-                buttonText: leantime.i18n.__("language.buttonText"),
-                isRTL: leantime.i18n.__("language.isRTL") === "true" ? 1 : 0,
-                nextText: leantime.i18n.__("language.nextText"),
-                prevText: leantime.i18n.__("language.prevText"),
-                weekHeader: leantime.i18n.__("language.weekHeader"),
-                firstDay: leantime.i18n.__("language.firstDayOfWeek"),
-            });
-
 
 </script>
 @endpush

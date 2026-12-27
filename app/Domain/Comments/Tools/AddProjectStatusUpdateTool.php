@@ -21,7 +21,7 @@ use Leantime\Domain\Projects\Services\Projects;
 class AddProjectStatusUpdateTool extends Tool
 {
     public function __construct(
-        private Comments $commentsService,
+        private readonly Comments $commentsService,
         private Projects $projectService,
     ) {}
 

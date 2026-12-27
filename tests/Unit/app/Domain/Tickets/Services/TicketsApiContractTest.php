@@ -27,7 +27,7 @@ use Unit\TestCase;
 /**
  * Contract tests for the ticket write/read paths used by JSON-RPC and MCP clients.
  */
-class TicketsApiContractTest extends TestCase
+final class TicketsApiContractTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

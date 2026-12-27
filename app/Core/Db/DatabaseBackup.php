@@ -20,7 +20,7 @@ class DatabaseBackup
     /** Both tools end a complete backup with this line. */
     private const LAST_LINE = '-- Dump completed';
 
-    public function __construct(private Environment $config) {}
+    public function __construct(private readonly Environment $config) {}
 
     /**
      * Makes the backup.

@@ -19,7 +19,7 @@ use Unit\TestCase;
  * The rows on Plugins > Manage: what each one says, which one button it has, and what never shows:
  * a whole license key, or marketplace text as HTML.
  */
-class ManageRowsRenderTest extends TestCase
+final class ManageRowsRenderTest extends TestCase
 {
     use Stub;
 

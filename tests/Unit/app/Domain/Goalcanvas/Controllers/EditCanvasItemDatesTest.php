@@ -21,7 +21,7 @@ use Unit\TestCase;
  * so a user behind UTC saw the previous day after saving, and every further save moved it back
  * another day.
  */
-class EditCanvasItemDatesTest extends TestCase
+final class EditCanvasItemDatesTest extends TestCase
 {
     /** @var array<string, mixed>|null */
     private ?array $savedItem = null;

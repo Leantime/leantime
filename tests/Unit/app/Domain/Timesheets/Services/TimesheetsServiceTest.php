@@ -31,7 +31,7 @@ use Unit\TestCase;
  * thin-controller refactor (getUsersTickets, validateAndSaveTime,
  * resolveShowAllTicketFilter, getWeeklyTimesheetsWithTicketIds).
  */
-class TimesheetsServiceTest extends TestCase
+final class TimesheetsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -10,7 +10,7 @@ use Unit\TestCase;
 /**
  * A monday.com board export read as one table: groups, repeated headings, subitems, summaries.
  */
-class MondayBoardTest extends TestCase
+final class MondayBoardTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

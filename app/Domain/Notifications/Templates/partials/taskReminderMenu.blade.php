@@ -54,6 +54,7 @@
     </a>
 
     <div id="{{ $menuId }}-panel" class="lt-reminder-panel" hidden>
+        {{-- raw-html: a row of the reminder menu, which only looks like its other rows --}}
         <button type="button" class="lt-reminder-choice lt-reminder-back" data-lt-drill-back aria-label="{{ __('reminders.back') }}">
             <i class="fa fa-chevron-left" aria-hidden="true"></i>
             <span id="{{ $menuId }}-label">{{ __('reminders.remind_me') }}</span>

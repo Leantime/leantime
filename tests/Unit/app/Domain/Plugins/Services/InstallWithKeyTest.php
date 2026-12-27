@@ -23,7 +23,7 @@ use Unit\TestCase;
  * Installing with a license key takes the newest version that key gets, and the key only ever goes to
  * the marketplace: over https, in a request body or header, never in an address or an error.
  */
-class InstallWithKeyTest extends TestCase
+final class InstallWithKeyTest extends TestCase
 {
     use Stub;
 

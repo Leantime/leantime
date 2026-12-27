@@ -16,7 +16,7 @@ use Leantime\Domain\Logicmodelcanvas\Controllers\ShowCanvas as LogicModelShowCan
  * behind each action check that action's permission, so the controller must only require view.
  * Requiring edit there refused a role that may create boards but not edit them.
  */
-class BoardPostPermissionTest extends \Unit\TestCase
+final class BoardPostPermissionTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

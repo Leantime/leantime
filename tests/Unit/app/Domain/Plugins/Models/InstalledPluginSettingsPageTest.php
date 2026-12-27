@@ -10,7 +10,7 @@ use Unit\TestCase;
  * The Settings link shows for every plugin with a settings page, also when its files are inside
  * the .phar archive a marketplace plugin comes as.
  */
-class InstalledPluginSettingsPageTest extends TestCase
+final class InstalledPluginSettingsPageTest extends TestCase
 {
     private string $directory;
 

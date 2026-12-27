@@ -22,7 +22,7 @@ use Leantime\Domain\Auth\Services\AuthUser;
  * userdata builders. This asserts the resulting session role is engine-valid for every built-in
  * role — it FAILS on the raw-int bug and PASSES on the fix, independent of web server config.
  */
-class AuthUserSessionRoleTest extends \Unit\TestCase
+final class AuthUserSessionRoleTest extends \Unit\TestCase
 {
     private function userRow(int $role): array
     {

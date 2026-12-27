@@ -9,7 +9,7 @@ use Unit\TestCase;
 /**
  * Presets for other tools' exports: recognising a file, suggesting column matches, value choices.
  */
-class PresetsTest extends TestCase
+final class PresetsTest extends TestCase
 {
     /** Headings of a raw Jira export after the reader numbered the repeats. */
     private const JIRA = ['Summary', 'Issue key', 'Issue id', 'Issue Type', 'Status', 'Priority', 'Assignee', 'Reporter', 'Created', 'Due date', 'Labels', 'Labels (2)', 'Sprint', 'Description'];

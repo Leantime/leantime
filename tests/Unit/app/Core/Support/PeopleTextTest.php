@@ -20,7 +20,7 @@ use Unit\TestCase;
  * Text people wrote reaches an AI assistant in a marked block, so it can tell someone's words from
  * what the tool says, and the text can't close the block early.
  */
-class PeopleTextTest extends TestCase
+final class PeopleTextTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

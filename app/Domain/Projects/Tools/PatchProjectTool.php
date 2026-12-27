@@ -24,7 +24,7 @@ class PatchProjectTool extends Tool
 {
     public function __construct(
         private Projects $projectService,
-        private Modulemanager $moduleManager,
+        private readonly Modulemanager $moduleManager,
     ) {}
 
     /**

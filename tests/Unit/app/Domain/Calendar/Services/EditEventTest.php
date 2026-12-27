@@ -18,7 +18,7 @@ use Unit\TestCase;
  * all day, so sending allDay=false turned an event into an all-day one, and a partial update
  * failed on the fields it left out.
  */
-class EditEventTest extends TestCase
+final class EditEventTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

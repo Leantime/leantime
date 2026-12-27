@@ -12,7 +12,7 @@ use Leantime\Core\Auth\RoleResolver;
  * Lists check permissions per row (kanban cards, milestone rows). The project role and the
  * membership behind a project-scoped check are resolved once per request, not once per row.
  */
-class PermissionServiceProjectMemoTest extends \Unit\TestCase
+final class PermissionServiceProjectMemoTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

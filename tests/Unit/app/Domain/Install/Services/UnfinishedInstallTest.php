@@ -13,7 +13,7 @@ use Unit\TestCase;
  * An install that stopped partway looked like a new install (whose form then always failed) or
  * like an outdated one (whose update then always failed). Runs on a real in-memory database.
  */
-class UnfinishedInstallTest extends TestCase
+final class UnfinishedInstallTest extends TestCase
 {
     protected function setUp(): void
     {

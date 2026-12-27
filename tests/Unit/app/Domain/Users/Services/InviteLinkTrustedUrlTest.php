@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The invite link sets the new account's password, so it is only built from the trusted app URL
  * and the email is not sent when no trusted URL is known.
  */
-class InviteLinkTrustedUrlTest extends TestCase
+final class InviteLinkTrustedUrlTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
