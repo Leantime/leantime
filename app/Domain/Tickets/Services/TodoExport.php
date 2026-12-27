@@ -263,14 +263,14 @@ class TodoExport extends BaseService
         return DueDate::day($stored, $timezone) === null ? null : CarbonImmutable::parse($stored, 'UTC')->setTimezone($timezone);
     }
 
-    /** A due date is a day (YYYY-MM-DD), stored as its last second; one with a time keeps it. */
+    /** A due date is a day as the person sees it, stored as its last second where it was set; a time (:00) is kept. */
     private static function dueDate(mixed $stored): string
     {
         $due = self::moment($stored);
 
         return match (true) {
             $due === null => '',
-            $due->format('H:i:s') === '23:59:59' => $due->format('Y-m-d'),
+            $due->second === 59 => $due->format('Y-m-d'),
             default => $due->toIso8601String(),
         };
     }
