@@ -150,7 +150,7 @@ class Mobile extends Controller
         // when it was minted. It has to happen here, since this request is
         // where the bearer token is minted and no web session ever asks for it.
         // Read from the POST body only, like the code and verifier.
-        if (! empty($user['twoFAEnabled']) && ($data['secondFactorSatisfied'] ?? false) !== true) {
+        if (! empty($user['twoFAEnabled']) && ! $data['secondFactorSatisfied']) {
             $twofaCode = $this->bodyParam('twofaCode');
 
             if ($twofaCode === '') {
