@@ -83,7 +83,7 @@ final class ManageInstalledTest extends TestCase
         $problem = $this->assigned['problem'];
         $this->assertInstanceOf(PluginProblem::class, $problem);
         $this->assertSame('not_installed', $problem->problem);
-        $this->assertSame("Notes wasn't installed.", $problem->message);
+        $this->assertSame("Notes wasn't installed. Please try installing it again.", $problem->message);
     }
 
     public function test_a_second_install_at_the_same_time_waits_for_the_first_one(): void
