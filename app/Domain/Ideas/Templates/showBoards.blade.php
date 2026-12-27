@@ -71,6 +71,7 @@
 
         @if (count($allCanvas) > 0)
             <div id="ideaMason" class="sortableTicketList" style="padding-top:10px;">
+                <script>leantime.ideasController.placeIdeasAsTheyArrive(document.getElementById('ideaMason'));</script>
 
                 @foreach ($canvasItems as $row)
                     <x-global::elements.card compact class="ticketBox" id="item_{{ $row['id'] }}" data-value="{{ $row['id'] }}">

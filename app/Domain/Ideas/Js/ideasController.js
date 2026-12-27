@@ -38,14 +38,40 @@ leantime.ideasController = (function () {
         jQuery.nmManual(url, canvasoptions);
     };
 
+    var wallOptions = {
+        itemSelector: '.ticketBox',
+        columnWidth: 260,
+        isResizable: true
+    };
+
+    var arrivingIdeas = null;
+
+    /**
+     * Gives every idea its place on the wall while the page is still arriving, so the ideas never stand
+     * in one long column first and jump. Called from the top of the wall (showBoards.blade.php), until
+     * initMasonryWall takes over. An observer runs before the browser paints what just arrived.
+     *
+     * @param {HTMLElement} grid The wall
+     */
+    var placeIdeasAsTheyArrive = function (grid) {
+        var $grid = jQuery(grid).packery(jQuery.extend({ layoutInstant: true }, wallOptions));
+
+        arrivingIdeas = new MutationObserver(function () {
+            $grid.packery('reloadItems');
+            $grid.packery('layout');
+        });
+        arrivingIdeas.observe(grid, { childList: true });
+    };
+
     var initMasonryWall = function () {
 
-        var $grid = jQuery('#ideaMason').packery({
-            // options
-            itemSelector: '.ticketBox',
-            columnWidth: 260,
-            isResizable: true
-        });
+        if (arrivingIdeas) {
+            arrivingIdeas.disconnect();
+            arrivingIdeas = null;
+        }
+
+        var $grid = jQuery('#ideaMason').packery(wallOptions);
+        $grid.packery('option', { layoutInstant: undefined }); // from here on, ideas glide to a new place
 
         $grid.imagesLoaded().progress(function () {
             $grid.packery('layout');
@@ -303,6 +329,7 @@ leantime.ideasController = (function () {
         toggleMilestoneSelectors: toggleMilestoneSelectors,
         openModalManually:openModalManually,
         initMasonryWall:initMasonryWall,
+        placeIdeasAsTheyArrive:placeIdeasAsTheyArrive,
         initBoardControlModal:initBoardControlModal,
         initWallImageModals:initWallImageModals,
         initUserDropdown:initUserDropdown,
