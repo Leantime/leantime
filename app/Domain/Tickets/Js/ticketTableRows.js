@@ -62,6 +62,12 @@ leantime.ticketTableRows = (function () {
                     cell.setAttribute(name, value);
                 }
             });
+            // Grouped by parent, the page shows the parent at the top. The row alone only knows the next one.
+            var parent = cell.querySelector('[data-lt-parent]');
+            var loadedParent = loadedCell.querySelector('[data-lt-parent]');
+            if (parent && loadedParent) {
+                loadedParent.replaceWith(parent);
+            }
             cell.replaceChildren.apply(cell, Array.from(loadedCell.childNodes));
             jQuery(cell).removeData('order'); // what the export remembered
         });
@@ -185,9 +191,13 @@ leantime.ticketTableRows = (function () {
             nearScreen.disconnect();
         };
 
-        // Another page of the table, or another order.
-        tables.on('draw.dt', watch);
-        // The due dates of rows that were completed while their column was switched off.
+        // Another page of the table, or another order. A field gets its date picker when it is on the
+        // page: not yet if its row was completed while another page of the table was open, or while
+        // its column was switched off.
+        tables.on('draw.dt', function () {
+            watch();
+            initDatePickers();
+        });
         tables.on('column-visibility.dt', initDatePickers);
         watch();
     };
