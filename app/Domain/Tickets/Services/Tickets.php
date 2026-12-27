@@ -1327,11 +1327,12 @@ class Tickets extends BaseService
     public function simpleTicketCounter(?int $userId = null, ?int $project = null, string $status = '', array $types = []): int
     {
 
-        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, $types);
+        $tickets = $this->ticketRepository->countTicketGroups($userId, $project, $types);
 
-        if ($status != '' && is_array($tickets)) {
+        if ($status != '') {
             $ticketCounter = 0;
             $projectStatusLabels = [];
+            // Each row counts the to-dos of one project with one status.
             foreach ($tickets as $ticket) {
                 $projectStatusLabels[$ticket['projectId']] ??= $this->ticketRepository->getStateLabels($ticket['projectId']);
 
@@ -1342,7 +1343,7 @@ class Tickets extends BaseService
                         $projectStatusLabels[$ticket['projectId']][$ticket['status']]['statusType'] !== 'DONE'
                     )
                 ) {
-                    $ticketCounter++;
+                    $ticketCounter += $ticket['count'];
 
                     continue;
                 }
@@ -1350,18 +1351,14 @@ class Tickets extends BaseService
                 if (
                     isset($projectStatusLabels[$ticket['projectId']][$ticket['status']]['statusType']) && $projectStatusLabels[$ticket['projectId']][$ticket['status']]['statusType'] == $status
                 ) {
-                    $ticketCounter++;
+                    $ticketCounter += $ticket['count'];
                 }
             }
 
             return $ticketCounter;
         }
 
-        if (is_array($tickets)) {
-            return count($tickets);
-        }
-
-        return 0;
+        return array_sum(array_column($tickets, 'count'));
     }
 
     /**
@@ -2696,10 +2693,17 @@ class Tickets extends BaseService
 
         // Get tickets recently set to done (history table)
 
-        $searchCriteria = $this->prepareTicketSearchArray(['currentProject' => '', 'users' => $userId, 'status' => 'done', 'sprint' => '', 'limit' => null]);
-        $myCompletedTasks = $this->getAll($searchCriteria) ?: [];
         $dateTime = new DateTime;
         $dateTime->modify('-1 week');
+
+        // Which to-dos changed at all first: that is a handful, all done to-dos can be thousands.
+        $changedIds = $this->ticketHistoryRepo->getIdsWithRecentStatusChange($dateTime, $userId);
+        if ($changedIds === []) {
+            return [];
+        }
+
+        $searchCriteria = $this->prepareTicketSearchArray(['currentProject' => '', 'users' => $userId, 'status' => 'done', 'sprint' => '', 'limit' => null, 'ids' => implode(',', $changedIds)]);
+        $myCompletedTasks = $this->getAll($searchCriteria) ?: [];
 
         $recentStatusChanges = $this->ticketHistoryRepo->getRecentStatusChanges(
             $dateTime,
@@ -2724,10 +2728,21 @@ class Tickets extends BaseService
      */
     public function goalsRelatedToWork(int $userId, $projectId = null)
     {
-        $searchCriteria = $this->prepareTicketSearchArray(['currentProject' => '', 'users' => $userId, 'status' => 'not_done', 'sprint' => '', 'limit' => null]);
-        $milestoneIds = array_map(intval(...), array_column($this->getAll($searchCriteria) ?: [], 'milestoneid'));
+        $milestoneIds = [];
+        $statusLabels = [];
+        foreach ($this->ticketRepository->countTicketGroups($userId, null, excludeClosedProjects: true) as $group) {
+            if ($group['milestoneid'] <= 0 || strtolower($group['type']) === 'milestone' || (int) $group['status'] === -1) {
+                continue;
+            }
 
-        return array_column($this->goalcanvasService->getGoalsByMilestones($milestoneIds), null, 'id');
+            $statusLabels[$group['projectId']] ??= $this->ticketRepository->getStateLabels($group['projectId']);
+            $status = $statusLabels[$group['projectId']][$group['status']] ?? null;
+            if ($status !== null && strtoupper((string) $status['statusType']) !== 'DONE') {
+                $milestoneIds[] = $group['milestoneid'];
+            }
+        }
+
+        return array_column($this->goalcanvasService->getGoalsByMilestones(array_values(array_unique($milestoneIds))), null, 'id');
     }
 
     /**
