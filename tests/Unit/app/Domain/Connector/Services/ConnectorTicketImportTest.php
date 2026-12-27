@@ -490,6 +490,19 @@ final class ConnectorTicketImportTest extends TestCase
         $this->assertSame(4, $review['reviewedValues'][0]['status']);
     }
 
+    public function test_a_number_in_a_milestone_file_is_a_status_id_and_not_another_statuss_name(): void
+    {
+        $statuses = [3 => ['name' => 'New', 'statusType' => 'NEW'], 7 => ['name' => '1', 'statusType' => 'INPROGRESS'], 1 => ['name' => 'Blocked', 'statusType' => 'INPROGRESS'], 8 => ['name' => '99', 'statusType' => 'INPROGRESS']];
+        $calls = [];
+        [$review] = $this->milestoneReview($calls, ['1', '99'], [], [
+            'getStatusLabels' => fn () => $statuses,
+            'ticketRepository' => $this->make(TicketRepository::class, ['getStateLabels' => fn () => $statuses]),
+        ]);
+
+        $this->assertSame([1, null], array_column($review['reviewedValues'], 'status'));
+        $this->assertSame(['99'], array_column(array_filter($review['fixChoices']['open'], fn (array $choice) => $choice['kind'] === 'status'), 'from'), 'an unknown id is asked about');
+    }
+
     public function test_milestones_are_not_read_from_a_project_the_person_cannot_open(): void
     {
         $asked = [];

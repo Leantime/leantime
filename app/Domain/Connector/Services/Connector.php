@@ -1309,7 +1309,10 @@ class Connector
             return null;
         }
 
-        return $this->statusIdFor($cell, $projectId) ?? $this->ticketService->findStatusId($cell, $projectId);
+        $statusId = $this->ticketService->findStatusId($cell, $projectId);
+
+        // A number is a status id only, never the name of another status.
+        return $statusId !== null || is_numeric($cell) ? $statusId : $this->statusIdFor($cell, $projectId);
     }
 
     /**
