@@ -5,7 +5,6 @@ namespace Leantime\Domain\Plugins\Services;
 use Exception;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
-use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -33,6 +32,7 @@ use Leantime\Domain\Plugins\Models\MarketplacePlugin;
 use Leantime\Domain\Plugins\Models\PluginProblem;
 use Leantime\Domain\Plugins\Permissions\PluginsPermissions;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
+use Leantime\Domain\Plugins\Support\PluginLock;
 use Leantime\Domain\Setting\Services\Setting as SettingsService;
 use Leantime\Domain\Users\Services\Users as UsersService;
 use Symfony\Component\Process\PhpExecutableFinder;
@@ -132,7 +132,7 @@ class Plugins
      */
     private string $installTrigger = 'manual';
 
-    /** Seconds an install may take. Its lock is held no longer: a request that was killed can't release it. */
+    /** Seconds an install may take. */
     private const INSTALL_SECONDS = 300;
 
     /** Seconds to wait for a list or details that someone is looking at a loading page for. */
@@ -871,7 +871,7 @@ class Plugins
      *
      * @throws \RuntimeException When the lock is taken.
      */
-    private function withFreshPlugin(InstalledPlugin $plugin, Lock $lock, \Closure $work): mixed
+    private function withFreshPlugin(InstalledPlugin $plugin, PluginLock $lock, \Closure $work): mixed
     {
         if (! $lock->get()) {
             throw new \RuntimeException(__('notification.plugin_update_busy'));
@@ -887,33 +887,21 @@ class Plugins
     }
 
     /** One change to an installed plugin at a time. */
-    private function changeLock(int $id): Lock
+    private function changeLock(int $id): PluginLock
     {
-        return self::lock('plugins.change.'.$id, 900);
+        return new PluginLock('plugins.change.'.$id);
     }
 
     /** One install or update of a plugin at a time, however its identifier is spelled. */
-    private function installLock(string $identifier, int $seconds = 900): Lock
+    private function installLock(string $identifier): PluginLock
     {
-        return self::lock('plugins.install.'.self::plainIdentifier($identifier), $seconds);
+        return new PluginLock('plugins.install.'.self::plainIdentifier($identifier));
     }
 
     /** One new install of a plugin at a time. */
-    private function addLock(string $identifier): Lock
+    private function addLock(string $identifier): PluginLock
     {
-        return self::lock('plugins.add.'.self::plainIdentifier($identifier), self::INSTALL_SECONDS);
-    }
-
-    /**
-     * A lock that is also released when PHP stops the request because it took too long: `finally` doesn't
-     * run then, and nobody could try again until the lock ran out.
-     */
-    private static function lock(string $name, int $seconds): Lock
-    {
-        $lock = Cache::lock($name, $seconds);
-        register_shutdown_function(static fn () => rescue(static fn () => $lock->release(), report: false));
-
-        return $lock;
+        return new PluginLock('plugins.add.'.self::plainIdentifier($identifier));
     }
 
     /**
@@ -1531,7 +1519,7 @@ class Plugins
         // Before the lock: if this lookup fails, no lock is left behind.
         $wasInstalled = $expectedFolder !== null || $this->findInstalledMarketplacePlugin((string) $plugin->identifier) !== null;
 
-        $lock = $this->installLock((string) $plugin->identifier, $wasInstalled ? 900 : self::INSTALL_SECONDS);
+        $lock = $this->installLock((string) $plugin->identifier);
         if (! $lock->get()) {
             throw new \RuntimeException(__('notification.plugin_update_busy'));
         }
