@@ -53,6 +53,8 @@ final class PatchProjectToolTest extends TestCase
             'type' => ['name' => 'Grant B', 'type' => 'program'],
             'Name' => ['Name' => 'Grant B'],
             '0, 1' => ['name', 'Grant B'],
+            '0, type' => [['name' => 'Grant B'], 'type' => 'program'],
+            '0, 1, 2' => [['name' => 'Grant B'], ['state' => 1], ['type' => 'program']],
         ];
 
         foreach ($cases as $named => $params) {
@@ -64,7 +66,7 @@ final class PatchProjectToolTest extends TestCase
         }
     }
 
-    public function test_fields_wrapped_in_a_list_are_still_read(): void
+    public function test_one_object_wrapped_in_a_list_is_still_read(): void
     {
         $this->assertFalse($this->runTool([['name' => 'Grant B']])->isError());
         $this->assertSame([9, ['name' => 'Grant B']], $this->saved);

@@ -77,8 +77,8 @@ class PatchProjectTool extends Tool
             return Response::error('Project not found.');
         }
 
-        // Check if $params is array of arrays (AI sometimes does this)
-        if (is_array($params) && $params !== [] && isset($params[0]) && is_array($params[0])) {
+        // One object wrapped in a list is read as that object (AI sometimes does this).
+        if (is_array($params) && count($params) === 1 && is_array($params[0] ?? null)) {
             $params = $params[0];
         }
 
