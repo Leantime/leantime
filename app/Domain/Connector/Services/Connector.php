@@ -1296,22 +1296,20 @@ class Connector
     }
 
     /**
-     * The status a milestone file's cell means: a status id of the project, a status name, or a
-     * status type in any spelling ("in_progress"), as the ticket service reads a status.
+     * The status a milestone file's cell means. The ticket service reads it (an id, a name or a
+     * type, in any spelling), so a file that names its statuses by id keeps working. What the
+     * check step chose ("kind:done", a new status) is read like a to-do's.
      *
      * @param  string  $cell  The cell value.
      * @param  int|null  $projectId  The row's project.
      */
     private function milestoneStatusId(string $cell, ?int $projectId): ?int
     {
-        if ($projectId !== null && preg_match('/^-?\d+$/', $cell) === 1 && isset($this->statusLabels($projectId)[(int) $cell])) {
-            return (int) $cell;
+        if ($cell === '' || $projectId === null) {
+            return null;
         }
 
-        $statusId = $this->statusIdFor($cell, $projectId);
-        $type = (string) preg_replace('/[\s_\-]+/', '', strtolower($cell));
-
-        return $statusId === null && in_array($type, self::NEW_STATUS_KINDS, true) ? $this->statusIdFor('kind:'.$type, $projectId) : $statusId;
+        return $this->statusIdFor($cell, $projectId) ?? $this->ticketService->findStatusId($cell, $projectId);
     }
 
     /**
@@ -1334,8 +1332,10 @@ class Connector
                 $projectOfRow[$index] = $this->projectOf($row);
             }
         }
-        // A project the import creates (below 0) has no milestones yet.
-        $projectIds = array_values(array_unique(array_filter($projectOfRow, fn (int $projectId) => $projectId > 0)));
+        // A project the import creates (below 0) has no milestones yet, and nothing is read from
+        // a project the person can't open.
+        $userId = (int) session('userdata.id');
+        $projectIds = array_values(array_filter(array_unique($projectOfRow), fn (int $projectId) => $projectId > 0 && $this->projectService->isUserAssignedToProject($userId, $projectId)));
         $idsByName = [];
         foreach ($projectIds === [] ? [] : $this->ticketRepository->getMilestoneNames($projectIds) as $projectId => $names) {
             foreach ($names as $id => $name) {

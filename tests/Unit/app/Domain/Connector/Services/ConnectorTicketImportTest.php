@@ -347,6 +347,7 @@ final class ConnectorTicketImportTest extends TestCase
     /** The statuses of project 9 in the milestone file tests. */
     private const STATUSES = [
         3 => ['name' => 'New', 'statusType' => 'NEW'],
+        6 => ['name' => 'Needs Review', 'statusType' => 'INPROGRESS'],
         1 => ['name' => 'Blocked', 'statusType' => 'INPROGRESS'],
         4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'],
         0 => ['name' => 'Done', 'statusType' => 'DONE'],
@@ -369,7 +370,12 @@ final class ConnectorTicketImportTest extends TestCase
      */
     private function milestoneReview(array &$calls, array $states, array $fixes = [], array $ticketOverrides = []): array
     {
-        $connector = $this->connector($calls, $ticketOverrides + ['getStatusLabels' => fn () => self::STATUSES], ['getProject' => fn ($id) => ['id' => 9, 'name' => 'Website']]);
+        // The ticket service reads a status with its own code, not a stub.
+        $connector = $this->connector($calls, $ticketOverrides + [
+            'getStatusLabels' => fn () => self::STATUSES,
+            'ticketRepository' => $this->make(TicketRepository::class, ['getStateLabels' => fn () => self::STATUSES]),
+            'language' => $this->make(Language::class, ['__' => fn (string $key) => $key]),
+        ], ['getProject' => fn ($id) => ['id' => 9, 'name' => 'Website']]);
         $tickets = $this->make(Tickets::class, ['getStatusLabels' => fn () => self::STATUSES]);
         $projects = $this->make(Projects::class, ['getProject' => fn ($id) => ['id' => 9, 'name' => 'Website']]);
         $users = $this->make(Users::class, ['getAll' => fn () => []]);
@@ -444,17 +450,18 @@ final class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         // A status id, a name, and spellings the ticket service has always read for milestones.
-        [$review, $connector] = $this->milestoneReview($calls, ['1', 'In Progress', 'in_progress', '99']);
+        [$review, $connector] = $this->milestoneReview($calls, ['1', 'In Progress', 'in_progress', 'needs_review', '99']);
 
         $this->assertSame([
             ['Blocked', 'text.import_note_in_file'],
             ['In Progress', null],
             ['In Progress', 'text.import_note_in_file'],
+            ['Needs Review', 'text.import_note_in_file'],
             ['99', 'text.import_note_status_start'],
         ], $this->statusCells($review));
         $this->assertSame(['99'], array_column(array_filter($review['fixChoices']['open'], fn (array $choice) => $choice['kind'] === 'status'), 'from'), 'an id the project doesn\'t have is asked about');
-        $connector->importValues($review['parseFields'], array_slice($review['reviewedValues'], 0, 3), 'milestones');
-        $this->assertSame([1, 4, 4], array_map(fn (array $call) => $call[1]['status'], $calls));
+        $connector->importValues($review['parseFields'], array_slice($review['reviewedValues'], 0, 4), 'milestones');
+        $this->assertSame([1, 4, 4, 6], array_map(fn (array $call) => $call[1]['status'], $calls));
     }
 
     public function test_a_skipped_status_leaves_a_milestones_colour_alone(): void
@@ -468,6 +475,41 @@ final class ConnectorTicketImportTest extends TestCase
         $this->assertSame(3, $calls[0][1]['status']);
         $this->assertArrayNotHasKey('tags', $calls[0][1], 'a milestone\'s "tags" is its colour');
         $this->assertSame([['status']], array_column(array_values($result->skipped), 'fields'), 'still listed on the Done page');
+    }
+
+    public function test_a_status_type_in_a_milestone_file_means_the_projects_usual_status_of_that_type(): void
+    {
+        // No status is called "In Progress": the ticket service then takes id 4, not the first of the type.
+        $statuses = [3 => ['name' => 'New', 'statusType' => 'NEW'], 1 => ['name' => 'Waiting', 'statusType' => 'INPROGRESS'], 4 => ['name' => 'Building', 'statusType' => 'INPROGRESS']];
+        $calls = [];
+        [$review] = $this->milestoneReview($calls, ['in_progress'], [], [
+            'getStatusLabels' => fn () => $statuses,
+            'ticketRepository' => $this->make(TicketRepository::class, ['getStateLabels' => fn () => $statuses]),
+        ]);
+
+        $this->assertSame(4, $review['reviewedValues'][0]['status']);
+    }
+
+    public function test_milestones_are_not_read_from_a_project_the_person_cannot_open(): void
+    {
+        $asked = [];
+        $calls = [];
+        $connector = $this->connector(
+            $calls,
+            ['getStatusLabels' => fn () => self::STATUSES],
+            ['isUserAssignedToProject' => fn () => false, 'getProject' => fn ($id) => ['id' => 9, 'name' => 'Private']],
+            ticketRepoOverrides: ['getMilestoneNames' => function (array $projectIds) use (&$asked) {
+                $asked[] = $projectIds;
+
+                return [9 => [40 => 'Go live']];
+            }],
+        );
+
+        $connector->parseValues([['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Milestone', 'leantimeField' => 'milestoneid']], [['Title' => 'Sneaky', 'Milestone' => 'Go live']], 'tickets', 9);
+
+        $this->assertSame([], $asked);
+        $this->assertArrayNotHasKey(Connector::MILESTONE_ID, $connector->reviewedValues()[0]);
+        $this->assertSame(['Go live'], array_column($connector->unlinkedMilestones(), 'name'), 'the same as for a name no milestone has');
     }
 
     public function test_a_milestone_name_links_the_to_do_to_that_milestone_of_its_own_project(): void
