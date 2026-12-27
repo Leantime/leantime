@@ -125,7 +125,8 @@ class Users
     }
 
     /**
-     * Gets one user by email address. Accents are part of the address on every database.
+     * Gets one user by email address. Accents are part of the address on every database: someone whose
+     * saved address has an accent signs in with it, and a sign-in provider has to send it too.
      *
      * @param  string  $email  The address to look for.
      * @param  string  $status  'a' for active users only, 'i' for invited ones, '' for any status.
