@@ -48,7 +48,7 @@ document.addEventListener('htmx:afterSwap', function (event) {
 });
 
 // The browser copies the page for the printer right after this event, so only a request that waits
-// for its answer is in time. Not longer than a few seconds: cards that are left show their name.
+// for its answer is in time. Not longer than a few seconds: cards that are left print unfinished.
 window.addEventListener('beforeprint', function () {
     var stopAt = Date.now() + 5000;
     // With a dialog open only the dialog is printed (print.css).
@@ -71,14 +71,18 @@ window.addEventListener('beforeprint', function () {
         }
         var content = document.createElement('template');
         content.innerHTML = request.responseText;
-        row.removeAttribute('data-lt-load-near');
+        if (nearObserver) {
+            nearObserver.unobserve(row);
+        }
         if (row.getAttribute('hx-swap') === 'outerHTML') {
             var parent = row.parentElement;
             row.replaceWith(content.content);
-            window.htmx.process(parent);
+            window.leantime.initLoadedContent(parent);
         } else {
+            // Without its request: it is loaded, so scrolling to it later must not load it again.
+            ['data-lt-load-near', 'hx-trigger', 'hx-get'].forEach(function (name) { row.removeAttribute(name); });
             row.replaceChildren(content.content);
-            window.htmx.process(row);
+            window.leantime.initLoadedContent(row);
         }
     });
 });

@@ -16,7 +16,8 @@
 @php($named = $title !== null)
 
 <div @if (! $named) hx-trigger="intersect once" data-lt-load-near hx-get="{{ BASE_URL }}/hx/tickets/milestones/showCard?milestoneId={{ $milestoneId }}" @endif>
-    <x-tickets::milestone-card :title="$named ? $title : html_entity_decode('&nbsp;')" :href="$named ? BASE_URL.'/tickets/showKanban?milestone='.$milestoneId : null">
+    {{-- Every .ticketBox gets a tab stop (accessibility.js). Not this one when the whole card is replaced: the focus would be lost. --}}
+    <x-tickets::milestone-card :tabindex="$named ? null : '-1'" :title="$named ? $title : html_entity_decode('&nbsp;')" :href="$named ? BASE_URL.'/tickets/showKanban?milestone='.$milestoneId : null">
         <x-slot:progress>
             {{-- The rows of tickets::milestone-progress, so the card keeps its height on every width. --}}
             <div @if ($named) hx-trigger="intersect once" data-lt-load-near hx-get="{{ BASE_URL }}/hx/tickets/milestones/progress?milestoneId={{ $milestoneId }}" @endif>

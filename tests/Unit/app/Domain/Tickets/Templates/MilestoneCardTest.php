@@ -131,6 +131,7 @@ final class MilestoneCardTest extends TestCase
 
         $this->assertStringContainsString('/hx/tickets/milestones/showCard?milestoneId=7"', $html);
         $this->assertSame(1, substr_count($html, 'data-lt-load-near'));
+        $this->assertStringContainsString('tabindex="-1"', $html);
         $this->assertStringNotContainsString('<a ', $html);
     }
 }

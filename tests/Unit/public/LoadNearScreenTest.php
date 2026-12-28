@@ -23,7 +23,7 @@ final class LoadNearScreenTest extends TestCase
             getAttribute(name) { return this.attributes[name] ?? null; }
             removeAttribute(name) { delete this.attributes[name]; }
             checkVisibility() { return this.visible; }
-            replaceWith(content) { this.replaced = content.html; }
+            replaceWith(content) { this.replaced = content.html; delete this.attributes['data-lt-load-near']; }
             replaceChildren(content) { this.filled = content.html; }
         };
         global.IntersectionObserver = class {
@@ -45,7 +45,8 @@ final class LoadNearScreenTest extends TestCase
             querySelectorAll: () => rows.filter((element) => element.matches('[data-lt-load-near]')),
             createElement: () => ({ content: {}, set innerHTML(html) { this.content.html = html; } }),
         };
-        const htmx = { config: {}, trigger: (element, name) => triggered.push([element.name, name]), process: (element) => processed.push(element.name) };
+        const htmx = { config: {}, trigger: (element, name) => triggered.push([element.name, name]), process: () => {} };
+        global.leantime = { initLoadedContent: (element) => processed.push(element.name) };
         new Function('require', fs.readFileSync(process.argv[1], 'utf8'))(() => htmx);
 
         [...rows, new Element('something else', {})].forEach((target) => listeners['htmx:afterProcessNode']({ target }));
@@ -56,6 +57,7 @@ final class LoadNearScreenTest extends TestCase
         console.log(JSON.stringify({
             options: observer.options, watched, triggered, requested, processed,
             below: rows[1].filled, reactions: rows[2].replaced, broken: rows[4].filled ?? null, signedOut: rows[5].replaced ?? null,
+            below_request: rows[1].getAttribute('hx-get'), still_watched: observer.watched.map((element) => element.name),
             waiting: document.querySelectorAll().map((element) => element.name),
         }));
         JS;
@@ -94,6 +96,9 @@ final class LoadNearScreenTest extends TestCase
         $this->assertSame('content of /below', $result['below']);
         $this->assertSame('content of /reactions', $result['reactions']);
         $this->assertSame(['below', 'reactions parent'], $result['processed']);
+        // A loaded row doesn't ask again when somebody scrolls to it later.
+        $this->assertNull($result['below_request']);
+        $this->assertSame(['closed', 'broken', 'signed-out'], $result['still_watched']);
         $this->assertNull($result['broken'], 'An error page must not land on the paper.');
         $this->assertNull($result['signedOut'], 'An empty answer (the session has ended) must not remove the row.');
         $this->assertSame(['closed', 'broken', 'signed-out'], $result['waiting']);
