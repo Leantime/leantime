@@ -1,0 +1,275 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Unit\app\Domain\Connector\Services;
+
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\RateLimiter;
+use Illuminate\Cache\Repository as CacheRepository;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Connectors\ConnectionFactory;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Filesystem\FilesystemManager;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Domain\Audit\Repositories\Audit;
+use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
+use Leantime\Domain\Connector\Repositories\FullExport as FullExportRepository;
+use Leantime\Domain\Connector\Services\FullExport;
+use Leantime\Domain\Connector\Support\FullExportTables;
+use Leantime\Domain\Install\Services\SchemaBuilder;
+use Leantime\Domain\Tickets\Repositories\Tickets;
+use Leantime\Domain\Users\Permissions\UsersPermissions;
+use Leantime\Domain\Users\Repositories\Users;
+use Unit\TestCase;
+
+/**
+ * The full export against the real tables: what is in the file, what must never be, and that nothing
+ * is left out without being named.
+ */
+final class FullExportTest extends TestCase
+{
+    private const SECRET = 'must-never-be-exported';
+
+    private ConnectionInterface $db;
+
+    private string $uploads;
+
+    /** @var array<int, string> */
+    private array $refused = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['database.default' => 'export', 'database.connections.export' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
+        $manager = new DatabaseManager(app(), new ConnectionFactory(app()));
+        $this->db = $manager->connection();
+        DB::swap($manager);
+        Schema::swap($this->db->getSchemaBuilder());
+        (new \ReflectionClass(SchemaBuilder::class))->newInstanceWithoutConstructor()->createAllTables();
+
+        $this->uploads = sys_get_temp_dir().'/lt-uploads-'.bin2hex(random_bytes(4));
+        mkdir($this->uploads);
+        session(['userdata.id' => 1, 'userdata.isExternalAuth' => false]);
+        $this->fill();
+    }
+
+    protected function tearDown(): void
+    {
+        array_map(unlink(...), glob($this->uploads.'/*') ?: []);
+        rmdir($this->uploads);
+        parent::tearDown();
+    }
+
+    public function test_every_column_of_every_exported_table_is_either_exported_or_left_out_on_purpose(): void
+    {
+        foreach (FullExportTables::TABLES as $section) {
+            $listed = [...array_map(fn (string $field): string => (string) preg_replace('/^[a-z]+:/', '', $field), array_values($section['fields'])), ...$section['leftOut'] ?? []];
+            $this->assertEqualsCanonicalizing(
+                $this->db->getSchemaBuilder()->getColumnListing($section['table']),
+                $listed,
+                $section['table'].': add a new column to `fields`, or to `leftOut` when it must not be exported',
+            );
+        }
+    }
+
+    public function test_the_file_has_the_data_with_clear_names(): void
+    {
+        [$data] = $this->export();
+
+        $this->assertSame(['leantime-export', 1], [$data['format'], $data['formatVersion']]);
+        $todo = $data['data']['todos'][0];
+        $this->assertSame('R&D "plan" 🎉', $todo['title']);
+        $this->assertSame([2, 'Ben Ortiz'], [$todo['assignedToId'], $todo['assignedTo']]);
+        $this->assertSame([5, 'Reading program'], [$todo['projectId'], $todo['project']]);
+        $this->assertSame('2027-01-08T22:00:00Z', $todo['dueDate']);
+        $this->assertNull($todo['plannedStart'], '0000-00-00 is no date');
+        $this->assertSame(['id' => 3, 'name' => 'New'], $data['data']['projects'][0]['statuses'][0]);
+        $this->assertSame(['modules' => ['wiki' => false]], $data['data']['projects'][0]['options']);
+        $this->assertSame(1, $data['counts']['todos']);
+    }
+
+    public function test_private_notes_are_in_the_file_and_drafts_are_not(): void
+    {
+        [$data] = $this->export();
+
+        $this->assertSame(['Goals', 'Notebook'], array_column($data['data']['boards'], 'title'));
+        $this->assertSame(['A goal', 'A private note'], array_column($data['data']['boardItems'], 'title'));
+        $this->assertSame(['On the to-do', 'On the goal'], array_column($data['data']['comments'], 'text'), 'not the one on the draft');
+    }
+
+    public function test_secrets_are_nowhere_in_the_file(): void
+    {
+        [$data, $json] = $this->export();
+
+        $this->assertStringNotContainsString(self::SECRET, $json);
+        $this->assertSame([['key' => 'companysettings.sitename', 'value' => 'Riverside']], $data['data']['settings']);
+        $this->assertNull($data['data']['people'][2]['email'], 'the login of an API key is part of the key');
+        $this->assertSame('maya@example.org', $data['data']['people'][0]['email']);
+    }
+
+    public function test_what_is_left_out_is_named(): void
+    {
+        $this->db->statement('CREATE TABLE zp_some_plugin (id INTEGER PRIMARY KEY, token TEXT)');
+        $this->db->table('zp_some_plugin')->insert(['token' => self::SECRET]);
+        $this->db->statement('ALTER TABLE zp_tickets ADD COLUMN pluginToken TEXT');
+
+        [$data, $json] = $this->export();
+
+        $this->assertStringNotContainsString(self::SECRET, $json);
+        $left = $data['notIncluded'];
+        $this->assertSame(1, $left['rowsByTable']['zp_some_plugin']);
+        $this->assertSame(1, $left['rowsByTable']['zp_canvas_items'], 'the draft');
+        $this->assertSame(2, $left['rowsByTable']['zp_comment'], 'on the draft, and of an unknown kind');
+        $this->assertSame(['zp_tickets' => ['pluginToken']], $left['unknownFieldsByTable']);
+        $this->assertSame(['gone.pdf'], $left['missingFiles']);
+        $this->assertSame(2, $left['settings']);
+        $this->assertNotEmpty($left['always']);
+    }
+
+    public function test_uploaded_files_are_in_the_zip_and_nothing_stays_on_the_server(): void
+    {
+        $before = glob(sys_get_temp_dir().'/lt-full-export-*');
+        [$data, , $zip] = $this->export();
+
+        $files = $data['data']['files'];
+        $this->assertSame(['files/abc.txt', null], array_column($files, 'file'), 'the third file belongs to one person');
+        $this->assertSame("Budget ✓\n", $zip->getFromName('files/abc.txt'));
+        $this->assertSame(2, $zip->numFiles);
+        $this->assertSame($before, glob(sys_get_temp_dir().'/lt-full-export-*'));
+        $this->assertSame('connector.fullExport', $this->db->table('zp_audit')->value('action'));
+    }
+
+    public function test_more_rows_than_one_batch_all_arrive_once(): void
+    {
+        foreach (array_chunk(range(100, 1300), 100) as $ids) {
+            $this->db->table('zp_tickets')->insert(array_map(fn (int $id): array => ['id' => $id, 'projectId' => 5, 'headline' => 'To-do '.$id], $ids));
+        }
+
+        [$data] = $this->export();
+
+        $this->assertSame([11, ...range(100, 1300)], array_column($data['data']['todos'], 'id'));
+    }
+
+    public function test_a_wrong_password_gives_no_file_and_five_of_them_a_pause(): void
+    {
+        $service = $this->service();
+        foreach ([...array_fill(0, 5, 'notification.export_wrong_password'), 'notification.export_too_many_tries'] as $message) {
+            try {
+                $service->create('wrong');
+                $this->fail('Exported with a wrong password.');
+            } catch (ValidationException $e) {
+                $this->assertSame([$message], $e->getErrorData()['password']);
+            }
+        }
+        $this->assertSame(0, $this->db->table('zp_audit')->count());
+    }
+
+    public function test_people_who_sign_in_with_another_service_have_no_password_to_give(): void
+    {
+        session(['userdata.isExternalAuth' => true]);
+
+        $this->assertIsResource($this->service()->create('')['file']);
+    }
+
+    /** @dataProvider permissions */
+    public function test_both_permissions_are_needed(string $refused): void
+    {
+        $this->refused = [$refused];
+
+        $this->expectException(AuthorizationException::class);
+        $this->service()->create('right');
+    }
+
+    /** @return array<string, array{string}> */
+    public static function permissions(): array
+    {
+        return ['integrations' => [ConnectorPermissions::MANAGE], 'people' => [UsersPermissions::VIEW]];
+    }
+
+    /** @return array{array<string, mixed>, string, \ZipArchive} The content of leantime.json, its text, and the ZIP. */
+    private function export(): array
+    {
+        $export = $this->service()->create('right');
+        $this->assertMatchesRegularExpression('/^leantime-everything-\d{4}-\d\d-\d\d\.zip$/', $export['name']);
+
+        $path = $this->uploads.'/copy.zip';
+        file_put_contents($path, $export['file']);
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path, \ZipArchive::CHECKCONS));
+        $json = (string) $zip->getFromName('leantime.json');
+
+        return [json_decode($json, true, flags: JSON_THROW_ON_ERROR), $json, $zip];
+    }
+
+    private function service(): FullExport
+    {
+        $repository = (new \ReflectionClass(FullExportRepository::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(FullExportRepository::class, 'connection'))->setValue($repository, $this->db);
+        $audit = (new \ReflectionClass(Audit::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Audit::class, 'db'))->setValue($audit, $this->db);
+
+        $tickets = $this->createMock(Tickets::class);
+        $tickets->method('getStateLabels')->willReturn([3 => ['name' => 'New']]);
+        $users = $this->createMock(Users::class);
+        $users->method('getUser')->willReturn(['id' => 1, 'password' => password_hash('right', PASSWORD_BCRYPT, ['cost' => 4])]);
+
+        config(['filesystems.default' => 'local', 'filesystems.disks.local' => ['driver' => 'local', 'root' => $this->uploads]]);
+
+        $service = new FullExport($repository, $tickets, $users, new RateLimiter(new CacheRepository(new ArrayStore)), new FilesystemManager(app()), $audit, new AppSettings);
+
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('authorize')->willReturnCallback(fn (string $permission) => in_array($permission, $this->refused, true) ? throw new AuthorizationException : null);
+        $service->setPermissionService($permissions);
+
+        return $service;
+    }
+
+    /** A small workspace with something of every kind that needs a decision. */
+    private function fill(): void
+    {
+        $insert = fn (string $table, array ...$rows) => array_map(fn (array $row) => $this->db->table($table)->insert($row), $rows);
+
+        $insert('zp_user',
+            ['id' => 1, 'username' => 'maya@example.org', 'firstname' => 'Maya', 'lastname' => 'Chen', 'role' => '50', 'password' => self::SECRET, 'twoFASecret' => self::SECRET, 'session' => self::SECRET, 'pwReset' => self::SECRET, 'settings' => self::SECRET],
+            ['id' => 2, 'username' => 'ben@example.org', 'firstname' => 'Ben', 'lastname' => 'Ortiz', 'role' => '20'],
+            ['id' => 3, 'username' => self::SECRET, 'firstname' => 'Sync', 'role' => '20', 'source' => 'api'],
+        );
+        $insert('zp_projects', ['id' => 5, 'name' => 'Reading program', 'type' => 'project', 'metadata' => '{"modules":{"wiki":false}}']);
+        $insert('zp_tickets', ['id' => 11, 'projectId' => 5, 'headline' => 'R&D "plan" 🎉', 'editorId' => '2', 'dateToFinish' => '2027-01-08 22:00:00', 'editFrom' => '0000-00-00 00:00:00']);
+        $insert('zp_canvas',
+            ['id' => 1, 'title' => 'Goals', 'type' => 'goalcanvas', 'projectId' => 5],
+            ['id' => 2, 'title' => 'Notebook', 'type' => 'notes', 'projectId' => -1],
+            ['id' => 3, 'title' => 'Of a deleted project', 'type' => 'wiki', 'projectId' => 99],
+        );
+        $insert('zp_canvas_items',
+            ['id' => 1, 'canvasId' => 1, 'box' => 'goal', 'title' => 'A goal', 'status' => 'draft'],
+            ['id' => 2, 'canvasId' => 2, 'box' => 'notes', 'title' => 'A private note'],
+            ['id' => 3, 'canvasId' => 1, 'box' => 'article', 'title' => self::SECRET, 'status' => 'draft'],
+        );
+        $insert('zp_comment',
+            ['id' => 1, 'module' => 'ticket', 'moduleId' => 11, 'text' => 'On the to-do'],
+            ['id' => 2, 'module' => 'goalcanvasitem', 'moduleId' => 1, 'text' => 'On the goal'],
+            ['id' => 3, 'module' => 'article', 'moduleId' => 3, 'text' => self::SECRET],
+            ['id' => 4, 'module' => 'someplugin', 'moduleId' => 1, 'text' => self::SECRET],
+        );
+        file_put_contents($this->uploads.'/abc.txt', "Budget ✓\n");
+        $insert('zp_file',
+            ['id' => 1, 'module' => 'ticket', 'moduleId' => 11, 'realName' => 'budget.txt', 'encName' => 'abc', 'extension' => 'txt'],
+            ['id' => 2, 'module' => 'project', 'moduleId' => 5, 'realName' => 'gone.pdf', 'encName' => 'gone', 'extension' => 'pdf'],
+            ['id' => 3, 'module' => 'private', 'moduleId' => 1, 'realName' => self::SECRET, 'encName' => 'own', 'extension' => 'txt'],
+        );
+        $insert('zp_settings',
+            ['key' => 'companysettings.sitename', 'value' => 'Riverside'],
+            ['key' => 'projectsettings.5.slackWebhookURL', 'value' => self::SECRET],
+            ['key' => 'usersettings.1.icalSecret', 'value' => self::SECRET],
+        );
+        $insert('zp_calendar', ['userId' => 1, 'description' => self::SECRET]);
+    }
+}

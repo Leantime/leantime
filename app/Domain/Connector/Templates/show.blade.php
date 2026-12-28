@@ -42,6 +42,8 @@
 
     </x-global::layout.content-box>
 
+    @include('connector::partials.fullExport')
+
     {{-- Existing Integrations section placeholder --}}
 
 </div>
