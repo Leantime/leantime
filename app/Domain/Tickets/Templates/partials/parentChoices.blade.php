@@ -3,5 +3,5 @@
     <option value="{{ $choice->id }}" @selected((int) ($picked ?? 0) === (int) $choice->id)>{{ $tpl->escape($choice->headline) }}</option>
 @endforeach
 @if ($more)
-    <option value="more" disabled>{{ __('input.placeholders.type_to_find_more') }}</option>
+    <option value="more" class="lt-more-options" disabled>{{ __('input.placeholders.type_to_find_more') }}</option>
 @endif

@@ -51,7 +51,7 @@ final class EditTimeRenderTest extends TestCase
 
         $long = $this->renderForTicket(3, more: true);
         $this->assertStringContainsString('/hx/timesheets/ticketChoices/entry"', $long);
-        $this->assertStringContainsString('<option value="more" disabled>', $long);
+        $this->assertStringContainsString('<option value="more" class="lt-more-options" disabled>', $long);
     }
 
     private function renderForTicket(int $ticketId, bool $more = false): string
