@@ -265,6 +265,31 @@ final class ManageRowsRenderTest extends TestCase
         }
     }
 
+    public function test_a_plugin_that_was_just_installed_looks_like_any_other_that_is_off(): void
+    {
+        $row = fn (array $plugin = [], array $data = []) => $this->row('installedRow', ['plugin' => $this->installed($plugin + ['enabled' => false])] + $data);
+        $isNew = ['neverTurnedOn' => true];
+
+        foreach ([[], $isNew] as $plugin) {
+            $this->assertSame(['Turn on'], $this->buttons($row($plugin)));
+            // The button says it; the words are for screen readers.
+            $this->assertStringContainsString('sr-only', $row($plugin)->query('//*[contains(@class, "plugin-state")]')->item(0)->getAttribute('class'));
+        }
+        $this->assertStringNotContainsString('sr-only', $row(['availableUpdate' => '1.6.0'])->query('//*[contains(@class, "plugin-state")]')->item(0)->getAttribute('class'));
+
+        // "Turn on all" goes by these: installed and never on, and without a note about other people.
+        $this->assertSame(1, $row($isNew)->query('//li[@data-plugin-installed][not(@data-plugin-note)]//button[@data-plugin-turn-on]')->length);
+        $this->assertSame(0, $row()->query('//li[@data-plugin-installed]|//button[@data-plugin-turn-on]')->length);
+        $note = $row($isNew + ['turnOnNote' => 'Others can do more.']);
+        $this->assertSame(1, $note->query('//li[@data-plugin-note]')->length);
+        $this->assertSame('Others can do more.', $this->text($note, '//*[contains(@class, "lt-accordion-subtitle")]'));
+
+        // A reason doesn't hide the note, and trying again stays in place.
+        $refused = $row($isNew + ['turnOnNote' => 'Others can do more.'], ['problem' => $this->problem()]);
+        $this->assertSame(2, $refused->query('//*[contains(@class, "lt-accordion-subtitle")]')->length);
+        $this->assertSame(1, $refused->query('//button[@data-plugin-turn-on][@hx-post]')->length);
+    }
+
     public function test_a_plugin_that_can_be_installed_has_a_key_box_and_shows_what_went_wrong(): void
     {
         $listing = new MarketplacePlugin;

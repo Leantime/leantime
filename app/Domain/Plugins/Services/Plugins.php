@@ -132,6 +132,9 @@ class Plugins
      */
     private string $installTrigger = 'manual';
 
+    /** The setting that says a plugin was never turned on, followed by the plugin's id. */
+    private const NEVER_TURNED_ON = 'plugins.neverTurnedOn.';
+
     /** Seconds an install may take. */
     private const INSTALL_SECONDS = 300;
 
@@ -626,6 +629,7 @@ class Plugins
         $added = $this->pluginRepository->addPlugin($plugin);
 
         if ($added !== false) {
+            $this->markNeverTurnedOn((int) $added);
             PluginInstalled::dispatch(plugin: (string) $plugin->foldername, format: (string) $plugin->format);
         }
 
@@ -760,6 +764,7 @@ class Plugins
         $enabled = $this->pluginRepository->enablePlugin($id);
 
         if ($enabled) {
+            $this->forgetNeverTurnedOn($id);
             PluginEnabled::dispatch(plugin: (string) $pluginModel->foldername);
         }
 
@@ -778,6 +783,7 @@ class Plugins
         $pluginModel = $this->pluginRepository->getPlugin($id);
 
         $result = $this->pluginRepository->disablePlugin($id);
+        $this->forgetNeverTurnedOn($id);
 
         // Installed twice, a folder has two rows: the plugin only stops when all of them are off.
         foreach ($this->pluginRepository->getEnabledPluginIdsByFolder((string) $pluginModel->foldername) as $duplicateId) {
@@ -795,6 +801,38 @@ class Plugins
         }
 
         return $result;
+    }
+
+    /**
+     * Notes that a plugin is new, so "Turn on all" is about it, whoever is signed in. A row per plugin: two
+     * installs at the same time can't lose each other's. Without it only that button misses the plugin.
+     */
+    private function markNeverTurnedOn(int $id): void
+    {
+        rescue(fn () => $this->settingsService->saveSetting(self::NEVER_TURNED_ON.$id, '1'));
+    }
+
+    /** From now on it is off because someone wanted that, or it is gone. */
+    private function forgetNeverTurnedOn(int $id): void
+    {
+        rescue(fn () => $this->settingsService->deleteSetting(self::NEVER_TURNED_ON.$id));
+    }
+
+    /**
+     * Which of these plugins were installed and never turned on. Not known for plugins from before this was noted.
+     *
+     * Not @api: only the plugin page needs it.
+     *
+     * @param  array<int>  $ids
+     * @return array<int>
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function neverTurnedOn(array $ids): array
+    {
+        // Not from the cache: someone else may have just turned one on.
+        $marked = $this->settingsService->getSettingsRepo()->getSettingsForKeys(array_map(fn (int $id) => self::NEVER_TURNED_ON.$id, $ids), useCache: false);
+
+        return array_values(array_filter($ids, fn (int $id) => isset($marked[self::NEVER_TURNED_ON.$id])));
     }
 
     /**
@@ -993,6 +1031,7 @@ class Plugins
 
         // Updates used to add a row each time: with the files gone, no other row may stay.
         $removed = $this->pluginRepository->removePlugin($id);
+        $this->forgetNeverTurnedOn($id);
         foreach ($this->pluginRepository->getPluginIdsByFolder($folder) as $duplicateId) {
             $this->pluginRepository->removePlugin($duplicateId);
         }
@@ -2172,6 +2211,7 @@ class Plugins
                 throw new \Exception(__('notification_cant_add_to_db'));
             }
 
+            $this->markNeverTurnedOn((int) $id);
             PluginInstalled::dispatch(plugin: (string) $pluginModel->foldername, format: (string) $pluginModel->format);
 
             return (int) $id;

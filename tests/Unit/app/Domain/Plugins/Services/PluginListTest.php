@@ -59,13 +59,14 @@ final class PluginListTest extends TestCase
      * @param  array<int, InstalledPlugin>  $inFolder
      * @param  array<int, MarketplacePlugin>|null  $listed  Null: the marketplace can't be reached.
      */
-    private function pluginList(array $installed = [], array $inFolder = [], ?array $listed = [], array $menuItems = [], array $widgets = [], bool $readOnly = false): PluginList
+    private function pluginList(array $installed = [], array $inFolder = [], ?array $listed = [], array $menuItems = [], array $widgets = [], bool $readOnly = false, array $neverTurnedOn = []): PluginList
     {
         return new PluginList(
             $this->make(Plugins::class, [
                 'config' => $this->make(Environment::class, ['plugins' => '']),
                 'isPluginFolderReadOnly' => $readOnly,
                 'getAllPlugins' => $installed,
+                'neverTurnedOn' => $neverTurnedOn,
                 'discoverNewPlugins' => $inFolder,
                 'unreadablePluginFolders' => [],
                 'areFilesMissing' => fn (InstalledPlugin $plugin) => $plugin->foldername === 'Gone',
@@ -205,11 +206,30 @@ final class PluginListTest extends TestCase
         $this->assertLessThanOrEqual(201, mb_strlen(MarketplacePlugin::firstSentence(str_repeat('word ', 100))));
     }
 
+    public function test_only_a_plugin_that_is_off_and_was_never_on_is_new(): void
+    {
+        $plugins = [];
+        foreach (['On' => 7, 'New' => 8, 'Off' => 9] as $name => $id) {
+            $plugins[$id] = $this->installedPlugin($name, $name, enabled: $name === 'On');
+            $plugins[$id]->id = $id;
+        }
+
+        // What yesterday's version kept in the session says nothing any more.
+        session(['pluginInstalled-9' => 'acme_off']);
+
+        $new = array_filter($this->pluginList(installed: $plugins, neverTurnedOn: [7, 8])->installed(), fn (InstalledPlugin $plugin) => $plugin->neverTurnedOn);
+
+        $this->assertSame(['New'], array_values($this->names($new)));
+    }
+
     public function test_only_plugins_that_change_things_for_others_have_a_note(): void
     {
-        $list = $this->pluginList();
+        $notes = fn (bool $enabled) => array_map(fn ($plugin) => $plugin->turnOnNote, $this->pluginList(installed: [
+            $this->installedPlugin('CalDAV', 'CalDAV', 'leantime_calDAV', enabled: $enabled),
+            $this->installedPlugin('Notes', 'Notes', 'leantime_notes', enabled: $enabled),
+        ])->installed());
 
-        $this->assertSame(__('text.plugin_turn_on_opens_calendar'), $list->turnOnNote($this->installedPlugin('CalDAV', 'CalDAV', 'leantime_calDAV')));
-        $this->assertNull($list->turnOnNote($this->installedPlugin('Notes', 'Notes', 'leantime_notes')));
+        $this->assertSame([__('text.plugin_turn_on_opens_calendar'), null], $notes(false));
+        $this->assertSame([null, null], $notes(true), 'it is on already');
     }
 }

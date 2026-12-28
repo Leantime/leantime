@@ -48,7 +48,7 @@ class Manage extends HtmxController
     }
 
     /**
-     * Installs a plugin and asks whether to turn it on: from the marketplace with a license key, or
+     * Installs a plugin, which is then off: from the marketplace with a license key, or
      * from a folder someone copied in.
      */
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
@@ -76,7 +76,7 @@ class Manage extends HtmxController
             return $this->availableRow($plugin, $this->problem($e));
         }
 
-        return $this->newRow($this->pluginList->find($id), $folder !== '' ? '' : $identifier);
+        return $this->installedRow($this->pluginList->find($id));
     }
 
     /**
@@ -95,7 +95,7 @@ class Manage extends HtmxController
         $folder = $this->pluginService->installedFolder($identifier);
         $plugin = $folder === null ? null : collect($this->pluginList->installed())->firstWhere('foldername', $folder);
         if ($plugin !== null) {
-            return $this->newRow($plugin, $identifier);
+            return $this->installedRow($plugin);
         }
 
         $listing = $this->pluginList->listing($identifier);
@@ -152,6 +152,11 @@ class Manage extends HtmxController
         $enabled = false;
         $problem = null;
 
+        // "Turn on all" on a page from before someone turned this one on and off again: it stays off.
+        if ($this->posted('onlyNeverTurnedOn') === '1' && $this->pluginService->neverTurnedOn([$id]) === []) {
+            return $this->installedRow($this->pluginList->find($id));
+        }
+
         try {
             $enabled = $id > 0 && $this->pluginService->enablePlugin($id);
             $problem = $enabled ? null : $this->pluginService->lastEnableProblem($id);
@@ -170,7 +175,7 @@ class Manage extends HtmxController
     }
 
     /**
-     * One installed plugin's row: after "Not now", and once a plugin is on.
+     * One installed plugin's row, once the plugin is on.
      */
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function row(): Response
@@ -197,23 +202,6 @@ class Manage extends HtmxController
         $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
 
         return $this->tpl->displayPartial('plugins::partials.manage.availableRow');
-    }
-
-    /** The row of a plugin that was just installed. */
-    private function newRow(?InstalledPlugin $plugin, string $installedAs): Response
-    {
-        // Installed again over a plugin that is on (from another window): nothing to ask.
-        return $plugin === null || $plugin->enabled ? $this->installedRow($plugin) : $this->questionRow($plugin, $installedAs);
-    }
-
-    private function questionRow(InstalledPlugin $plugin, string $installedAs): Response
-    {
-        $this->tpl->assign('installedAs', $installedAs);
-        $this->tpl->assign('plugin', $plugin);
-        $this->tpl->assign('note', $this->pluginList->turnOnNote($plugin));
-        $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
-
-        return $this->tpl->displayPartial('plugins::partials.manage.questionRow');
     }
 
     private function installedRow(?InstalledPlugin $plugin): Response
