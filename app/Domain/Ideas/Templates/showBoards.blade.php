@@ -133,8 +133,7 @@
 
                         @if ($row['milestoneHeadline'] != '')
                             <br/>
-                            {{-- Not tickets::milestone-card-loader: the wall would take its card for an idea of its own. --}}
-                            <div hx-trigger="intersect once" data-lt-load-near
+                            <div hx-trigger="load"
                                  hx-indicator=".htmx-indicator"
                                  hx-get="{{ BASE_URL }}/hx/tickets/milestones/showCard?milestoneId={{ $row['milestoneId'] }}">
 

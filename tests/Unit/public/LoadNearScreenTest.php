@@ -34,10 +34,10 @@ final class LoadNearScreenTest extends TestCase
         global.XMLHttpRequest = class {
             open(method, url, async) { this.url = url; this.async = async; }
             setRequestHeader() {}
-            send() { requested.push([this.url, this.async]); this.status = this.url === '/broken' ? 500 : 200; this.responseText = 'content of ' + this.url; }
+            send() { requested.push([this.url, this.async]); this.status = this.url === '/broken' ? 500 : 200; this.responseText = this.url === '/signed-out' ? '' : 'content of ' + this.url; }
         };
         const row = (name, swap, visible) => new Element(name, { 'hx-get': '/' + name, 'hx-swap': swap, 'data-lt-load-near': '' }, visible);
-        const rows = [row('seen', 'innerHTML'), row('below', 'innerHTML'), row('reactions', 'outerHTML'), row('closed', 'innerHTML', false), row('broken', 'innerHTML')];
+        const rows = [row('seen', 'innerHTML'), row('below', 'innerHTML'), row('reactions', 'outerHTML'), row('closed', 'innerHTML', false), row('broken', 'innerHTML'), row('signed-out', 'outerHTML')];
         global.addEventListener = (type, listener) => { listeners[type] = listener; };
         global.document = {
             addEventListener: (type, listener) => { listeners[type] = listener; },
@@ -51,11 +51,11 @@ final class LoadNearScreenTest extends TestCase
         [...rows, new Element('something else', {})].forEach((target) => listeners['htmx:afterProcessNode']({ target }));
         const watched = observer.watched.map((element) => element.name);
         observer.callback([{ target: rows[0], isIntersecting: true }, { target: rows[1], isIntersecting: false }]);
-        listeners['htmx:afterOnLoad']({ detail: { elt: rows[0] } });
+        listeners['htmx:afterSwap']({ detail: { target: rows[0] } });
         listeners.beforeprint();
         console.log(JSON.stringify({
             options: observer.options, watched, triggered, requested, processed,
-            below: rows[1].filled, reactions: rows[2].replaced, broken: rows[4].filled ?? null,
+            below: rows[1].filled, reactions: rows[2].replaced, broken: rows[4].filled ?? null, signedOut: rows[5].replaced ?? null,
             waiting: document.querySelectorAll().map((element) => element.name),
         }));
         JS;
@@ -79,7 +79,7 @@ final class LoadNearScreenTest extends TestCase
     {
         $result = $this->runScript();
 
-        $this->assertSame(['seen', 'below', 'reactions', 'closed', 'broken'], $result['watched']);
+        $this->assertSame(['seen', 'below', 'reactions', 'closed', 'broken', 'signed-out'], $result['watched']);
         // scrollMargin does the same inside a scrolling window such as the to-do window.
         $this->assertSame(['rootMargin' => '500px 0px', 'scrollMargin' => '500px 0px'], $result['options']);
         $this->assertSame([['seen', 'intersect']], $result['triggered']);
@@ -90,11 +90,12 @@ final class LoadNearScreenTest extends TestCase
         $result = $this->runScript();
 
         // Not the loaded row, not one in a closed section. async is false: the browser doesn't wait otherwise.
-        $this->assertSame([['/below', false], ['/reactions', false], ['/broken', false]], $result['requested']);
+        $this->assertSame([['/below', false], ['/reactions', false], ['/broken', false], ['/signed-out', false]], $result['requested']);
         $this->assertSame('content of /below', $result['below']);
         $this->assertSame('content of /reactions', $result['reactions']);
         $this->assertSame(['below', 'reactions parent'], $result['processed']);
         $this->assertNull($result['broken'], 'An error page must not land on the paper.');
-        $this->assertSame(['closed', 'broken'], $result['waiting']);
+        $this->assertNull($result['signedOut'], 'An empty answer (the session has ended) must not remove the row.');
+        $this->assertSame(['closed', 'broken', 'signed-out'], $result['waiting']);
     }
 }

@@ -63,7 +63,7 @@
 
                 @if($row['milestoneHeadline'] != '')
                     <br/>
-                    <x-tickets::milestone-card-loader :milestone-id="$row['milestoneId']" :title="$row['milestoneHeadline']" />
+                    <x-tickets::milestone-card-loader :milestone-id="$row['milestoneId']" />
                 @endif
             </x-global::elements.card>
         @endif

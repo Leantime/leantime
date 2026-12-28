@@ -39,8 +39,9 @@ document.addEventListener('htmx:afterProcessNode', function (event) {
     }
 });
 
-document.addEventListener('htmx:afterOnLoad', function (event) {
-    var loaded = event.detail && event.detail.elt;
+// After the swap, not after the answer: a request that failed stays marked, so printing asks again.
+document.addEventListener('htmx:afterSwap', function (event) {
+    var loaded = event.detail && event.detail.target;
     if (loaded && loaded.removeAttribute) {
         loaded.removeAttribute('data-lt-load-near');
     }
@@ -65,8 +66,8 @@ window.addEventListener('beforeprint', function () {
         } catch (error) {
             return; // Offline: print what is there.
         }
-        if (request.status !== 200) {
-            return;
+        if (request.status !== 200 || !request.responseText.trim()) {
+            return; // Empty is the answer after the session has ended.
         }
         var content = document.createElement('template');
         content.innerHTML = request.responseText;
