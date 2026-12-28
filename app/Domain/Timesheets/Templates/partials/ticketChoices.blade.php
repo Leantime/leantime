@@ -7,8 +7,8 @@
     @if ($withId ?? false)
         {{-- The filters keep the name they have on the page, so a plugin's format is used for searches too. --}}
         {!! sprintf(
-            $tpl::dispatchFilter('todo_format', '<option value="%1$s" data-value="%2$s" class="project_%2$s">%1$s / %3$s</option>', [], 'tpl.timesheets.showMy'),
-            ...$tpl::dispatchFilter('todo_values', [$choice->id, $choice->projectId, $tpl->escape($choice->headline)], [], 'tpl.timesheets.showMy')
+            $tpl->dispatchTplFilter('todo_format', '<option value="%1$s" data-value="%2$s" class="project_%2$s">%1$s / %3$s</option>', [], 'leantime.domain.timesheets.templates.showMy'),
+            ...$tpl->dispatchTplFilter('todo_values', [$choice->id, $choice->projectId, $tpl->escape($choice->headline)], [], 'leantime.domain.timesheets.templates.showMy')
         ) !!}
     @else
         <option class="project_{{ $choice->projectId }}" data-value="{{ $choice->projectId }}" value="{{ $choice->id }}" @selected((int) ($picked ?? 0) === (int) $choice->id)>{{ $choice->headline }}</option>

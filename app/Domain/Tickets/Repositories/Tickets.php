@@ -28,6 +28,9 @@ class Tickets
     /** Length of zp_tickethistory.changeValue (varchar(150)); longer values are cut to fit. */
     public const HISTORY_VALUE_MAX_LENGTH = 150;
 
+    /** The largest id an INT column holds. */
+    private const MAX_ID = 2147483647;
+
     public ?object $result = null;
 
     public ?object $tickets = null;
@@ -793,8 +796,8 @@ class Tickets
 
         $titleIsLike = $this->dbHelper->wrapColumn($headline).' '.$this->dbHelper->likeOperator().' ?'.$this->dbHelper->likeEscapeClause();
         $title = SearchQuery::escapeLike($term);
-        // Longer numbers don't fit the column, and PostgreSQL refuses to compare them.
-        $number = ctype_digit($term) && strlen($term) < 10 ? (int) $term : 0;
+        // PostgreSQL refuses to compare a number that doesn't fit the column.
+        $number = (int) filter_var($term, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => self::MAX_ID]]);
 
         $query->where(function ($q) use ($titleIsLike, $title, $id, $number): void {
             $q->whereRaw($titleIsLike, ['%'.$title.'%']);

@@ -24,7 +24,7 @@ final class LongSelectTest extends TestCase
         };
         global.fetch = (url) => { asked.push(url.pathname + url.search); return new Promise((resolve) => answers.push((names) => resolve({ ok: true, text: () => Promise.resolve(names) }))); };
         let config, data = [{ value: '', text: '' }, { value: '5', text: 'Picked', selected: true, display: false }, { value: '6', text: 'Other' }];
-        global.SlimSelect = function (given) { config = given; this.getData = () => data; this.setData = (next) => { data = next; }; };
+        global.SlimSelect = function (given) { config = given; this.getData = () => data; this.setData = (next) => { data = next; }; this.render = { content: { search: { input: { value: '' } } } }; this.search = (term) => { this.shown = config.events.search(term); }; };
         require(process.argv[1]);
 
         const attributes = { 'data-lt-select': 'true', 'data-lt-search-url': 'http://lt.test/hx/list?without=1', 'aria-label': 'To-do' };
@@ -45,7 +45,19 @@ final class LongSelectTest extends TestCase
             const narrowed = leantime.selectController.narrow(select, 'projectId', 13);
             answers[2]('5,12');
             await narrowed;
-            seen.first = first; seen.narrowed = values(data); seen.pickedIsShown = data[1].display; seen.asked = asked;
+            seen.narrowed = values(data); seen.pickedIsShown = data[1].display;
+
+            // A project is picked while a search for the one before it is on its way.
+            const instance = leantime.selectController.get(select);
+            let old = 'never shown';
+            instance.render.content.search.input.value = 'plan';
+            config.events.search('plan').then((options) => { old = values(options); });
+            const again = leantime.selectController.narrow(select, 'projectId', 14);
+            answers[3]('77'); answers[4]('5,20');
+            await again;
+            answers[5]('21');
+            seen.searchedAgain = values(await instance.shown); seen.old = old; seen.listAfterSearch = values(data);
+            seen.first = first; seen.asked = asked;
             process.stdout.write(JSON.stringify(seen));
         })();
         JS;
@@ -63,10 +75,16 @@ final class LongSelectTest extends TestCase
             'search' => true,
             'empty' => ['', '5', '6'],
             'second' => ['8', '9'],
-            'first' => 'never shown',
             'narrowed' => ['', '5', '12'],
             'pickedIsShown' => true,
-            'asked' => ['/hx/list?without=1&term=re', '/hx/list?without=1&term=report', '/hx/list?without=1&projectId=13&term='],
+            'searchedAgain' => ['21'],
+            'old' => 'never shown',
+            'listAfterSearch' => ['', '5', '20'],
+            'first' => 'never shown',
+            'asked' => [
+                '/hx/list?without=1&term=re', '/hx/list?without=1&term=report', '/hx/list?without=1&projectId=13&term=',
+                '/hx/list?without=1&projectId=13&term=plan', '/hx/list?without=1&projectId=14&term=', '/hx/list?without=1&projectId=14&term=plan',
+            ],
         ], json_decode($output, true), $output);
     }
 }

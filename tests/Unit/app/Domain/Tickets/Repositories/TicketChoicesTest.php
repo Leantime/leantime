@@ -110,5 +110,8 @@ final class TicketChoicesTest extends TestCase
         $this->assertSame([12], $this->ids($this->repository->getParentChoices(0, 1, 'REPORT', 1)));
         $this->assertSame([31], $this->ids($this->repository->getUsersTicketChoices(7, 0, '31', 50)));
         $this->assertSame([], $this->repository->getUsersTicketChoices(7, 0, '99999999999999999999', 50));
+
+        $this->connection->table('zp_tickets')->insert(['id' => 2147483647, 'headline' => 'Last', 'projectId' => 1, 'type' => 'task', 'status' => 3, 'date' => '2026-12-01']);
+        $this->assertSame([2147483647], $this->ids($this->repository->getUsersTicketChoices(7, 0, '2147483647', 50)));
     }
 }

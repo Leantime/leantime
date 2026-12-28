@@ -156,20 +156,25 @@ leantime.selectController = (function () {
             });
     };
 
-    var searchEventsFor = function (select) {
-        var latest = 0;
+    // Answers can overtake each other: only the last request of a list counts.
+    var latestRequest = new WeakMap();
+    var newRequest = function (select) {
+        var request = {};
+        latestRequest.set(select, request);
+        return function () { return latestRequest.get(select) === request; };
+    };
 
+    var searchEventsFor = function (select) {
         return {
             search: function (term) {
-                var search = ++latest;
+                var isLatest = newRequest(select);
                 if (term.trim() === '') {
                     return instances.get(select).getData();
                 }
                 return new Promise(function (resolve, reject) {
-                    // Answers can overtake each other: only the last one counts.
                     fetchOptions(select, term).then(
-                        function (options) { if (search === latest) { resolve(options); } },
-                        function (error) { if (search === latest) { reject(error); } }
+                        function (options) { if (isLatest()) { resolve(options); } },
+                        function (error) { if (isLatest()) { reject(error); } }
                     );
                 });
             }
@@ -177,11 +182,13 @@ leantime.selectController = (function () {
     };
 
     // Narrow a long list by another field: `name=value` goes along with every search from now on, and
-    // the first options are loaded again. The blank option and the picked one stay.
+    // the first options are loaded again. The blank option and the picked one stay. A search that is
+    // open is asked again, because its answer may be from before.
     var narrow = function (select, name, value) {
         var url = new URL(select.getAttribute('data-lt-search-url'), window.location.href);
         url.searchParams.set(name, value);
         select.setAttribute('data-lt-search-url', url.href);
+        newRequest(select);
 
         return fetchOptions(select, '').then(function (options) {
             var instance = instances.get(select);
@@ -195,6 +202,12 @@ leantime.selectController = (function () {
             instance.setData(kept.concat(options.filter(function (option) { return keptValues.indexOf(option.value) === -1; })));
         }).catch(function (error) {
             console.warn('[selects] Could not load the options of', select, error);
+        }).then(function () {
+            var instance = instances.get(select);
+            var term = instance ? instance.render.content.search.input.value : '';
+            if (term.trim() !== '' && select.getAttribute('data-lt-search-url') === url.href) {
+                instance.search(term);
+            }
         });
     };
 

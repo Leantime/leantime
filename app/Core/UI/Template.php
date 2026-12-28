@@ -1055,11 +1055,17 @@ class Template
         }
     }
 
-    public function dispatchTplFilter(string $hookName, mixed $payload, array $available_params = []): mixed
+    /**
+     * Run a template filter. A listener that throws is reported, and the payload stays as it was.
+     *
+     * @param  ?string  $context  The full context of another template, for a partial that keeps the
+     *                            filter names of the page it came from. Default: the current template.
+     */
+    public function dispatchTplFilter(string $hookName, mixed $payload, array $available_params = [], ?string $context = null): mixed
     {
         try {
 
-            return $this->dispatchTplHook('filter', $hookName, $payload, $available_params);
+            return $this->dispatchTplHook('filter', $hookName, $payload, $available_params, $context);
 
         } catch (\Exception $e) {
             // If some plugin or other event decides to go rouge it shouldn't take down the entire page
@@ -1069,14 +1075,14 @@ class Template
         }
     }
 
-    private function dispatchTplHook(string $type, string $hookName, mixed $payload, array $available_params = []): mixed
+    private function dispatchTplHook(string $type, string $hookName, mixed $payload, array $available_params = [], ?string $context = null): mixed
     {
         if (! in_array($type, ['event', 'filter'])) {
             return null;
         }
 
         if ($type == 'filter') {
-            return self::dispatchFilter($hookName, $payload, $available_params, $this->hookContext);
+            return self::dispatchFilter($hookName, $payload, $available_params, $context ?? $this->hookContext);
         }
 
         self::dispatchEvent($hookName, $payload, $this->hookContext);
