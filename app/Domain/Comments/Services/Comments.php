@@ -11,12 +11,14 @@ use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
+use Leantime\Core\Support\Format;
 use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Comments\Events\CommentAdded;
 use Leantime\Domain\Comments\Permissions\CommentsPermissions;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\Notifications as NotificationService;
+use Leantime\Domain\Notifications\Services\RecipientAccess;
 use Leantime\Domain\Projects\Events\ProjectStatusUpdatePosted;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Reactions\Services\Reactions as ReactionsService;
@@ -266,7 +268,7 @@ class Comments extends BaseService
      * -32602 / -32002) instead of returning a silent false (#3704).
      *
      * @param  array  $values  Comment values: text (required), father/parentId, status, questionFor (the id of the
-     *                         person a new comment on a to-do, milestone or project asks; not for replies).
+     *                         person a new comment on a to-do or milestone asks; not for replies).
      * @param  string  $module  ticket, project, article, idea, {type}canvasitem (aliases such as "tickets" are accepted).
      * @param  int  $entityId  The id of the entity being commented on.
      * @param  mixed  $entity  Ignored; kept for backwards compatibility of the RPC signature.
@@ -579,9 +581,16 @@ class Comments extends BaseService
             // Plain text from JSON-RPC, MCP or the mobile app keeps its line breaks; editor HTML passes through.
             $text = Str::textToHtml((string) $values['text']);
 
+            // The pill and the notice go together: only questionFor makes a comment a question.
+            if (in_array($values['status'] ?? '', [CommentKind::Question->value, CommentKind::Answered->value], true)) {
+                $message = 'Use questionFor to ask someone a question; its status is set for you.';
+
+                throw new ValidationException(['status' => [$message]], $message);
+            }
+
             $asked = $this->personAsked($values['questionFor'] ?? null, $module, $values['father'], (int) $projectId);
             if ($asked !== null) {
-                $question = Str::limit(Str::squish(html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5)), self::QUESTION_NOTICE_LENGTH);
+                $question = Str::limit(Format::plainText($text), self::QUESTION_NOTICE_LENGTH);
                 $text = $this->questionText($text, $asked);
                 $values['status'] = CommentKind::Question->value;
             }
@@ -699,7 +708,8 @@ class Comments extends BaseService
     }
 
     /**
-     * The people a question can be for: active people with access to the project, except the one asking.
+     * The people a question can be for: active people who can comment in the project, and so
+     * answer, except the one asking.
      *
      * @param  array<int, array<string, mixed>>  $projectUsers  The people with access to the project
      *                                                          (Projects::getUsersWithAccessToProject()).
@@ -707,10 +717,13 @@ class Comments extends BaseService
      */
     public function questionPeople(array $projectUsers): array
     {
+        $access = app()->make(RecipientAccess::class);
+
         return array_values(array_filter(
             $projectUsers,
             fn (array $user): bool => in_array($user['status'] ?? '', AccountStatus::ACTIVE_VALUES, true)
                 && (int) $user['id'] !== (int) session('userdata.id')
+                && $access->roleCan((string) ($user['role'] ?? ''), (string) ($user['projectRole'] ?? ''), CommentsPermissions::CREATE)
         ));
     }
 
@@ -731,15 +744,15 @@ class Comments extends BaseService
             return null;
         }
 
-        $message = 'A question starts its own comment on a to-do, a milestone or a project; it can\'t be a reply.';
-        if (in_array($module, ['ticket', 'project'], true) && $father === 0) {
+        $message = 'A question starts its own comment on a to-do or a milestone; it can\'t be a reply.';
+        if ($module === 'ticket' && $father === 0) {
             $userId = is_bool($questionFor) ? false : filter_var($questionFor, FILTER_VALIDATE_INT);
             foreach ($userId ? $this->questionPeople($this->projectService->getUsersWithAccessToProject($projectId)) : [] as $person) {
                 if ((int) $person['id'] === $userId) {
                     return $person;
                 }
             }
-            $message = 'questionFor must be the id of another active person with access to this project.';
+            $message = 'questionFor must be the id of another active person who can comment in this project.';
         }
 
         throw new ValidationException(['questionFor' => [$message]], $message);
@@ -774,11 +787,24 @@ class Comments extends BaseService
             return;
         }
 
-        // The "For:" line is a label and a mention, and comes last. A mention inside the question itself is not it.
-        preg_match_all('~<p[^>]*>\s*<strong>[^<]*</strong>\s*<a\s[^>]*data-tagged-user-id="(\d+)"~', (string) $question['text'], $matches);
-        if ((int) (end($matches[1]) ?: 0) === (int) session('userdata.id')) {
+        if ((int) ($this->askedLine((string) $question['text'])['userId'] ?? 0) === (int) session('userdata.id')) {
             $this->commentRepository->markQuestionAnswered($parentId);
         }
+    }
+
+    /**
+     * The "For:" line of a question: a label and a mention, the last one in the text. A mention
+     * inside the question itself is not it.
+     *
+     * @param  string  $html  The question's stored text.
+     * @return array{userId: int, html: string}|null Who was asked and the line, or null without one.
+     */
+    private function askedLine(string $html): ?array
+    {
+        preg_match_all('~<p[^>]*>\s*<strong>[^<]*</strong>\s*<a\s[^>]*data-tagged-user-id="(\d+)".*?</p>~s', $html, $lines, PREG_SET_ORDER);
+        $last = end($lines);
+
+        return $last === false ? null : ['userId' => (int) $last[1], 'html' => $last[0]];
     }
 
     /**
@@ -864,7 +890,8 @@ class Comments extends BaseService
     }
 
     /**
-     * Edit a comment. The caller must be the comment author or a manager+.
+     * Edit a comment. The caller must be the comment author or a manager+. A question keeps the
+     * person it was put to: that person was told, and their reply is the answer.
      *
      * @throws BindingResolutionException
      *
@@ -877,7 +904,16 @@ class Comments extends BaseService
             return false;
         }
 
-        return $this->commentRepository->editComment($values['text'], $id);
+        $text = $values['text'];
+        $stored = $this->commentRepository->getComment((int) $id);
+        if ($stored && in_array($stored['status'] ?? '', [CommentKind::Question->value, CommentKind::Answered->value], true)) {
+            $asked = $this->askedLine((string) $stored['text']);
+            if ($asked !== null && ($this->askedLine((string) $text)['userId'] ?? 0) !== $asked['userId']) {
+                $text = Str::textToHtml((string) $text).$asked['html'];
+            }
+        }
+
+        return $this->commentRepository->editComment($text, $id);
     }
 
     /**

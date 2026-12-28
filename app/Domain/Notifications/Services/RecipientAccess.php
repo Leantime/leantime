@@ -36,6 +36,23 @@ class RecipientAccess
         return $this->cache[$userId.'|'.$projectId.'|'.$permission] ??= $this->resolve($userId, $projectId, $permission);
     }
 
+    /**
+     * The same answer for a person whose roles are already loaded, without a query per person.
+     *
+     * @param  string  $companyRole  Their company role as stored (zp_user.role).
+     * @param  string  $projectRole  Their role in the project as stored, empty when none is set.
+     * @param  string  $permission  A `domain.action` key.
+     */
+    public function roleCan(string $companyRole, string $projectRole, string $permission): bool
+    {
+        $role = $this->roleName($companyRole);
+        if ($role !== false && ! Roles::isAtLeast($role, Roles::$manager)) {
+            $role = $this->withProjectRole($role, $projectRole);
+        }
+
+        return $role !== false && $this->permissions->roleHasPermission($role, $permission);
+    }
+
     private function resolve(int $userId, int $projectId, string $permission): bool
     {
         $role = $this->effectiveRole($userId, $projectId);
@@ -63,10 +80,12 @@ class RecipientAccess
     private function companyRole(int $userId): string|false
     {
         $stored = $this->reminders->userRole($userId);
-        if ($stored === null) {
-            return false;
-        }
 
+        return $stored === null ? false : $this->roleName($stored);
+    }
+
+    private function roleName(string $stored): string|false
+    {
         $role = Roles::getRoleString(ctype_digit($stored) ? (int) $stored : $stored);
 
         return is_string($role) ? $role : false;

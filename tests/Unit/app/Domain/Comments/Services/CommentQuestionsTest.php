@@ -10,7 +10,9 @@ use Leantime\Core\Language as LanguageCore;
 use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Comments\Services\Comments;
+use Leantime\Domain\Notifications\Repositories\Reminders as ReminderRepository;
 use Leantime\Domain\Notifications\Services\Notifications as NotificationService;
+use Leantime\Domain\Notifications\Services\RecipientAccess;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Reactions\Services\Reactions as ReactionsService;
 use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
@@ -57,10 +59,11 @@ final class CommentQuestionsTest extends TestCase
             },
             'getProject' => fn ($id) => (int) $id === 9 ? ['id' => 9, 'name' => 'Site'] : false,
             'getUsersWithAccessToProject' => fn (int $id) => $id !== 9 ? [] : [
-                ['id' => 5, 'firstname' => 'Sam', 'lastname' => 'Rivera', 'status' => 'a'],
-                ['id' => 6, 'firstname' => 'Ada', 'lastname' => '<Park>', 'status' => 'A'],
-                ['id' => 7, 'firstname' => 'Kim', 'lastname' => 'Lee', 'status' => 'a'],
-                ['id' => 8, 'firstname' => 'Old', 'lastname' => 'Account', 'status' => 'i'],
+                ['id' => 5, 'firstname' => 'Sam', 'lastname' => 'Rivera', 'status' => 'a', 'role' => '20'],
+                ['id' => 6, 'firstname' => 'Ada', 'lastname' => '<Park>', 'status' => 'A', 'role' => '20'],
+                ['id' => 7, 'firstname' => 'Kim', 'lastname' => 'Lee', 'status' => 'a', 'role' => '20'],
+                ['id' => 8, 'firstname' => 'Old', 'lastname' => 'Account', 'status' => 'i', 'role' => '20'],
+                ['id' => 10, 'firstname' => 'Read', 'lastname' => 'Only', 'status' => 'a', 'role' => '20', 'projectRole' => '5'],
             ],
         ]));
         $this->app->instance(TicketsService::class, $this->make(TicketsService::class, [
@@ -70,6 +73,10 @@ final class CommentQuestionsTest extends TestCase
                 default => false,
             },
         ]));
+        $this->app->instance(RecipientAccess::class, new RecipientAccess(
+            $this->make(ReminderRepository::class, []),
+            $this->make(PermissionService::class, ['roleHasPermission' => fn (string $role, string $key) => $key === 'comments.create' && $role !== 'readonly']),
+        ));
         $this->app->instance(NotificationService::class, $this->make(NotificationService::class, [
             'notifyQuestion' => function (int $userId, int $authorId, string $question, string $itemName, int $commentId, string $url, int $projectId): void {
                 $this->order[] = 'question';
@@ -108,7 +115,7 @@ final class CommentQuestionsTest extends TestCase
         );
         $this->assertCount(1, $this->notices);
         $this->assertSame([6, 5, 'Print the poster', $id, 9], array_map(fn ($key) => $this->notices[0][$key], ['userId', 'authorId', 'itemName', 'commentId', 'projectId']));
-        $this->assertStringStartsWith('Color & size?', $this->notices[0]['question'], 'plain text');
+        $this->assertSame('Color & size? Or grey?', $this->notices[0]['question'], 'plain text on one line');
         $this->assertSame(['question', 'project'], $this->order, 'first the person asked, so the general notice skips their mention');
     }
 
@@ -169,7 +176,7 @@ final class CommentQuestionsTest extends TestCase
     /** @return array<string, array{mixed}> */
     public static function cantBeAsked(): array
     {
-        return ['oneself' => [5], 'inactive' => [8], 'no access' => [99], 'not a number' => ['6.5'], 'a flag' => [true], 'a list' => [[6]]];
+        return ['oneself' => [5], 'inactive' => [8], 'read only here' => [10], 'no access' => [99], 'not a number' => ['6.5'], 'a flag' => [true], 'a list' => [[6]]];
     }
 
     public function test_a_reply_cant_be_a_question(): void
@@ -180,7 +187,45 @@ final class CommentQuestionsTest extends TestCase
         $this->service()->addComment(['text' => 'Q?', 'father' => $id, 'questionFor' => 6], 'ticket', 1);
     }
 
-    public function test_questions_on_a_project_are_not_its_status(): void
+    public function test_a_project_takes_no_questions(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->service()->addComment(['text' => 'Q?', 'questionFor' => 6], 'project', 9);
+    }
+
+    public function test_callers_cant_set_the_pill_without_asking_someone(): void
+    {
+        foreach (['question', 'answered'] as $status) {
+            try {
+                $this->service()->addComment(['text' => 'Q?', 'status' => $status], 'ticket', 1);
+                $this->fail('Expected a validation error');
+            } catch (ValidationException) {
+                $this->assertSame(0, $this->connection->table('zp_comment')->count());
+            }
+        }
+    }
+
+    public function test_an_edited_question_keeps_the_person_asked(): void
+    {
+        $service = $this->service();
+        $id = $service->addComment(['text' => '<p>Color?</p>', 'questionFor' => 6], 'ticket', 1);
+        $asked = '<p><strong>label.question_for</strong> <a class="userMention" data-tagged-user-id="6">@Ada &lt;Park&gt;</a></p>';
+
+        $service->editComment(['text' => 'Color or grey?'], $id);
+        $this->assertStringContainsString('Color or grey?', $this->stored($id)->text);
+        $this->assertStringEndsWith($asked, $this->stored($id)->text, 'removed: put back');
+
+        $editorHtml = '<p>Color!</p><p><strong>For:</strong> <a data-tagged-user-id="6" class="tiptap-mention">@Ada</a> </p>';
+        $service->editComment(['text' => $editorHtml], $id);
+        $this->assertSame($editorHtml, $this->stored($id)->text, 'still there: stored as sent');
+
+        $service->editComment(['text' => str_replace('"6"', '"7"', $editorHtml)], $id);
+        session(['userdata.id' => 6]);
+        $service->addComment(['text' => 'Color', 'father' => $id], 'ticket', 1);
+        $this->assertSame('answered', $this->stored($id)->status, 'the first person asked still answers it');
+    }
+
+    public function test_a_question_is_never_a_projects_status(): void
     {
         $update = ['id' => 1, 'status' => 'green'];
 

@@ -181,14 +181,15 @@ leantime.commentsController = (function () {
         if (section.getAttribute('aria-busy') === 'true') {
             return;
         }
-        // Saving the item posts the comment without the browser's own check, e.g. for a question nobody was picked for.
-        if (!form.reportValidity()) {
+        var data = jQuery(form).serializeArray();
+
+        // Saving the item posts the comment without the browser's own check, e.g. for a question nobody
+        // was picked for. Deleting another comment doesn't wait for a comment still being written.
+        if (!postedValue(data, 'delComment') && !form.reportValidity()) {
             cancelItemSave(section);
             return;
         }
         section.setAttribute('aria-busy', 'true');
-
-        var data = jQuery(form).serializeArray();
 
         // Keeps the section as it is, with the comment typed in it.
         var keepSection = function () {

@@ -67,6 +67,17 @@ final class RecipientAccessTest extends TestCase
         $this->assertSame(['editor', 'commenter', 'admin'], $this->asked);
     }
 
+    public function test_loaded_roles_give_the_same_answer_without_a_query(): void
+    {
+        $access = $this->access([]);
+
+        $this->assertTrue($access->roleCan('20', '', 'tickets.view'));
+        $this->assertFalse($access->roleCan('20', '10', 'tickets.view'), 'the project role lowers an editor');
+        $this->assertTrue($access->roleCan('40', '10', 'tickets.view'), 'manager and above keep their company role');
+        $this->assertFalse($access->roleCan('', '', 'tickets.view'), 'no role');
+        $this->assertSame([], $this->queries);
+    }
+
     public function test_roles_are_read_from_the_user_and_the_team_without_a_session(): void
     {
         $this->createReminderDatabase();

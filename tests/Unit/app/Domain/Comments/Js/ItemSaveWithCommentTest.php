@@ -14,7 +14,7 @@ use Unit\TestCase;
 final class ItemSaveWithCommentTest extends TestCase
 {
     private const SHIM = <<<'JS'
-        const { text, original, stored, valid } = JSON.parse(process.argv[2]);
+        const { text, original, stored, valid, deleting } = JSON.parse(process.argv[2]);
         const log = [];
         const listeners = {};
         global.window = global;
@@ -54,7 +54,7 @@ final class ItemSaveWithCommentTest extends TestCase
         };
         let finish;
         const wrapper = {
-            serializeArray: () => [{ name: 'text', value: text }],
+            serializeArray: () => [{ name: 'text', value: text }].concat(deleting ? [{ name: 'delComment', value: '3' }] : []),
             // The fresh section comes with an empty box.
             replaceWith: () => { commentForm.elements = [{ name: 'text', value: '', defaultValue: '' }]; },
             find: (selector) => ({
@@ -88,14 +88,14 @@ final class ItemSaveWithCommentTest extends TestCase
         process.stdout.write(JSON.stringify(log));
         JS;
 
-    private function saveItem(string $text, string $original = '', bool $stored = true, bool $valid = true): array
+    private function saveItem(string $text, string $original = '', bool $stored = true, bool $valid = true, bool $deleting = false): array
     {
         if (trim((string) shell_exec('command -v node')) === '') {
             $this->markTestSkipped('Node is not installed.');
         }
 
         $controller = APP_ROOT.'/app/Domain/Comments/Js/commentsController.js';
-        $scenario = json_encode(['text' => $text, 'original' => $original, 'stored' => $stored, 'valid' => $valid]);
+        $scenario = json_encode(['text' => $text, 'original' => $original, 'stored' => $stored, 'valid' => $valid, 'deleting' => $deleting]);
         $output = (string) shell_exec('node -e '.escapeshellarg(self::SHIM).' '.escapeshellarg($controller).' '.escapeshellarg($scenario).' 2>&1');
         $log = json_decode($output, true);
         $this->assertIsArray($log, $output);
@@ -119,6 +119,11 @@ final class ItemSaveWithCommentTest extends TestCase
     public function test_an_unfinished_question_keeps_the_window_open(): void
     {
         $this->assertSame(['reset saveAndClose 0'], $this->saveItem('<p>Hello?</p>', valid: false), 'nothing posted, nothing saved');
+    }
+
+    public function test_an_unfinished_question_does_not_block_deleting_a_comment(): void
+    {
+        $this->assertContains('comment posted', $this->saveItem('<p>Hello?</p>', valid: false, deleting: true));
     }
 
     public function test_an_empty_box_or_an_untouched_edit_only_saves_the_item(): void
