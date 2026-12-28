@@ -15,11 +15,13 @@ final class TodoWidgetSavedOrderTest extends TestCase
      * @param  array<int, array<string, mixed>>  $tickets
      * @return array<int, array<string, mixed>>
      */
-    private function sorted(array $tickets, array|bool $savedOrder): array
+    private function sorted(array $tickets, mixed $saved): array
     {
         $class = new \ReflectionClass(TicketsService::class);
+        $service = $class->newInstanceWithoutConstructor();
+        $savedOrder = $class->getMethod('savedOrderById')->invoke($service, $saved);
 
-        return $class->getMethod('buildTicketHierarchy')->invoke($class->newInstanceWithoutConstructor(), $tickets, $savedOrder);
+        return $class->getMethod('buildTicketHierarchy')->invoke($service, $tickets, $savedOrder);
     }
 
     public function test_todos_come_in_the_saved_order_and_the_others_by_their_own_sortindex(): void
@@ -31,8 +33,9 @@ final class TodoWidgetSavedOrderTest extends TestCase
             ['id' => 4, 'sortindex' => 1],
             ['id' => 5, 'sortindex' => 15],
         ];
-        // Ids are saved as text or as numbers. An entry without a place counts as not placed.
-        $saved = [['id' => '4', 'order' => 40], ['id' => 3, 'order' => 20], ['order' => 1], null, ['id' => 5]];
+        // Ids are saved as text or as numbers. An entry without a place counts as not placed,
+        // also when a later one has a place. An entry without a usable id is left out.
+        $saved = [['id' => '04', 'order' => 40], ['id' => 3, 'order' => 20], ['order' => 1], null, ['id' => [2], 'order' => 1], ['id' => 5], ['id' => 5, 'order' => 1]];
 
         $sorted = $this->sorted($tickets, $saved);
 
@@ -49,7 +52,7 @@ final class TodoWidgetSavedOrderTest extends TestCase
 
     public function test_without_a_saved_order_the_todos_stay_as_they_come(): void
     {
-        foreach ([false, []] as $nothingSaved) {
+        foreach ([null, false, []] as $nothingSaved) {
             $sorted = $this->sorted([['id' => 2, 'sortindex' => 9], ['id' => 1, 'sortindex' => 3]], $nothingSaved);
 
             $this->assertSame([2, 1], array_column($sorted, 'id'));
