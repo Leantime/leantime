@@ -2917,8 +2917,9 @@ class Plugins
         $isIt = fn (InstalledPlugin $plugin): bool => strcasecmp($plugin->getIdentifier(), $identifier) === 0;
         $installed = collect($this->getAllPlugins() ?: []);
 
-        // By its own name first: a display name replaces that. The marketplace may spell it differently.
-        return ($installed->first($isIt) ?? collect($this->withDisplayNames($installed->all()))->first($isIt))?->foldername;
+        // By its own name first. The marketplace may spell it differently.
+        return ($installed->first($isIt)
+            ?? $installed->first(fn (InstalledPlugin $plugin): bool => strcasecmp($this->marketplaceIdentifier($plugin), $identifier) === 0))?->foldername;
     }
 
     /**

@@ -19,6 +19,12 @@ final class PluginLockTest extends TestCase
         $this->name = 'plugins.test.'.bin2hex(random_bytes(6));
     }
 
+    protected function tearDown(): void
+    {
+        @unlink($this->path());
+        parent::tearDown();
+    }
+
     private function path(): string
     {
         return storage_path('framework/cache/'.$this->name.'.lock');
@@ -35,7 +41,7 @@ final class PluginLockTest extends TestCase
         $this->assertFalse($second->get(), 'only who has it can release it');
 
         $first->release();
-        $this->assertFileDoesNotExist($this->path());
+        $this->assertSame('', file_get_contents($this->path()), 'no owner is left behind');
         $this->assertTrue($second->get());
         $second->release();
     }
@@ -54,6 +60,19 @@ final class PluginLockTest extends TestCase
         $next->release();
     }
 
+    public function test_a_request_that_opened_the_file_before_the_release_still_has_the_one_everybody_sees(): void
+    {
+        $first = new PluginLock($this->name);
+        $this->assertTrue($first->get());
+        $file = fopen($this->path(), 'c+');
+        $first->release();
+
+        // Without this, it would write its owner in a file without a name, and nobody could take over its lock.
+        clearstatcache();
+        $this->assertSame(fstat($file)['ino'], fileinode($this->path()));
+        fclose($file);
+    }
+
     public function test_a_lock_from_another_server_counts(): void
     {
         $elsewhere = Cache::lock($this->name, 60);
@@ -64,6 +83,5 @@ final class PluginLockTest extends TestCase
         $this->assertFalse((new PluginLock($this->name))->get());
 
         $elsewhere->release();
-        unlink($this->path());
     }
 }
