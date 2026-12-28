@@ -41,6 +41,11 @@
 </x-global::actions.dropdown>
 
 <div class="tw-h-full minCalendar">
+    {{-- A to-do changed somewhere on the page (My To-Dos, a dialog): show its new dates here too. --}}
+    <div hx-get="{{ BASE_URL }}/widgets/calendar/get"
+         hx-trigger="{{ \Leantime\Domain\Tickets\Events\TicketCreated::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\TicketUpdated::CLIENT_EVENT }} from:body, {{ \Leantime\Domain\Tickets\Events\TicketDeleted::CLIENT_EVENT }} from:body"
+         hx-target="#calendar"
+         hx-swap="innerHTML"></div>
     <div class="clear"></div>
     <div class="fc-toolbar tw-z-10">
         <div class="fc-left tw-flex">
