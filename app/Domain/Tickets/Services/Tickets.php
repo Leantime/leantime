@@ -2398,7 +2398,7 @@ class Tickets extends BaseService
      */
     public function getLoggedHoursOfMilestones(iterable $rows): array
     {
-        $milestoneIds = collect($rows)->filter(fn ($row): bool => data_get($row, 'type') === 'milestone')
+        $milestoneIds = collect($rows)->filter(fn ($row): bool => strtolower((string) data_get($row, 'type')) === 'milestone')
             ->map(fn ($row): int => (int) data_get($row, 'id'))->unique()->values()->all();
         $hours = $this->ticketRepository->sumLoggedHoursByMilestone($milestoneIds);
 

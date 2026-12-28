@@ -1604,8 +1604,8 @@ class Tickets
     }
 
     /**
-     * Hours logged on each milestone and on its to-dos, in one query. Milestones without hours are
-     * missing from the result.
+     * Hours logged on each milestone and on its to-dos in the same project, in one query. Milestones
+     * without hours are missing from the result.
      *
      * @param  array<int, int>  $milestoneIds  Milestone ids (callers authorize them first)
      * @return array<int, float> Hours by milestone id
@@ -1617,15 +1617,20 @@ class Tickets
         }
 
         // A milestone can depend on another one through the same column: its hours stay its own.
-        $milestoneId = "CASE WHEN zp_tickets.type = 'milestone' THEN zp_tickets.id ELSE zp_tickets.milestoneid END";
+        $milestoneId = "CASE WHEN LOWER(zp_tickets.type) = 'milestone' THEN zp_tickets.id ELSE zp_tickets.milestoneid END";
 
         return $this->connection->table('zp_timesheets')
             ->join('zp_tickets', 'zp_timesheets.ticketId', '=', 'zp_tickets.id')
-            ->where(fn ($query) => $query->whereIn('zp_tickets.milestoneid', $milestoneIds)->orWhereIn('zp_tickets.id', $milestoneIds))
+            ->leftJoin('zp_tickets as milestone', 'zp_tickets.milestoneid', '=', 'milestone.id')
+            ->where(fn ($query) => $query
+                ->whereIntegerInRaw('zp_tickets.id', $milestoneIds)
+                ->orWhere(fn ($query) => $query
+                    ->whereIntegerInRaw('zp_tickets.milestoneid', $milestoneIds)
+                    ->whereColumn('zp_tickets.projectId', 'milestone.projectId')))
             ->whereNotNull('zp_timesheets.workDate')
             ->groupByRaw($milestoneId)
-            ->selectRaw($milestoneId.' AS milestone, SUM(zp_timesheets.hours) AS hours')
-            ->pluck('hours', 'milestone')
+            ->selectRaw($milestoneId.' AS milestone_id, SUM(zp_timesheets.hours) AS hours')
+            ->pluck('hours', 'milestone_id')
             ->map(fn ($hours): float => (float) $hours)
             ->all();
     }
