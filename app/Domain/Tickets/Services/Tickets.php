@@ -2981,6 +2981,18 @@ class Tickets extends BaseService
     }
 
     /**
+     * Whether a submitted value is a project ID: a whole number above 0, or that number as text.
+     *
+     * Not an @api method: MCP tools use it before they add a to-do.
+     */
+    public static function isProjectId(mixed $value): bool
+    {
+        // Only numbers and text: FILTER_VALIDATE_INT reads true as project 1.
+        return (is_int($value) || is_string($value))
+            && filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false;
+    }
+
+    /**
      * Adds several to-dos in one go, each as quickAddTicket() adds one.
      *
      * Each to-do is checked and saved on its own: one that can't be added is reported and the
@@ -3017,7 +3029,7 @@ class Tickets extends BaseService
             foreach ($tickets as $ticket) {
                 // Read without converting: a list as headline would otherwise fail before the try below.
                 $headline = is_array($ticket) && is_scalar($ticket['headline'] ?? null) ? (string) $ticket['headline'] : '';
-                if (is_array($ticket) && filter_var($ticket['projectId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+                if (is_array($ticket) && ! self::isProjectId($ticket['projectId'] ?? null)) {
                     $results[] = ['headline' => $headline, 'status' => 'error', 'message' => 'projectId must be the ID of the project to add the to-do to.'];
 
                     continue;

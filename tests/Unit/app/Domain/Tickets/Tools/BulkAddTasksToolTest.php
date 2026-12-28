@@ -54,7 +54,7 @@ final class BulkAddTasksToolTest extends TestCase
         session(['currentProject' => 3]);
         $tickets = $this->make(Tickets::class, ['quickAddTicket' => \Codeception\Stub\Expected::never()]);
 
-        foreach ([[], ['projectId' => null], ['projectId' => 0], ['projectId' => 'Website']] as $project) {
+        foreach ([[], ['projectId' => null], ['projectId' => 0], ['projectId' => 'Website'], ['projectId' => true]] as $project) {
             $response = (new AddTaskTool($tickets))->handle(new Request(['headline' => 'One'] + $project));
 
             $this->assertTrue($response->isError());

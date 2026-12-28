@@ -102,7 +102,7 @@ class AddTaskTool extends Tool
         $arguments = $request->all();
 
         // quickAddTicket() falls back on the project the person has open, which the assistant can't see.
-        if (filter_var($arguments['projectId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+        if (! Tickets::isProjectId($arguments['projectId'] ?? null)) {
             return Response::error('projectId must be the ID of the project to add the task to.');
         }
 
