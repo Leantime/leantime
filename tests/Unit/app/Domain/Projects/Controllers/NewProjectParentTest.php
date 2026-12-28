@@ -44,6 +44,19 @@ final class NewProjectParentTest extends TestCase
      */
     private function savedParent(array $sent, array $address, array $offered, string $type): string
     {
+        return $this->shownFor('post', $sent, $address, $offered, $type)['project']['parent'];
+    }
+
+    /**
+     * What the page gets to show after opening ("get") or sending ("post") the form.
+     *
+     * @param  array<string, string|null>  $sent
+     * @param  array<string, string>  $address
+     * @param  array<int, int>  $offered
+     * @return array<string, mixed>
+     */
+    private function shownFor(string $method, array $sent, array $address, array $offered, string $type): array
+    {
         session(['userdata.id' => 5, 'currentProject' => 8]);
         $_GET = $address;
         // No name: the form comes back with the values it would have saved.
@@ -64,30 +77,40 @@ final class NewProjectParentTest extends TestCase
         (new \ReflectionProperty(NewProject::class, 'tpl'))->setValue($controller, $tpl);
         (new \ReflectionProperty(NewProject::class, 'language'))->setValue($controller, $this->createMock(Language::class));
         $controller->init($this->createMock(Clients::class), $projects, $this->createMock(PermissionService::class));
-        $controller->post([]);
+        $controller->{$method}([]);
 
-        return $shown['project']['parent'];
+        return $shown;
+    }
+
+    public function test_a_form_opened_without_a_program_in_the_address_remembers_the_current_one(): void
+    {
+        $this->assertSame('8', $this->shownFor('get', [], [], [3, 4], 'program')['cameFrom']);
+        $this->assertSame('', $this->shownFor('get', [], [], [3, 4], 'project')['cameFrom']);
+        $this->assertSame('3', $this->shownFor('get', [], ['parent' => '3'], [3, 4], 'program')['cameFrom']);
     }
 
     /**
-     * @dataProvider choicesWithoutAnAddress
+     * The current project (8) can change in another tab while the form is open. What counts is where the
+     * form was opened.
+     *
+     * @dataProvider formsWithoutAnAddress
      *
      * @param  array<int, int>  $offered
      */
-    public function test_a_form_opened_without_a_program_in_the_address_counts_the_current_one(string $type, string $expected, array $offered): void
+    public function test_an_empty_choice_counts_where_the_form_was_opened(string $cameFrom, string $expected, array $offered): void
     {
-        $this->assertSame($expected, $this->savedParent(['parent' => ''], [], $offered, $type));
+        $this->assertSame($expected, $this->savedParent(['parent' => '', 'cameFrom' => $cameFrom], [], $offered, 'program'));
     }
 
     /**
      * @return array<string, array{0: string, 1: string, 2: array<int, int>}>
      */
-    public static function choicesWithoutAnAddress(): array
+    public static function formsWithoutAnAddress(): array
     {
         return [
-            'the current program was not in the list' => ['program', '8', [3, 4]],
-            'none, while the current program was in the list' => ['program', '', [3, 8]],
-            'the current project is not a program' => ['project', '', [3, 4]],
+            'in a program that was not in the list' => ['9', '9', [3, 4]],
+            'in a program that was in the list' => ['9', '', [3, 9]],
+            'outside any program, and the current project is one by now' => ['', '', [3, 4]],
         ];
     }
 

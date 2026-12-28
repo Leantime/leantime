@@ -48,6 +48,7 @@ class NewProject extends Controller
 
         $values = $this->projectService->getNewProjectDefaults($defaultParent);
 
+        $this->tpl->assign('cameFrom', $defaultParent);
         $this->tpl->assign('project', $values);
         $this->tpl->assign('availableUsers', $this->projectService->getAllUsers());
         $this->tpl->assign('clients', $this->clientService->getAll());
@@ -92,8 +93,9 @@ class NewProject extends Controller
 
             // The list has only the person's own programs and strategies. When the one they came
             // from wasn't in it, the empty choice isn't theirs: keep the project where they made it.
-            $cameFrom = $parentCandidate === '' ? $this->containerTheyCameFrom() : '';
-            if ($cameFrom !== '' && ! $this->isOfferedAsParent((int) $cameFrom)) {
+            // The form remembers which one that was: the current project can change in another tab.
+            $cameFrom = (string) ($_POST['cameFrom'] ?? $_GET['parent'] ?? '');
+            if ($parentCandidate === '' && $cameFrom !== '' && ! $this->isOfferedAsParent((int) $cameFrom)) {
                 $parentCandidate = $cameFrom;
             }
         } else {
@@ -149,6 +151,7 @@ class NewProject extends Controller
             return Frontcontroller::redirect(BASE_URL.'/projects/showProject/'.$id);
         }
 
+        $this->tpl->assign('cameFrom', (string) ($_POST['cameFrom'] ?? $_GET['parent'] ?? ''));
         $this->tpl->assign('project', $values);
         $this->tpl->assign('availableUsers', $this->projectService->getAllUsers());
         $this->tpl->assign('clients', $this->clientService->getAll());
