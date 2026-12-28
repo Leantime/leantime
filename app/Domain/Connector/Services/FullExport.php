@@ -211,7 +211,7 @@ class FullExport extends BaseService
         }
 
         return match ($section) {
-            'projects' => $entry + ['statuses' => $this->statuses((int) $entry['id'])],
+            'projects' => $entry + $this->statuses((int) $entry['id']),
             'files' => $entry + ['file' => $this->upload($entry, $folder)],
             // The login of an API key is part of the key.
             'people' => $entry['accountType'] === 'api' ? ['email' => null] + $entry : $entry,
@@ -220,18 +220,20 @@ class FullExport extends BaseService
     }
 
     /**
-     * The to-do statuses of a project; "status" of a to-do is the id.
+     * The to-do statuses of a project; "status" of a to-do is the id. A project without its own ones has
+     * those of every new project, in the language of the person who exports.
      *
-     * @return array<int, array<string, mixed>>
+     * @return array{ownStatuses: bool, statuses: array<int, array<string, mixed>>}
      */
     private function statuses(int $projectId): array
     {
+        $stored = $this->repository->storedStatuses($projectId);
         $statuses = [];
-        foreach ($this->ticketRepository->readStateLabels($this->repository->storedStatuses($projectId)) as $id => $status) {
+        foreach ($this->ticketRepository->readStateLabels($stored) as $id => $status) {
             $statuses[] = ['id' => $id] + $status;
         }
 
-        return $statuses;
+        return ['ownStatuses' => $stored !== null, 'statuses' => $statuses];
     }
 
     /**

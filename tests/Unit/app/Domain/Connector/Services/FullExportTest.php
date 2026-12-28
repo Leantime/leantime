@@ -95,6 +95,7 @@ final class FullExportTest extends TestCase
         $this->assertSame('2027-01-08T22:00:00Z', $todo['dueDate']);
         $this->assertNull($todo['plannedStart'], '0000-00-00 is no date');
         $this->assertSame(['id' => 3, 'name' => 'New'], $data['data']['projects'][0]['statuses'][0]);
+        $this->assertFalse($data['data']['projects'][0]['ownStatuses']);
         $this->assertSame(['modules' => ['wiki' => false]], $data['data']['projects'][0]['options']);
         $this->assertSame(1, $data['counts']['todos']);
     }
@@ -207,6 +208,16 @@ final class FullExportTest extends TestCase
         [$data] = $this->export();
 
         $this->assertSame([1, 2, 10, 13, 15, 16, 19], array_column($data['data']['files'], 'id'));
+    }
+
+    public function test_a_project_with_its_own_statuses_says_so(): void
+    {
+        $this->db->table('zp_settings')->insert(['key' => 'projectsettings.5.ticketlabels', 'value' => 'Ideas']);
+
+        [$data] = $this->export();
+
+        $this->assertTrue($data['data']['projects'][0]['ownStatuses']);
+        $this->assertSame([['id' => 3, 'name' => 'Ideas']], $data['data']['projects'][0]['statuses']);
     }
 
     public function test_images_of_a_draft_stay_out_without_an_extension_and_with_an_old_module_name(): void
