@@ -25,6 +25,11 @@ class ImportEverythingCommand extends Command
     public function handle(FullImportRun $import): int
     {
         $path = (string) $this->argument('file');
+        if (! is_file($path)) {
+            $this->error('There is no file at '.$path);
+
+            return self::FAILURE;
+        }
 
         try {
             $why = $import->whyNot();

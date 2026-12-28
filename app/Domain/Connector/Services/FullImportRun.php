@@ -50,6 +50,10 @@ class FullImportRun
         if (! $this->config->get('fullImport', false)) {
             return 'notification.full_import_off';
         }
+        // The command can be started before the setup.
+        if (! $this->repository->isSetUp()) {
+            return 'notification.full_import_no_owner';
+        }
 
         foreach ($this->repository->counts(array_keys(self::NEW_HAS_AT_MOST)) as $table => $count) {
             if ($count > self::NEW_HAS_AT_MOST[$table]) {

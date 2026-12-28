@@ -36,6 +36,12 @@ class FullImport
         return $this->connection->transaction($import);
     }
 
+    /** Whether this Leantime has its tables. */
+    public function isSetUp(): bool
+    {
+        return $this->connection->getSchemaBuilder()->hasTable('zp_user');
+    }
+
     public function isEmpty(string $table): bool
     {
         return ! $this->connection->table($table)->exists();

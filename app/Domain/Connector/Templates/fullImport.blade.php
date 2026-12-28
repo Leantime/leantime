@@ -13,18 +13,21 @@
         <x-global::elements.section-header as="h5">{{ __('headlines.import_everything_found') }}</x-global::elements.section-header>
         <x-global::elements.details-list layout="inline" :items="[
             __('label.import_everything_from') => $about['source'],
-            __('label.import_everything_people') => $about['counts']['people'] ?? 0,
-            __('label.import_everything_projects') => $about['counts']['projects'] ?? 0,
-            __('label.import_everything_todos') => $about['counts']['todos'] ?? 0,
-            __('label.import_everything_board_items') => $about['counts']['boardItems'] ?? 0,
-            __('label.import_everything_comments') => $about['counts']['comments'] ?? 0,
-            __('label.import_everything_files') => $about['uploads'],
+            __('label.import_everything_people') => number_format($about['counts']['people'] ?? 0),
+            __('label.import_everything_projects') => number_format($about['counts']['projects'] ?? 0),
+            __('label.import_everything_todos') => number_format($about['counts']['todos'] ?? 0),
+            __('label.import_everything_board_items') => number_format($about['counts']['boardItems'] ?? 0),
+            __('label.import_everything_comments') => number_format($about['counts']['comments'] ?? 0),
+            __('label.import_everything_files') => number_format($about['uploads']),
         ]" />
 
         @if (! empty($about['notIncluded']['missingFiles']) && is_array($about['notIncluded']['missingFiles']))
             <p>{{ sprintf(__('text.import_everything_missing_files'), implode(', ', array_filter($about['notIncluded']['missingFiles'], 'is_string'))) }}</p>
         @endif
 
+    </x-global::layout.content-box>
+
+    <x-global::layout.content-box>
         <x-global::elements.section-header as="h5">{{ __('headlines.import_everything_next') }}</x-global::elements.section-header>
         <ul>
             <li>{{ sprintf(__('text.import_everything_replaces'), $replaced['projects'], $replaced['todos']) }}</li>

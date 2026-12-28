@@ -127,6 +127,9 @@ class FullImportRunTest extends TestCase
         $this->db->table('zp_user')->update(['password' => '']);
 
         $this->assertRefused('no_owner', $this->file());
+
+        $this->db->getSchemaBuilder()->drop('zp_user');
+        $this->assertRefused('no_owner', $this->file());
     }
 
     public function test_it_can_be_turned_off(): void
