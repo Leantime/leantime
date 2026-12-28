@@ -291,6 +291,27 @@ final class AssigneeTeamCheckTest extends TestCase
         $this->assertSame(786, $this->adds[0]['milestoneid']);
     }
 
+    /**
+     * The program boards (kanban, table, list) send the milestone filter as it is, so the to-do
+     * goes into the first milestone here too. In a milestone swimlane, the swimlane's counts.
+     */
+    public function test_quick_add_on_a_program_board_filtered_by_several_milestones_uses_the_first(): void
+    {
+        $service = $this->buildService();
+        $add = fn (array $fields, ?string $swimlane = null, ?string $groupBy = null): array => $service->quickAddProgramTicket(
+            $fields + ['headline' => 'From the program board', 'editorId' => 1], $swimlane, $groupBy, false, 7, 'new'
+        );
+
+        foreach (['786,12', '786', '0,12', '', null] as $filter) {
+            $result = $add(['milestone' => $filter]);
+            $this->assertTrue($result['success'], json_encode($filter).': '.$result['message']);
+        }
+        $this->assertTrue($add([])['success'], 'no milestone sent');
+        $this->assertTrue($add(['milestone' => '786,12'], '12', 'milestoneid')['success']);
+
+        $this->assertSame([786, 786, 0, '', '', '', 12], array_column($this->adds, 'milestoneid'));
+    }
+
     public function test_a_comma_list_of_collaborators_is_saved_on_every_path(): void
     {
         $service = $this->buildService();

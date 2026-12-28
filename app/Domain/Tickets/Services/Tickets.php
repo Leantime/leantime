@@ -6150,6 +6150,8 @@ class Tickets extends BaseService
 
         $formParams['projectId'] = $projectId;
         $formParams['status'] = $statusKey;
+        // The program boards send the milestone filter, which can hold several IDs.
+        $formParams['milestone'] = self::milestoneFromQuickAddFilter($formParams['milestone'] ?? '');
 
         // groupBy 'project' has no per-ticket field to set (the project is the picker choice),
         // so the swimlane value is ignored for it by quickAddTicketFromKanban's field mapping.
