@@ -105,7 +105,7 @@ final class FullExportFile
         $header = self::next($lines);
         $this->about = self::decode((string) preg_replace('/,$/D', '}', $header), 'not_an_export');
         $this->refuseOtherFormats();
-        self::expect(self::next($lines) === '"data":{');
+        self::expect(str_ends_with($header, ',') && self::next($lines) === '"data":{');
 
         $this->counts = [];
         $line = self::next($lines);

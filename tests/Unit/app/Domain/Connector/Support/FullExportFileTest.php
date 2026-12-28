@@ -101,6 +101,7 @@ final class FullExportFileTest extends TestCase
             'a section that is not counted' => [$replace('"clients":0,', '')],
             'counts at the start too' => [$replace('"formatVersion"', '"counts":{"todos":2},"formatVersion"')],
             'a comma missing after the start' => [$replace("Z\",\n", "Z\"\n"), 'not_an_export'],
+            'a start that is closed' => [$replace("Z\",\n", "Z\"}\n")],
             'a comma too many after the start' => [$replace("Z\",\n", "Z\",,\n"), 'not_an_export'],
             'a comma too many after a row' => [$replace("},\n{\"id\":2,\"title\"", "},,\n{\"id\":2,\"title\"")],
             'a comma missing between sections' => [$replace("],\n\"files\"", "]\n\"files\"")],
