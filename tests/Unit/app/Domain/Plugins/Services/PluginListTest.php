@@ -107,6 +107,15 @@ final class PluginListTest extends TestCase
         $this->assertTrue($available['storeReachable']);
     }
 
+    public function test_what_no_bundle_includes_comes_last(): void
+    {
+        $available = $this->pluginList(
+            listed: [$this->listing('leantime_sponsorLeantime', 'Support Leantime'), $this->listing('acme_week', 'Week'), $this->listing('acme_boards', 'boards')],
+        )->available();
+
+        $this->assertSame(['boards', 'Week', 'Support Leantime'], $this->names($available['store']));
+    }
+
     public function test_a_bundles_key_has_a_use_while_two_plugins_can_be_installed(): void
     {
         $listed = [$this->listing('acme_notes', 'Notes'), $this->listing('acme_week', 'Week'), $this->listing('acme_all', 'Everything', ['bundles'])];

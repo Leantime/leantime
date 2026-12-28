@@ -292,6 +292,19 @@ final class ManageRowsRenderTest extends TestCase
         $this->assertStringContainsString('Try again', $this->text($row, '//form'));
     }
 
+    public function test_install_all_can_tell_which_plugin_no_bundle_includes(): void
+    {
+        $marked = function (string $identifier): int {
+            $listing = new MarketplacePlugin;
+            $listing->identifier = $identifier;
+            $listing->name = 'Week';
+
+            return $this->row('availableRow', ['plugin' => $listing, 'showPictures' => false])->query('//*[@data-plugin-never-in-bundles]')->length;
+        };
+
+        $this->assertSame([1, 0], [$marked('leantime_sponsorLeantime'), $marked('acme_week')]);
+    }
+
     public function test_the_words_about_the_key_open_the_same_tip_as_the_question_mark(): void
     {
         $tip = $this->row('whereIsMyKey', []);

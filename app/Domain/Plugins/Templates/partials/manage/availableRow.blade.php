@@ -14,6 +14,7 @@
     $button = empty($problem) ? __('buttons.install') : __('buttons.try_again');
 @endphp
 <x-global::elements.list-item lead="tile" :title="$plugin->name" class="plugin-row" id="plugin-{{ $key }}" data-plugin-row
+    :data-plugin-never-in-bundles="! $isByHand && \Leantime\Domain\Plugins\Services\PluginList::isNeverInBundles((string) $plugin->identifier)"
     :data-plugin-ask="$isByHand ? null : BASE_URL.'/hx/plugins/manage/installed?identifier='.rawurlencode($plugin->identifier)">
     <x-slot:leading>@include('plugins::partials.picture', ['size' => 32])</x-slot:leading>
 

@@ -29,6 +29,9 @@ class PluginList
         'leantime_mcpserver' => 'text.plugin_turn_on_allows_assistants',
     ];
 
+    /** Never part of a bundle, so "Install all" skips it and it comes last: marketplace identifiers (lower case). */
+    private const NEVER_IN_BUNDLES = ['leantime_sponsorleantime'];
+
     public function __construct(
         private Plugins $plugins,
         private Menu $menu,
@@ -101,10 +104,22 @@ class PluginList
 
         return [
             'byHand' => $this->withPlainText($byHand),
-            'store' => $this->withPlainText($listings === null ? [] : $listings->except([...$installedIdentifiers, ...array_map($identifier, $byHand)])->all()),
+            // By name, and what no bundle includes comes last.
+            'store' => collect($this->withPlainText($listings === null ? [] : $listings->except([...$installedIdentifiers, ...array_map($identifier, $byHand)])->all()))
+                ->sortBy(fn (MarketplacePlugin $plugin) => self::isNeverInBundles((string) $plugin->identifier))
+                ->values()
+                ->all(),
             'unreadable' => $unreadable,
             'storeReachable' => $listings !== null,
         ];
+    }
+
+    /**
+     * Whether no bundle includes this plugin of the marketplace: it needs its own key.
+     */
+    public static function isNeverInBundles(string $identifier): bool
+    {
+        return in_array(Str::lower($identifier), self::NEVER_IN_BUNDLES, true);
     }
 
     /**
