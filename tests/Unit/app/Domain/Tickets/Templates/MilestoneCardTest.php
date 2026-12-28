@@ -113,4 +113,16 @@ final class MilestoneCardTest extends TestCase
         $html = $this->render('<x-global::elements.status-dot colorClass="evil class" />');
         $this->assertStringContainsString('class="lt-status-dot lt-badge--default"', $html);
     }
+
+    public function test_a_card_that_still_has_to_load_shows_the_name_and_loads_near_the_screen(): void
+    {
+        $html = $this->render('<x-tickets::milestone-card-loader :milestone-id="7" title="Launch & party" />');
+
+        $this->assertStringContainsString('/hx/tickets/milestones/showCard?milestoneId=7"', $html);
+        $this->assertStringContainsString('hx-trigger="intersect once"', $html);
+        $this->assertStringContainsString('data-lt-load-near', $html);
+        // Text, not a link: the loaded card replaces it, and a link would take the keyboard focus with it.
+        $this->assertStringContainsString('Launch &amp; party', $html);
+        $this->assertStringNotContainsString('<a ', $html);
+    }
 }

@@ -44,10 +44,9 @@
             @if($type != "simple")
                 <div id="projectProgressBox-{{ $project['id'] }}"
                     hx-get="{{ BASE_URL }}/hx/projects/projectCardProgress/getProgress?pId={{ $project['id'] }}"
-                    hx-trigger="load"
+                    hx-trigger="intersect once" data-lt-load-near
                     hx-swap="innerHTML"
-                    hx-target="#projectProgressBox-{{ $project['id'] }}"
-                    hx-indicator=".htmx-indicator">
+                    hx-target="#projectProgressBox-{{ $project['id'] }}">
                     {{-- As high as the progress of a team that fits on one row, so the cards don't grow when it
                          arrives. The loading shape is taller on narrow screens and is cut off here. --}}
                     <div style="height: 97px; overflow: hidden;">
