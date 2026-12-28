@@ -97,6 +97,29 @@ class ModalSoftReloadCest
         ));
     }
 
+    #[Group('ticket')]
+    #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
+    public function addingAToDoInTheListKeepsTheOpenToDoWorking(AcceptanceTester $I)
+    {
+        $I->wantTo('Add a To-Do in the list and go on working in the To-Do that is open beside it');
+
+        $I->amOnPage('/tickets/showList');
+        $I->waitForElement('#row-'.$this->ticketId, 60);
+        $I->executeJS('window.__softReloadMarker = "kept"; document.getElementById("row-'.$this->ticketId.'").click();');
+        // The subtasks load on their own.
+        $I->waitForElement('#ticketContent #ticketSubtasks form', 60);
+        $I->executeJS(<<<'JS'
+            const form = document.querySelector('.ticketListSidebar form');
+            form.querySelector('[name=headline]').value = 'Added beside an open one';
+            form.requestSubmit(form.querySelector('[type=submit]'));
+            JS);
+
+        $I->waitForText('Added beside an open one', 30, '.ticketListSidebar');
+        Assert::assertSame('kept', $I->executeJS('return window.__softReloadMarker || "reloaded";'));
+        $I->seeElementInDOM('#ticketContent #ticketSubtasks form');
+        $I->dontSeeElementInDOM('#ticketContent [data-lt-was]');
+    }
+
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
     public function savingOneSectionOfTheProfileKeepsTheOpenTabAndUnsavedText(AcceptanceTester $I)
     {

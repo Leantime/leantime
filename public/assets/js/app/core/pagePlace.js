@@ -162,7 +162,7 @@ leantime.pagePlace = (function () {
     // Parts the page loads on its own (<x-global::hx> and the like) come back as grey placeholder lines.
     var rememberParts = function (root) {
         return Array.prototype.map.call(root.querySelectorAll(OWN_PARTS), function (part) {
-            return { find: locator(root, part), html: part.innerHTML };
+            return { element: part, find: locator(root, part), html: part.innerHTML };
         });
     };
 
@@ -171,7 +171,8 @@ leantime.pagePlace = (function () {
     var restoreParts = function (root, parts) {
         parts.forEach(function (part) {
             var target = part.find(root);
-            if (!target || target.closest('[data-lt-was]')) {
+            // Still the same element: it moved over with a part that was kept, and it works.
+            if (!target || target === part.element || target.closest('[data-lt-was]')) {
                 return;
             }
             var before = document.createElement('template');
