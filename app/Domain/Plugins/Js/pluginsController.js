@@ -16,9 +16,10 @@ leantime.pluginsController = (function () {
      * tried once more when the plugin isn't there. Nobody has to reload the page to find out.
      */
     var bundleKey = '';
-    var run = { total: 0, notIncluded: [], left: [], failed: [], key: '', isStopped: false };
+    var run = { total: 0, notIncluded: [], left: [], failed: [], unanswered: [], key: '', isStopped: false };
     var isListLoaded = false;
     var usedKeys = {}; // The id of a key box => the last key that was sent from it.
+    var ownKeys = {}; // The ids of the boxes whose last key was typed in them, and isn't the bundle's.
     var open = {}; // Plugins whose install got no answer: identifier => { isRetry, tries, isRestored }.
     var sent = {}; // Plugins that were asked for and aren't installed: identifier => whether with "Install all".
 
@@ -40,6 +41,9 @@ leantime.pluginsController = (function () {
     var setUsedKey = function (box, key) {
         var label = box.getAttribute('data-label') || box.placeholder;
         usedKeys[box.id] = key;
+        if (key === '') {
+            delete ownKeys[box.id];
+        }
         box.setAttribute('data-label', label);
         box.placeholder = key.length >= 12 ? box.form.getAttribute('data-ending').replace('%s', key.slice(-4)) : label;
     };
@@ -66,7 +70,7 @@ leantime.pluginsController = (function () {
     // What "Install all" would install: with a bundle's key everything it may cover.
     var filledForms = function () {
         return installForms().filter(function (form) {
-            return cleanKey(keyBox(form).value) !== ''
+            return cleanKey(keyBox(form).value) !== '' || ownKeys[keyBox(form).id]
                 || (bundleKey !== '' && form.closest('[data-plugin-never-in-bundles]') === null && run.notIncluded.indexOf(form.elements.identifier.value) === -1);
         });
     };
@@ -142,6 +146,9 @@ leantime.pluginsController = (function () {
 
             return true;
         });
+        run.unanswered = run.unanswered.filter(function (identifier) {
+            return installForm(identifier) !== null;
+        });
 
         done.textContent = '';
         if (run.total === 0) {
@@ -150,7 +157,7 @@ leantime.pluginsController = (function () {
 
         // A key that covers none of them says "0 of 12", not "0 of 0". Without every answer nobody knows out of how many.
         var included = run.total - run.notIncluded.length;
-        if (!run.isPart) {
+        if (!run.isPart && run.unanswered.length === 0) {
             done.append(done.getAttribute('data-text').replace('%1$s', included - run.failed.length).replace('%2$s', included || run.total));
         }
         Object.keys(reasons).forEach(function (reason) {
@@ -180,7 +187,7 @@ leantime.pluginsController = (function () {
     // For after a reload, in this tab: what was asked for and isn't there. Names only, never a key.
     var remember = function () {
         try {
-            window.sessionStorage.setItem('leantime.pluginInstalls', JSON.stringify({ sent: sent, done: Math.max(0, countDone()), isPart: run.isRestored ? run.isPart : run.isPart === true || run.left.length > 0 }));
+            window.sessionStorage.setItem('leantime.pluginInstalls', JSON.stringify({ sent: sent, done: Math.max(0, countDone()), isPart: run.isPart === true || run.unanswered.length > 0 || (!run.isRestored && run.left.length > 0) }));
         } catch (e) {
             // No storage: then nothing is said after a reload.
         }
@@ -196,7 +203,7 @@ leantime.pluginsController = (function () {
             }
         });
         showBundleError('');
-        run = { total: 0, notIncluded: [], left: [], failed: [], key: '', isStopped: false };
+        run = { total: 0, notIncluded: [], left: [], failed: [], unanswered: [], key: '', isStopped: false };
         Object.keys(sent).forEach(function (identifier) {
             if (sent[identifier]) {
                 delete sent[identifier];
@@ -222,6 +229,7 @@ leantime.pluginsController = (function () {
             total: forms.length,
             notIncluded: [],
             failed: [],
+            unanswered: [],
             key: bundleKey,
             isStopped: false,
             left: forms.map(function (form) {
@@ -233,8 +241,9 @@ leantime.pluginsController = (function () {
         useKey(bundle('key'), bundleKey);
         forms.forEach(function (form) {
             var box = keyBox(form);
-            // A box with a key of its own keeps it.
-            useKey(box, cleanKey(box.value) || bundleKey);
+            // A box with a key of its own keeps it, also when that was sent before.
+            ownKeys[box.id] = ownKeys[box.id] || cleanKey(box.value) !== '';
+            useKey(box, cleanKey(box.value) || (ownKeys[box.id] && usedKeys[box.id]) || bundleKey);
             form.requestSubmit();
         });
         showBundle();
@@ -325,6 +334,10 @@ leantime.pluginsController = (function () {
     // What a refused key means for the other boxes that hold the same bundle's key.
     var readRefusal = function (form, error) {
         var problem = error.getAttribute('data-problem');
+        // A key of its own that was refused isn't sent again: "Install all" may try the bundle's.
+        if (['license_key_unknown', 'plan_ended', 'not_in_bundle'].indexOf(problem) !== -1) {
+            delete ownKeys[keyBox(form).id];
+        }
         if (run.left.indexOf(form.elements.identifier.value) === -1 || run.key === '' || keyOf(keyBox(form)) !== run.key) {
             return;
         }
@@ -414,6 +427,7 @@ leantime.pluginsController = (function () {
         }
 
         if (box) {
+            ownKeys[box.id] = ownKeys[box.id] || cleanKey(box.value) !== '';
             useKey(box, keyOf(box));
         }
         showError(form, '');
@@ -504,7 +518,9 @@ leantime.pluginsController = (function () {
     var giveUp = function (identifier) {
         var form = installForm(identifier);
         // The store may not have been asked, so it isn't known whether the bundle has this one.
-        run.isPart = run.isPart || run.left.indexOf(identifier) !== -1;
+        if (run.left.indexOf(identifier) !== -1) {
+            run.unanswered.push(identifier);
+        }
         setState(form, null);
         showError(form, form.getAttribute('data-failed'));
         var button = form.querySelector('button');
@@ -595,7 +611,7 @@ leantime.pluginsController = (function () {
             return saved.sent[identifier];
         });
         if (left.length > 0) {
-            run = { total: saved.done + ofRun.length, notIncluded: [], left: left, failed: [], key: '', isStopped: false, isRestored: true, isPart: saved.isPart };
+            run = { total: saved.done + ofRun.length, notIncluded: [], left: left, failed: [], unanswered: [], key: '', isStopped: false, isRestored: true, isPart: saved.isPart };
         }
         missing.forEach(function (identifier) {
             sent[identifier] = saved.sent[identifier];

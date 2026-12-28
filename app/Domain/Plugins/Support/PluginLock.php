@@ -61,7 +61,8 @@ final class PluginLock
         $this->lock->release();
 
         if ($this->file !== null) {
-            @unlink($this->path);
+            // The file stays: a request that has it open by now would otherwise hold one nobody else can see.
+            ftruncate($this->file, 0);
             fclose($this->file);
             $this->file = null;
         }
