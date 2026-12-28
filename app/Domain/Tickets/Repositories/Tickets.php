@@ -1151,9 +1151,9 @@ class Tickets
 
                 foreach ($projectsByStatuses as $statuses => $projectIds) {
                     $anyProject->orWhere(function ($project) use ($statuses, $projectIds): void {
-                        $project->whereIn('zp_tickets.status', array_map(intval(...), explode(',', (string) $statuses)))
+                        $project->whereIntegerInRaw('zp_tickets.status', explode(',', (string) $statuses))
                             ->where(function ($q) use ($projectIds): void {
-                                $q->whereIn('zp_tickets.projectId', array_filter($projectIds, is_int(...)));
+                                $q->whereIntegerInRaw('zp_tickets.projectId', array_filter($projectIds, is_int(...)));
                                 // To-dos without a project: PHP turns their null key into ''.
                                 if (in_array('', $projectIds, true)) {
                                     $q->orWhereNull('zp_tickets.projectId');
