@@ -35,6 +35,33 @@ final class BulkAddTasksToolTest extends TestCase
         $this->assertStringContainsString('Headline Missing', $text);
     }
 
+    public function test_a_project_next_to_the_tasks_is_not_enough(): void
+    {
+        session(['currentProject' => 3]);
+        $tickets = $this->make(Tickets::class, ['quickAddTicket' => \Codeception\Stub\Expected::never()]);
+
+        $text = (string) (new BulkAddTasksTool($tickets))->handle(new Request([
+            'projectId' => 15,
+            'tasks' => [['headline' => 'One'], ['headline' => 'Two']],
+        ]))->content();
+
+        $this->assertStringContainsString('Success: 0, Failed: 2', $text);
+        $this->assertStringContainsString('projectId', $text, 'the assistant learns what is missing');
+    }
+
+    public function test_a_single_task_without_a_project_is_refused(): void
+    {
+        session(['currentProject' => 3]);
+        $tickets = $this->make(Tickets::class, ['quickAddTicket' => \Codeception\Stub\Expected::never()]);
+
+        foreach ([[], ['projectId' => null], ['projectId' => 0], ['projectId' => 'Website']] as $project) {
+            $response = (new AddTaskTool($tickets))->handle(new Request(['headline' => 'One'] + $project));
+
+            $this->assertTrue($response->isError());
+            $this->assertStringContainsString('projectId', (string) $response->content());
+        }
+    }
+
     public function test_the_batch_is_held_so_the_team_gets_one_summary(): void
     {
         $held = [];

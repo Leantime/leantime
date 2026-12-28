@@ -95,6 +95,37 @@ final class BulkAddTicketsTest extends TestCase
         $this->assertSame(['headline' => 'Fine', 'status' => 'success', 'id' => 42], $results[2]);
     }
 
+    public function test_a_to_do_without_a_project_is_refused_instead_of_going_to_the_open_project(): void
+    {
+        session(['currentProject' => 3]);
+        $added = [];
+        $tickets = $this->make(Tickets::class, [
+            'quickAddTicket' => function ($params) use (&$added) {
+                $added[] = $params['headline'];
+
+                return 42;
+            },
+        ]);
+
+        $results = $tickets->bulkAddTickets([
+            ['headline' => 'No project'],
+            ['headline' => 'Null project', 'projectId' => null],
+            ['headline' => 'Empty project', 'projectId' => ''],
+            ['headline' => 'Project zero', 'projectId' => 0],
+            ['headline' => 'Project name', 'projectId' => 'Website'],
+            ['headline' => 'Project list', 'projectId' => [9]],
+            ['headline' => 'Number', 'projectId' => 9],
+            ['headline' => 'Number as text', 'projectId' => '9'],
+        ]);
+
+        $this->assertSame(['Number', 'Number as text'], $added, 'only the to-dos that name a project are added');
+        foreach (array_slice($results, 0, 6) as $result) {
+            $this->assertSame('error', $result['status'], $result['headline']);
+            $this->assertStringContainsString('projectId', $result['message'], 'and the caller learns what is missing');
+        }
+        $this->assertSame(['success', 'success'], array_column(array_slice($results, 6), 'status'));
+    }
+
     public function test_a_malformed_to_do_doesnt_stop_the_others(): void
     {
         $tickets = $this->make(Tickets::class, [

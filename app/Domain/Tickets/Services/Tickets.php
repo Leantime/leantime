@@ -2987,8 +2987,12 @@ class Tickets extends BaseService
      * others are still added. The project team gets one summary per project ("Ada added 20 open
      * to-dos to Website Redesign") instead of a notification per to-do.
      *
-     * @param  array<int, mixed>  $tickets  The to-dos, each an array with the fields of quickAddTicket(). An
-     *                                      entry that isn't an array is reported as not added. At most
+     * Each to-do has to name its project: unlike quickAddTicket(), a batch doesn't fall back on the
+     * project the person has open.
+     *
+     * @param  array<int, mixed>  $tickets  The to-dos, each an array with the fields of quickAddTicket(),
+     *                                      projectId required. An entry that isn't an array or has no
+     *                                      valid projectId is reported as not added. At most
      *                                      MAX_BULK_TICKETS per call.
      * @return array<int, array<string, mixed>> One result per to-do, in order: headline and status
      *                                          "success" with the new id, or status "error" with a
@@ -3013,6 +3017,11 @@ class Tickets extends BaseService
             foreach ($tickets as $ticket) {
                 // Read without converting: a list as headline would otherwise fail before the try below.
                 $headline = is_array($ticket) && is_scalar($ticket['headline'] ?? null) ? (string) $ticket['headline'] : '';
+                if (is_array($ticket) && filter_var($ticket['projectId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+                    $results[] = ['headline' => $headline, 'status' => 'error', 'message' => 'projectId must be the ID of the project to add the to-do to.'];
+
+                    continue;
+                }
                 try {
                     $id = is_array($ticket) ? $this->quickAddTicket($ticket) : false;
                 } catch (LeantimeExceptionInterface $e) {
