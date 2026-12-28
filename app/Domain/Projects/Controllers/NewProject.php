@@ -85,21 +85,19 @@ class NewProject extends Controller
         //
         // If the parent field was on the form, respect the user's explicit choice — including an
         // intentional "none" (empty) selection, so they can clear the parent. Only when the field
-        // was NOT submitted do we infer the container from the URL ("Add Project" button) or the
-        // current project.
+        // was NOT submitted does the project go where the form was opened.
         // An empty choice can arrive as null, so isset() would take it for a missing field.
         if (array_key_exists('parent', $_POST)) {
             $parentCandidate = (string) $_POST['parent'];
 
             // The list has only the person's own programs and strategies. When the one they came
             // from wasn't in it, the empty choice isn't theirs: keep the project where they made it.
-            // The form remembers which one that was: the current project can change in another tab.
-            $cameFrom = (string) ($_POST['cameFrom'] ?? $_GET['parent'] ?? '');
+            $cameFrom = $this->containerTheFormWasOpenedIn();
             if ($parentCandidate === '' && $cameFrom !== '' && ! $this->isOfferedAsParent((int) $cameFrom)) {
                 $parentCandidate = $cameFrom;
             }
         } else {
-            $parentCandidate = $_GET['parent'] ?? (string) session('currentProject');
+            $parentCandidate = $this->containerTheFormWasOpenedIn();
         }
 
         $parent = '';
@@ -151,7 +149,7 @@ class NewProject extends Controller
             return Frontcontroller::redirect(BASE_URL.'/projects/showProject/'.$id);
         }
 
-        $this->tpl->assign('cameFrom', (string) ($_POST['cameFrom'] ?? $_GET['parent'] ?? ''));
+        $this->tpl->assign('cameFrom', $this->containerTheFormWasOpenedIn());
         $this->tpl->assign('project', $values);
         $this->tpl->assign('availableUsers', $this->projectService->getAllUsers());
         $this->tpl->assign('clients', $this->clientService->getAll());
@@ -177,6 +175,17 @@ class NewProject extends Controller
         return is_array($current) && in_array($current['type'] ?? '', ['program', 'strategy'], true)
             ? (string) session('currentProject')
             : '';
+    }
+
+    /**
+     * The same for a form that was sent: it carries where it was opened, also when that was nowhere,
+     * because the current project can change in another tab. An empty value can arrive as null.
+     */
+    private function containerTheFormWasOpenedIn(): string
+    {
+        return array_key_exists('cameFrom', $_POST)
+            ? (string) $_POST['cameFrom']
+            : $this->containerTheyCameFrom();
     }
 
     /**

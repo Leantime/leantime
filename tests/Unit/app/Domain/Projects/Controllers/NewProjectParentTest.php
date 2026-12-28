@@ -102,6 +102,15 @@ final class NewProjectParentTest extends TestCase
         $this->assertSame($expected, $this->savedParent(['parent' => '', 'cameFrom' => $cameFrom], [], $offered, 'program'));
     }
 
+    /** Without programs and strategies the form has no such field. */
+    public function test_a_form_without_the_field_goes_where_it_was_opened(): void
+    {
+        $this->assertSame('9', $this->savedParent(['cameFrom' => '9'], [], [], 'program'));
+        $this->assertSame('', $this->savedParent(['cameFrom' => ''], [], [], 'program'));
+        $this->assertSame('', $this->savedParent(['cameFrom' => null], [], [], 'program'));
+        $this->assertSame('8', $this->savedParent([], [], [], 'program'), 'Sent by something else than the form.');
+    }
+
     /**
      * @return array<string, array{0: string, 1: string, 2: array<int, int>}>
      */
