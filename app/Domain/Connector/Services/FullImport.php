@@ -1,0 +1,200 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Leantime\Domain\Connector\Services;
+
+use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
+use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
+
+/**
+ * Brings the rows of a full export into an empty Leantime.
+ *
+ * Everything keeps its id, so whatever points at something else still does. That is only possible when
+ * nothing is there yet. Nobody has a password afterwards.
+ *
+ * Carries no @api tags on purpose: it writes past all permissions and is only for setting up a Leantime.
+ */
+class FullImport
+{
+    private const BATCH = 500;
+
+    /** @var array<string, array<int, array<string, mixed>>> Rows that wait to be written, by table. */
+    private array $waiting = [];
+
+    public function __construct(
+        private readonly FullImportRepository $repository,
+        private readonly TicketRepository $ticketRepository,
+    ) {}
+
+    /**
+     * Writes all rows, or none when anything goes wrong.
+     *
+     * @param  iterable<string, array<string, mixed>>  $rows  The rows of the file, each with its section as the key.
+     * @param  array<string, array{table: string, fields: array<string, string>}>  $sections  What a section and its fields are in the database.
+     * @param  string  $settings  A regular expression for the settings that may be imported.
+     * @param  string  $from  The address the file comes from. Links and images in texts lead there.
+     * @param  string  $to  The address of this Leantime.
+     * @return array{imported: array<string, int>, skipped: array<string, int>} Numbers of rows by section. Skipped are the ones this Leantime has no place for.
+     *
+     * @throws ValidationException When there is data already, or a row is not as it should be.
+     */
+    public function bringIn(iterable $rows, array $sections, string $settings, string $from, string $to): array
+    {
+        $this->waiting = [];
+
+        return $this->repository->allOrNothing(function () use ($rows, $sections, $settings, $from, $to): array {
+            $tables = array_diff(array_column($sections, 'table'), ['zp_settings']);
+            foreach ($tables as $table) {
+                if (! $this->repository->isEmpty($table)) {
+                    throw self::refuse('not_empty');
+                }
+            }
+
+            $imported = [];
+            $skipped = [];
+            foreach ($rows as $section => $row) {
+                if (! isset($sections[$section]) || ($section === 'settings' && preg_match($settings, (string) ($row['key'] ?? '')) !== 1)) {
+                    $skipped[$section] = ($skipped[$section] ?? 0) + 1;
+
+                    continue;
+                }
+
+                $record = self::record($sections[$section]['fields'], $row, rtrim($from, '/'), rtrim($to, '/'));
+                match ($section) {
+                    'settings' => $this->repository->saveSetting($record['key'], $record['value']),
+                    'people' => $this->add($sections[$section]['table'], self::person($record)),
+                    'files' => $this->add($sections[$section]['table'], self::file($record, $row)),
+                    default => $this->add($sections[$section]['table'], $record),
+                };
+                if ($section === 'projects') {
+                    $this->keepStatuses((int) $record['id'], $row['statuses'] ?? null);
+                }
+                $imported[$section] = ($imported[$section] ?? 0) + 1;
+            }
+
+            array_map($this->write(...), array_keys($this->waiting));
+            array_map($this->repository->continueIds(...), $tables);
+
+            return ['imported' => $imported, 'skipped' => $skipped];
+        });
+    }
+
+    /**
+     * A row of the file as a row of the table.
+     *
+     * @param  array<string, string>  $fields  "name in the file" => "column" or "kind:column".
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private static function record(array $fields, array $row, string $from, string $to): array
+    {
+        $record = [];
+        foreach ($fields as $name => $field) {
+            [$kind, $column] = str_contains($field, ':') ? explode(':', $field, 2) : ['', $field];
+            $name .= in_array($kind, ['person', 'project'], true) ? 'Id' : '';
+            // An export of an older Leantime doesn't have the newest fields.
+            if (! array_key_exists($name, $row)) {
+                continue;
+            }
+
+            $value = $row[$name];
+            $record[$column] = match (true) {
+                $value === null => null,
+                $kind === 'date' => self::date($value),
+                // A text was stored as it is. Everything else is read back from JSON.
+                $kind === 'data' => is_string($value) ? $value : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR),
+                ! is_scalar($value) => throw self::refuse('damaged'),
+                is_string($value) && $from !== '' => str_replace($from.'/', $to.'/', $value),
+                default => $value,
+            };
+        }
+
+        return $record;
+    }
+
+    /**
+     * API keys come without their login, because it is part of the key. They stay as inactive accounts, so
+     * what they did still has a name.
+     *
+     * @param  array<string, mixed>  $record
+     * @return array<string, mixed>
+     */
+    private static function person(array $record): array
+    {
+        if (($record['username'] ?? null) === null) {
+            $record['username'] = 'api-key-'.$record['id'];
+            $record['status'] = '';
+        }
+
+        // No password is right for an empty one.
+        return $record + ['password' => ''];
+    }
+
+    /**
+     * The stored name is used as a path later, so it has to be the name of the file in the ZIP.
+     *
+     * @param  array<string, mixed>  $record
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private static function file(array $record, array $row): array
+    {
+        $stored = ($record['encName'] ?? '').'.'.($record['extension'] ?? '');
+        if (preg_match('#[/\\\\\x00-\x1f]#', $stored) === 1 || ! in_array($row['file'] ?? null, [null, 'files/'.$stored], true)) {
+            throw self::refuse('damaged');
+        }
+
+        return $record;
+    }
+
+    /** Stores the to-do statuses of a project, unless they are the ones every project starts with. */
+    private function keepStatuses(int $projectId, mixed $statuses): void
+    {
+        $labels = [];
+        foreach (is_array($statuses) ? $statuses : [] as $status) {
+            if (! is_array($status) || ! is_int($status['id'] ?? null) || ! is_string($status['name'] ?? null)) {
+                throw self::refuse('damaged');
+            }
+            $labels[$status['id']] = array_diff_key($status, ['id' => true]);
+        }
+
+        // != compares by status, whatever the order: sortKey has that.
+        if ($labels !== [] && $labels != $this->ticketRepository->getDefaultStateLabels()) {
+            $this->ticketRepository->saveStateLabels($projectId, $labels);
+        }
+    }
+
+    /** @param  array<string, mixed>  $record */
+    private function add(string $table, array $record): void
+    {
+        $this->waiting[$table][] = $record;
+        if (count($this->waiting[$table]) === self::BATCH) {
+            $this->write($table);
+        }
+    }
+
+    private function write(string $table): void
+    {
+        if (($this->waiting[$table] ?? []) !== []) {
+            $this->repository->insert($table, $this->waiting[$table]);
+            $this->waiting[$table] = [];
+        }
+    }
+
+    /** 2027-01-04T09:00:00Z as the database has it. */
+    private static function date(mixed $value): string
+    {
+        if (! is_string($value) || preg_match('/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)Z$/D', $value, $parts) !== 1) {
+            throw self::refuse('damaged');
+        }
+
+        return $parts[1].' '.$parts[2];
+    }
+
+    private static function refuse(string $why): ValidationException
+    {
+        return new ValidationException(['file' => ['notification.full_import_'.$why]]);
+    }
+}
