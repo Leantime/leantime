@@ -11,12 +11,15 @@ class Show extends Controller
 {
     private Services\Providers $providerService;
 
+    private Services\FullExport $fullExport;
+
     /**
      * constructor - initialize private variables
      */
-    public function init(Services\Providers $projectService)
+    public function init(Services\Providers $projectService, Services\FullExport $fullExport): void
     {
         $this->providerService = $projectService;
+        $this->fullExport = $fullExport;
     }
 
     /**
@@ -28,6 +31,7 @@ class Show extends Controller
         $providers = $this->providerService->getProviders();
 
         $this->tpl->assign('providers', $providers);
+        $this->tpl->assign('exportAsksForPassword', $this->fullExport->asksForPassword());
 
         return $this->tpl->display('connector.show');
     }

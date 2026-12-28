@@ -6,7 +6,7 @@
     <p>{{ __('text.export_everything_left_out') }}</p>
 
     <form method="post" action="{{ BASE_URL }}/connector/fullExport">
-        @if (! session('userdata.isExternalAuth'))
+        @if ($exportAsksForPassword)
             <x-global::forms.field for="exportPassword" :label="__('label.export_password')">
                 <x-global::forms.text-input type="password" name="password" id="exportPassword" autocomplete="current-password" required />
             </x-global::forms.field>

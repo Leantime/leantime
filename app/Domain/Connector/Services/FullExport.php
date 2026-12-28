@@ -58,7 +58,7 @@ class FullExport extends BaseService
     /**
      * Makes the file to download. Needs connector.manage and users.view: admins and owners by default.
      *
-     * @param  string  $password  The person's own password, asked again. Not checked for people who sign in with another service.
+     * @param  string  $password  The person's own password, asked again. Not checked when asksForPassword() is false.
      * @return array{name: string, type: string, file: resource} The file, at its start. It is removed when it is closed.
      *
      * @throws AuthorizationException When the person may not export.
@@ -93,26 +93,41 @@ class FullExport extends BaseService
         return ['name' => 'leantime-everything-'.dtHelper()->userNow()->format('Y-m-d').'.zip', 'type' => 'application/zip', 'file' => $file];
     }
 
+    /**
+     * Whether the person has a password of their own to give. Accounts that single sign-on or LDAP
+     * created have an empty one until the person sets it.
+     */
+    public function asksForPassword(): bool
+    {
+        $password = (string) ($this->currentUser()['password'] ?? '');
+
+        return ! session('userdata.isExternalAuth') && $password !== '' && ! password_verify('', $password);
+    }
+
     /** Asks for the password again, so an open browser isn't enough to take everything. Five tries a minute. */
     private function confirmPassword(string $password): void
     {
-        if (session('userdata.isExternalAuth')) {
+        if (! $this->asksForPassword()) {
             return;
         }
 
-        $userId = (int) $this->currentUserId();
-        $attempts = 'connector.fullExport.'.$userId;
+        $attempts = 'connector.fullExport.'.(int) $this->currentUserId();
         if ($this->rateLimiter->tooManyAttempts($attempts, 5)) {
             throw new ValidationException(['password' => ['notification.export_too_many_tries']]);
         }
 
-        $user = $this->userRepository->getUser($userId);
-        if (! is_array($user) || ! password_verify($password, (string) $user['password'])) {
+        if (! password_verify($password, (string) $this->currentUser()['password'])) {
             $this->rateLimiter->hit($attempts, 60);
 
             throw new ValidationException(['password' => ['notification.export_wrong_password']]);
         }
         $this->rateLimiter->clear($attempts);
+    }
+
+    /** @return array<string, mixed> */
+    private function currentUser(): array
+    {
+        return $this->userRepository->getUser((int) $this->currentUserId()) ?: throw new AuthorizationException;
     }
 
     /** Writes leantime.json row by row, so a large workspace doesn't have to fit into memory. */
@@ -212,7 +227,7 @@ class FullExport extends BaseService
     private function statuses(int $projectId): array
     {
         $statuses = [];
-        foreach ($this->ticketRepository->getStateLabels($projectId) as $id => $status) {
+        foreach ($this->ticketRepository->readStateLabels($this->repository->storedStatuses($projectId)) as $id => $status) {
             $statuses[] = ['id' => $id] + $status;
         }
 
@@ -228,6 +243,9 @@ class FullExport extends BaseService
     private function upload(array $entry, string $folder): ?string
     {
         $stored = basename($entry['storedName'].'.'.$entry['extension']);
+        if (isset($this->uploads['files/'.$stored])) {
+            return 'files/'.$stored;
+        }
         $disk = $this->storage->disk();
 
         if (! $disk->exists($stored)) {

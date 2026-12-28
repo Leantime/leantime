@@ -7,7 +7,7 @@ namespace Unit\app\Domain\Connector\Services;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Cache\Repository as CacheRepository;
-use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Connectors\ConnectionFactory;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Filesystem\FilesystemManager;
@@ -36,9 +36,13 @@ final class FullExportTest extends TestCase
 {
     private const SECRET = 'must-never-be-exported';
 
-    private ConnectionInterface $db;
+    private Connection $db;
 
     private string $uploads;
+
+    private string $password = 'right';
+
+    private string $disk = 'local';
 
     /** @var array<int, string> */
     private array $refused = [];
@@ -174,8 +178,85 @@ final class FullExportTest extends TestCase
     public function test_people_who_sign_in_with_another_service_have_no_password_to_give(): void
     {
         session(['userdata.isExternalAuth' => true]);
-
+        $this->assertFalse($this->service()->asksForPassword());
         $this->assertIsResource($this->service()->create('')['file']);
+
+        // Single sign-on starts a normal session, for an account that was made with an empty password.
+        session(['userdata.isExternalAuth' => false]);
+        $this->password = '';
+        $this->assertFalse($this->service()->asksForPassword());
+        $this->assertIsResource($this->service()->create('')['file']);
+
+        $this->password = 'right';
+        $this->assertTrue($this->service()->asksForPassword());
+    }
+
+    public function test_images_of_older_docs_come_with_the_text_that_shows_them(): void
+    {
+        $file = ['module' => '', 'moduleId' => 0, 'extension' => 'png'];
+        $this->db->table('zp_file')->insert([
+            ['id' => 10, 'encName' => 'inthegoal', 'realName' => 'goal.png'] + $file,
+            ['id' => 11, 'encName' => 'inthedraft', 'realName' => self::SECRET] + $file,
+            ['id' => 12, 'encName' => 'in_hegoal', 'realName' => self::SECRET] + $file,
+        ]);
+        $this->db->table('zp_canvas_items')->where('id', 1)->update(['description' => '<img src="/files/get?encName=inthegoal&ext=png">']);
+        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => '<img src="/files/get?encName=inthedraft&ext=png">']);
+
+        [$data, $json] = $this->export();
+
+        $this->assertSame([1, 2, 10], array_column($data['data']['files'], 'id'));
+        $this->assertStringNotContainsString(self::SECRET, $json);
+    }
+
+    public function test_files_from_another_storage_keep_their_own_content(): void
+    {
+        $file = ['module' => 'ticket', 'moduleId' => 11, 'extension' => 'txt'];
+        $this->db->table('zp_file')->insert([
+            ['id' => 20, 'encName' => 'abc', 'realName' => 'again.txt'] + $file,
+            ['id' => 21, 'encName' => 'def', 'realName' => 'other.txt'] + $file,
+        ]);
+        file_put_contents($this->uploads.'/def.txt', 'def');
+        $this->disk = 'elsewhere';
+
+        [, , $zip] = $this->export();
+
+        $this->assertSame("Budget ✓\n", $zip->getFromName('files/abc.txt'));
+        $this->assertSame('def', $zip->getFromName('files/def.txt'));
+        $this->assertSame(3, $zip->numFiles);
+    }
+
+    /** @dataProvider databases */
+    public function test_the_whole_export_reads_one_state_of_the_database(string $driver, array $expected): void
+    {
+        $steps = [];
+        $connection = $this->createMock(Connection::class);
+        $connection->method('getDriverName')->willReturn($driver);
+        $connection->method('statement')->willReturnCallback(function (string $sql) use (&$steps): bool {
+            $steps[] = $sql;
+
+            return true;
+        });
+        $connection->method('transaction')->willReturnCallback(function (\Closure $work) use (&$steps): mixed {
+            $steps[] = 'begin';
+
+            return $work();
+        });
+        $repository = (new \ReflectionClass(FullExportRepository::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(FullExportRepository::class, 'connection'))->setValue($repository, $connection);
+
+        $repository->atOneMoment(function () use (&$steps): void {
+            $steps[] = 'export';
+        });
+
+        $this->assertSame($expected, $steps);
+    }
+
+    /** @return array<string, array{string, array<int, string>}> */
+    public static function databases(): array
+    {
+        $isolation = 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ';
+
+        return ['MySQL' => ['mysql', [$isolation, 'begin', 'export']], 'PostgreSQL' => ['pgsql', ['begin', $isolation, 'export']]];
     }
 
     /** @dataProvider permissions */
@@ -216,11 +297,11 @@ final class FullExportTest extends TestCase
         (new \ReflectionProperty(Audit::class, 'db'))->setValue($audit, $this->db);
 
         $tickets = $this->createMock(Tickets::class);
-        $tickets->method('getStateLabels')->willReturn([3 => ['name' => 'New']]);
+        $tickets->method('readStateLabels')->willReturnCallback(fn (?string $stored): array => [3 => ['name' => $stored ?? 'New']]);
         $users = $this->createMock(Users::class);
-        $users->method('getUser')->willReturn(['id' => 1, 'password' => password_hash('right', PASSWORD_BCRYPT, ['cost' => 4])]);
+        $users->method('getUser')->willReturn(['id' => 1, 'password' => password_hash($this->password, PASSWORD_BCRYPT, ['cost' => 4])]);
 
-        config(['filesystems.default' => 'local', 'filesystems.disks.local' => ['driver' => 'local', 'root' => $this->uploads]]);
+        config(['filesystems.default' => $this->disk, 'filesystems.disks.'.$this->disk => ['driver' => 'local', 'root' => $this->uploads]]);
 
         $service = new FullExport($repository, $tickets, $users, new RateLimiter(new CacheRepository(new ArrayStore)), new FilesystemManager(app()), $audit, new AppSettings);
 

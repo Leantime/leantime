@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Leantime\Domain\Connector\Repositories;
 
-use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Leantime\Core\Db\Db as DbCore;
 
@@ -18,15 +18,21 @@ class FullExport
     /** What comments and files can hang on besides board items, as stored now and by older versions. */
     private const SHARED_MODULES = ['ticket', 'tickets', 'project', 'projects', 'client', 'clients'];
 
-    private ConnectionInterface $connection;
+    private Connection $connection;
+
+    /** @var array<int, int>|null */
+    private ?array $imagesInText = null;
 
     public function __construct(DbCore $db)
     {
-        $this->connection = $db->getConnection();
+        $connection = $db->getConnection();
+        assert($connection instanceof Connection);
+        $this->connection = $connection;
     }
 
     /**
-     * Runs the export in one transaction, so changes made meanwhile don't end up half in the file.
+     * Runs the export on one state of the database, so changes made meanwhile don't end up half in the
+     * file. A transaction alone doesn't do that on PostgreSQL, nor on every MySQL.
      *
      * @template T
      *
@@ -35,7 +41,21 @@ class FullExport
      */
     public function atOneMoment(\Closure $export): mixed
     {
-        return $this->connection->transaction($export);
+        $isolation = 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ';
+        $driver = $this->connection->getDriverName();
+
+        // MySQL wants this before the transaction, for the next one; PostgreSQL as its first statement.
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            $this->connection->statement($isolation);
+        }
+
+        return $this->connection->transaction(function () use ($driver, $isolation, $export): mixed {
+            if ($driver === 'pgsql') {
+                $this->connection->statement($isolation);
+            }
+
+            return $export();
+        });
     }
 
     /**
@@ -112,7 +132,8 @@ class FullExport
                     ->whereIn('moduleId', $this->boardItems($this->connection->table('zp_canvas_items'))->select('id')))),
             'zp_file' => $query->where(fn (Builder $on) => $on
                 ->whereIn('module', self::SHARED_MODULES)
-                ->orWhereIn('id', $this->profilePictures())),
+                ->orWhereIn('id', $this->profilePictures())
+                ->orWhereIn('id', $this->imagesInText())),
             default => $query,
         };
     }
@@ -124,6 +145,35 @@ class FullExport
             ->where(fn (Builder $item) => $item
                 ->whereNull('box')->orWhere('box', '!=', 'article')
                 ->orWhereNull('status')->orWhere('status', '!=', 'draft'));
+    }
+
+    /**
+     * Images of older docs were stored without saying what they belong to. They are exported when a text
+     * that is exported shows them, so an image that is only in a draft stays out with it.
+     *
+     * @return array<int, int>
+     */
+    private function imagesInText(): array
+    {
+        return $this->imagesInText ??= $this->connection->table('zp_file')
+            ->where(fn (Builder $file) => $file->whereNull('module')->orWhere('module', ''))
+            ->where('encName', '!=', '')
+            ->pluck('encName', 'id')
+            ->filter(function (string $name): bool {
+                $shown = '%'.addcslashes($name, '%_\\').'%';
+
+                return $this->boardItems($this->connection->table('zp_canvas_items'))->where('description', 'like', $shown)->exists()
+                    || $this->connection->table('zp_tickets')->where('description', 'like', $shown)->exists();
+            })
+            ->keys()->all();
+    }
+
+    /** A project's stored to-do statuses; null when it uses the default ones. */
+    public function storedStatuses(int $projectId): ?string
+    {
+        $stored = $this->connection->table('zp_settings')->where('key', 'projectsettings.'.$projectId.'.ticketlabels')->first(['value']);
+
+        return $stored === null ? null : (string) $stored->value;
     }
 
     /** @return array<int, int> The files people use as their picture. The column is text, the file's id a number. */
