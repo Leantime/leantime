@@ -84,6 +84,7 @@ class FullImport
                 'settings' => $this->saveSetting($record['key'], $record['value'] ?? null),
                 'people' => $this->add($sections[$section]['table'], self::person($record)),
                 'files' => $this->add($sections[$section]['table'], self::file($record, $row)),
+                'boards' => $this->add($sections[$section]['table'], self::board($record)),
                 default => $this->add($sections[$section]['table'], $record),
             };
             if ($section === 'projects') {
@@ -147,6 +148,17 @@ class FullImport
 
         // No password is right for an empty one.
         return $record + ['password' => ''];
+    }
+
+    /**
+     * A private notebook belongs to no project. That is stored as -1, and only then it is shown.
+     *
+     * @param  array<string, mixed>  $record
+     * @return array<string, mixed>
+     */
+    private static function board(array $record): array
+    {
+        return ($record['type'] ?? null) === 'notes' && ($record['projectId'] ?? null) === null ? ['projectId' => -1] + $record : $record;
     }
 
     /**
