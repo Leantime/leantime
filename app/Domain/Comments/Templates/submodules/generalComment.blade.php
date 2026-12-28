@@ -59,7 +59,7 @@
                     <div class="lt-field-row tw-mt-[10px]">
                         <x-global::forms.checkbox variant="toggle" data-question-toggle :form="$fieldForm">{{ __('label.this_is_a_question') }}</x-global::forms.checkbox>
                         <span data-question-person hidden>
-                            <label for="questionFor-{{ $formHash }}" class="tw-inline tw-font-normal tw-mr-[5px]">{{ __('label.question_for_person') }}</label>
+                            <x-global::forms.label for="questionFor-{{ $formHash }}" class="tw-inline tw-font-normal tw-mr-[5px]">{{ __('label.question_for_person') }}</x-global::forms.label>
                             <x-global::forms.select name="questionFor" id="questionFor-{{ $formHash }}" :form="$fieldForm">
                                 <option value="">{{ __('label.question_pick_person') }}</option>
                                 @foreach ($questionPeople as $person)
