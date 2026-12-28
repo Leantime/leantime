@@ -47,7 +47,7 @@ final class LongTextColumnsTest extends TestCase
     {
         parent::setUp();
 
-        if (config('database.default') === 'pgsql') {
+        if (getenv('LEAN_DB_DEFAULT_CONNECTION') === 'pgsql') {
             $this->markTestSkipped('PostgreSQL has one text type, without a size.');
         }
     }

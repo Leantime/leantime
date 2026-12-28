@@ -70,7 +70,7 @@ $bootstrapper = get_class(new class
         $db = getenv('LEAN_DB_DATABASE');
 
         if (getenv('LEAN_DB_DEFAULT_CONNECTION') === 'pgsql') {
-            $this->createPostgresDatabase((string) $host, (string) $user, (string) $pass, (string) $db);
+            $this->emptyPostgresDatabase((string) $host, (string) $user, (string) $pass, (string) $db);
         } else {
             $this->createStep('Dropping Test Database');
             $result = $this->executeCommand([
@@ -110,18 +110,15 @@ $bootstrapper = get_class(new class
     }
 
     /**
-     * The same on PostgreSQL. Its database can't be dropped while something is connected to it, so
-     * FORCE closes those connections.
+     * The same on PostgreSQL. The tests are already connected to this database, so it is emptied
+     * instead of dropped: dropping it would close their connection.
      */
-    protected function createPostgresDatabase(string $host, string $user, string $pass, string $db): void
+    protected function emptyPostgresDatabase(string $host, string $user, string $pass, string $db): void
     {
-        $server = new PDO("pgsql:host=$host;port=".getenv('LEAN_DB_PORT').';dbname=postgres', $user, $pass);
-
-        $this->createStep('Dropping Test Database');
-        $server->exec("DROP DATABASE IF EXISTS \"$db\" WITH (FORCE)");
-
-        $this->createStep('Creating Test Database');
-        $server->exec("CREATE DATABASE \"$db\"");
+        $this->createStep('Emptying Test Database');
+        $server = new PDO("pgsql:host=$host;port=".getenv('LEAN_DB_PORT').";dbname=$db", $user, $pass);
+        $server->exec('DROP SCHEMA IF EXISTS public CASCADE');
+        $server->exec('CREATE SCHEMA public');
     }
 
     protected function setFolderPermissions(): void
