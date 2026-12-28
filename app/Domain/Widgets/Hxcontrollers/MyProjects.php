@@ -27,7 +27,7 @@ class MyProjects extends HtmxController
 
     public function get(): void
     {
-        $widgetData = $this->widgetService->getMyProjectsWidgetData((int) session('userdata.id'));
+        $widgetData = $this->widgetService->getMyProjectsWidgetData((int) session('userdata.id'), withProgress: false);
 
         $this->tpl->assign('background', $_GET['noBackground'] ?? '');
         $this->tpl->assign('type', $_GET['type'] ?? 'simple');

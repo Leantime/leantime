@@ -104,10 +104,18 @@ class DateTimeHelper extends CarbonImmutable
             // If no standard format worked, handle user format cases
             $locale = substr($this->userLanguage, 0, 2);
             $trimmedDate = trim($userDate);
+            $dateFormat = $this->userDateFormat;
+
+            // A format with day or month names ("Tue, 29 Dec 26") is read by its numbers and month.
+            $namedDay = $this->dayFromNamedFormat($trimmedDate);
+            if ($namedDay !== null) {
+                $trimmedDate = $namedDay;
+                $dateFormat = 'Y-m-d';
+            }
 
             if ($userTime === 'start') {
                 $this->datetime = CarbonImmutable::createFromLocaleFormat(
-                    '!'.$this->userDateFormat,
+                    '!'.$dateFormat,
                     $locale,
                     $trimmedDate,
                     $this->userTimezone
@@ -115,7 +123,7 @@ class DateTimeHelper extends CarbonImmutable
                     ->startOfDay();
             } elseif ($userTime === 'end') {
                 $this->datetime = CarbonImmutable::createFromLocaleFormat(
-                    '!'.$this->userDateFormat,
+                    '!'.$dateFormat,
                     $locale,
                     $trimmedDate,
                     $this->userTimezone
@@ -123,14 +131,16 @@ class DateTimeHelper extends CarbonImmutable
                     ->endOfDay();
             } elseif ($userTime === '' || $userTime === null) {
                 $this->datetime = CarbonImmutable::createFromLocaleFormat(
-                    '!'.$this->userDateFormat,
+                    '!'.$dateFormat,
                     $locale,
                     $trimmedDate,
                     $this->userTimezone
                 );
             } else {
+                // Time fields send 24-hour time (15:30), whatever format the person reads times in.
+                $timeFormat = preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', trim($userTime)) === 1 ? 'H:i' : $this->userTimeFormat;
                 $this->datetime = CarbonImmutable::createFromLocaleFormat(
-                    '!'.$this->userDateFormat.' '.$this->userTimeFormat,
+                    '!'.$dateFormat.' '.$timeFormat,
                     $locale,
                     trim($trimmedDate.' '.$userTime),
                     $this->userTimezone
@@ -159,6 +169,87 @@ class DateTimeHelper extends CarbonImmutable
             throw new InvalidFormatException('The string is not a valid date time string to parse as user datetime string');
         }
 
+    }
+
+    /**
+     * Reads a date written in a format with day or month names, like "Tue, 29 Dec 26".
+     *
+     * The day name is skipped: day, month and year say it all. Month names are compared with those
+     * of the language file, which the date picker writes, and with Carbon's, which pages print. The
+     * two differ in many languages, and Carbon can't read all of its own names back.
+     *
+     * @return ?string The day as Y-m-d; null for a format without names, or when it can't be read.
+     */
+    private function dayFromNamedFormat(string $date): ?string
+    {
+        if (preg_match('/[MF]/', $this->userDateFormat) !== 1) {
+            return null;
+        }
+
+        $pattern = '';
+        foreach (mb_str_split($this->userDateFormat) as $character) {
+            $pattern .= match ($character) {
+                'd' => '(?<day>\d{1,2})',
+                'Y' => '(?<year>\d{4})',
+                'y' => '(?<year>\d{2})',
+                'M', 'F' => '(?<month>.+?)',
+                'D', 'l' => '.+?',
+                default => preg_quote($character, '/'),
+            };
+        }
+
+        if (preg_match('/^'.$pattern.'$/u', $date, $parts) !== 1 || ! isset($parts['day'], $parts['month'], $parts['year'])) {
+            return null;
+        }
+
+        $day = (int) $parts['day'];
+        // Two digits mean what they mean to PHP: 70 to 99 are 1970 to 1999, the others 2000 to 2069.
+        $year = (int) $parts['year'];
+        if (strlen($parts['year']) === 2) {
+            $year += $year >= 70 ? 1900 : 2000;
+        }
+        $months = array_filter(range(1, 12), fn (int $month): bool => in_array(
+            $this->plainName($parts['month']),
+            $this->monthNames($month),
+            true
+        ) || $this->asPrinted($year, $month, $day) === $date);
+
+        $month = count($months) === 1 ? (int) reset($months) : 0;
+
+        return checkdate($month, $day, $year) ? sprintf('%04d-%02d-%02d', $year, $month, $day) : null;
+    }
+
+    /**
+     * How pages print this day for the person; '' when the day doesn't exist.
+     */
+    private function asPrinted(int $year, int $month, int $day): string
+    {
+        return checkdate($month, $day, $year)
+            ? CarbonImmutable::create($year, $month, $day)->locale($this->userLanguage)->translatedFormat($this->userDateFormat)
+            : '';
+    }
+
+    /**
+     * The names a month has in the person's language: long and short, from the language file and Carbon.
+     *
+     * @return array<int, string>
+     */
+    private function monthNames(int $month): array
+    {
+        $language = app()->make(Language::class);
+        $carbon = CarbonImmutable::create(2000, $month, 1)->locale($this->userLanguage);
+
+        return array_map($this->plainName(...), array_filter([
+            explode(',', $language->__('language.monthNames'))[$month - 1] ?? '',
+            explode(',', $language->__('language.monthNamesShort'))[$month - 1] ?? '',
+            $carbon->translatedFormat('F'),
+            $carbon->translatedFormat('M'),
+        ]));
+    }
+
+    private function plainName(string $name): string
+    {
+        return rtrim(mb_strtolower(trim($name)), '.');
     }
 
     /**

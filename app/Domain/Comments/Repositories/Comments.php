@@ -83,8 +83,27 @@ class Comments
         return $query->count();
     }
 
+    /**
+     * @return array<int, array<string, mixed>> The direct replies to one comment, oldest first.
+     */
     public function getReplies(int $id): false|array
     {
+        return $this->getRepliesOf([$id])[$id] ?? [];
+    }
+
+    /**
+     * The direct replies to several comments, read in one query.
+     *
+     * @param  array<int, int>  $ids  Comment ids.
+     * @return array<int, array<int, array<string, mixed>>> Replies by comment id, oldest first. A
+     *                                                      comment without replies has no entry.
+     */
+    public function getRepliesOf(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
         $results = $this->db->table('zp_comment as comment')
             ->select(
                 'comment.id',
@@ -99,10 +118,16 @@ class Comments
                 'user.modified AS userModified'
             )
             ->join('zp_user as user', 'comment.userId', '=', 'user.id')
-            ->where('comment.commentParent', $id)
+            ->whereIn('comment.commentParent', $ids)
+            ->orderBy('comment.id')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        $replies = [];
+        foreach ($results as $reply) {
+            $replies[(int) $reply->commentParent][] = (array) $reply;
+        }
+
+        return $replies;
     }
 
     public function getComment(int $id): array|false

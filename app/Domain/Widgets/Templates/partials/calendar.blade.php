@@ -128,7 +128,10 @@
         <?php } ?>
 
         var initialView =   '{{ $tpl->getToggleState("dashboardCalendarView") ? $tpl->getToggleState("dashboardCalendarView") : "timeGridDay" }}';
-        leantime.calendarController.initWidgetCalendar(".minCalendarWrapper", initialView)
+        // ready: My Work loads this widget early, maybe before the calendar's own script is there.
+        jQuery(document).ready(function () {
+            leantime.calendarController.initWidgetCalendar(".minCalendarWrapper", initialView);
+        });
 
 
 
