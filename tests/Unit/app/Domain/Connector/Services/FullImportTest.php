@@ -101,6 +101,16 @@ final class FullImportTest extends TestCase
         );
     }
 
+    public function test_private_notebooks_are_still_marked_as_private(): void
+    {
+        $this->import([
+            ['boards', ['id' => 1, 'type' => 'notes', 'projectId' => null, 'project' => null, 'createdById' => 4]],
+            ['boards', ['id' => 2, 'type' => 'wiki', 'projectId' => 7, 'project' => 'Garden', 'createdById' => 4]],
+        ]);
+
+        $this->assertSame([1 => -1, 2 => 7], $this->db->table('zp_canvas')->pluck('projectId', 'id')->all());
+    }
+
     public function test_only_a_projects_own_statuses_are_stored(): void
     {
         $status = ['id' => 3, 'name' => 'Ideen', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 2];
