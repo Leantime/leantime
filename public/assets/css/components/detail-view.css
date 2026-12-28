@@ -182,8 +182,8 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
 }
 
 /* ── A box to write in ─────────────────────────────────────────────────────────────────────────────────── */
-/* The toolbar sits at the bottom and takes its room from the empty part of the box, so neither the text nor the
-   page moves when it shows. */
+/* The toolbar sits at the bottom and keeps its room while hidden, so neither the text nor the page moves when it
+   shows. */
 .lt-editor-box {
     position: relative;
 }
@@ -221,7 +221,8 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     margin-top: 0;
 }
 
-.lt-editor-box .tiptap-toolbar {
+/* Through .tiptap-wrapper: windows set the toolbar's position too, in a stylesheet that loads after this one. */
+.lt-editor-box .tiptap-wrapper .tiptap-toolbar {
     position: sticky;
     bottom: 0;
     order: 2;
@@ -230,7 +231,7 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
 }
 
 .lt-editor-box:not(:focus-within, :has(.tiptap-source-active)) .tiptap-toolbar {
-    display: none;
+    visibility: hidden;
 }
 
 .lt-editor-box > i {
