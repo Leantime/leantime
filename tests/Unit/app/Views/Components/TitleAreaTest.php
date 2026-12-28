@@ -118,4 +118,24 @@ final class TitleAreaTest extends TestCase
         }
         $this->assertGreaterThan(40, $checked);
     }
+
+    /** The band's text is light. The minimal light theme's header is nearly white, so it needs its own color. */
+    public function test_the_band_has_a_dark_enough_color_in_the_minimal_light_theme(): void
+    {
+        $css = (string) file_get_contents(APP_ROOT.'/public/theme/minimal/css/light.css');
+
+        $this->assertMatchesRegularExpression('/--modal-band-background:\s*var\(--header-bg-color\)/', $css);
+    }
+
+    /**
+     * Windows set the toolbar's position in a stylesheet that loads later, so the rule here has to be the more
+     * specific one. Hidden, the toolbar keeps its room, or the page would jump each time someone starts writing.
+     */
+    public function test_the_editor_toolbar_stays_in_view_and_does_not_move_the_page(): void
+    {
+        $css = (string) file_get_contents(APP_ROOT.'/public/assets/css/components/detail-view.css');
+
+        $this->assertMatchesRegularExpression('/\.lt-editor-box \.tiptap-wrapper \.tiptap-toolbar\s*\{[^}]*position:\s*sticky/', $css);
+        $this->assertDoesNotMatchRegularExpression('/\.tiptap-toolbar\s*\{[^}]*display:\s*none/', $css);
+    }
 }
