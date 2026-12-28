@@ -33,7 +33,7 @@
                     @endif
                 </x-global::elements.section-header>
                 {{-- How "Turn on all" went. --}}
-                <div class="plugin-turn-on-done" role="status" tabindex="-1" data-plugin-turn-on-done data-text="{{ __('text.plugins_turned_on_of') }}" data-still-off="{{ __('text.plugins_still_off') }}" data-broke="{{ __('text.plugin_broke_page') }}" data-failed="{{ __('text.plugin_no_answer') }}"></div>
+                <div class="plugin-turn-on-done" role="status" tabindex="-1" data-plugin-turn-on-done data-text="{{ __('text.plugins_turned_on_of') }}" data-still-off="{{ __('text.plugins_still_off') }}" data-not-turned-on="{{ __('text.plugins_not_turned_on') }}" data-broke="{{ __('text.plugin_broke_page') }}" data-failed="{{ __('text.plugin_no_answer') }}"></div>
                 <ul class="lt-list plugin-list" data-plugin-queue>
                     @foreach ($installedPlugins as $plugin)
                         @include('plugins::partials.manage.installedRow', [

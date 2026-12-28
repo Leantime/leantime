@@ -422,14 +422,21 @@ leantime.pluginsController = (function () {
         var off = Array.prototype.filter.call(document.querySelectorAll('[data-plugin-installed-section] [data-plugin-row]'), function (row) {
             return turning.failed.indexOf(row.id) === -1 && row.querySelector('[data-plugin-turn-on], [data-post-field="enable"]') !== null;
         });
-        if (off.length > 0) {
+        // Left out on purpose, with the reason. The others were turned off by hand.
+        var hasNote = function (row) {
+            return row.matches('[data-plugin-note]') || row.querySelector('[data-plugin-note]') !== null;
+        };
+        [['data-not-turned-on', off.filter(hasNote)], ['data-still-off', off.filter(function (row) { return !hasNote(row); })]].forEach(function (group) {
+            if (group[1].length === 0) {
+                return;
+            }
             var others = document.createElement('div');
-            var words = done.getAttribute('data-still-off').split('%s');
+            var words = done.getAttribute(group[0]).split('%s');
             others.append(words[0]);
-            addLinks(others, off);
+            addLinks(others, group[1]);
             others.append(words[1]);
             done.append(others);
-        }
+        });
         showTurnOnAll();
         if (hadFocus) {
             done.focus({ preventScroll: true });
