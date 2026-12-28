@@ -120,6 +120,7 @@ final class WindowsKeepCurrentProjectTest extends TestCase
         $tickets = $this->createMock(TicketService::class);
         $tickets->method('getTicket')->willReturn($ticket);
         $tickets->method('getMilestone')->willReturn($ticket);
+        $tickets->method('getParentChoices')->willReturn(['choices' => [], 'more' => false]);
 
         return $tickets;
     }
@@ -162,7 +163,7 @@ final class WindowsKeepCurrentProjectTest extends TestCase
         $ticket = $this->ticket();
         $tickets = $this->ticketService($ticket);
         $tickets->expects($this->once())->method('getStatusLabels')->with(self::ITEM_PROJECT)->willReturn([3 => ['name' => 'Draft']]);
-        $tickets->expects($this->once())->method('getAllPossibleParents')->with($ticket, (string) self::ITEM_PROJECT)->willReturn([]);
+        $tickets->expects($this->once())->method('getParentChoices')->with($ticket, self::ITEM_PROJECT)->willReturn(['choices' => [], 'more' => false]);
         $tickets->expects($this->once())->method('getAllMilestones')
             ->with($this->callback(function (array $search): bool {
                 $this->assertSame(self::ITEM_PROJECT, $search['currentProject']);

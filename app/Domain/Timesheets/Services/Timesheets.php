@@ -20,6 +20,7 @@ use Leantime\Core\Modules\ProjectModules;
 use Leantime\Domain\Tickets\Models\Tickets;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
+use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Timesheets\Events\TimeEntryCreated;
 use Leantime\Domain\Timesheets\Events\TimerStarted;
 use Leantime\Domain\Timesheets\Events\TimerStopped;
@@ -1270,6 +1271,59 @@ class Timesheets extends BaseService
         $tickets = $this->ticketRepo->getUsersTickets($userId, $limit);
 
         return $tickets === false ? [] : $tickets;
+    }
+
+    /**
+     * The first of getUsersTickets() to offer in the weekly view, newest first, or the ones matching a term.
+     *
+     * @param  int  $projectId  One project, or 0 for all of them.
+     * @param  string  $term  Part of the title or the id, '' for every to-do.
+     * @param  int[]  $without  To-dos that have a row already.
+     * @return array{choices: array<int, object{id: int, headline: string, projectId: int}>, more: bool}
+     */
+    #[RequiresPermission(TimesheetsPermissions::VIEW, global: true)]
+    public function getWeekTicketChoices(int $projectId = 0, string $term = '', array $without = []): array
+    {
+        if (! $this->canViewTimeForUser($this->currentUserId())) {
+            return ['choices' => [], 'more' => false];
+        }
+
+        return self::firstChoices(
+            $this->ticketRepo->getUsersTicketChoices($this->currentUserId(), $projectId, $term, TicketService::LIST_CHOICES + 1, $without)
+        );
+    }
+
+    /**
+     * The first to-dos an existing entry can move to, newest first, or the ones matching a term.
+     *
+     * @param  int  $projectId  One project, or 0 for all of them.
+     * @param  string  $term  Part of the title or the id, '' for every to-do.
+     * @param  int  $current  The entry's own to-do: always in the list, so the form shows it.
+     * @return array{choices: array<int, object{id: int, headline: string, projectId: int}>, more: bool}
+     */
+    #[RequiresPermission(TimesheetsPermissions::EDIT, global: true)]
+    public function getEntryTicketChoices(int $projectId = 0, string $term = '', int $current = 0): array
+    {
+        if (! $this->can(TimesheetsPermissions::EDIT)) {
+            return ['choices' => [], 'more' => false];
+        }
+
+        $found = self::firstChoices($this->ticketRepo->getVisibleTicketChoices($projectId, $term, TicketService::LIST_CHOICES + 1));
+
+        if ($current > 0 && ! in_array($current, array_map(intval(...), array_column($found['choices'], 'id')), true)) {
+            array_unshift($found['choices'], ...$this->ticketRepo->getVisibleTicketChoices(0, '', 1, $current));
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param  object[]  $rows  One more than the list shows, if there are that many.
+     * @return array{choices: object[], more: bool}
+     */
+    private static function firstChoices(array $rows): array
+    {
+        return ['choices' => array_slice($rows, 0, TicketService::LIST_CHOICES), 'more' => count($rows) > TicketService::LIST_CHOICES];
     }
 
     /**

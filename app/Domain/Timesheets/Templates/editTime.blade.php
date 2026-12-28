@@ -61,20 +61,15 @@ use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
 </x-global::forms.field>
 
 <x-global::forms.field id="ticketSelect" for="tickets" :label="__('label.ticket')">
-    <x-global::forms.select enhanced name="tickets" id="tickets" class="ticket-select" data-placeholder="{{ __('input.placeholders.choose_todo') }}">
+    <x-global::forms.select enhanced name="tickets" id="tickets" class="ticket-select" data-placeholder="{{ __('input.placeholders.choose_todo') }}"
+            :data-lt-search-url="$ticketChoices['more'] ? BASE_URL.'/hx/timesheets/ticketChoices/entry' : null">
         {{-- Shown after picking another project. Saved like this, the entry keeps its to-do. --}}
         <option value=""></option>
         {{-- General work has no to-do: without its own option the first to-do would be picked, and saving would move the entry there. --}}
         @if ($values['ticket'] == TimesheetRepository::GENERAL_WORK_TICKET_ID)
             <option value="{{ TimesheetRepository::GENERAL_WORK_TICKET_ID }}" selected="selected">{{ __('label.general') }}</option>
         @endif
-        @foreach ($allTickets as $row)
-            <option class="project_{{ $row['projectId'] }}" data-value="{{ $row['projectId'] }}" value="{{ $row['id'] }}"
-                @if ($row['id'] == $values['ticket'])
-                    selected="selected"
-                @endif
-            >{{ $row['headline'] }}</option>
-        @endforeach
+        @include('timesheets::partials.ticketChoices', ['choices' => $ticketChoices['choices'], 'more' => $ticketChoices['more'], 'picked' => $values['ticket']])
     </x-global::forms.select>
 </x-global::forms.field>
 

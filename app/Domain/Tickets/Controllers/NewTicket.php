@@ -65,7 +65,9 @@ class NewTicket extends Controller
         $ticket->date = dtHelper()->userNow();
 
         $this->tpl->assign('ticket', $ticket);
-        $this->tpl->assign('ticketParents', $this->ticketService->getAllPossibleParents($ticket));
+        $parents = $this->ticketService->getParentChoices($ticket, (int) session('currentProject'));
+        $this->tpl->assign('ticketParents', $parents['choices']);
+        $this->tpl->assign('moreTicketParents', $parents['more']);
         $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels());
         $this->tpl->assign('ticketTypes', $this->ticketService->getTicketTypes());
         $this->tpl->assign('efforts', $this->ticketService->getEffortLabels());
@@ -124,7 +126,9 @@ class NewTicket extends Controller
                 $ticket->userLastname = session('userdata.name');
 
                 $this->tpl->assign('ticket', $ticket);
-                $this->tpl->assign('ticketParents', $this->ticketService->getAllPossibleParents($ticket));
+                $parents = $this->ticketService->getParentChoices($ticket, (int) session('currentProject'));
+                $this->tpl->assign('ticketParents', $parents['choices']);
+                $this->tpl->assign('moreTicketParents', $parents['more']);
                 $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels());
                 $this->tpl->assign('ticketTypes', $this->ticketService->getTicketTypes());
                 $this->tpl->assign('efforts', $this->ticketService->getEffortLabels());

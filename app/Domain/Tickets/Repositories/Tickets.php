@@ -16,6 +16,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\EntityRelationshipEnum;
 use Leantime\Domain\Auth\Models\Roles;
+use Leantime\Domain\Search\Models\SearchQuery;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Tickets\Events\TicketStatusUpdated;
 use Leantime\Domain\Users\Services\Users;
@@ -669,20 +670,10 @@ class Tickets
             ->leftJoin('zp_user as t2', function ($join): void {
                 $join->on('ticket.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('t2.id'), 'text')));
             })
-            ->where(function ($q) use ($id, $user): void {
-                $q->whereIn('ticket.projectId', function ($subquery) use ($id): void {
-                    $subquery->select('projectId')
-                        ->from('zp_relationuserproject')
-                        ->where('zp_relationuserproject.userId', $id);
-                })
-                    ->orWhere('project.psettings', 'all')
-                    ->orWhere(function ($q2) use ($user): void {
-                        $q2->where('project.psettings', 'clients')
-                            ->where('project.clientId', $user['clientId'] ?? '');
-                    });
-            })
             ->where('ticket.type', '<>', 'milestone')
             ->orderByDesc('ticket.id');
+
+        $this->onlyProjectsOfUser($query, $id, $user['clientId'] ?? '');
 
         if ($limit > -1) {
             $query->limit($limit);
@@ -691,6 +682,127 @@ class Tickets
         $results = $query->get();
 
         return array_map(fn ($item) => (array) $item, $results->toArray());
+    }
+
+    /**
+     * Limits a query on zp_tickets "ticket" and zp_projects "project" to a person's own projects,
+     * projects open to everyone, and projects open to their client.
+     */
+    private function onlyProjectsOfUser(Builder $query, mixed $userId, mixed $clientId): void
+    {
+        $query->where(function ($q) use ($userId, $clientId): void {
+            $q->whereIn('ticket.projectId', function ($subquery) use ($userId): void {
+                $subquery->select('projectId')
+                    ->from('zp_relationuserproject')
+                    ->where('zp_relationuserproject.userId', $userId);
+            })
+                ->orWhere('project.psettings', 'all')
+                ->orWhere(function ($q2) use ($clientId): void {
+                    $q2->where('project.psettings', 'clients')
+                        ->where('project.clientId', $clientId);
+                });
+        });
+    }
+
+    /**
+     * Id, title and project of the to-dos getUsersTickets() returns, newest first: just enough to
+     * offer them in a list.
+     *
+     * @param  int  $projectId  One project, or 0 for all of them.
+     * @param  string  $term  Part of the title or the id, '' for every to-do.
+     * @param  int[]  $without  To-dos to leave out.
+     * @return array<int, object{id: int, headline: string, projectId: int}>
+     */
+    public function getUsersTicketChoices(int $userId, int $projectId, string $term, int $limit, array $without = []): array
+    {
+        $user = app()->make(Users::class)->getUser($userId);
+
+        $query = $this->connection->table('zp_tickets as ticket')
+            ->select(['ticket.id', 'ticket.headline', 'ticket.projectId'])
+            ->leftJoin('zp_projects as project', 'ticket.projectId', '=', 'project.id')
+            ->where('ticket.type', '<>', 'milestone')
+            ->limit($limit);
+
+        $this->onlyProjectsOfUser($query, $userId, $user['clientId'] ?? '');
+
+        if ($projectId > 0) {
+            $query->where('ticket.projectId', $projectId);
+        }
+
+        if ($without !== []) {
+            $query->whereNotIn('ticket.id', $without);
+        }
+
+        $this->onlyMatching($query, $term, 'ticket.headline', 'ticket.id');
+
+        return $query->orderByDesc('ticket.id')->get()->all();
+    }
+
+    /**
+     * Id, title and project of the to-dos and milestones the signed-in person can see, newest first.
+     * Same rows as getAllBySearchCriteria() without filters: nothing archived, no closed projects.
+     *
+     * @param  int  $projectId  One project, or 0 for all of them.
+     * @param  string  $term  Part of the title or the id, '' for everything.
+     * @param  int  $only  Just this one, also when it is archived or its project is closed. 0 for all.
+     * @return array<int, object{id: int, headline: string, projectId: int}>
+     */
+    public function getVisibleTicketChoices(int $projectId, string $term, int $limit, int $only = 0): array
+    {
+        $query = $this->connection->table('zp_tickets')
+            ->select(['zp_tickets.id', 'zp_tickets.headline', 'zp_tickets.projectId'])
+            ->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
+            ->leftJoin('zp_user as requestor', function ($join): void {
+                $join->on('requestor.id', '=', $this->connection->raw((int) (session('userdata.id') ?? -1)));
+            })
+            // Some people are assigned to a project twice.
+            ->groupBy(['zp_tickets.id', 'zp_tickets.headline', 'zp_tickets.projectId', 'zp_tickets.date'])
+            ->limit($limit);
+
+        $this->applyProjectAccessScope($query, session('userdata.id') ?? '-1', session('userdata.clientId') ?? '-1');
+
+        if ($only > 0) {
+            return $query->where('zp_tickets.id', $only)->get()->all();
+        }
+
+        $query->where('zp_tickets.status', '<>', -1)
+            ->where(function ($q): void {
+                $q->where('zp_projects.state', '<>', -1)
+                    ->orWhereNull('zp_projects.state');
+            });
+
+        if ($projectId > 0) {
+            $query->where('zp_tickets.projectId', $projectId);
+        }
+
+        $this->onlyMatching($query, $term, 'zp_tickets.headline', 'zp_tickets.id');
+
+        return $query->orderByDesc('zp_tickets.date')->orderByDesc('zp_tickets.id')->get()->all();
+    }
+
+    /**
+     * Limits a query to rows whose title contains the term, or whose id is the term. Exact matches
+     * come first: a long list shows only some of the rows, and there is nothing more to type.
+     */
+    private function onlyMatching(Builder $query, string $term, string $headline, string $id): void
+    {
+        $term = trim($term);
+        if ($term === '') {
+            return;
+        }
+
+        $titleIsLike = $this->dbHelper->wrapColumn($headline).' '.$this->dbHelper->likeOperator().' ?'.$this->dbHelper->likeEscapeClause();
+        $title = SearchQuery::escapeLike($term);
+        // Longer numbers don't fit the column, and PostgreSQL refuses to compare them.
+        $number = ctype_digit($term) && strlen($term) < 10 ? (int) $term : 0;
+
+        $query->where(function ($q) use ($titleIsLike, $title, $id, $number): void {
+            $q->whereRaw($titleIsLike, ['%'.$title.'%']);
+            if ($number > 0) {
+                $q->orWhere($id, $number);
+            }
+        })
+            ->orderByRaw('CASE WHEN '.$titleIsLike.' OR '.$this->dbHelper->wrapColumn($id).' = ? THEN 0 ELSE 1 END', [$title, $number]);
     }
 
     /**
@@ -1665,6 +1777,59 @@ class Tickets
         return array_map(fn ($item) => (array) $item, $results->toArray());
     }
 
+    /**
+     * Limits a query on zp_tickets to what can be the parent of a to-do.
+     *
+     * @param  int  $ticketId  The to-do, 0 for a new one.
+     * @param  mixed  $projectId  Its project, 0 for any.
+     */
+    private function onlyPossibleParents(Builder $query, int $ticketId, mixed $projectId): void
+    {
+        $query->where('zp_tickets.id', '<>', $ticketId)
+            ->where('zp_tickets.type', '<>', 'milestone');
+
+        // Exclude this ticket's own children (they can't also be its parent). Only meaningful for a
+        // saved ticket: for a new one the id is empty, and comparing against 0 dropped every
+        // top-level ticket (dependingTicketId = 0), so stories were missing from "Related to"
+        // until the ticket was saved once (#3147).
+        if ($ticketId !== 0) {
+            $query->where(function ($q) use ($ticketId): void {
+                $q->where('zp_tickets.dependingTicketId', '<>', $ticketId)
+                    ->orWhereNull('zp_tickets.dependingTicketId');
+            });
+        }
+
+        if ($projectId !== 0) {
+            $query->where('zp_tickets.projectId', $projectId);
+        }
+    }
+
+    /**
+     * Id and title of the to-dos getAllPossibleParents() returns, newest first: just enough to
+     * offer them in a list.
+     *
+     * @param  int  $ticketId  The to-do whose parent is picked, 0 for a new one.
+     * @param  string  $term  Part of the title or the id, '' for every to-do.
+     * @param  int  $only  Just this one, if it can be the parent. 0 for all.
+     * @return array<int, object{id: int, headline: string}>
+     */
+    public function getParentChoices(int $ticketId, int $projectId, string $term, int $limit, int $only = 0): array
+    {
+        $query = $this->connection->table('zp_tickets')
+            ->select(['zp_tickets.id', 'zp_tickets.headline'])
+            ->limit($limit);
+
+        $this->onlyPossibleParents($query, $ticketId, $projectId);
+
+        if ($only > 0) {
+            return $query->where('zp_tickets.id', $only)->get()->all();
+        }
+
+        $this->onlyMatching($query, $term, 'zp_tickets.headline', 'zp_tickets.id');
+
+        return $query->orderByDesc('zp_tickets.date')->orderByDesc('zp_tickets.id')->get()->all();
+    }
+
     public function getAllPossibleParents(\Leantime\Domain\Tickets\Models\Tickets $ticket, $projectId): false|array
     {
         $query = $this->connection->table('zp_tickets')
@@ -1706,24 +1871,9 @@ class Tickets
             ->leftJoin('zp_user', 'zp_tickets.userId', '=', 'zp_user.id')
             ->leftJoin('zp_user as t3', function ($join): void {
                 $join->on('zp_tickets.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('t3.id'), 'text')));
-            })
-            ->where('zp_tickets.id', '<>', $ticket->id ?? 0)
-            ->where('zp_tickets.type', '<>', 'milestone');
-
-        // Exclude this ticket's own children (they can't also be its parent). Only meaningful for a
-        // saved ticket: for a new one the id is empty, and comparing against 0 dropped every
-        // top-level ticket (dependingTicketId = 0), so stories were missing from "Related to"
-        // until the ticket was saved once (#3147).
-        if (! empty($ticket->id)) {
-            $query->where(function ($q) use ($ticket): void {
-                $q->where('zp_tickets.dependingTicketId', '<>', $ticket->id)
-                    ->orWhereNull('zp_tickets.dependingTicketId');
             });
-        }
 
-        if ($projectId !== 0) {
-            $query->where('zp_tickets.projectId', $projectId);
-        }
+        $this->onlyPossibleParents($query, (int) ($ticket->id ?? 0), $projectId);
 
         $results = $query->orderByDesc('zp_tickets.date')->get();
 
