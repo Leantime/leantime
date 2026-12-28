@@ -1,0 +1,121 @@
+<?php
+
+namespace Unit\app\Views\Components;
+
+use Illuminate\Events\Dispatcher;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\View\Compilers\BladeCompiler;
+use Illuminate\View\Engines\CompilerEngine;
+use Illuminate\View\Engines\EngineResolver;
+use Illuminate\View\Factory;
+use Illuminate\View\FileViewFinder;
+use Unit\TestCase;
+
+/**
+ * layout.title-area, forms.title-field and actions.modal-header `band`: titles are user input, so they come out
+ * escaped, and nothing that doesn't ask for the new look changes.
+ */
+final class TitleAreaTest extends TestCase
+{
+    /** Isolated Blade stack (see ModalHeaderTest): the app's view factory needs a database. */
+    private function render(string $template, array $data = []): string
+    {
+        $files = new Filesystem;
+        $cache = sys_get_temp_dir().'/lt-title-area-blade-'.getmypid();
+        $files->ensureDirectoryExists($cache);
+
+        $compiler = new BladeCompiler($files, $cache);
+        $compiler->anonymousComponentNamespace('global::components', 'global');
+
+        $resolver = new EngineResolver;
+        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+
+        $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
+        $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');
+
+        $factory = new Factory($resolver, $finder, new Dispatcher);
+        app()->instance(\Illuminate\Contracts\View\Factory::class, $factory);
+        app()->instance('view', $factory);
+
+        $file = $cache.'/snippet-'.md5($template).'.blade.php';
+        $files->put($file, $template);
+
+        return (string) $factory->file($file, $data)->render();
+    }
+
+    public function test_a_title_field_escapes_the_title_and_passes_its_attributes_on(): void
+    {
+        $title = 'Plan "Q1" </textarea><script>alert(1)</script>';
+
+        foreach (['', ' multiline'] as $multiline) {
+            $html = $this->render(
+                '<x-global::forms.title-field :value="$title" name="headline" aria-label="Title" required'.$multiline.' />',
+                ['title' => $title]
+            );
+
+            $this->assertStringNotContainsString('<script>', $html);
+            $this->assertStringContainsString('Plan &quot;Q1&quot; &lt;/textarea&gt;', $html);
+            $this->assertStringContainsString('name="headline"', $html);
+            $this->assertStringContainsString('aria-label="Title"', $html);
+            $this->assertStringContainsString('main-title-input', $html);
+            $this->assertSame($multiline !== '', str_contains($html, '<textarea'));
+        }
+    }
+
+    public function test_a_title_area_has_two_looks_and_leaves_out_empty_rows(): void
+    {
+        $quiet = $this->render('<x-global::layout.title-area id="top">Title</x-global::layout.title-area>');
+        $this->assertStringContainsString('lt-title-area--quiet', $quiet);
+        $this->assertStringContainsString('id="top"', $quiet);
+        $this->assertStringNotContainsString('lt-title-area-eyebrow', $quiet);
+        $this->assertStringNotContainsString('lt-title-area-below', $quiet);
+
+        $gradient = $this->render(
+            '<x-global::layout.title-area tone="gradient"><x-slot:eyebrow>{{ $client }}</x-slot:eyebrow> Title '
+            .'<x-slot:below>Status</x-slot:below> </x-global::layout.title-area>',
+            ['client' => 'A & <b>B</b>']
+        );
+        $this->assertStringContainsString('lt-title-area--gradient', $gradient);
+        $this->assertStringContainsString('A &amp; &lt;b&gt;B&lt;/b&gt;', $gradient);
+        $this->assertStringContainsString('lt-title-area-below', $gradient);
+    }
+
+    public function test_a_dialog_header_only_gets_the_band_when_it_asks(): void
+    {
+        $slots = '<x-slot:title>To-do</x-slot:title> <x-slot:below>Status</x-slot:below> </x-global::actions.modal-header>';
+
+        $plain = $this->render('<x-global::actions.modal-header titleId="t">'.$slots);
+        $this->assertStringContainsString('<div class="lt-modal-header">', $plain);
+        $this->assertStringNotContainsString('lt-title-area', $plain);
+        $this->assertStringNotContainsString('lt-modal-below', $plain);
+
+        $band = $this->render('<x-global::actions.modal-header titleId="t" band>'.$slots);
+        $this->assertStringContainsString('lt-modal-header--band lt-title-area lt-title-area--gradient', $band);
+        $this->assertStringContainsString('<div class="lt-modal-below">Status</div>', $band);
+        $this->assertStringContainsString('lt-modal-close', $band);
+    }
+
+    public function test_every_rule_in_the_stylesheet_names_a_new_class(): void
+    {
+        $css = (string) file_get_contents(APP_ROOT.'/public/assets/css/components/detail-view.css');
+        $css = (string) preg_replace('#/\*.*?\*/#s', '', $css);
+        preg_match_all('/([^{};]+)\{/', $css, $matches);
+
+        $checked = 0;
+        foreach (array_map('trim', $matches[1]) as $selectorList) {
+            if ($selectorList === '' || str_starts_with($selectorList, '@')) {
+                continue;
+            }
+            // Top-level commas only, not the ones inside :is(…) or :not(…), however deep.
+            foreach (preg_split('/(\((?:[^()]|(?1))*\))(*SKIP)(*FAIL)|,/', $selectorList) as $selector) {
+                $this->assertMatchesRegularExpression(
+                    '/lt-title-area|lt-title-field|lt-editor-box|lt-detail-(body|side)|lt-modal-header--band|lt-modal-below/',
+                    $selector,
+                    'Selector "'.trim($selector).'" would change something that exists already.'
+                );
+                $checked++;
+            }
+        }
+        $this->assertGreaterThan(40, $checked);
+    }
+}
