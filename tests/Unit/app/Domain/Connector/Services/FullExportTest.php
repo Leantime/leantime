@@ -196,14 +196,17 @@ final class FullExportTest extends TestCase
             $image(10, '', 'old-shown'), $image(11, '', 'old-draft'), $image(12, '', 'old-nowhere'),
             $image(13, 'project', 'new-shown', 5), $image(14, 'project', 'new-draft', 5), $image(15, 'project', 'in-both', 5),
             $image(16, 'wiki', 'wiki-shown', 4), $image(17, 'wiki', 'wiki-draft', 3),
+            $image(18, 'project', 'draft-comment', 5), $image(19, 'project', 'goal-comment', 5),
         ]);
         $show = fn (string ...$names): string => implode('', array_map(fn (string $name): string => '<img src="/files/get?module=project&amp;encName='.$name.'&amp;ext=png">', $names));
         $this->db->table('zp_canvas_items')->insert(['id' => 4, 'canvasId' => 1, 'box' => 'article', 'title' => 'Doc', 'status' => 'published', 'description' => $show('old-shown', 'new-shown', 'in-both')]);
         $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => $show('old-draft', 'new-draft', 'in-both')]);
+        $this->db->table('zp_comment')->where('id', 3)->update(['text' => $show('draft-comment', 'goal-comment')]);
+        $this->db->table('zp_comment')->where('id', 2)->update(['text' => $show('goal-comment')]);
 
         [$data] = $this->export();
 
-        $this->assertSame([1, 2, 10, 13, 15, 16], array_column($data['data']['files'], 'id'));
+        $this->assertSame([1, 2, 10, 13, 15, 16, 19], array_column($data['data']['files'], 'id'));
     }
 
     public function test_many_old_images_dont_mean_many_queries(): void

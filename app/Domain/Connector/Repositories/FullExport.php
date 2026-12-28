@@ -156,7 +156,7 @@ class FullExport
      * The uploads that texts show, by whether the text is exported.
      *
      * An image in a doc is stored as a file of the project, and in older versions without saying what it
-     * belongs to. So only the texts tell which one comes along (shown) and which is only in a draft (hidden).
+     * belongs to. So only the texts tell which one comes along (shown) and which is only in a draft or a comment on one (hidden).
      *
      * @return array{shown: array<int, int>, hidden: array<int, int>} Ids of files.
      */
@@ -171,7 +171,11 @@ class FullExport
             + $this->uploadNames($this->connection->table('zp_tickets'), 'description')
             + $this->uploadNames($this->connection->table('zp_projects'), 'details')
             + $this->uploadNames($this->exportable('zp_comment'), 'text');
-        $hidden = array_diff_key($this->uploadNames($items()->whereNotIn('id', $this->boardItems($items())->select('id')), 'description'), $shown);
+        $hidden = array_diff_key(
+            $this->uploadNames($items()->whereNotIn('id', $this->boardItems($items())->select('id')), 'description')
+            + $this->uploadNames($this->connection->table('zp_comment')->whereNotIn('id', $this->exportable('zp_comment')->select('id')), 'text'),
+            $shown,
+        );
 
         $files = ['shown' => [], 'hidden' => []];
         $this->connection->table('zp_file')->select(['id', 'module', 'encName'])->orderBy('id')
