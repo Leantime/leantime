@@ -5772,7 +5772,7 @@ class Tickets extends BaseService
      * controller flow exactly (comment add + dedicated milestone comment
      * notification on top of the generic comment notification).
      *
-     * @param  array  $params  Request params containing 'id', 'text' and 'father'.
+     * @param  array  $params  Request params containing 'id', 'text' and 'father', and 'questionFor' for a question.
      * @param  mixed  $milestone  The milestone entity the comment belongs to (TicketModel or false when not found).
      * @return bool True if the comment was added, false otherwise.
      *
@@ -5789,6 +5789,7 @@ class Tickets extends BaseService
             'userId' => session('userdata.id'),
             'moduleId' => $milestoneId,
             'father' => $params['father'],
+            'questionFor' => $params['questionFor'] ?? null,
         ];
 
         $messageId = $this->commentService->addComment($values, 'ticket', $milestoneId, $milestone);

@@ -111,7 +111,9 @@ class ShowTicket extends Controller
         $this->tpl->assign('remainingHours', $this->timesheetService->getRemainingHours($ticket));
 
         $this->tpl->assign('userInfo', $this->userService->getUser(session('userdata.id')));
-        $this->tpl->assign('users', $this->projectService->getUsersWithAccessToProject($ticketProjectId));
+        $users = $this->projectService->getUsersWithAccessToProject($ticketProjectId);
+        $this->tpl->assign('users', $users);
+        $this->tpl->assign('questionPeople', $this->commentService->questionPeople($users));
 
         $projectData = $this->projectService->getProject($ticket->projectId);
         $this->tpl->assign('projectData', $projectData);

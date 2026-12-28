@@ -14,13 +14,14 @@ use Unit\TestCase;
 final class ItemSaveWithCommentTest extends TestCase
 {
     private const SHIM = <<<'JS'
-        const { text, original, stored } = JSON.parse(process.argv[2]);
+        const { text, original, stored, valid } = JSON.parse(process.argv[2]);
         const log = [];
         const listeners = {};
         global.window = global;
         global.HTMLFormElement = class {
             constructor(fields) { Object.assign(this, fields); }
             getAttribute(name) { return this[name] || ''; }
+            reportValidity() { return valid; }
         };
         const commentForm = new HTMLFormElement({
             id: 'commentForm-1', action: '/item', elements: [{ name: 'text', value: text, defaultValue: original }],
@@ -87,14 +88,14 @@ final class ItemSaveWithCommentTest extends TestCase
         process.stdout.write(JSON.stringify(log));
         JS;
 
-    private function saveItem(string $text, string $original = '', bool $stored = true): array
+    private function saveItem(string $text, string $original = '', bool $stored = true, bool $valid = true): array
     {
         if (trim((string) shell_exec('command -v node')) === '') {
             $this->markTestSkipped('Node is not installed.');
         }
 
         $controller = APP_ROOT.'/app/Domain/Comments/Js/commentsController.js';
-        $scenario = json_encode(['text' => $text, 'original' => $original, 'stored' => $stored]);
+        $scenario = json_encode(['text' => $text, 'original' => $original, 'stored' => $stored, 'valid' => $valid]);
         $output = (string) shell_exec('node -e '.escapeshellarg(self::SHIM).' '.escapeshellarg($controller).' '.escapeshellarg($scenario).' 2>&1');
         $log = json_decode($output, true);
         $this->assertIsArray($log, $output);
@@ -113,6 +114,11 @@ final class ItemSaveWithCommentTest extends TestCase
             ['comment posted', 'reset saveAndClose 0', 'growl error'],
             $this->saveItem('<p>Hello</p>', stored: false)
         );
+    }
+
+    public function test_an_unfinished_question_keeps_the_window_open(): void
+    {
+        $this->assertSame(['reset saveAndClose 0'], $this->saveItem('<p>Hello?</p>', valid: false), 'nothing posted, nothing saved');
     }
 
     public function test_an_empty_box_or_an_untouched_edit_only_saves_the_item(): void

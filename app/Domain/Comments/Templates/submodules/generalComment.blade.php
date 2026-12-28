@@ -26,6 +26,9 @@
     $insideItemForm = ! empty($insideItemForm);
     $commentFormId = 'commentForm-'.$formHash;
     $fieldForm = $insideItemForm ? $commentFormId : null;
+
+    // Hosts whose comments can be a question for someone pass 'questionPeople' (Comments::questionPeople()).
+    $questionPeople = $questionPeople ?? [];
 @endphp
 
 {{-- Posting a comment replaces only this section (commentsController.js), so unsaved edits to the item stay. --}}
@@ -52,6 +55,20 @@
             </div>
             <div class="commentReply">
                 <textarea rows="5" cols="50" class="tiptapSimple" name="text" @if ($fieldForm) form="{{ $fieldForm }}" @endif></textarea>
+                @if ($questionPeople !== [])
+                    <div class="lt-field-row tw-mt-[10px]">
+                        <x-global::forms.checkbox variant="toggle" data-question-toggle :form="$fieldForm">{{ __('label.this_is_a_question') }}</x-global::forms.checkbox>
+                        <span data-question-person hidden>
+                            <label for="questionFor-{{ $formHash }}" class="tw-inline tw-font-normal tw-mr-[5px]">{{ __('label.question_for_person') }}</label>
+                            <x-global::forms.select name="questionFor" id="questionFor-{{ $formHash }}" :form="$fieldForm">
+                                <option value="">{{ __('label.question_pick_person') }}</option>
+                                @foreach ($questionPeople as $person)
+                                    <option value="{{ $person['id'] }}">{{ trim($person['firstname'].' '.$person['lastname']) }}</option>
+                                @endforeach
+                            </x-global::forms.select>
+                        </span>
+                    </div>
+                @endif
                 <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="comment" class="tw-ml-0" :form="$fieldForm ?: null" />
             </div>
             <input type="hidden" name="comment" class="commenterField" value="1" @if ($fieldForm) form="{{ $fieldForm }}" @endif/>
@@ -99,14 +116,16 @@
                                         </x-global::actions.dropdown>
                                     @endif
                             </div>
-                            <span class="name">{!! sprintf(__('text.full_name'), $tpl->escape($row['firstname']), $tpl->escape($row['lastname'])) !!}</span>
                             @php
-                                // Decision and summary comments carry a pill; project update colours don't match a kind.
+                                // Decisions, summaries and questions carry a pill next to the name; project update colours don't match a kind.
                                 $commentKind = \Leantime\Domain\Comments\Enums\CommentKind::tryFrom((string) ($row['status'] ?? ''));
                             @endphp
-                            @if ($commentKind !== null)
-                                <x-global::elements.badge :tone="$commentKind->tone()" :icon="$commentKind->icon()">{{ __($commentKind->labelKey()) }}</x-global::elements.badge>
-                            @endif
+                            <span class="name">
+                                {!! sprintf(__('text.full_name'), $tpl->escape($row['firstname']), $tpl->escape($row['lastname'])) !!}
+                                @if ($commentKind !== null)
+                                    <x-global::elements.badge :tone="$commentKind->tone()" :icon="$commentKind->icon()" class="tw-ml-[5px]">{{ __($commentKind->labelKey()) }}</x-global::elements.badge>
+                                @endif
+                            </span>
                             <div class="text tiptap-content" id="commentText-{{ $formHash }}-{{ $row['id'] }}">
                                 <div id="comment-text-to-hide-{{ $formHash }}-{{ $row['id'] }}">{!! $tpl->escapeMinimal($row['text']) !!}</div>
                             </div>
@@ -217,6 +236,8 @@
                 cancel(this.id.split('-').pop(), formHash);
             });
             jQuery(`#edit-comment-helper-${formHash}`).val(editComment ? (commentId || id) : '');
+            // Only a new comment can be a question, so a reply or an edit doesn't post who was picked for one.
+            jQuery(`#comment-${formHash}-0 [data-question-toggle]:checked`).trigger('click');
 
             if (editComment) {
                 jQuery(`#comment-to-hide-on-edit-${formHash}-${id}`).hide();
