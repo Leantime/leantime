@@ -209,6 +209,19 @@ final class FullExportTest extends TestCase
         $this->assertSame([1, 2, 10, 13, 15, 16, 19], array_column($data['data']['files'], 'id'));
     }
 
+    public function test_uploads_are_told_apart_by_their_whole_name(): void
+    {
+        $file = fn (int $id, string $module, int $on, string $extension): array => ['id' => $id, 'module' => $module, 'moduleId' => $on, 'encName' => 'my report', 'realName' => 'report', 'extension' => $extension];
+        $this->db->table('zp_file')->insert([$file(10, 'project', 5, 'jpg'), $file(11, 'project', 5, 'png'), $file(12, 'ticket', 11, 'png')]);
+        $show = fn (string $name, string $extension): string => '<img src="/files/get?module=project&encName='.$name.'&ext='.$extension.'&realName=report">';
+        $this->db->table('zp_tickets')->where('id', 11)->update(['description' => $show('my report', 'jpg')]);
+        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => $show('my%20report', 'png')]);
+
+        [$data] = $this->export();
+
+        $this->assertSame([1, 2, 10, 12], array_column($data['data']['files'], 'id'));
+    }
+
     public function test_many_old_images_dont_mean_many_queries(): void
     {
         $queries = function (): int {

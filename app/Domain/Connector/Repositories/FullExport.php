@@ -178,12 +178,14 @@ class FullExport
         );
 
         $files = ['shown' => [], 'hidden' => []];
-        $this->connection->table('zp_file')->select(['id', 'module', 'encName'])->orderBy('id')
+        $this->connection->table('zp_file')->select(['id', 'module', 'encName', 'extension'])->orderBy('id')
             ->chunkById(self::BATCH, function (Collection $rows) use (&$files, $shown, $hidden): void {
                 foreach ($rows as $file) {
-                    if (isset($hidden[$file->encName])) {
+                    $name = $file->encName.'.'.$file->extension;
+                    // A file of a to-do or a client comes with it, also when a draft shows it too.
+                    if (isset($hidden[$name]) && $file->module === 'project') {
                         $files['hidden'][] = (int) $file->id;
-                    } elseif (isset($shown[$file->encName]) && (string) $file->module === '') {
+                    } elseif (isset($shown[$name]) && (string) $file->module === '') {
                         $files['shown'][] = (int) $file->id;
                     }
                 }
@@ -193,7 +195,7 @@ class FullExport
     }
 
     /**
-     * The stored names of the uploads that a text column links to.
+     * The stored names, with extension, of the uploads that a text column links to.
      *
      * @return array<string, true>
      */
@@ -203,8 +205,10 @@ class FullExport
         $texts->select(['id', $column])->where($column, 'like', '%encName=%')->orderBy('id')
             ->chunkById(self::BATCH, function (Collection $rows) use (&$names, $column): void {
                 foreach ($rows as $row) {
-                    preg_match_all('/encName=([^&"\'\s<>]+)/', (string) $row->{$column}, $links);
-                    $names += array_fill_keys(array_map(urldecode(...), $links[1]), true);
+                    preg_match_all('/encName=([^&"\'<>]+)&(?:amp;)?ext=(\w+)/', (string) $row->{$column}, $links, PREG_SET_ORDER);
+                    foreach ($links as [, $name, $extension]) {
+                        $names[rawurldecode($name).'.'.$extension] = true;
+                    }
                 }
             });
 
