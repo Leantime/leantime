@@ -69,7 +69,8 @@ leantime.pluginsController = (function () {
     // What "Install all" would install: with a bundle's key everything it may cover.
     var filledForms = function () {
         return installForms().filter(function (form) {
-            return cleanKey(keyBox(form).value) !== '' || (bundleKey !== '' && run.notIncluded.indexOf(form.elements.identifier.value) === -1);
+            return cleanKey(keyBox(form).value) !== ''
+                || (bundleKey !== '' && form.closest('[data-plugin-never-in-bundles]') === null && run.notIncluded.indexOf(form.elements.identifier.value) === -1);
         });
     };
 

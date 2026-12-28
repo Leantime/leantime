@@ -292,4 +292,22 @@
         flex: 1 1 0;
         width: 0;
     }
+
+    /* A bundle's key gets the whole width, with "Install all" under it. */
+    .plugin-bundle .plugin-key-form {
+        flex-wrap: wrap;
+    }
+
+    .plugin-bundle .plugin-key-form input[type="text"],
+    .maincontentinner .plugin-bundle .btn {
+        flex: 1 1 100%;
+    }
+
+    /* Big enough to tap. */
+    .plugin-key-form input[type="text"],
+    .maincontentinner .plugin-bundle .btn,
+    .maincontentinner .plugin-row .btn,
+    .maincontentinner .btn[data-plugin-turn-on-all] {
+        min-height: 44px;
+    }
 }
