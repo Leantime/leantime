@@ -534,6 +534,10 @@ leantime.ticketsController = (function () {
                     date.saved = date.input.value;
                     date.save(id, date.saved, function () {
                         jQuery.growl({message: leantime.i18n.__("short_notifications.date_updated"), style: "success"});
+                    }).then(function (saved) {
+                        if (!saved) {
+                            date.saved = null; // the next pick saves again, also of the same day
+                        }
                     });
                 });
             });

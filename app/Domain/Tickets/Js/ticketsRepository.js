@@ -72,19 +72,20 @@ leantime.ticketsRepository = (function () {
 
     };
 
+    // Both resolve to whether the date was saved.
     var updateEditFromDates = function (id, date, callbackSuccess) {
 
-        patchTicket(id, { editFrom: date })
-            .then(function () { callbackSuccess(); })
-            .catch(handlePatchError(id));
+        return patchTicket(id, { editFrom: date })
+            .then(function () { callbackSuccess(); return true; })
+            .catch(function (error) { handlePatchError(id)(error); return false; });
 
     };
 
     var updateEditToDates = function (id, date, callbackSuccess) {
 
-        patchTicket(id, { editTo: date })
-            .then(function () { callbackSuccess(); })
-            .catch(handlePatchError(id));
+        return patchTicket(id, { editTo: date })
+            .then(function () { callbackSuccess(); return true; })
+            .catch(function (error) { handlePatchError(id)(error); return false; });
 
     };
 
