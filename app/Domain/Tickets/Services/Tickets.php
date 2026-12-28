@@ -8127,8 +8127,9 @@ class Tickets extends BaseService
 
         $order = [];
         foreach ($savedEntries as $entry) {
-            if (is_array($entry) && is_numeric($entry['id'] ?? null)) {
-                $order += [(int) $entry['id'] => $entry['order'] ?? null];
+            $id = is_array($entry) ? ($entry['id'] ?? null) : null;
+            if (is_numeric($id) && (int) $id == $id) {
+                $order += [(int) $id => $entry['order'] ?? null];
             }
         }
 

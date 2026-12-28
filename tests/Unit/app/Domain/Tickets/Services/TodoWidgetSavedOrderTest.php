@@ -35,7 +35,7 @@ final class TodoWidgetSavedOrderTest extends TestCase
         ];
         // Ids are saved as text or as numbers. An entry without a place counts as not placed,
         // also when a later one has a place. An entry without a usable id is left out.
-        $saved = [['id' => '04', 'order' => 40], ['id' => 3, 'order' => 20], ['order' => 1], null, ['id' => [2], 'order' => 1], ['id' => 5], ['id' => 5, 'order' => 1]];
+        $saved = [['id' => '4.9', 'order' => 1], ['id' => '04', 'order' => 40], ['id' => 3, 'order' => 20], ['order' => 1], null, ['id' => [2], 'order' => 1], ['id' => 5], ['id' => 5, 'order' => 1]];
 
         $sorted = $this->sorted($tickets, $saved);
 
