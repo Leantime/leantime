@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Leantime\Domain\Connector\Services;
+
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Filesystem\FilesystemManager;
+use Illuminate\Support\Facades\Log;
+use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Domain\Connector\Support\FullExportFile;
+
+/**
+ * Puts the uploaded files of a full export where this Leantime keeps its own: on the server or in S3.
+ *
+ * Nothing that is there already is changed. The files can't be part of the database transaction, so
+ * takeBack() removes them when the import fails after this.
+ *
+ * Carries no @api tags on purpose: it is only for setting up a Leantime.
+ */
+class FullImportUploads
+{
+    /** Files a web server might run. Leantime doesn't accept them as uploads either. */
+    private const RUNNABLE = '/\.(php\d*|phtml|phar|htaccess|shtml)(\.|$)/i';
+
+    /** @var array<int, string> The files that this import wrote. */
+    private array $written = [];
+
+    public function __construct(private readonly FilesystemManager $storage) {}
+
+    /**
+     * Copies all uploaded files, or none when anything goes wrong.
+     *
+     * @return array<int, string> The stored names of files that were left out because a server might run them.
+     *
+     * @throws ValidationException When a file is damaged, or another one with its name is there already.
+     */
+    public function copy(FullExportFile $export): array
+    {
+        $this->written = [];
+        $leftOut = [];
+        $disk = $this->storage->disk();
+
+        try {
+            $export->eachUpload(function (string $name, $content) use ($disk, &$leftOut): void {
+                if (preg_match(self::RUNNABLE, $name) === 1) {
+                    $leftOut[] = $name;
+
+                    return;
+                }
+                $this->store($disk, $name, $content);
+            });
+        } catch (\Throwable $e) {
+            $this->takeBack();
+
+            throw $e;
+        }
+
+        return $leftOut;
+    }
+
+    /** Removes the files that copy() wrote, and only those. */
+    public function takeBack(): void
+    {
+        foreach ($this->written as $name) {
+            try {
+                $removed = $this->storage->disk()->delete($name);
+            } catch (\Throwable) {
+                $removed = false;
+            }
+            if (! $removed) {
+                Log::warning('A file of an import that failed could not be removed.', ['file' => $name]);
+            }
+        }
+        $this->written = [];
+    }
+
+    /** @param  resource  $content */
+    private function store(Filesystem $disk, string $name, $content): void
+    {
+        if ($disk->exists($name)) {
+            // The same file is fine: an import that was cut off may have left it.
+            if (! self::same($disk->readStream($name), $content)) {
+                throw new ValidationException(['file' => ['notification.full_import_file_exists']]);
+            }
+
+            return;
+        }
+
+        $size = fstat($content)['size'] ?? null;
+        // Before writing, because a full disk can leave a part of it.
+        $this->written[] = $name;
+        if (! $disk->writeStream($name, $content) || $disk->size($name) !== $size) {
+            throw new \RuntimeException('Could not store an uploaded file of the import.');
+        }
+    }
+
+    /**
+     * @param  resource|null  $stored
+     * @param  resource  $content
+     */
+    private static function same($stored, $content): bool
+    {
+        if (! is_resource($stored)) {
+            return false;
+        }
+        [$old, $new] = [hash_init('sha256'), hash_init('sha256')];
+        hash_update_stream($old, $stored);
+        hash_update_stream($new, $content);
+        fclose($stored);
+
+        return hash_final($old) === hash_final($new);
+    }
+}

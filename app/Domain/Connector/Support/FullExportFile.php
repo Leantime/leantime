@@ -137,6 +137,37 @@ final class FullExportFile
     }
 
     /**
+     * Unpacks the uploaded files one after the other, and checks that each is complete.
+     *
+     * @param  callable(string, resource): void  $store  Gets the stored name of a file and its content. Both are gone afterwards.
+     *
+     * @throws ValidationException When a file is damaged.
+     */
+    public function eachUpload(callable $store): void
+    {
+        foreach (array_keys($this->uploads()) as $name) {
+            $entry = $this->zip->statName($name) ?: throw self::refuse('damaged');
+            $packed = $this->zip->getStream($name) ?: throw self::refuse('damaged');
+            $file = tmpfile() ?: throw new \RuntimeException('Could not create a temporary file for the import.');
+
+            try {
+                // One byte more than it says: a file that goes on after that is as wrong as a short one.
+                // PHP warns about a damaged one, which would become an error page instead of our message.
+                $size = @stream_copy_to_stream($packed, $file, $entry['size'] + 1);
+                self::expect($size === $entry['size'] && hash_file('crc32b', stream_get_meta_data($file)['uri']) === sprintf('%08x', $entry['crc']));
+                rewind($file);
+                $store(substr($name, strlen('files/')), $file);
+            } finally {
+                fclose($packed);
+                // S3 closes what it has sent.
+                if (is_resource($file)) {
+                    fclose($file);
+                }
+            }
+        }
+    }
+
+    /**
      * The names of the uploaded files in the ZIP. Every file in it has to be one of them or leantime.json.
      *
      * @return array<string, true>
