@@ -43,6 +43,7 @@
     </x-global::layout.content-box>
 
     @include('connector::partials.fullExport')
+    @includeWhen($showFullImport, 'connector::partials.fullImport')
 
     {{-- Existing Integrations section placeholder --}}
 

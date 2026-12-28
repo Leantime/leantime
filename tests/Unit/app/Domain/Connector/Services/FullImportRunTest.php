@@ -1,0 +1,223 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\app\Domain\Connector\Services;
+
+use Illuminate\Database\Connection;
+use Illuminate\Database\Connectors\ConnectionFactory;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Filesystem\FilesystemManager;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
+use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
+use Leantime\Domain\Connector\Services\FullImport;
+use Leantime\Domain\Connector\Services\FullImportRun;
+use Leantime\Domain\Connector\Services\FullImportUploads;
+use Leantime\Domain\Install\Services\SchemaBuilder;
+use Leantime\Domain\Setting\Services\SettingCache;
+use Unit\TestCase;
+
+class FullImportRunTest extends TestCase
+{
+    private Connection $db;
+
+    private string $folder;
+
+    private bool $turnedOn = true;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.default' => 'import', 'database.connections.import' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''], 'cache.default' => 'array']);
+        $manager = new DatabaseManager(app(), new ConnectionFactory(app()));
+        $this->db = $manager->connection();
+        DB::swap($manager);
+        Schema::swap($this->db->getSchemaBuilder());
+        (new \ReflectionClass(SchemaBuilder::class))->newInstanceWithoutConstructor()->createAllTables();
+        $this->folder = sys_get_temp_dir().'/leantime-run-'.bin2hex(random_bytes(6));
+        mkdir($this->folder.'/stored', recursive: true);
+
+        // What a new Leantime has after its setup and the first steps.
+        $this->db->table('zp_clients')->insert(['id' => 1, 'name' => 'Home']);
+        $this->db->table('zp_user')->insert(['id' => 1, 'username' => 'Maya@example.org', 'password' => 'hash', 'firstname' => 'Maya', 'role' => '50', 'status' => 'A', 'clientId' => 0, 'twoFAEnabled' => 1, 'twoFASecret' => 'code']);
+        $this->db->table('zp_projects')->insert(['id' => 1, 'name' => 'First project']);
+        $this->db->table('zp_tickets')->insert(['id' => 1, 'headline' => 'First to-do', 'projectId' => 1]);
+        $this->db->table('zp_settings')->insert([
+            ['key' => 'db-version', 'value' => '3.5.44'], ['key' => 'companysettings.defaultClientId', 'value' => '1'],
+            ['key' => 'usersettings.1.theme', 'value' => 'minimal'], ['key' => 'projectsettings.1.ticketlabels', 'value' => 'old'],
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        array_map('unlink', array_merge(glob($this->folder.'/stored/*') ?: [], glob($this->folder.'/*.zip') ?: []));
+        rmdir($this->folder.'/stored');
+        rmdir($this->folder);
+        parent::tearDown();
+    }
+
+    public function test_the_file_replaces_what_the_setup_made(): void
+    {
+        $result = $this->service()->run($this->file());
+
+        $this->assertSame(['clients' => 1, 'people' => 3, 'projects' => 1, 'files' => 1], $result['imported']);
+        $this->assertSame([], $result['uploadsLeftOut']);
+        $this->assertSame([7 => 'Garden'], $this->db->table('zp_projects')->pluck('name', 'id')->all());
+        $this->assertSame(0, $this->db->table('zp_tickets')->count());
+        $this->assertSame('picture', file_get_contents($this->folder.'/stored/abc.png'));
+        $this->assertSame(['db-version', 'user.1.firstLoginCompleted', 'user.4.firstLoginCompleted'], $this->db->table('zp_settings')->orderBy('key')->pluck('key')->all(), 'settings of the old ids are gone');
+    }
+
+    public function test_the_owner_keeps_the_password_as_the_person_with_the_same_email(): void
+    {
+        $this->service()->run($this->file());
+
+        $people = $this->db->table('zp_user')->orderBy('id')->get()->keyBy('id');
+        $this->assertSame(['maya@example.org', 'Maya Old', 'hash', '50', 'code'], [$people[4]->username, $people[4]->firstname, $people[4]->password, $people[4]->role, $people[4]->twoFASecret]);
+        $this->assertSame(['ben@example.org', '', '20'], [$people[1]->username, $people[1]->password, $people[1]->role], 'id 1 is someone else now');
+        $this->assertCount(3, $people);
+    }
+
+    public function test_an_owner_who_is_not_in_the_file_is_added(): void
+    {
+        $this->db->table('zp_user')->update(['username' => 'new@example.org']);
+
+        $this->service()->run($this->file());
+
+        $owner = $this->db->table('zp_user')->where('username', 'new@example.org')->first();
+        $this->assertSame([10, 'hash', '50'], [(int) $owner->id, $owner->password, $owner->role]);
+        $this->assertSame(4, $this->db->table('zp_user')->count());
+    }
+
+    /** @dataProvider work */
+    public function test_nothing_is_replaced_once_there_is_work(string $table, array $rows, string $why = 'not_new'): void
+    {
+        $this->db->table($table)->insert($rows);
+        $before = $this->everything();
+
+        $this->assertRefused($why, $this->file());
+
+        $this->assertSame($before, $this->everything());
+        $this->assertSame([], glob($this->folder.'/stored/*'));
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    public static function work(): array
+    {
+        return [
+            'a second person' => ['zp_user', [['username' => 'x@example.org', 'role' => '20']]],
+            'a second project' => ['zp_projects', [['name' => 'Work']]],
+            'many to-dos' => ['zp_tickets', array_fill(0, 10, ['headline' => 'x', 'projectId' => 1])],
+            'a comment' => ['zp_comment', [['module' => 'ticket', 'moduleId' => 1, 'text' => 'x']]],
+            'a doc or goal' => ['zp_canvas_items', [['canvasId' => 1, 'box' => 'article']]],
+            'a calendar event' => ['zp_calendar', [['userId' => 1, 'description' => 'x']]],
+            'an access token' => ['zp_access_tokens', [['tokenable_type' => 'x', 'tokenable_id' => 1, 'name' => 'x', 'token' => 'x']]],
+        ];
+    }
+
+    public function test_an_owner_without_a_password_finishes_the_setup_first(): void
+    {
+        $this->db->table('zp_user')->update(['password' => '']);
+
+        $this->assertRefused('no_owner', $this->file());
+    }
+
+    public function test_it_can_be_turned_off(): void
+    {
+        $this->assertTrue((new Environment)->get('fullImport'));
+        $_ENV['LEAN_FULL_IMPORT'] = 'false';
+        try {
+            $this->assertFalse((new Environment)->get('fullImport'));
+        } finally {
+            unset($_ENV['LEAN_FULL_IMPORT']);
+        }
+
+        $this->turnedOn = false;
+        $this->assertRefused('off', $this->file());
+    }
+
+    public function test_when_a_row_is_wrong_everything_stays_as_it_was(): void
+    {
+        $before = $this->everything();
+
+        // The dates of a row are only looked at when it is written, after the files were copied.
+        $this->assertRefused('damaged', $this->file(created: 'yesterday'));
+
+        $this->assertSame($before, $this->everything());
+        $this->assertSame([], glob($this->folder.'/stored/*'));
+    }
+
+    public function test_two_imports_dont_run_at_once(): void
+    {
+        $lock = Cache::lock('full-import', 60);
+        $lock->get();
+
+        $this->assertRefused('running', $this->file());
+
+        $lock->release();
+        $this->service()->run($this->file());
+        $this->assertSame(1, $this->db->table('zp_projects')->count());
+    }
+
+    private function assertRefused(string $why, string $path): void
+    {
+        try {
+            $this->service()->run($path);
+            $this->fail('It was imported.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['file' => ['notification.full_import_'.$why]], $e->getErrorData());
+        }
+    }
+
+    private function service(): FullImportRun
+    {
+        config(['filesystems.default' => 'here', 'filesystems.disks.here' => ['driver' => 'local', 'root' => $this->folder.'/stored']]);
+        $repository = (new \ReflectionClass(FullImportRepository::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(FullImportRepository::class, 'connection'))->setValue($repository, $this->db);
+        $config = new Environment;
+        $config->set('fullImport', $this->turnedOn);
+
+        return new FullImportRun($repository, new FullImport($repository, new SettingCache), new FullImportUploads(new FilesystemManager(app())), new AppSettings, $config);
+    }
+
+    private function file(string $created = '2027-01-04T09:00:00Z'): string
+    {
+        $data = [
+            'clients' => [['id' => 3, 'name' => 'Riverside']],
+            'people' => [
+                ['id' => 1, 'email' => 'ben@example.org', 'firstName' => 'Ben', 'role' => '20', 'status' => 'a'],
+                ['id' => 4, 'email' => 'maya@example.org', 'firstName' => 'Maya Old', 'role' => '40', 'status' => 'a'],
+                ['id' => 9, 'email' => 'invited@example.org', 'firstName' => 'Ada', 'role' => '20', 'status' => 'i'],
+            ],
+            'projects' => [['id' => 7, 'name' => 'Garden', 'ownStatuses' => false, 'statuses' => []]],
+            'files' => [['id' => 2, 'name' => 'picture.png', 'storedName' => 'abc', 'extension' => 'png', 'date' => $created, 'file' => 'files/abc.png']],
+        ];
+        $json = '{"format":"leantime-export","formatVersion":1,"leantimeVersion":"3.19.0","databaseVersion":'.json_encode((new AppSettings)->dbVersion).',"source":"https://old.example.org","created":"2027-01-11T09:00:00Z",'."\n".'"data":{'."\n";
+        foreach ($data as $section => $rows) {
+            $json .= '"'.$section.'":['."\n".implode(",\n", array_map(json_encode(...), $rows)).']'.($section === 'files' ? '' : ',')."\n";
+        }
+        $json .= "},\n".'"counts":'.json_encode(array_map('count', $data)).',"notIncluded":{}}'."\n";
+
+        $path = $this->folder.'/export.zip';
+        $zip = new \ZipArchive;
+        $zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        $zip->addFromString('leantime.json', $json);
+        $zip->addFromString('files/abc.png', 'picture');
+        $zip->close();
+
+        return $path;
+    }
+
+    /** @return array<string, string> */
+    private function everything(): array
+    {
+        $tables = array_filter($this->db->getSchemaBuilder()->getTableListing(schemaQualified: false), fn (string $table): bool => str_starts_with($table, 'zp_'));
+
+        return array_combine($tables, array_map(fn (string $table): string => $this->db->table($table)->get()->toJson(), $tables));
+    }
+}

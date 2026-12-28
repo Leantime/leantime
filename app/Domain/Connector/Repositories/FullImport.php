@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Leantime\Domain\Connector\Repositories;
 
 use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
+use Leantime\Core\Auth\AccountStatus;
 use Leantime\Core\Db\Db;
 
 /**
@@ -51,6 +53,71 @@ class FullImport
     public function saveSetting(string $key, ?string $value): void
     {
         $this->connection->table('zp_settings')->updateOrInsert(['key' => $key], ['value' => $value]);
+    }
+
+    /**
+     * @param  array<int, string>  $tables
+     * @return array<string, int> Numbers of rows by table.
+     */
+    public function counts(array $tables): array
+    {
+        return array_combine($tables, array_map(fn (string $table): int => $this->connection->table($table)->count(), $tables));
+    }
+
+    /**
+     * Deletes all rows of the tables, and the settings of people and projects. Another person or project
+     * can get their ids afterwards.
+     *
+     * @param  array<int, string>  $tables
+     * @return array<int, string> The keys of the deleted settings.
+     */
+    public function clear(array $tables): array
+    {
+        foreach ($tables as $table) {
+            $this->connection->table($table)->delete();
+        }
+
+        $settings = $this->connection->table('zp_settings')->where(fn (Builder $of) => $of
+            ->where('key', 'like', 'user.%')->orWhere('key', 'like', 'usersettings.%')->orWhere('key', 'like', 'projectsettings.%')
+            ->orWhere('key', 'companysettings.defaultClientId'));
+        $keys = $settings->pluck('key')->all();
+        $settings->delete();
+
+        return $keys;
+    }
+
+    /** @return array<string, mixed>|null The only person there is; null when there are none or more. */
+    public function onlyPerson(): ?array
+    {
+        $people = $this->connection->table('zp_user')->limit(2)->get();
+
+        return $people->count() === 1 ? (array) $people->first() : null;
+    }
+
+    /** The id of the person who signs in with this email address. */
+    public function personByEmail(string $email): ?int
+    {
+        $id = $this->connection->table('zp_user')->whereRaw('LOWER(username) = ?', [mb_strtolower($email)])->value('id');
+
+        return $id === null ? null : (int) $id;
+    }
+
+    /** @param  array<string, mixed>  $values */
+    public function updatePerson(int $id, array $values): void
+    {
+        $this->connection->table('zp_user')->where('id', $id)->update($values);
+    }
+
+    /** @param  array<string, mixed>  $person */
+    public function addPerson(array $person): int
+    {
+        return (int) $this->connection->table('zp_user')->insertGetId($person);
+    }
+
+    /** @return array<int, int> The ids of everyone with an active account. */
+    public function activePeople(): array
+    {
+        return $this->connection->table('zp_user')->whereIn('status', AccountStatus::ACTIVE_VALUES)->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
     }
 
     /**

@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Leantime\Domain\Connector\Services;
+
+use Illuminate\Support\Facades\Cache;
+use Leantime\Core\Auth\AccountStatus;
+use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
+use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
+use Leantime\Domain\Connector\Support\FullExportFile;
+use Leantime\Domain\Connector\Support\FullExportTables;
+
+/**
+ * The import of a full export from start to end, for the Integrations page and the system:import command.
+ *
+ * Only for a Leantime that is still new. What its setup made is replaced; the owner stays, with the same
+ * password.
+ *
+ * Carries no @api tags on purpose: it replaces everything, so only the page and the command may start it.
+ */
+class FullImportRun
+{
+    /** How much a new Leantime has at most: what the setup made, and a few first to-dos. */
+    private const NEW_HAS_AT_MOST = [
+        'zp_user' => 1, 'zp_clients' => 1, 'zp_projects' => 1, 'zp_relationuserproject' => 1, 'zp_tickets' => 10, 'zp_canvas' => 10,
+        'zp_canvas_items' => 0, 'zp_sprints' => 0, 'zp_timesheets' => 0, 'zp_comment' => 0, 'zp_file' => 0, 'zp_note' => 0,
+        'zp_goal_history' => 0, 'zp_recurring_patterns' => 0, 'zp_entity_relationship' => 0, 'zp_reactions' => 0, 'zp_approvals' => 0,
+        'zp_calendar' => 0, 'zp_gcallinks' => 0, 'zp_punch_clock' => 0,
+        // Access that would belong to someone else afterwards.
+        'zp_access_tokens' => 0, 'zp_oauth_access_tokens' => 0, 'zp_oauth_auth_codes' => 0, 'zp_oauth_refresh_tokens' => 0,
+    ];
+
+    /** Traces of the first steps. They are deleted with the rest, however many there are. */
+    private const TRACES = ['zp_tickethistory', 'zp_notifications', 'zp_read', 'zp_stats'];
+
+    public function __construct(
+        private readonly FullImportRepository $repository,
+        private readonly FullImport $import,
+        private readonly FullImportUploads $uploads,
+        private readonly AppSettings $appSettings,
+        private readonly Environment $config,
+    ) {}
+
+    /** Why nothing can be imported here, as a language key; null when it can. */
+    public function whyNot(): ?string
+    {
+        if (! $this->config->get('fullImport', false)) {
+            return 'notification.full_import_off';
+        }
+
+        foreach ($this->repository->counts(array_keys(self::NEW_HAS_AT_MOST)) as $table => $count) {
+            if ($count > self::NEW_HAS_AT_MOST[$table]) {
+                return 'notification.full_import_not_new';
+            }
+        }
+
+        $owner = $this->repository->onlyPerson();
+
+        return $owner === null || ! AccountStatus::isActive($owner) || (string) ($owner['password'] ?? '') === '' ? 'notification.full_import_no_owner' : null;
+    }
+
+    /** @return array{projects: int, todos: int} What the setup made that is replaced. */
+    public function replaced(): array
+    {
+        ['zp_projects' => $projects, 'zp_tickets' => $todos] = $this->repository->counts(['zp_projects', 'zp_tickets']);
+
+        return ['projects' => $projects, 'todos' => $todos];
+    }
+
+    /**
+     * What is in the file. Nothing is changed.
+     *
+     * @return array{leantimeVersion: string, source: string, created: string, counts: array<string, int>, uploads: int, notIncluded: array<string, mixed>}
+     *
+     * @throws ValidationException When the file can't be used.
+     */
+    public function check(string $path): array
+    {
+        return $this->open($path)->check();
+    }
+
+    /**
+     * Replaces what the setup made with everything in the file. When anything goes wrong, all stays as it was.
+     *
+     * @return array{imported: array<string, int>, skipped: array<string, int>, uploadsLeftOut: array<int, string>}
+     *
+     * @throws ValidationException When this Leantime isn't new anymore, or the file can't be used.
+     */
+    public function run(string $path): array
+    {
+        $lock = Cache::lock('full-import', 6 * 3600);
+        if (! $lock->get()) {
+            throw new ValidationException(['file' => ['notification.full_import_running']]);
+        }
+
+        try {
+            $this->refuseUnlessNew();
+            $file = $this->open($path);
+            $about = $file->check();
+            $leftOut = $this->uploads->copy($file);
+
+            try {
+                $result = $this->repository->allOrNothing(fn (): array => $this->replace($file, $about['source']));
+            } catch (\Throwable $e) {
+                $this->uploads->takeBack();
+
+                throw $e;
+            }
+        } finally {
+            $lock->release();
+        }
+
+        // Lists of people and projects are kept there too.
+        Cache::flush();
+
+        return $result + ['uploadsLeftOut' => $leftOut];
+    }
+
+    /** @return array{imported: array<string, int>, skipped: array<string, int>} */
+    private function replace(FullExportFile $file, string $source): array
+    {
+        // Again, because copying the files can take a while.
+        $this->refuseUnlessNew();
+        $owner = $this->repository->onlyPerson();
+        assert($owner !== null);
+
+        $this->repository->clear([...array_keys(self::NEW_HAS_AT_MOST), ...self::TRACES]);
+        $result = $this->import->bringIn($file->rows(), FullExportTables::TABLES, FullExportTables::SETTINGS, $source, BASE_URL);
+        $this->keepOwner($owner);
+
+        // They know Leantime already, so nobody gets the first steps again.
+        foreach ($this->repository->activePeople() as $id) {
+            $this->repository->saveSetting('user.'.$id.'.firstLoginCompleted', '1');
+        }
+
+        return $result;
+    }
+
+    /**
+     * Whoever set up this Leantime stays its owner and signs in as before: as the person with the same
+     * email address in the file, or else as one more person.
+     *
+     * @param  array<string, mixed>  $owner
+     */
+    private function keepOwner(array $owner): void
+    {
+        $access = array_intersect_key($owner, array_flip(['password', 'role', 'status', 'twoFAEnabled', 'twoFASecret', 'lastpwd_change', 'source']));
+        $id = $this->repository->personByEmail((string) $owner['username']);
+
+        if ($id !== null) {
+            $this->repository->updatePerson($id, $access);
+
+            return;
+        }
+
+        $this->repository->addPerson(['clientId' => 0, 'profileId' => '', 'session' => ''] + array_diff_key($owner, ['id' => true]));
+    }
+
+    private function refuseUnlessNew(): void
+    {
+        $why = $this->whyNot();
+        if ($why !== null) {
+            throw new ValidationException(['file' => [$why]]);
+        }
+    }
+
+    private function open(string $path): FullExportFile
+    {
+        return new FullExportFile($path, $this->appSettings->dbVersion);
+    }
+}
