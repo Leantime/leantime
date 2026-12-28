@@ -8,6 +8,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Leantime\Core\Db\Db as DbCore;
+use Leantime\Domain\Connector\Support\FullExportTables;
 
 /**
  * Reads whole tables for the full export, one batch at a time. Callers must authorize first.
@@ -156,7 +157,8 @@ class FullExport
      * The uploads that texts show, by whether the text is exported.
      *
      * An image in a doc is stored as a file of the project, and in older versions without saying what it
-     * belongs to. So only the texts tell which one comes along (shown) and which is only in a draft or a comment on one (hidden).
+     * belongs to. So only the texts tell which one comes along (shown) and which is only in a draft or a
+     * comment on one (hidden).
      *
      * @return array{shown: array<int, int>, hidden: array<int, int>} Ids of files.
      */
@@ -166,16 +168,16 @@ class FullExport
             return $this->filesInText;
         }
 
-        $items = fn (): Builder => $this->connection->table('zp_canvas_items');
-        $shown = $this->uploadNames($this->boardItems($items()), 'description')
-            + $this->uploadNames($this->connection->table('zp_tickets'), 'description')
-            + $this->uploadNames($this->connection->table('zp_projects'), 'details')
-            + $this->uploadNames($this->exportable('zp_comment'), 'text');
-        $hidden = array_diff_key(
-            $this->uploadNames($items()->whereNotIn('id', $this->boardItems($items())->select('id')), 'description')
-            + $this->uploadNames($this->connection->table('zp_comment')->whereNotIn('id', $this->exportable('zp_comment')->select('id')), 'text'),
-            $shown,
-        );
+        $shown = [];
+        $hidden = [];
+        foreach (array_column(FullExportTables::TABLES, 'fields', 'table') as $table => $fields) {
+            $texts = $this->textColumns($table, $fields);
+            if ($texts !== []) {
+                $shown += $this->uploadNames($this->exportable($table), $texts);
+                $hidden += $this->uploadNames($this->connection->table($table)->whereNotIn('id', $this->exportable($table)->select('id')), $texts);
+            }
+        }
+        $hidden = array_diff_key($hidden, $shown);
 
         $files = ['shown' => [], 'hidden' => []];
         $this->connection->table('zp_file')->select(['id', 'module', 'encName', 'extension'])->orderBy('id')
@@ -195,17 +197,38 @@ class FullExport
     }
 
     /**
-     * The stored names, with extension, of the uploads that a text column links to.
+     * The exported columns of a table that hold long texts, such as descriptions and notes.
      *
+     * @param  array<string, string>  $fields  As in FullExportTables.
+     * @return array<int, string>
+     */
+    private function textColumns(string $table, array $fields): array
+    {
+        // Settings and files have no text that people write.
+        if (in_array($table, ['zp_settings', 'zp_file'], true)) {
+            return [];
+        }
+        $columns = array_filter($this->connection->getSchemaBuilder()->getColumns($table), fn (array $column): bool => str_contains(strtolower($column['type_name']), 'text'));
+
+        return array_values(array_intersect($fields, array_column($columns, 'name')));
+    }
+
+    /**
+     * The stored names, with extension, of the uploads that the texts link to.
+     *
+     * @param  array<int, string>  $columns
      * @return array<string, true>
      */
-    private function uploadNames(Builder $texts, string $column): array
+    private function uploadNames(Builder $rows, array $columns): array
     {
         $names = [];
-        $texts->select(['id', $column])->where($column, 'like', '%encName=%')->orderBy('id')
-            ->chunkById(self::BATCH, function (Collection $rows) use (&$names, $column): void {
+        $rows->select(['id', ...$columns])
+            ->where(fn (Builder $any) => array_map(fn (string $column) => $any->orWhere($column, 'like', '%encName=%'), $columns))
+            ->orderBy('id')
+            ->chunkById(self::BATCH, function (Collection $rows) use (&$names, $columns): void {
                 foreach ($rows as $row) {
-                    preg_match_all('/encName=([^&"\'<>]+)&(?:amp;)?ext=(\w+)/', (string) $row->{$column}, $links, PREG_SET_ORDER);
+                    $text = implode(' ', array_map(fn (string $column): string => (string) $row->{$column}, $columns));
+                    preg_match_all('/encName=([^&"\'<>]+)&(?:amp;)?ext=(\w+)/', $text, $links, PREG_SET_ORDER);
                     foreach ($links as [, $name, $extension]) {
                         $names[rawurldecode($name).'.'.$extension] = true;
                     }

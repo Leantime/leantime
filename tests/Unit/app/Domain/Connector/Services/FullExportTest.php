@@ -209,6 +209,33 @@ final class FullExportTest extends TestCase
         $this->assertSame([1, 2, 10, 13, 15, 16, 19], array_column($data['data']['files'], 'id'));
     }
 
+    public function test_images_are_found_in_every_long_text(): void
+    {
+        $places = ['zp_note' => 'description', 'zp_tickets' => 'acceptanceCriteria', 'zp_canvas_items' => 'conclusion', 'zp_projects' => 'details', 'zp_timesheets' => 'description', 'zp_comment' => 'text'];
+        $draft = '';
+        foreach (array_keys($places) as $index => $table) {
+            $link = '<img src="/files/get?module=project&encName=in-'.$table.'&ext=png">';
+            $draft .= $link;
+            $this->db->table('zp_file')->insert([
+                ['id' => 100 + $index, 'module' => 'project', 'moduleId' => 5, 'encName' => 'in-'.$table, 'realName' => 'new', 'extension' => 'png'],
+                ['id' => 200 + $index, 'module' => '', 'moduleId' => 0, 'encName' => 'in-'.$table, 'realName' => 'old', 'extension' => 'png'],
+            ]);
+            $this->db->table($table)->insert([
+                'zp_note' => ['userId' => 1, 'title' => 'Note'],
+                'zp_tickets' => ['headline' => 'To-do', 'projectId' => 5, 'type' => 'task'],
+                'zp_canvas_items' => ['canvasId' => 1, 'box' => 'goal', 'title' => 'Goal'],
+                'zp_projects' => ['name' => 'Project', 'clientId' => 1],
+                'zp_timesheets' => ['userId' => 1, 'ticketId' => 11, 'workDate' => '2027-01-04 09:00:00', 'hours' => 1, 'kind' => 'GENERAL_BILLABLE'],
+                'zp_comment' => ['module' => 'ticket', 'moduleId' => 11, 'userId' => 1],
+            ][$table] + [$places[$table] => $link]);
+        }
+        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => $draft]);
+
+        [$data] = $this->export();
+
+        $this->assertSame([1, 2, ...range(100, 105), ...range(200, 205)], array_column($data['data']['files'], 'id'));
+    }
+
     public function test_uploads_are_told_apart_by_their_whole_name(): void
     {
         $file = fn (int $id, string $module, int $on, string $extension): array => ['id' => $id, 'module' => $module, 'moduleId' => $on, 'encName' => 'my report', 'realName' => 'report', 'extension' => $extension];
