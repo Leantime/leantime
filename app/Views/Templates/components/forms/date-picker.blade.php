@@ -33,6 +33,12 @@
     $displayValue = $value instanceof \DateTimeInterface
         ? format(\Carbon\CarbonImmutable::instance($value))->date()
         : (string) $value;
+    // Which day the field shows, for the picker: jQuery UI can't read every month name pages print.
+    try {
+        $day = $displayValue === '' ? '' : dtHelper()->parseUserDateTime($displayValue)->format('Y-m-d');
+    } catch (\Exception) {
+        $day = '';
+    }
     $range = in_array($range, ['from', 'to'], true) ? $range : null;
     $width = in_array($width, ['sm', 'md', 'lg', 'full', 'auto'], true) ? $width : 'sm';
 @endphp
@@ -41,5 +47,6 @@
     @if ($name !== null) name="{{ $name }}" @endif
     placeholder="{{ __('language.dateformat') }}"
     data-lt-datepicker
+    @if ($day !== '') data-lt-date="{{ $day }}" @endif
     @if ($range) data-lt-date-range="{{ $rangeGroup }}" data-lt-date-role="{{ $range }}" @endif
     {{ $attributes->class(['lt-date-input', 'field-width-' . $width]) }} />
