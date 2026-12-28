@@ -32,13 +32,25 @@ final class NewProjectParentTest extends TestCase
      */
     public function test_the_choice_in_the_form_counts(array $sent, string $expected, array $offered = [3, 4]): void
     {
+        $this->assertSame($expected, $this->savedParent($sent, ['parent' => '3'], $offered, 'strategy'));
+    }
+
+    /**
+     * Sends the form and returns the program or strategy the project would be saved in.
+     *
+     * @param  array<string, string|null>  $sent
+     * @param  array<string, string>  $address
+     * @param  array<int, int>  $offered
+     */
+    private function savedParent(array $sent, array $address, array $offered, string $type): string
+    {
         session(['userdata.id' => 5, 'currentProject' => 8]);
-        $_GET = ['parent' => '3'];
+        $_GET = $address;
         // No name: the form comes back with the values it would have saved.
         $_POST = ['name' => '', 'clientId' => '1', 'projectState' => '', 'globalProjectUserAccess' => 'restricted'] + $sent;
 
         $projects = $this->createMock(Projects::class);
-        $projects->method('getProject')->willReturnCallback(fn (int $id): array => ['id' => $id, 'type' => 'strategy']);
+        $projects->method('getProject')->willReturnCallback(fn (int $id): array => ['id' => $id, 'type' => $type]);
         $projects->method('getProjectHierarchyAssignedToUser')->willReturn(['allAssignedProjects' => array_map(fn (int $id): array => ['id' => $id], $offered)]);
 
         $shown = [];
@@ -54,7 +66,29 @@ final class NewProjectParentTest extends TestCase
         $controller->init($this->createMock(Clients::class), $projects, $this->createMock(PermissionService::class));
         $controller->post([]);
 
-        $this->assertSame($expected, $shown['project']['parent']);
+        return $shown['project']['parent'];
+    }
+
+    /**
+     * @dataProvider choicesWithoutAnAddress
+     *
+     * @param  array<int, int>  $offered
+     */
+    public function test_a_form_opened_without_a_program_in_the_address_counts_the_current_one(string $type, string $expected, array $offered): void
+    {
+        $this->assertSame($expected, $this->savedParent(['parent' => ''], [], $offered, $type));
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string, 2: array<int, int>}>
+     */
+    public static function choicesWithoutAnAddress(): array
+    {
+        return [
+            'the current program was not in the list' => ['program', '8', [3, 4]],
+            'none, while the current program was in the list' => ['program', '', [3, 8]],
+            'the current project is not a program' => ['project', '', [3, 4]],
+        ];
     }
 
     /**

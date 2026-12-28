@@ -44,16 +44,7 @@ class NewProject extends Controller
             session(['lastPage' => BASE_URL.'/projects/showAll']);
         }
 
-        $defaultParent = $_GET['parent'] ?? '';
-        if ($defaultParent === '') {
-            // When creating a project from within a container project (e.g. a program or a
-            // strategy), nest the new project under it by default so it's immediately
-            // associated. The parent picker still lets the user change or clear it.
-            $contextProject = $this->projectService->getProject(session('currentProject'));
-            if (is_array($contextProject) && in_array($contextProject['type'] ?? '', ['program', 'strategy'], true)) {
-                $defaultParent = (string) session('currentProject');
-            }
-        }
+        $defaultParent = $this->containerTheyCameFrom();
 
         $values = $this->projectService->getNewProjectDefaults($defaultParent);
 
@@ -101,8 +92,8 @@ class NewProject extends Controller
 
             // The list has only the person's own programs and strategies. When the one they came
             // from wasn't in it, the empty choice isn't theirs: keep the project where they made it.
-            $cameFrom = (string) ($_GET['parent'] ?? '');
-            if ($parentCandidate === '' && $cameFrom !== '' && ! $this->isOfferedAsParent((int) $cameFrom)) {
+            $cameFrom = $parentCandidate === '' ? $this->containerTheyCameFrom() : '';
+            if ($cameFrom !== '' && ! $this->isOfferedAsParent((int) $cameFrom)) {
                 $parentCandidate = $cameFrom;
             }
         } else {
@@ -165,6 +156,24 @@ class NewProject extends Controller
         $this->tpl->assign('info', '');
 
         return $this->tpl->display('projects.newProject');
+    }
+
+    /**
+     * The program or strategy the form was opened from: the one in the address ("Add Project"), or the
+     * current project when that is one. The new project goes there unless the person picks another.
+     */
+    private function containerTheyCameFrom(): string
+    {
+        $fromAddress = (string) ($_GET['parent'] ?? '');
+        if ($fromAddress !== '') {
+            return $fromAddress;
+        }
+
+        $current = $this->projectService->getProject((int) session('currentProject'));
+
+        return is_array($current) && in_array($current['type'] ?? '', ['program', 'strategy'], true)
+            ? (string) session('currentProject')
+            : '';
     }
 
     /**
