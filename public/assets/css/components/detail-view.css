@@ -20,7 +20,8 @@
 
 .lt-title-area--gradient {
     background: var(--modal-band-background, var(--header-gradient));
-    color: var(--accent1-color);
+    /* Pale color schemes come with a dark label color, the same one their buttons use. */
+    color: var(--main-action-label-color, var(--accent1-color));
 }
 
 .lt-title-area-eyebrow {

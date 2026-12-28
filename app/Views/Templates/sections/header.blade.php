@@ -185,7 +185,8 @@
 <style id="colorSchemeSetter">
     :root { --nav-scrim: {{ $navNeedsScrim ? '0.22' : '0' }}; }
     @if($mainActionLabelColor)
-        :root { --main-action-label-color: {{ $mainActionLabelColor }}; }
+        {{-- The band on top of a window has the same label color, so it can't fade to the scheme's second color. --}}
+        :root { --main-action-label-color: {{ $mainActionLabelColor }}; --modal-band-background: var(--header-bg-color); }
     @endif
     @if($tourHeaderCanUseDarkLabel)
         :root { --tour-header-color: #1a1a1a; --accent-gradient-label-color: #1a1a1a; }
