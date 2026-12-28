@@ -8127,6 +8127,14 @@ class Tickets extends BaseService
         $ticketMap = [];
         $rootTickets = [];
 
+        // The saved entry of each to-do. An id that was saved twice keeps its first entry.
+        $savedEntries = [];
+        foreach ($sortingArray ?: [] as $entry) {
+            if (is_array($entry) && isset($entry['id'])) {
+                $savedEntries[(string) $entry['id']] ??= $entry;
+            }
+        }
+
         // First pass: create a map of all tickets by ID
         foreach ($tickets as $ticket) {
 
@@ -8137,8 +8145,7 @@ class Tickets extends BaseService
             $ticket['children'] = [];
 
             if ($sortingArray) {
-                $sortIndex = collect($sortingArray)->firstWhere('id', $ticket['id']);
-                $ticket['sortIndex'] = $sortIndex['order'] ?? $ticket['sortindex'] ?? 10;
+                $ticket['sortIndex'] = $savedEntries[$ticket['id']]['order'] ?? $ticket['sortindex'] ?? 10;
             }
 
             $ticketMap[$ticket['id']] = $ticket;
