@@ -17,9 +17,9 @@
             <input type="hidden" name="labelKeys[]" id="labelKey-{{ $key }}" class="labelKey" value="{{ $key }}" />
             <div class="lt-settings-status-order sortHandle">
                 <i class="fa fa-grip-vertical" aria-hidden="true"></i>
-                <input type="text" name="labelSort-{{ $key }}" class="sorter" id="labelSort-{{ $key }}" value="{{ $status['sortKey'] }}" aria-label="{{ __('label.sortindex') }}" />
+                <x-global::forms.text-input name="labelSort-{{ $key }}" class="sorter" id="labelSort-{{ $key }}" value="{{ $status['sortKey'] }}" aria-label="{{ __('label.sortindex') }}" />
             </div>
-            <input type="text" name="label-{{ $key }}" class="lt-settings-status-name" id="label-{{ $key }}" value="{{ $status['name'] }}" @readonly($isArchive) aria-label="{{ __('label.name') }}" />
+            <x-global::forms.text-input name="label-{{ $key }}" class="lt-settings-status-name" id="label-{{ $key }}" value="{{ $status['name'] }}" :readonly="$isArchive" aria-label="{{ __('label.name') }}" />
             <div class="lt-settings-status-color">
                 <span class="lt-settings-status-label" aria-hidden="true">{{ __('label.color') }}</span>
                 <x-global::forms.select name="labelClass-{{ $key }}" id="labelClass-{{ $key }}" class="colorChosen" enhanced :search="false" aria-label="{{ __('label.color') }}">

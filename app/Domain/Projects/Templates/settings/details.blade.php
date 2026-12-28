@@ -42,7 +42,7 @@
                         <span class="fileupload-exists">{!! __('buttons.change') !!}</span>
                         <input type="file" name="file" onchange="leantime.projectsController.readURL(this)" accept=".jpg,.png,.gif,.webp" aria-label="{{ __('label.project_picture') }}" />
                     </span>
-                    <a href="#" class="btn btn-default fileupload-exists" data-dismiss="fileupload" onclick="leantime.projectsController.clearCroppie()">{!! __('buttons.remove') !!}</a>
+                    <x-global::forms.button tag="a" link="#" contentRole="default" class="fileupload-exists" data-dismiss="fileupload" onclick="leantime.projectsController.clearCroppie()">{!! __('buttons.remove') !!}</x-global::forms.button>
                     <span id="save-picture" class="btn btn-primary fileupload-exists ld-ext-right">
                         <span onclick="leantime.projectsController.saveCroppie()">{!! __('buttons.save') !!}</span>
                         <span class="ld ld-ring ld-spin"></span>
@@ -56,10 +56,10 @@
             <x-global::elements.card :title="__('tabs.ticketDetails')">
                 <ul class="lt-list">
                     <x-global::settings.row icon="fa fa-calendar" :title="__('label.project_start')" for="projectStart">
-                        <input type="text" class="dates" name="start" id="projectStart" autocomplete="off" value="{{ format($project['start'])->date() }}" placeholder="{{ __('language.dateformat') }}" />
+                        <x-global::forms.date-picker name="start" id="projectStart" :value="format($project['start'])->date()" />
                     </x-global::settings.row>
                     <x-global::settings.row icon="fa fa-calendar-check" :title="__('label.project_end')" for="projectEnd">
-                        <input type="text" class="dates" name="end" id="projectEnd" autocomplete="off" value="{{ format($project['end'])->date() }}" placeholder="{{ __('language.dateformat') }}" />
+                        <x-global::forms.date-picker name="end" id="projectEnd" :value="format($project['end'])->date()" />
                     </x-global::settings.row>
                     <x-global::settings.row icon="fa fa-clock" tone="accent" :title="__('label.hourly_budget')" for="hourBudget">
                         <x-global::forms.text-input name="hourBudget" id="hourBudget" value="{{ $project['hourBudget'] }}" />
