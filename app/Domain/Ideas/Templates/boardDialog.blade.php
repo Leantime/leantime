@@ -19,3 +19,16 @@
         <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__($boardId > 0 ? 'buttons.save_board' : 'buttons.create_board')" />
     </div>
 </form>
+
+@if (($justCreated ?? false) && $boardId > 0)
+    <script>
+        // The page behind this window may have another board in its address. Closing the window loads
+        // the page from its address again, so point it to the new board.
+        (function () {
+            var page = window.location.pathname.match(/^.*\/ideas\/(?:showBoards|advancedBoards)(?=\/|$)/);
+            if (page) {
+                window.history.replaceState(null, document.title, page[0] + '/{{ $boardId }}' + window.location.hash);
+            }
+        })();
+    </script>
+@endif

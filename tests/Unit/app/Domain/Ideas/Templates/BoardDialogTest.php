@@ -19,7 +19,7 @@ class BoardDialogTest extends TestCase
         }
     }
 
-    private function render(int|string $boardId, string $title): string
+    private function render(int|string $boardId, string $title, bool $justCreated = false): string
     {
         $tpl = new class
         {
@@ -29,7 +29,7 @@ class BoardDialogTest extends TestCase
             }
         };
 
-        return view('ideas::boardDialog', ['tpl' => $tpl, 'currentCanvas' => $boardId, 'canvasTitle' => $title])->render();
+        return view('ideas::boardDialog', ['tpl' => $tpl, 'currentCanvas' => $boardId, 'canvasTitle' => $title, 'justCreated' => $justCreated])->render();
     }
 
     public function test_a_new_board_is_created(): void
@@ -49,6 +49,16 @@ class BoardDialogTest extends TestCase
         $this->assertStringContainsString('name="editCanvas"', $html);
         $this->assertStringNotContainsString('name="newCanvas"', $html);
         $this->assertStringContainsString('value="Party &quot;ideas&quot;"', $html);
+    }
+
+    /**
+     * Closing the window loads the page from its address, which may hold the id of the old board.
+     */
+    public function test_the_page_behind_a_new_board_points_to_it(): void
+    {
+        $this->assertStringContainsString("page[0] + '/43'", $this->render(43, 'Spring', true));
+        $this->assertStringNotContainsString('<script', $this->render(43, 'Spring'));
+        $this->assertStringNotContainsString('<script', $this->render('', ''));
     }
 
     /**
