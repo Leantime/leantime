@@ -239,13 +239,30 @@ final class ManageRowsRenderTest extends TestCase
         $this->assertSame(0, $row->query('//form')->length);
     }
 
-    public function test_the_bundle_offer_shows_only_when_asked_for_and_not_with_a_problem(): void
+    public function test_the_bundles_box_never_sends_its_key_and_hides_without_a_use(): void
     {
-        $offers = fn (array $data) => $this->row('installedRow', $data + ['plugin' => $this->installed()])->query('//*[@data-plugin-use-key]')->length;
+        $box = $this->row('bundle', ['canUseBundleKey' => true]);
+        $this->assertSame('Bought a bundle?', $this->text($box, '//h2'));
+        // Without a name the browser never sends the bundle's key, with or without the script.
+        $this->assertSame(0, $box->query('//input[@name]')->length);
+        $this->assertSame('Install all', $this->text($box, '//*[@data-plugin-bundle-install]'));
+        $this->assertSame(0, $box->query('//*[@data-plugin-bundle][@hidden]')->length);
 
-        $this->assertSame(0, $offers([]));
-        $this->assertSame(1, $offers(['offerKey' => true]));
-        $this->assertSame(0, $offers(['offerKey' => true, 'problem' => $this->problem()]));
+        $this->assertSame(1, $this->row('bundle', ['canUseBundleKey' => false])->query('//*[@data-plugin-bundle][@hidden]')->length);
+    }
+
+    public function test_the_list_is_called_more_plugins_once_something_is_installed(): void
+    {
+        $listing = new MarketplacePlugin;
+        $listing->identifier = 'acme_notes';
+        $listing->name = 'Notes';
+
+        foreach (['Install plugins' => false, 'More plugins' => true] as $title => $hasInstalled) {
+            $this->assertSame($title, $this->text($this->row('available', [
+                'available' => ['byHand' => [], 'store' => [$listing], 'unreadable' => [], 'storeReachable' => true],
+                'hasInstalled' => $hasInstalled,
+            ]), '//h2'));
+        }
     }
 
     public function test_a_plugin_that_can_be_installed_has_a_key_box_and_shows_what_went_wrong(): void
@@ -261,6 +278,9 @@ final class ManageRowsRenderTest extends TestCase
         $form = $row->query('//form')->item(0);
         $this->assertSame(BASE_URL.'/hx/plugins/manage/install', $form->getAttribute('hx-post'));
         $this->assertSame('post', $form->getAttribute('method'), 'without htmx the key does not go in an address either');
+        // Where the page asks how an install without an answer ended: by name, without the key.
+        $this->assertSame(BASE_URL.'/hx/plugins/manage/installed?identifier=acme_week', $row->query('//li')->item(0)->getAttribute('data-plugin-ask'));
+        $this->assertStringNotContainsString('Reload', $form->getAttribute('data-failed'));
         $this->assertSame('License key for <i>Week</i>', $row->query('//input[@name="license"]')->item(0)->getAttribute('aria-label'));
         $this->assertStringContainsString('Free. Get your key in the store.', $this->text($row));
         $this->assertSame(0, $row->query('//script|//i[text()="Week"]')->length);
@@ -270,6 +290,19 @@ final class ManageRowsRenderTest extends TestCase
         $this->assertSame(0, $row->query('//img')->length);
         $this->assertStringContainsString(__('text.plugin_install_key_unknown'), $this->text($row, '//*[@role="alert"]'));
         $this->assertStringContainsString('Try again', $this->text($row, '//form'));
+    }
+
+    public function test_install_all_can_tell_which_plugin_no_bundle_includes(): void
+    {
+        $marked = function (string $identifier): int {
+            $listing = new MarketplacePlugin;
+            $listing->identifier = $identifier;
+            $listing->name = 'Week';
+
+            return $this->row('availableRow', ['plugin' => $listing, 'showPictures' => false])->query('//*[@data-plugin-never-in-bundles]')->length;
+        };
+
+        $this->assertSame([1, 0], [$marked('leantime_sponsorLeantime'), $marked('acme_week')]);
     }
 
     public function test_the_words_about_the_key_open_the_same_tip_as_the_question_mark(): void
@@ -301,7 +334,7 @@ final class ManageRowsRenderTest extends TestCase
             (new \ReflectionClass(Manage::class))->getMethods(\ReflectionMethod::IS_PUBLIC),
             fn (\ReflectionMethod $method) => $method->getDeclaringClass()->getName() === Manage::class && ! in_array($method->getName(), ['init', '__construct'], true)
         );
-        $this->assertCount(6, $actions);
+        $this->assertCount(7, $actions);
 
         foreach ($actions as $action) {
             $permission = ($action->getAttributes(RequiresPermission::class)[0] ?? null)?->newInstance();
