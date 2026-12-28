@@ -152,6 +152,9 @@ final class FullImportTest extends TestCase
             'an assignment in the history' => ['todoHistory', ['id' => 1, 'todoId' => 1, 'field' => 'editors', 'value' => '9']],
             'a move to a project in the history' => ['todoHistory', ['id' => 1, 'todoId' => 1, 'field' => 'project', 'value' => '9']],
             'the history of a to-do' => ['todoHistory', ['id' => 1, 'todoId' => 9, 'field' => 'status', 'value' => '3000']],
+            'a muted project' => ['settings', ['key' => 'usersettings.3.projectNotificationLevels', 'value' => ['2' => 'all', '9' => 'muted']]],
+            'a muted project, as older versions stored it' => ['settings', ['key' => 'usersettings.3.projectMutedNotifications', 'value' => [9, 2]]],
+            'the default client' => ['settings', ['key' => 'companysettings.defaultClientId', 'value' => '9']],
             'their settings' => ['settings', ['key' => 'usersettings.9.theme', 'value' => 'default']],
         ];
     }

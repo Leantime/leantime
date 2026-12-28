@@ -122,6 +122,16 @@ class FullImport
         if ($section === 'settings' && preg_match('/^(?:user|project)settings\.(\d+)\./', (string) $row['key'], $found) === 1) {
             $ids[] = $found[1];
         }
+        if ($section === 'settings') {
+            $value = $row['value'] ?? null;
+            array_push($ids, ...match (true) {
+                $row['key'] === 'companysettings.defaultClientId' => [$value],
+                // A list of projects, and a level for each project.
+                is_array($value) && str_ends_with($row['key'], '.projectMutedNotifications') => array_values($value),
+                is_array($value) && str_ends_with($row['key'], '.projectNotificationLevels') => array_keys($value),
+                default => [],
+            });
+        }
         // Higher numbers don't fit in an id column, so they can't be one.
         $ids = array_filter($ids, fn (mixed $id): bool => is_numeric($id) && $id > 0 && $id < 2 ** 31 - 1);
 
