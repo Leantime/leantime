@@ -667,16 +667,17 @@ writing code in an area, not only before review.
 **Review**
 - **Self-review before opening.** Run the `pr-self-review` agent with the branch, base and intent;
   fix what it finds, and write the one-line reason for anything you leave.
-- **Three Copilot rounds, no more.** Copilot reviews a PR when it opens or leaves draft; it does
-  not re-review on push. Round 1 is that review. Fix all of its threads in one batch, push, then
-  request round 2 (GraphQL `requestReviewsByLogin` with
+- **Copilot reviews until the PR is clean.** Copilot reviews a PR when it opens or leaves draft; it
+  does not re-review on push. Fix all threads of a review in one batch, with their tests, push once,
+  then request the next review (GraphQL `requestReviewsByLogin` with
   `botLogins: ["copilot-pull-request-reviewer"]`; `gh pr edit --add-reviewer` does not work for
-  Copilot). If round 2 is not clean, fix and request round 3. After round 3, fix only real defects
-  this PR introduced, answer every thread, and hand the PR to Marcel; never request a fourth.
-  Replying to threads needs no review, but every push does: the gate needs Copilot's latest review
-  on the head commit. So push fixes and their tests together in one batch. A review that says
-  Copilot could not complete it (billing) or couldn't run its full review (timeout banner) is not
-  a round: request it again.
+  Copilot). There is no fixed number of rounds: every push needs a new review, because the gate
+  needs Copilot's latest review on the head commit. Replying to threads needs no review.
+  - Fix what a real person could run into. Decline the rest as described under "Review threads".
+  - When rounds keep finding new problems in the same place, stop patching and look at the approach
+    again, or split the PR.
+  - A review that says Copilot could not complete it (billing) or couldn't run its full review
+    (timeout banner) doesn't count: request it again.
 - **Review threads.** Fix, reply on the thread, resolve it (GraphQL `resolveReviewThread`).
   - A finding the code or a passing test contradicts: reply with the evidence and resolve it.
   - A judgment call you decline: reply with the reason, leave it open, and list it under
