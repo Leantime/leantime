@@ -94,11 +94,11 @@ class FullImportUploadsTest extends TestCase
         $this->assertSame([], $this->stored());
     }
 
-    public function test_a_file_a_server_might_run_is_left_out_and_named(): void
+    public function test_a_type_leantime_refuses_is_left_out_and_named(): void
     {
-        $leftOut = $this->copy(['a.php' => '<?php', 'b.PHTML' => 'x', 'c.php.png' => 'x', 'd.php8' => 'x', 'graph.png' => 'ok', 'php.txt' => 'ok']);
+        $leftOut = $this->copy(['a.php' => '<?php', 'b.PHTML' => 'x', 'c.php.png' => 'x', 'd.php8' => 'x', 'e.SVG' => '<svg/>', 'graph.png' => 'ok', 'php.txt' => 'ok']);
 
-        $this->assertSame(['a.php', 'b.PHTML', 'c.php.png', 'd.php8'], $leftOut);
+        $this->assertSame(['a.php', 'b.PHTML', 'c.php.png', 'd.php8', 'e.SVG'], $leftOut);
         $this->assertSame(['graph.png' => 'ok', 'php.txt' => 'ok'], $this->stored());
     }
 

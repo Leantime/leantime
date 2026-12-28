@@ -81,6 +81,21 @@ final class FullImportTest extends TestCase
         $this->assertSame([__('notification.full_import_done')], $this->told);
     }
 
+    public function test_a_storage_problem_after_the_import_still_signs_out(): void
+    {
+        $this->upload();
+        $this->import->method('run')->willReturnCallback(function (): array {
+            // Every use of the storage fails from now on.
+            config(['filesystems.default' => 'gone']);
+
+            return ['imported' => [], 'skipped' => [], 'uploadsLeftOut' => []];
+        });
+        $this->auth->expects($this->once())->method('logout');
+
+        $response = $this->controller()->post(['step' => 'import', 'replace' => '1']);
+        $this->assertStringEndsWith('/auth/login', (string) $response->headers->get('Location'));
+    }
+
     public function test_names_from_the_file_are_no_html(): void
     {
         $this->upload();

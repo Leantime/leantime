@@ -173,9 +173,14 @@ class FullImport extends Controller
 
     private function forgetUpload(): void
     {
-        $key = $this->uploaded();
-        if ($key !== null) {
-            $this->storage->disk()->delete($key);
+        try {
+            $key = $this->uploaded();
+            if ($key !== null) {
+                $this->storage->disk()->delete($key);
+            }
+        } catch (\Throwable $e) {
+            // The daily clean-up gets it. After an import the person still has to be signed out.
+            Log::error('The file of the full import could not be removed.', ['type' => $e::class]);
         }
         session()->forget(self::SESSION_FILE);
     }

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Core\Files\FileManager;
 use Leantime\Domain\Connector\Support\FullExportFile;
 
 /**
@@ -23,9 +24,6 @@ use Leantime\Domain\Connector\Support\FullExportFile;
  */
 class FullImportUploads
 {
-    /** Files a web server might run. Leantime doesn't accept them as uploads either. */
-    private const RUNNABLE = '/\.(php\d*|phtml|phar|htaccess|shtml)(\.|$)/i';
-
     /** @var array<int, string> The files that this import wrote. */
     private array $written = [];
 
@@ -34,7 +32,7 @@ class FullImportUploads
     /**
      * Copies all uploaded files, or none when anything goes wrong.
      *
-     * @return array<int, string> The stored names of files that were left out because a server might run them.
+     * @return array<int, string> The stored names of files that were left out because Leantime refuses their type.
      *
      * @throws ValidationException When a file is damaged, or another one with its name is there already.
      */
@@ -46,7 +44,7 @@ class FullImportUploads
 
         try {
             $export->eachUpload(function (string $name, $content) use ($disk, &$leftOut): void {
-                if (preg_match(self::RUNNABLE, $name) === 1) {
+                if (self::isRefused($name)) {
                     $leftOut[] = $name;
 
                     return;
@@ -60,6 +58,14 @@ class FullImportUploads
         }
 
         return $leftOut;
+    }
+
+    /** Whether Leantime refuses this type as an upload: a server might run it, or it can hold scripts. */
+    private static function isRefused(string $name): bool
+    {
+        $extensions = array_slice(explode('.', strtolower($name)), 1);
+
+        return array_intersect($extensions, [...FileManager::DENIED_EXTENSIONS, 'svg', 'svgz']) !== [] || preg_grep('/^php\d+$/', $extensions) !== [];
     }
 
     /** Removes the files that copy() wrote, and only those. */
