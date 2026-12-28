@@ -25,7 +25,7 @@ class FullImportRun
 {
     /** How much a new Leantime has at most: what the setup made, and a few first to-dos. */
     private const NEW_HAS_AT_MOST = [
-        'zp_user' => 1, 'zp_clients' => 1, 'zp_projects' => 1, 'zp_relationuserproject' => 1, 'zp_tickets' => 10, 'zp_canvas' => 10,
+        'zp_user' => 1, 'zp_clients' => 1, 'zp_projects' => 1, 'zp_tickets' => 10, 'zp_canvas' => 10,
         'zp_canvas_items' => 0, 'zp_sprints' => 0, 'zp_timesheets' => 0, 'zp_comment' => 0, 'zp_file' => 0, 'zp_note' => 0,
         'zp_goal_history' => 0, 'zp_recurring_patterns' => 0, 'zp_entity_relationship' => 0, 'zp_reactions' => 0, 'zp_approvals' => 0,
         'zp_calendar' => 0, 'zp_gcallinks' => 0, 'zp_punch_clock' => 0,
@@ -33,8 +33,8 @@ class FullImportRun
         'zp_access_tokens' => 0, 'zp_oauth_access_tokens' => 0, 'zp_oauth_auth_codes' => 0, 'zp_oauth_refresh_tokens' => 0,
     ];
 
-    /** Traces of the first steps. They are deleted with the rest, however many there are. */
-    private const TRACES = ['zp_tickethistory', 'zp_notifications', 'zp_read', 'zp_stats'];
+    /** What the setup and the first steps leave besides. It is deleted with the rest, however much there is. */
+    private const TRACES = ['zp_relationuserproject', 'zp_tickethistory', 'zp_notifications', 'zp_read', 'zp_stats'];
 
     public function __construct(
         private readonly FullImportRepository $repository,

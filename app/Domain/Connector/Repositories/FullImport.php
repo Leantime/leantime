@@ -78,7 +78,7 @@ class FullImport
         }
 
         $settings = $this->connection->table('zp_settings')->where(fn (Builder $of) => $of
-            ->where('key', 'like', 'user.%')->orWhere('key', 'like', 'usersettings.%')->orWhere('key', 'like', 'projectsettings.%')
+            ->where('key', 'like', 'user.%')->orWhere('key', 'like', 'usersettings.%')->orWhere('key', 'like', 'usersetting.%')->orWhere('key', 'like', 'projectsettings.%')
             ->orWhere('key', 'companysettings.defaultClientId'));
         $keys = $settings->pluck('key')->all();
         $settings->delete();

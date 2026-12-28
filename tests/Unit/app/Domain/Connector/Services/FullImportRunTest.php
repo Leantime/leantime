@@ -47,9 +47,11 @@ class FullImportRunTest extends TestCase
         $this->db->table('zp_user')->insert(['id' => 1, 'username' => 'Maya@example.org', 'password' => 'hash', 'firstname' => 'Maya', 'role' => '50', 'status' => 'A', 'clientId' => 0, 'twoFAEnabled' => 1, 'twoFASecret' => 'code']);
         $this->db->table('zp_projects')->insert(['id' => 1, 'name' => 'First project']);
         $this->db->table('zp_tickets')->insert(['id' => 1, 'headline' => 'First to-do', 'projectId' => 1]);
+        // The setup makes its owner a member twice.
+        $this->db->table('zp_relationuserproject')->insert([['userId' => 1, 'projectId' => 1], ['userId' => 1, 'projectId' => 1]]);
         $this->db->table('zp_settings')->insert([
             ['key' => 'db-version', 'value' => '3.5.44'], ['key' => 'companysettings.defaultClientId', 'value' => '1'],
-            ['key' => 'usersettings.1.theme', 'value' => 'minimal'], ['key' => 'projectsettings.1.ticketlabels', 'value' => 'old'],
+            ['key' => 'usersettings.1.theme', 'value' => 'minimal'], ['key' => 'usersetting.1.ui.help', 'value' => '1'], ['key' => 'projectsettings.1.ticketlabels', 'value' => 'old'],
         ]);
     }
 
@@ -68,7 +70,7 @@ class FullImportRunTest extends TestCase
         $this->assertSame(['clients' => 1, 'people' => 3, 'projects' => 1, 'files' => 1], $result['imported']);
         $this->assertSame([], $result['uploadsLeftOut']);
         $this->assertSame([7 => 'Garden'], $this->db->table('zp_projects')->pluck('name', 'id')->all());
-        $this->assertSame(0, $this->db->table('zp_tickets')->count());
+        $this->assertSame(0, $this->db->table('zp_tickets')->count() + $this->db->table('zp_relationuserproject')->count());
         $this->assertSame('picture', file_get_contents($this->folder.'/stored/abc.png'));
         $this->assertSame(['db-version', 'user.1.firstLoginCompleted', 'user.4.firstLoginCompleted'], $this->db->table('zp_settings')->orderBy('key')->pluck('key')->all(), 'settings of the old ids are gone');
     }
