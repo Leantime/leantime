@@ -7,12 +7,14 @@ namespace Unit\app\Domain\Connector\Services;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Connectors\ConnectionFactory;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
 use Leantime\Domain\Connector\Services\FullImport;
 use Leantime\Domain\Install\Services\SchemaBuilder;
+use Leantime\Domain\Setting\Services\SettingCache;
 use Leantime\Domain\Tickets\Repositories\Tickets;
 use Unit\TestCase;
 
@@ -33,8 +35,7 @@ final class FullImportTest extends TestCase
 
     private Connection $db;
 
-    /** @var array<int, array<int, array<string, mixed>>> */
-    private array $statuses = [];
+    private SettingCache $settingCache;
 
     protected function setUp(): void
     {
@@ -43,6 +44,8 @@ final class FullImportTest extends TestCase
         config(['database.default' => 'import', 'database.connections.import' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
         $manager = new DatabaseManager(app(), new ConnectionFactory(app()));
         $this->db = $manager->connection();
+        config(['cache.default' => 'array']);
+        $this->settingCache = new SettingCache;
         DB::swap($manager);
         Schema::swap($this->db->getSchemaBuilder());
         (new \ReflectionClass(SchemaBuilder::class))->newInstanceWithoutConstructor()->createAllTables();
@@ -63,9 +66,11 @@ final class FullImportTest extends TestCase
 
     public function test_addresses_in_texts_lead_to_the_new_leantime(): void
     {
-        $this->import([['todos', ['id' => 1, 'description' => '<img src="https://old.test/files/get?a=1"> https://old.test.example/x https://other.test/']]]);
+        $text = fn (string $leantime): string => '<img src="'.$leantime.'/files/get?a=1"> <a href="'.$leantime.'">'.$leantime.'#top '.$leantime.'?x=1 See '.$leantime.'. ';
+        $others = 'https://old.test.example/x https://old.test:8080/x https://old.test-shop/ https://older.test/';
+        $this->import([['todos', ['id' => 1, 'description' => $text('https://old.test').$others]]]);
 
-        $this->assertSame('<img src="https://new.test/files/get?a=1"> https://old.test.example/x https://other.test/', $this->db->table('zp_tickets')->value('description'));
+        $this->assertSame($text('https://new.test').$others, $this->db->table('zp_tickets')->value('description'));
     }
 
     public function test_nobody_has_a_password_and_api_keys_are_inactive(): void
@@ -107,7 +112,29 @@ final class FullImportTest extends TestCase
             $project(2, [['id' => 3, 'name' => 'Ideas', 'sortKey' => 1]]),
         ]);
 
-        $this->assertSame([2 => [3 => ['name' => 'Ideas', 'sortKey' => 1]]], $this->statuses);
+        $stored = $this->db->table('zp_settings')->pluck('value', 'key')->all();
+        $this->assertSame(['projectsettings.2.ticketlabels'], array_keys($stored));
+        $this->assertSame([3 => ['name' => 'Ideas', 'sortKey' => 1]], safe_unserialize($stored['projectsettings.2.ticketlabels']));
+    }
+
+    public function test_no_old_value_stays_in_the_cache(): void
+    {
+        $rows = [
+            ['settings', ['key' => 'companysettings.sitename', 'value' => 'Pantry']],
+            ['projects', ['id' => 2, 'name' => 'P', 'statuses' => [['id' => 3, 'name' => 'Ideas', 'sortKey' => 1]]]],
+        ];
+        foreach ([[], [['todos', ['id' => 1, 'title' => ['broken']]]]] as $broken) {
+            $this->settingCache->set('companysettings.sitename', 'Old');
+            $this->settingCache->set('projectsettings.2.ticketlabels', 'Old');
+            Cache::put('projectsettings.2.ticketlabels', ['Old']);
+
+            $broken === [] ? $this->import($rows) : $this->assertRefused('damaged', [...$rows, ...$broken]);
+
+            $this->assertNull($this->settingCache->get('companysettings.sitename'));
+            $this->assertNull($this->settingCache->get('projectsettings.2.ticketlabels'));
+            $this->assertFalse(Cache::has('projectsettings.2.ticketlabels'));
+            $this->db->table('zp_projects')->delete();
+        }
     }
 
     public function test_many_rows_arrive_and_new_ones_continue_after_them(): void
@@ -145,6 +172,9 @@ final class FullImportTest extends TestCase
         return [
             'a list as a title' => ['todos', ['id' => 700, 'title' => ['x']]],
             'a date in words' => ['todos', ['id' => 700, 'dueDate' => 'tomorrow']],
+            'a day that does not exist' => ['todos', ['id' => 700, 'dueDate' => '2027-02-30T09:00:00Z']],
+            'a time that does not exist' => ['todos', ['id' => 700, 'dueDate' => '2027-02-20T25:00:00Z']],
+            'statuses that are no list' => ['projects', ['id' => 1, 'name' => 'P', 'statuses' => 'New']],
             'a stored name that leads elsewhere' => ['files', ['id' => 1, 'storedName' => '../../config/', 'extension' => 'env', 'file' => null]],
             'another file than the one in the ZIP' => ['files', ['id' => 1, 'storedName' => 'abc', 'extension' => 'png', 'file' => 'files/def.png']],
             'a status without an id' => ['projects', ['id' => 1, 'name' => 'P', 'statuses' => [['name' => 'New']]]],
@@ -159,11 +189,6 @@ final class FullImportTest extends TestCase
     {
         $tickets = $this->createMock(Tickets::class);
         $tickets->method('getDefaultStateLabels')->willReturn(self::DEFAULT_STATUSES);
-        $tickets->method('saveStateLabels')->willReturnCallback(function (int $projectId, array $labels): bool {
-            $this->statuses[$projectId] = $labels;
-
-            return true;
-        });
         $repository = (new \ReflectionClass(FullImportRepository::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(FullImportRepository::class, 'connection'))->setValue($repository, $this->db);
         $read = (function () use ($rows): \Generator {
@@ -172,7 +197,7 @@ final class FullImportTest extends TestCase
             }
         })();
 
-        return (new FullImport($repository, $tickets))->bringIn($read, self::SECTIONS, '/^companysettings\.\w+$/', 'https://old.test', 'https://new.test/');
+        return (new FullImport($repository, $tickets, $this->settingCache))->bringIn($read, self::SECTIONS, '/^companysettings\.\w+$/', 'https://old.test', 'https://new.test/');
     }
 
     /** @param  array<int, array{string, array<string, mixed>}>  $rows */

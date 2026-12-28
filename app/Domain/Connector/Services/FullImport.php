@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Leantime\Domain\Connector\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
+use Leantime\Domain\Setting\Services\SettingCache;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 
 /**
@@ -23,9 +25,13 @@ class FullImport
     /** @var array<string, array<int, array<string, mixed>>> Rows that wait to be written, by table. */
     private array $waiting = [];
 
+    /** @var array<int, string> The settings that were written. */
+    private array $settings = [];
+
     public function __construct(
         private readonly FullImportRepository $repository,
         private readonly TicketRepository $ticketRepository,
+        private readonly SettingCache $settingCache,
     ) {}
 
     /**
@@ -43,42 +49,55 @@ class FullImport
     public function bringIn(iterable $rows, array $sections, string $settings, string $from, string $to): array
     {
         $this->waiting = [];
+        $this->settings = [];
 
-        return $this->repository->allOrNothing(function () use ($rows, $sections, $settings, $from, $to): array {
-            $tables = array_diff(array_column($sections, 'table'), ['zp_settings']);
-            foreach ($tables as $table) {
-                if (! $this->repository->isEmpty($table)) {
-                    throw self::refuse('not_empty');
-                }
+        try {
+            return $this->repository->allOrNothing(fn (): array => $this->write($rows, $sections, $settings, rtrim($from, '/'), rtrim($to, '/')));
+        } finally {
+            $this->forgetOldSettings();
+        }
+    }
+
+    /**
+     * @param  iterable<string, array<string, mixed>>  $rows
+     * @param  array<string, array{table: string, fields: array<string, string>}>  $sections
+     * @return array{imported: array<string, int>, skipped: array<string, int>}
+     */
+    private function write(iterable $rows, array $sections, string $settings, string $from, string $to): array
+    {
+        $tables = array_diff(array_column($sections, 'table'), ['zp_settings']);
+        foreach ($tables as $table) {
+            if (! $this->repository->isEmpty($table)) {
+                throw self::refuse('not_empty');
+            }
+        }
+
+        $imported = [];
+        $skipped = [];
+        foreach ($rows as $section => $row) {
+            if (! isset($sections[$section]) || ($section === 'settings' && preg_match($settings, (string) ($row['key'] ?? '')) !== 1)) {
+                $skipped[$section] = ($skipped[$section] ?? 0) + 1;
+
+                continue;
             }
 
-            $imported = [];
-            $skipped = [];
-            foreach ($rows as $section => $row) {
-                if (! isset($sections[$section]) || ($section === 'settings' && preg_match($settings, (string) ($row['key'] ?? '')) !== 1)) {
-                    $skipped[$section] = ($skipped[$section] ?? 0) + 1;
-
-                    continue;
-                }
-
-                $record = self::record($sections[$section]['fields'], $row, rtrim($from, '/'), rtrim($to, '/'));
-                match ($section) {
-                    'settings' => $this->repository->saveSetting($record['key'], $record['value']),
-                    'people' => $this->add($sections[$section]['table'], self::person($record)),
-                    'files' => $this->add($sections[$section]['table'], self::file($record, $row)),
-                    default => $this->add($sections[$section]['table'], $record),
-                };
-                if ($section === 'projects') {
-                    $this->keepStatuses((int) $record['id'], $row['statuses'] ?? null);
-                }
-                $imported[$section] = ($imported[$section] ?? 0) + 1;
+            $record = self::record($sections[$section]['fields'], $row, $from, $to);
+            match ($section) {
+                'settings' => $this->saveSetting($record['key'], $record['value'] ?? null),
+                'people' => $this->add($sections[$section]['table'], self::person($record)),
+                'files' => $this->add($sections[$section]['table'], self::file($record, $row)),
+                default => $this->add($sections[$section]['table'], $record),
+            };
+            if ($section === 'projects') {
+                $this->keepStatuses((int) $record['id'], $row['statuses'] ?? null);
             }
+            $imported[$section] = ($imported[$section] ?? 0) + 1;
+        }
 
-            array_map($this->write(...), array_keys($this->waiting));
-            array_map($this->repository->continueIds(...), $tables);
+        array_map($this->writeWaiting(...), array_keys($this->waiting));
+        array_map($this->repository->continueIds(...), $tables);
 
-            return ['imported' => $imported, 'skipped' => $skipped];
-        });
+        return ['imported' => $imported, 'skipped' => $skipped];
     }
 
     /**
@@ -106,7 +125,7 @@ class FullImport
                 // A text was stored as it is. Everything else is read back from JSON.
                 $kind === 'data' => is_string($value) ? $value : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR),
                 ! is_scalar($value) => throw self::refuse('damaged'),
-                is_string($value) && $from !== '' => str_replace($from.'/', $to.'/', $value),
+                is_string($value) => self::moveAddresses($value, $from, $to),
                 default => $value,
             };
         }
@@ -152,8 +171,12 @@ class FullImport
     /** Stores the to-do statuses of a project, unless they are the ones every project starts with. */
     private function keepStatuses(int $projectId, mixed $statuses): void
     {
+        if ($statuses !== null && ! is_array($statuses)) {
+            throw self::refuse('damaged');
+        }
+
         $labels = [];
-        foreach (is_array($statuses) ? $statuses : [] as $status) {
+        foreach ($statuses ?? [] as $status) {
             if (! is_array($status) || ! is_int($status['id'] ?? null) || ! is_string($status['name'] ?? null)) {
                 throw self::refuse('damaged');
             }
@@ -162,8 +185,15 @@ class FullImport
 
         // != compares by status, whatever the order: sortKey has that.
         if ($labels !== [] && $labels != $this->ticketRepository->getDefaultStateLabels()) {
-            $this->ticketRepository->saveStateLabels($projectId, $labels);
+            // saveStateLabels() would put them in the cache before it is certain that they stay.
+            $this->saveSetting('projectsettings.'.$projectId.'.ticketlabels', serialize($labels));
         }
+    }
+
+    private function saveSetting(string $key, ?string $value): void
+    {
+        $this->repository->saveSetting($key, $value);
+        $this->settings[] = $key;
     }
 
     /** @param  array<string, mixed>  $record */
@@ -171,11 +201,11 @@ class FullImport
     {
         $this->waiting[$table][] = $record;
         if (count($this->waiting[$table]) === self::BATCH) {
-            $this->write($table);
+            $this->writeWaiting($table);
         }
     }
 
-    private function write(string $table): void
+    private function writeWaiting(string $table): void
     {
         if (($this->waiting[$table] ?? []) !== []) {
             $this->repository->insert($table, $this->waiting[$table]);
@@ -183,14 +213,33 @@ class FullImport
         }
     }
 
+    /** Called after the transaction, so nobody can put an old value back before the new ones are there. */
+    private function forgetOldSettings(): void
+    {
+        foreach ($this->settings as $key) {
+            $this->settingCache->forget($key);
+            Cache::forget($key);
+        }
+    }
+
+    /** Links to the old Leantime lead to this one, but not those to https://old.test.example or another port. */
+    private static function moveAddresses(string $text, string $from, string $to): string
+    {
+        if ($from === '' || ! str_contains($text, $from)) {
+            return $text;
+        }
+
+        return preg_replace_callback('/'.preg_quote($from, '/').'(?![\w@%-]|\.\w|:\d)/', fn (): string => $to, $text) ?? throw self::refuse('damaged');
+    }
+
     /** 2027-01-04T09:00:00Z as the database has it. */
     private static function date(mixed $value): string
     {
-        if (! is_string($value) || preg_match('/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)Z$/D', $value, $parts) !== 1) {
+        if (! is_string($value) || preg_match('/^((\d{4})-(\d\d)-(\d\d))T((?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)Z$/D', $value, $parts) !== 1 || ! checkdate((int) $parts[3], (int) $parts[4], (int) $parts[2])) {
             throw self::refuse('damaged');
         }
 
-        return $parts[1].' '.$parts[2];
+        return $parts[1].' '.$parts[5];
     }
 
     private static function refuse(string $why): ValidationException
