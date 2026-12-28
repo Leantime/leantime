@@ -1130,9 +1130,12 @@ class Tickets
      * @param  array<int, int>|null  $ticketIds  Only these tickets (instead of narrowing by person).
      * @param  array<int, array<int, int>>|null  $statusesByProject  Only these statuses, by project id.
      *                                                               Projects that aren't in it are left out.
+     *                                                               Key '' is for tickets without a project.
      */
     public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false, ?int $requestorId = null, ?array $ticketIds = null, ?array $statusesByProject = null): array|false
     {
+        // A project without statuses has nothing to find.
+        $statusesByProject = $statusesByProject === null ? null : array_filter($statusesByProject);
         if ($ticketIds === [] || $statusesByProject === []) {
             return [];
         }
@@ -1147,9 +1150,16 @@ class Tickets
                 }
 
                 foreach ($projectsByStatuses as $statuses => $projectIds) {
-                    $anyProject->orWhere(fn ($project) => $project
-                        ->whereIn('zp_tickets.projectId', $projectIds)
-                        ->whereIn('zp_tickets.status', array_map(intval(...), explode(',', (string) $statuses))));
+                    $anyProject->orWhere(function ($project) use ($statuses, $projectIds): void {
+                        $project->whereIn('zp_tickets.status', array_map(intval(...), explode(',', (string) $statuses)))
+                            ->where(function ($q) use ($projectIds): void {
+                                $q->whereIn('zp_tickets.projectId', array_filter($projectIds, is_int(...)));
+                                // To-dos without a project: PHP turns their null key into ''.
+                                if (in_array('', $projectIds, true)) {
+                                    $q->orWhereNull('zp_tickets.projectId');
+                                }
+                            });
+                    });
                 }
             }))
             ->orderByDesc('zp_tickets.dateToFinish')
@@ -1256,7 +1266,8 @@ class Tickets
             // collaborate on it" as one condition makes it read every to-do in the workspace.
             $assigned = $this->connection->table('zp_tickets')
                 ->select('id')
-                ->where('editorId', (string) $userId);
+                ->where('editorId', (string) $userId)
+                ->when($projectId > 0, fn ($query) => $query->where('projectId', $projectId));
             $collaborating = $this->connection->table('zp_entity_relationship')
                 ->select('entityA')
                 ->where('entityAType', 'Ticket')

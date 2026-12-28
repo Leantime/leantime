@@ -121,5 +121,21 @@ final class CountTicketGroupsTest extends TestCase
         ksort($narrowed);
         $this->assertSame(['4 0' => 2, '6 3' => 2], $narrowed);
         $this->assertSame([], $rows([]));
+        $this->assertSame([], $rows([4 => []]), 'a project without open statuses, not status 0');
+    }
+
+    /** Old to-dos can be without a project. People who see every project see those too. */
+    public function test_narrowing_by_status_keeps_todos_without_a_project(): void
+    {
+        $connection = (new \ReflectionProperty(Tickets::class, 'connection'))->getValue($this->repository);
+        $connection->table('zp_user')->insert(['id' => 1, 'role' => '50', 'clientId' => 0]);
+        $connection->table('zp_tickets')->insert([
+            ['id' => 90, 'projectId' => null, 'status' => 3, 'editorId' => '1'],
+            ['id' => 91, 'projectId' => null, 'status' => 0, 'editorId' => '1'],
+        ]);
+        session(['userdata' => ['id' => 1, 'role' => 'owner', 'clientId' => 0]]);
+
+        $this->assertSame([90], array_column($this->repository->simpleTicketQuery(1, null, statusesByProject: ['' => [3], 4 => [3]]), 'id'));
+        $this->assertEqualsCanonicalizing([90, 91], array_column($this->repository->simpleTicketQuery(1, null, statusesByProject: ['' => [3, 0]]), 'id'));
     }
 }

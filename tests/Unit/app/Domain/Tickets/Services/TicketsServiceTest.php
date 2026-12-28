@@ -472,7 +472,7 @@ final class TicketsServiceTest extends TestCase
             'countTicketGroups' => [
                 $group(4, 3), $group(4, 3, 'bug'), $group(4, 0),   // 0 is done in project 4
                 $group(5, 0), $group(5, -1), $group(5, 99),        // and new in 5; archived; a removed status
-                $group(6, 0),                                      // nothing open here
+                $group(6, 0),                                      // all done today, but one could be reopened meanwhile
             ],
             'getStateLabels' => fn ($projectId) => [
                 3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW'],
@@ -492,7 +492,7 @@ final class TicketsServiceTest extends TestCase
 
         $tickets = $this->buildServiceWithTicketRepository($ticketRepository)->getAllOpenUserTickets(1);
 
-        $this->assertSame([4 => [3], 5 => [0]], $asked);
+        $this->assertSame([4 => [3], 5 => [3, 0], 6 => [3]], $asked, 'every open status of each project, in use or not, and no done one');
         $this->assertSame([11 => 'New', 13 => 'Zero'], array_column($tickets, 'statusLabel', 'id'));
     }
 
