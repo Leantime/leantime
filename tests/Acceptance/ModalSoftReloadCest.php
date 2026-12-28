@@ -108,6 +108,7 @@ class ModalSoftReloadCest
         $I->executeJS('window.__softReloadMarker = "kept"; document.getElementById("row-'.$this->ticketId.'").click();');
         // The subtasks load on their own.
         $I->waitForElement('#ticketContent #ticketSubtasks form', 60);
+        $I->waitForElement('#ticketContent .uppy-Root', 60);
         $I->executeJS(<<<'JS'
             const form = document.querySelector('.ticketListSidebar form');
             form.querySelector('[name=headline]').value = 'Added beside an open one';
@@ -118,6 +119,8 @@ class ModalSoftReloadCest
         Assert::assertSame('kept', $I->executeJS('return window.__softReloadMarker || "reloaded";'));
         $I->seeElementInDOM('#ticketContent #ticketSubtasks form');
         $I->dontSeeElementInDOM('#ticketContent [data-lt-was]');
+        // Its upload field too.
+        $I->seeElementInDOM('#ticketContent .uppy-Root');
     }
 
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]

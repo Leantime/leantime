@@ -161,9 +161,16 @@ leantime.modals = (function () {
         window.Uppy = trackedNamespace;
     }
 
-    var closeUppyInstances = function (scope) {
+    var isUppyIn = function (uppy, part) {
+        var isIn = false;
+        uppy.iteratePlugins(function (plugin) { isIn = isIn || (!!plugin.el && part.contains(plugin.el)); });
+        return isIn;
+    };
+
+    // keptParts: elements that stay on the page, with a working uploader if they have one.
+    var closeUppyInstances = function (scope, keptParts) {
         uppyInstances = uppyInstances.filter(function (entry) {
-            if (entry.scope !== scope) {
+            if (entry.scope !== scope || (keptParts || []).some(function (part) { return isUppyIn(entry.instance, part); })) {
                 return true;
             }
             try {
@@ -354,7 +361,7 @@ leantime.modals = (function () {
         }
 
         removePageScopedListeners();
-        closeUppyInstances('page');
+        closeUppyInstances('page', kept);
         place.restoreFields(newContent);
         leantime.initLoadedContent(newContent);
 
