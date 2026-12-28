@@ -473,7 +473,7 @@ final class TimesheetsServiceTest extends TestCase
 
         // Editor (no manage) tries to log for user 2 → pinned to self (user 1).
         $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting([...self::EDITOR_KEYS, 'tickets.view']))
-            ->addTime(['userId' => 2, 'hours' => 1, 'ticket' => 3]);
+            ->addTime(['userId' => 2, 'hours' => 1, 'ticket' => 3, 'kind' => 'DEVELOPMENT']);
 
         $this->assertSame(1, $captured['userId'], 'A non-manager must be pinned to their own userId');
     }
@@ -800,7 +800,7 @@ final class TimesheetsServiceTest extends TestCase
         $service = $this->generalWorkService(self::EDITOR_KEYS, $writes);
 
         // The database can return the stored ticket id as text, and the edit form posts it as text.
-        $service->updateTime(['id' => 50, 'ticket' => '-1', 'hours' => 2]);
+        $service->updateTime(['id' => 50, 'ticket' => '-1', 'hours' => 2, 'kind' => 'DEVELOPMENT']);
         $this->assertTrue($service->patchTime(50, ['hours' => 3]));
         $this->assertTrue($service->deleteTime(50));
 
@@ -1165,7 +1165,7 @@ final class TimesheetsServiceTest extends TestCase
             projectModules: $this->timesheetsOffInProject9(),
         );
 
-        $service->addTime(['ticket' => 4, 'hours' => 2]);
+        $service->addTime(['ticket' => 4, 'hours' => 2, 'kind' => 'DEVELOPMENT']);
 
         $this->assertCount(1, $added);
     }
@@ -1518,5 +1518,85 @@ final class TimesheetsServiceTest extends TestCase
 
         $this->assertTrue($service->upsertTime(TimesheetRepository::GENERAL_WORK_TICKET_ID, ['date' => '2026-12-22', 'hours' => 2, 'kind' => 'Design']));
         $this->assertSame([['Design', 2]], $saved);
+    }
+
+    /** addTime (JSON-RPC and the Add Time page) refuses what isn't a type, a label included. */
+    public function test_add_time_refuses_an_unknown_type_of_work(): void
+    {
+        $writes = [];
+        $service = $this->generalWorkService(self::EDITOR_KEYS, $writes);
+        $time = ['ticket' => TimesheetRepository::GENERAL_WORK_TICKET_ID, 'date' => '2026-12-22', 'hours' => 1];
+
+        foreach (['Consulting', 'label.development', '', null, ['DEVELOPMENT']] as $kind) {
+            $this->assertKindRefused(fn () => $service->addTime($time + ['kind' => $kind]));
+        }
+        $this->assertKindRefused(fn () => $service->addTime($time));
+        $this->assertSame([], $writes, 'nothing is saved');
+
+        $service->addTime($time + ['kind' => 'DEVELOPMENT']);
+        $this->assertSame(['DEVELOPMENT'], array_column(array_column($writes, 1), 'kind'));
+    }
+
+    /** updateTime refuses a new unknown type, but an entry that already has one can be sent back with it. */
+    public function test_update_time_refuses_an_unknown_type_the_entry_does_not_have(): void
+    {
+        $saved = [];
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => ['id' => 50, 'userId' => 1, 'ticketId' => -1, 'kind' => 'Consulting'],
+            'updateTime' => function (array $values) use (&$saved): void {
+                $saved[] = $values['kind'];
+            },
+        ]));
+        $time = ['id' => 50, 'ticket' => -1, 'hours' => 2];
+
+        foreach (['Design', 'label.development', null] as $kind) {
+            $this->assertKindRefused(fn () => $service->updateTime($time + ['kind' => $kind]));
+        }
+        $this->assertSame([], $saved, 'nothing is saved');
+
+        $service->updateTime($time + ['kind' => 'Consulting']);
+        $service->updateTime($time + ['kind' => 'TESTING']);
+        $this->assertSame(['Consulting', 'TESTING'], $saved);
+    }
+
+    /** The Add Time page asks for a type instead of failing when it is sent one that isn't in the list. */
+    public function test_validate_and_save_time_asks_for_a_type_when_it_is_unknown(): void
+    {
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'addTime' => fn () => $this->fail('an unknown type must not be saved'),
+        ]));
+        $values = ['ticket' => 3, 'project' => 2, 'date' => '2026-05-29 00:00:00', 'hours' => 1] + $service->getDefaultTimeValues();
+
+        foreach (['Consulting', 'label.development'] as $kind) {
+            $this->assertSame('NO_KIND', $service->validateAndSaveTime(['kind' => $kind] + $values));
+        }
+    }
+
+    /** The edit window starts on the type the lists show, so saving another field doesn't change it. */
+    public function test_the_edit_window_starts_on_the_type_the_lists_show(): void
+    {
+        foreach (['Consulting' => 'GENERAL_BILLABLE', 'label.development' => 'DEVELOPMENT', 'TESTING' => 'TESTING'] as $stored => $shown) {
+            $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+                'getTimesheet' => fn () => [
+                    'id' => 50, 'userId' => 1, 'ticketId' => 3, 'projectId' => 2, 'workDate' => '2026-12-22 12:00:00', 'kind' => $stored,
+                    'hours' => 1, 'description' => '', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+                    'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+                ],
+            ]));
+
+            $this->assertSame($shown, $service->getTimesheetForEdit(50)['kind'], $stored);
+        }
+    }
+
+    private function assertKindRefused(callable $call): void
+    {
+        try {
+            $call();
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('The kind is one of: GENERAL_BILLABLE', $e->getMessage());
+
+            return;
+        }
+        $this->fail('an unknown type must be refused');
     }
 }

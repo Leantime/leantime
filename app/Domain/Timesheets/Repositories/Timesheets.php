@@ -8,6 +8,7 @@ use Carbon\CarbonPeriod;
 use Closure;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Db\DatabaseHelper;
@@ -15,6 +16,7 @@ use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Db\Repository;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
+use Leantime\Domain\Timesheets\Support\WorkType;
 use PDO;
 
 class Timesheets extends Repository
@@ -99,7 +101,7 @@ class Timesheets extends Repository
         }
 
         if ($kind != 'all') {
-            $query->where('zp_timesheets.kind', $kind);
+            $this->whereShownAs($query, (string) $kind);
         }
 
         if ($userId != null) {
@@ -628,6 +630,24 @@ class Timesheets extends Repository
         $onTheClock['totalTime'] = $r;
 
         return $onTheClock;
+    }
+
+    /**
+     * Keeps the entries the lists show as this type of work: the type itself, its label, and for
+     * General, billable also every entry whose type isn't in the list (see WorkType).
+     */
+    private function whereShownAs(Builder $query, string $kind): void
+    {
+        if ($kind !== WorkType::DEFAULT) {
+            $query->whereIn('zp_timesheets.kind', array_filter([$kind, $this->kind[$kind] ?? null]));
+
+            return;
+        }
+
+        $others = array_diff_key($this->kind, [$kind => '']);
+        $query->where(fn (Builder $query) => $query
+            ->whereNotIn('zp_timesheets.kind', [...array_keys($others), ...array_values($others)])
+            ->orWhereNull('zp_timesheets.kind'));
     }
 
     /**

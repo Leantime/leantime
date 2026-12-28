@@ -25,6 +25,7 @@ use Leantime\Domain\Timesheets\Events\TimerStarted;
 use Leantime\Domain\Timesheets\Events\TimerStopped;
 use Leantime\Domain\Timesheets\Permissions\TimesheetsPermissions;
 use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
+use Leantime\Domain\Timesheets\Support\WorkType;
 use Leantime\Domain\Users\Repositories\Users;
 
 /**
@@ -655,6 +656,8 @@ class Timesheets extends BaseService
      *
      * @param  array  $values  The time entry values
      *
+     * @throws ValidationException When the type of work isn't in the list
+     *
      * @api
      */
     #[RequiresPermission(TimesheetsPermissions::CREATE, global: true, entityScoped: true)]
@@ -668,6 +671,8 @@ class Timesheets extends BaseService
             $values['userId'] = $this->currentUserId();
         }
 
+        $this->refuseUnknownKind($values['kind'] ?? null);
+
         $isNewEntry = $this->timesheetsRepo->addTime($values);
         $this->dispatchTimeEntryCreated($isNewEntry, (int) $values['ticket'], $values['hours'] ?? null, $projectId);
     }
@@ -679,6 +684,8 @@ class Timesheets extends BaseService
      * Non-managers cannot reassign entries to other users.
      *
      * @param  array  $values  The updated time entry values
+     *
+     * @throws ValidationException When the type of work isn't in the list and isn't the one the entry already has
      *
      * @api
      */
@@ -712,6 +719,11 @@ class Timesheets extends BaseService
         // Non-managers cannot reassign an entry to someone else.
         if (! $this->can(TimesheetsPermissions::MANAGE)) {
             $values['userId'] = $currentUserId;
+        }
+
+        // An entry that already has an unknown type can be sent back with it, as in upsertTime().
+        if (! isset($values['kind'], $existing['kind']) || $values['kind'] !== $existing['kind']) {
+            $this->refuseUnknownKind($values['kind'] ?? null);
         }
 
         $this->timesheetsRepo->updateTime($values);
@@ -1376,7 +1388,7 @@ class Timesheets extends BaseService
             return 'NO_TICKET';
         }
 
-        if ($values['kind'] == '') {
+        if (! isset($this->timesheetsRepo->kind[$values['kind']])) {
             return 'NO_KIND';
         }
 
@@ -1418,7 +1430,7 @@ class Timesheets extends BaseService
             'ticket' => $timesheet['ticketId'],
             'project' => $timesheet['projectId'],
             'date' => new Carbon($timesheet['workDate'], 'UTC'),
-            'kind' => $timesheet['kind'],
+            'kind' => WorkType::shownAs($timesheet['kind'], $this->timesheetsRepo->kind),
             'hours' => $timesheet['hours'],
             'description' => $timesheet['description'],
             'invoicedEmpl' => $timesheet['invoicedEmpl'],
