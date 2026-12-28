@@ -76,11 +76,12 @@ final class FullImportTest extends TestCase
         $this->import([
             ['people', ['id' => 3, 'email' => 'ada@example.test', 'firstName' => 'Ada', 'status' => 'a', 'role' => '50', 'accountType' => null]],
             ['people', ['id' => 4, 'email' => null, 'firstName' => 'Sync', 'status' => 'a', 'role' => '20', 'accountType' => 'api']],
+            ['people', ['id' => 5, 'email' => 'left@example.test', 'firstName' => 'Lee', 'status' => '', 'role' => '', 'accountType' => null]],
         ]);
 
         $this->assertSame(
-            [['ada@example.test', '', 'a'], ['api-key-4', '', '']],
-            $this->db->table('zp_user')->orderBy('id')->get(['username', 'password', 'status'])->map(fn (object $row): array => array_values((array) $row))->all(),
+            [['ada@example.test', '', 'a', '50'], ['api-key-4', '', '0', '20'], ['left@example.test', '', '0', '0']],
+            $this->db->table('zp_user')->orderBy('id')->get(['username', 'password', 'status', 'role'])->map(fn (object $row): array => array_values((array) $row))->all(),
         );
     }
 
