@@ -119,12 +119,24 @@ final class TitleAreaTest extends TestCase
         $this->assertGreaterThan(40, $checked);
     }
 
-    /** The band's text is light. The minimal light theme's header is nearly white, so it needs its own color. */
-    public function test_the_band_has_a_dark_enough_color_in_the_minimal_light_theme(): void
+    /**
+     * The band's text is the color picked to be readable on the scheme's main color, so the band behind it has to be
+     * that color too. The minimal theme's header is nearly white or nearly black instead.
+     */
+    public function test_the_band_and_its_text_come_from_the_same_color_scheme(): void
     {
-        $css = (string) file_get_contents(APP_ROOT.'/public/theme/minimal/css/light.css');
+        $css = (string) file_get_contents(APP_ROOT.'/public/assets/css/components/detail-view.css');
+        $this->assertMatchesRegularExpression('/\.lt-title-area--gradient\s*\{[^}]*color:\s*var\(--main-action-label-color, var\(--accent1-color\)\)/', $css);
 
-        $this->assertMatchesRegularExpression('/--modal-band-background:\s*var\(--header-bg-color\)/', $css);
+        foreach (['default/css/dark.css', 'minimal/css/light.css', 'minimal/css/dark.css'] as $theme) {
+            $themeCss = (string) file_get_contents(APP_ROOT.'/public/theme/'.$theme);
+            $this->assertMatchesRegularExpression('/--modal-band-background:\s*var\(--header-bg-color\)/', $themeCss, $theme);
+        }
+
+        // Where the second color is too light for the label, the band is one color (sections/header).
+        $header = (string) file_get_contents(APP_ROOT.'/app/Views/Templates/sections/header.blade.php');
+        $this->assertMatchesRegularExpression('/@if\(\$bandIsOneColor\)\s*:root \{ --modal-band-background: var\(--header-bg-color\); \}/', $header);
+        $this->assertStringContainsString('--nav-scrim', $css);
     }
 
     /**
