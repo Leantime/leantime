@@ -20,7 +20,7 @@ leantime.pluginsController = (function () {
     var bundleKey = '';
     var run = { total: 0, notIncluded: [], left: [], failed: [], unanswered: [], key: '', isStopped: false };
     var isListLoaded = false;
-    var turning = { total: 0, left: [], failed: [], tries: 0, stop: '' };
+    var turning = { total: 0, left: [], failed: [], tries: 0, skipped: 0, stop: '' };
     var usedKeys = {}; // The id of a key box => the last key that was sent from it.
     var ownKeys = {}; // The ids of the boxes whose last key was typed in them, and isn't the bundle's.
     var open = {}; // Plugins whose install got no answer: identifier => { isRetry, tries, isRestored }.
@@ -403,10 +403,14 @@ leantime.pluginsController = (function () {
         }
     };
 
+    var isOn = function (row) {
+        return row.querySelector('.lt-accordion-actions .plugin-state--on') !== null;
+    };
+
     var turnedOn = function () {
         var id = turning.left.shift();
         var row = document.getElementById(id);
-        if (row && row.querySelector('.lt-accordion-actions .plugin-state--on') === null) {
+        if (row && !isOn(row)) {
             if (row.querySelector('[data-post-field="enable"]') !== null && row.querySelector('[data-problem]') === null) {
                 // Someone turned it on and off again after this page was loaded: it stays off.
                 turning.total--;
@@ -417,17 +421,17 @@ leantime.pluginsController = (function () {
         turnOnNext();
     };
 
-    var endTurningOn = function () {
-        var hadFocus = !document.activeElement || document.activeElement === document.body || document.activeElement === part('all');
+    // "8 of 9 turned on", and what is still off with the reason. One that is turned on after all counts too.
+    var showTurnedOn = function () {
         var done = part('done');
-        // One that couldn't be turned on can be deleted in another window since.
-        var known = turning.failed.length;
         turning.failed = turning.failed.filter(function (id) {
-            return document.getElementById(id) !== null;
+            var row = document.getElementById(id);
+            // Deleted in another window.
+            turning.total -= row === null ? 1 : 0;
+
+            return row !== null && !isOn(row);
         });
-        turning.total -= known - turning.failed.length;
-        var count = turning.total - turning.left.length - turning.failed.length;
-        turning.left = [];
+        var count = turning.total - turning.skipped - turning.failed.length;
         done.textContent = done.getAttribute('data-text').replace('%1$s', count).replace('%2$s', turning.total);
         if (turning.stop !== '') {
             var line = document.createElement('div');
@@ -457,6 +461,14 @@ leantime.pluginsController = (function () {
             others.append(words[1]);
             done.append(others);
         });
+    };
+
+    var endTurningOn = function () {
+        var hadFocus = !document.activeElement || document.activeElement === document.body || document.activeElement === part('all');
+        var done = part('done');
+        turning.skipped = turning.left.length;
+        turning.left = [];
+        showTurnedOn();
         showTurnOnAll();
         if (hadFocus) {
             done.focus({ preventScroll: true });
@@ -475,6 +487,21 @@ leantime.pluginsController = (function () {
         if (row && row.id === turning.left[0] && /\/manage\/enable/.test(event.detail.path)) {
             event.detail.parameters.onlyNeverTurnedOn = '1';
         }
+    });
+
+    // The result asks to turn on the ones it left out by hand: when that is done it no longer lists them.
+    document.addEventListener('htmx:afterRequest', function (event) {
+        var config = event.detail.requestConfig;
+        if (!config || !/\/manage\/(enable|row)/.test(config.path) || event.detail.successful !== true) {
+            return;
+        }
+
+        // Its row is on the page a moment later.
+        setTimeout(function () {
+            if (turning.total > 0 && turning.left.length === 0 && turning.stop === '') {
+                showTurnedOn();
+            }
+        }, 50);
     });
 
     document.addEventListener('htmx:afterRequest', function (event) {
@@ -955,7 +982,7 @@ leantime.pluginsController = (function () {
             var ids = rowsToTurnOn().map(function (row) {
                 return row.id;
             });
-            turning = { total: ids.length, left: ids, failed: [], tries: 0, stop: '' };
+            turning = { total: ids.length, left: ids, failed: [], tries: 0, skipped: 0, stop: '' };
             part('done').textContent = '';
             turnOnNext();
 
