@@ -219,7 +219,13 @@ final class CommentQuestionsTest extends TestCase
         $service->editComment(['text' => $editorHtml], $id);
         $this->assertSame($editorHtml, $this->stored($id)->text, 'still there: stored as sent');
 
-        $service->editComment(['text' => str_replace('"6"', '"7"', $editorHtml)], $id);
+        $service->editComment(['text' => str_replace(['"6"', '@Ada'], ['"7"', '@Kim'], $editorHtml)], $id);
+        $this->assertSame($editorHtml, $this->stored($id)->text, 'changed to someone else: one line, the person asked');
+
+        $body = '<p><strong>Note:</strong> <a class="userMention" data-tagged-user-id="7">@Kim</a></p>';
+        $service->editComment(['text' => $body], $id);
+        $this->assertSame($body.'<p><strong>For:</strong> <a data-tagged-user-id="6" class="tiptap-mention">@Ada</a> </p>', $this->stored($id)->text, 'a mention in the question stays');
+
         session(['userdata.id' => 6]);
         $service->addComment(['text' => 'Color', 'father' => $id], 'ticket', 1);
         $this->assertSame('answered', $this->stored($id)->status, 'the first person asked still answers it');

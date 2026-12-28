@@ -797,14 +797,21 @@ class Comments extends BaseService
      * inside the question itself is not it.
      *
      * @param  string  $html  The question's stored text.
-     * @return array{userId: int, html: string}|null Who was asked and the line, or null without one.
+     * @return array{userId: int, label: string, html: string, at: int}|null Who was asked, the line's
+     *                                                                       label, the line and its byte offset;
+     *                                                                       null without one.
      */
     private function askedLine(string $html): ?array
     {
-        preg_match_all('~<p[^>]*>\s*<strong>[^<]*</strong>\s*<a\s[^>]*data-tagged-user-id="(\d+)".*?</p>~s', $html, $lines, PREG_SET_ORDER);
+        preg_match_all('~<p[^>]*>\s*<strong>([^<]*)</strong>\s*<a\s[^>]*data-tagged-user-id="(\d+)".*?</p>~s', $html, $lines, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         $last = end($lines);
 
-        return $last === false ? null : ['userId' => (int) $last[1], 'html' => $last[0]];
+        return $last === false ? null : [
+            'userId' => (int) $last[2][0],
+            'label' => trim($last[1][0]),
+            'html' => $last[0][0],
+            'at' => $last[0][1],
+        ];
     }
 
     /**
@@ -908,7 +915,12 @@ class Comments extends BaseService
         $stored = $this->commentRepository->getComment((int) $id);
         if ($stored && in_array($stored['status'] ?? '', [CommentKind::Question->value, CommentKind::Answered->value], true)) {
             $asked = $this->askedLine((string) $stored['text']);
-            if ($asked !== null && ($this->askedLine((string) $text)['userId'] ?? 0) !== $asked['userId']) {
+            $edited = $this->askedLine((string) $text);
+            if ($asked !== null && ($edited['userId'] ?? 0) !== $asked['userId']) {
+                // The same label with someone else's name is the line itself, changed: it goes, so only one is left.
+                if ($edited !== null && $edited['label'] === $asked['label']) {
+                    $text = substr_replace((string) $text, '', $edited['at'], strlen($edited['html']));
+                }
                 $text = Str::textToHtml((string) $text).$asked['html'];
             }
         }
