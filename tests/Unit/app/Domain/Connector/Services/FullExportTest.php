@@ -209,6 +209,24 @@ final class FullExportTest extends TestCase
         $this->assertSame([1, 2, 10, 13, 15, 16, 19], array_column($data['data']['files'], 'id'));
     }
 
+    public function test_images_of_a_draft_stay_out_without_an_extension_and_with_an_old_module_name(): void
+    {
+        $file = ['moduleId' => 5, 'realName' => self::SECRET];
+        $this->db->table('zp_file')->insert([
+            ['id' => 10, 'module' => 'project', 'encName' => 'plain', 'extension' => ''] + $file,
+            ['id' => 11, 'module' => 'projects', 'encName' => 'old', 'extension' => 'png'] + $file,
+            ['id' => 12, 'module' => 'project', 'encName' => 'nameonly', 'extension' => 'png'] + $file,
+            ['id' => 13, 'module' => 'project', 'encName' => 'both', 'extension' => 'png', 'realName' => 'both.png'] + $file,
+        ]);
+        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => '<img src="/files/get?encName=plain&ext="><img src="/files/get?encName=old&ext=png"><img src="/files/get?encName=nameonly"><img src="/files/get?encName=both&ext=png">']);
+        $this->db->table('zp_tickets')->where('id', 11)->update(['description' => 'See /files/get?encName=both']);
+
+        [$data, $json] = $this->export();
+
+        $this->assertSame([1, 2, 13], array_column($data['data']['files'], 'id'));
+        $this->assertStringNotContainsString(self::SECRET, $json);
+    }
+
     /** @dataProvider addresses */
     public function test_an_image_of_a_draft_is_recognized_however_its_address_is_written(string $address): void
     {

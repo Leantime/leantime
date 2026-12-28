@@ -177,17 +177,16 @@ class FullExport
                 $hidden += $this->uploadNames($this->connection->table($table)->whereNotIn('id', $this->exportable($table)->select('id')), $texts);
             }
         }
-        $hidden = array_diff_key($hidden, $shown);
 
         $files = ['shown' => [], 'hidden' => []];
         $this->connection->table('zp_file')->select(['id', 'module', 'encName', 'extension'])->orderBy('id')
             ->chunkById(self::BATCH, function (Collection $rows) use (&$files, $shown, $hidden): void {
                 foreach ($rows as $file) {
-                    $name = $file->encName.'.'.$file->extension;
+                    $isIn = fn (array $names): bool => isset($names[$file->encName.'.'.$file->extension]) || isset($names[$file->encName]);
                     // A file of a to-do or a client comes with it, also when a draft shows it too.
-                    if (isset($hidden[$name]) && $file->module === 'project') {
+                    if (in_array($file->module, ['project', 'projects'], true) && $isIn($hidden) && ! $isIn($shown)) {
                         $files['hidden'][] = (int) $file->id;
-                    } elseif (isset($shown[$name]) && (string) $file->module === '') {
+                    } elseif ((string) $file->module === '' && $isIn($shown)) {
                         $files['shown'][] = (int) $file->id;
                     }
                 }
@@ -237,7 +236,7 @@ class FullExport
 
     /**
      * The stored names of the uploads whose address is in a text. An address has the name and the
-     * extension in any order. In the quotes of a tag a name can have spaces; in plain text a space ends
+     * extension in any order, or only the name. In the quotes of a tag a name can have spaces; in plain text a space ends
      * the address.
      *
      * @return array<string, true>
@@ -259,9 +258,12 @@ class FullExport
                 continue;
             }
             $address = html_entity_decode($address, ENT_QUOTES);
-            if (preg_match('/[?&]encName=([^&]+)/', $address, $name) === 1 && preg_match('/[?&]ext=(\w+)/', $address, $extension) === 1) {
-                $names[rawurldecode($name[1]).'.'.$extension[1]] = true;
+            if (preg_match('/[?&]encName=([^&#]+)/', $address, $name) !== 1) {
+                continue;
             }
+            // Without a clear extension the name counts for any: Leantime finds the file by its name.
+            $extension = preg_match('/[?&]ext=(\w*)(?=[&#.,;:!?)\]]|$)/D', $address, $found) === 1 ? '.'.$found[1] : '';
+            $names[rawurldecode($name[1]).$extension] = true;
         }
 
         return $names;
