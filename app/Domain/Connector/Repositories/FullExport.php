@@ -141,12 +141,15 @@ class FullExport
         return $query->whereIn('canvasId', $this->exportable('zp_canvas')->select('id'));
     }
 
-    /** A project's stored to-do statuses; null when it uses the default ones. */
-    public function storedStatuses(int $projectId): ?string
+    /**
+     * The stored to-do statuses of all projects that have their own.
+     *
+     * @return array<string, string> By the key of the setting.
+     */
+    public function storedStatuses(): array
     {
-        $stored = $this->connection->table('zp_settings')->where('key', 'projectsettings.'.$projectId.'.ticketlabels')->first(['value']);
-
-        return $stored === null ? null : (string) $stored->value;
+        return $this->connection->table('zp_settings')->where('key', 'like', 'projectsettings.%.ticketlabels')->pluck('value', 'key')
+            ->map(fn (mixed $value): string => (string) $value)->all();
     }
 
     /** @return array<int, int> The files people use as their picture. The column is text, the file's id a number. */

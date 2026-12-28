@@ -191,6 +191,22 @@ final class FullExportTest extends TestCase
         $this->service()->create('');
     }
 
+    public function test_many_projects_dont_mean_many_queries(): void
+    {
+        $queries = function (): int {
+            $this->db->flushQueryLog();
+            $this->export();
+
+            return count($this->db->getQueryLog());
+        };
+        $this->db->enableQueryLog();
+        $before = $queries();
+
+        $this->db->table('zp_projects')->insert(array_map(fn (int $id): array => ['id' => $id, 'name' => 'Project '.$id], range(100, 299)));
+
+        $this->assertSame($before, $queries());
+    }
+
     public function test_images_in_docs_come_along_however_they_were_stored(): void
     {
         $image = fn (int $id, ?string $module, int $on = 0): array => ['id' => $id, 'module' => $module, 'moduleId' => $on, 'encName' => 'image'.$id, 'realName' => 'image', 'extension' => 'png'];

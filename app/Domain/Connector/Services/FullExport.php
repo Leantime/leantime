@@ -39,6 +39,9 @@ class FullExport extends BaseService
     /** @var array<int, string> Names by id, for the fields that point at a project. */
     private array $projects = [];
 
+    /** @var array<string, string>|null The stored statuses of the projects that have their own, by the key of the setting. */
+    private ?array $ownStatuses = null;
+
     /** @var array<string, string> Where the uploaded files are on this server, by their path in the ZIP. */
     private array $uploads = [];
 
@@ -227,7 +230,9 @@ class FullExport extends BaseService
      */
     private function statuses(int $projectId): array
     {
-        $stored = $this->repository->storedStatuses($projectId);
+        // All at once with the first project, instead of a query for each.
+        $this->ownStatuses ??= $this->repository->storedStatuses();
+        $stored = $this->ownStatuses['projectsettings.'.$projectId.'.ticketlabels'] ?? null;
         $statuses = [];
         foreach ($this->ticketRepository->readStateLabels($stored) as $id => $status) {
             $statuses[] = ['id' => $id] + $status;
