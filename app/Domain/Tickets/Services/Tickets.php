@@ -2592,12 +2592,61 @@ class Tickets extends BaseService
             throw new EntryNotFoundException("Can't find milestone");
         }
 
-        $prepareSearchParams = $this->prepareTicketSearchArray(['milestone' => $milestoneId, 'currentProject' => $milestone->projectId]);
-        $prepareSearchParams['sprint'] = '';
-
-        $tickets = $this->ticketRepository->getAllBySearchCriteria($prepareSearchParams);
+        $tickets = $this->ticketRepository->getAllBySearchCriteria($this->milestoneProgressSearch((int) $milestone->projectId, [$milestoneId]));
 
         return self::progressOf($tickets ?: [], $this->getStatusLabels($milestone->projectId));
+    }
+
+    /**
+     * The search for the to-dos that count towards the progress of these milestones, whatever sprint is open.
+     *
+     * @param  array<int, int|string>  $milestoneIds  Milestones of this project.
+     * @return array<string, mixed>
+     */
+    private function milestoneProgressSearch(int $projectId, array $milestoneIds): array
+    {
+        $search = $this->prepareTicketSearchArray(['milestone' => implode(',', $milestoneIds), 'currentProject' => $projectId]);
+        $search['sprint'] = '';
+
+        return $search;
+    }
+
+    /**
+     * The progress of each milestone in the list, as getMilestoneProgress() works it out, with one
+     * query per project for the to-dos of all its milestones.
+     *
+     * @param  array<int, object>  $milestones  Rows with id, type and projectId.
+     * @return array<int, float> Percent done (0-100) by milestone id.
+     *
+     * @throws EntryNotFoundException When the person can't see a milestone's project.
+     */
+    private function milestoneProgressById(array $milestones): array
+    {
+        $idsByProject = [];
+        foreach ($milestones as $milestone) {
+            if ($milestone->type == 'milestone') {
+                $idsByProject[(int) $milestone->projectId][] = (int) $milestone->id;
+            }
+        }
+
+        $progress = [];
+        foreach ($idsByProject as $projectId => $ids) {
+            if (! $this->projectService->isUserAssignedToProject(session('userdata.id'), $projectId)) {
+                throw new EntryNotFoundException("Can't find milestone");
+            }
+
+            $todos = array_fill_keys($ids, []);
+            foreach ($this->ticketRepository->getAllBySearchCriteria($this->milestoneProgressSearch($projectId, $ids)) ?: [] as $ticket) {
+                $todos[(int) $ticket['milestoneid']][] = $ticket;
+            }
+
+            $statusLabels = $this->getStatusLabels($projectId);
+            foreach ($ids as $id) {
+                $progress[$id] = self::progressOf($todos[$id], $statusLabels);
+            }
+        }
+
+        return $progress;
     }
 
     /**
@@ -2654,10 +2703,11 @@ class Tickets extends BaseService
             return $milestones;
         }
 
+        $progress = $this->milestoneProgressById($milestones);
+
         foreach ($milestones as &$milestone) {
             if ($milestone->type == 'milestone') {
-                $milestoneProgress = $this->getMilestoneProgress($milestone->id);
-                $milestone->percentDone = $milestoneProgress;
+                $milestone->percentDone = $progress[(int) $milestone->id];
 
                 // Handle associated tickets
                 if (isset($milestone->tickets)) {
