@@ -52,13 +52,13 @@ class BoardDialogTest extends TestCase
     }
 
     /**
-     * Closing the window loads the page from its address, which may hold the id of the old board.
+     * Only the answer to creating a board has the mark that ideasController.js looks for.
      */
-    public function test_the_page_behind_a_new_board_points_to_it(): void
+    public function test_a_new_board_is_marked_as_new(): void
     {
-        $this->assertStringContainsString("page[0] + '/43'", $this->render(43, 'Spring', true));
-        $this->assertStringNotContainsString('<script', $this->render(43, 'Spring'));
-        $this->assertStringNotContainsString('<script', $this->render('', ''));
+        $this->assertStringContainsString('data-lt-new-idea-board="43"', $this->render(43, 'Spring', true));
+        $this->assertStringNotContainsString('data-lt-new-idea-board', $this->render(43, 'Spring'));
+        $this->assertStringNotContainsString('data-lt-new-idea-board', $this->render('', ''));
     }
 
     /**
