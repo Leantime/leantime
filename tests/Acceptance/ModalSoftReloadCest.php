@@ -113,6 +113,36 @@ class ModalSoftReloadCest
         $I->seeElement('#notifications input[type=submit]');
     }
 
+    #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
+    public function twoSectionsSavedRightAfterEachOtherAreBothSaved(AcceptanceTester $I)
+    {
+        $I->wantTo('Save my profile and my notification settings before the first save is answered');
+
+        $I->amOnPage('/users/editOwn');
+        $I->waitForElementVisible('#phone', 60);
+        // The second save waits for the first one, which gives the page a new form token.
+        $I->executeJS(<<<'JS'
+            window.__softReloadMarker = 'kept';
+            window.__saves = 0;
+            document.addEventListener('lt:ui:page.refreshed', () => { window.__saves++; });
+            const phone = document.getElementById('phone');
+            const notifications = document.querySelector('#notifications form [name="notifications"]');
+            window.__notifications = !notifications.checked;
+            phone.value = '555 9876';
+            notifications.checked = window.__notifications;
+            phone.form.requestSubmit(phone.form.querySelector('[type=submit]'));
+            notifications.form.requestSubmit(notifications.form.querySelector('[type=submit]'));
+            JS);
+        $I->waitForJS('return window.__saves === 2;', 60);
+        Assert::assertSame('kept', $I->executeJS('return window.__softReloadMarker || "reloaded";'));
+
+        $saved = $I->executeJS('return window.__notifications;');
+        $I->amOnPage('/users/editOwn');
+        $I->waitForElementVisible('#phone', 60);
+        Assert::assertSame('555 9876', $I->executeJS('return document.getElementById("phone").value;'));
+        Assert::assertSame($saved, $I->executeJS('return document.querySelector("#notifications form [name=notifications]").checked;'));
+    }
+
     private function openTicketModal(AcceptanceTester $I): void
     {
         $I->executeJS('location.hash = "#/tickets/showTicket/'.$this->ticketId.'";');

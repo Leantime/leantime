@@ -70,7 +70,11 @@ class Import extends Controller
         // Import/Update User Post
         if (isset($params['importSubmit'])) {
             if (is_array($params['users'])) {
-                $this->userService->importSelectedLdapUsers(session('tmp.ldapUsers'), $params['users']);
+                $notImported = $this->userService->importSelectedLdapUsers(session('tmp.ldapUsers'), $params['users']);
+
+                if ($notImported !== []) {
+                    $this->tpl->setNotification(sprintf($this->language->__('notifications.ldap_users_not_imported'), e(implode(', ', $notImported))), 'error');
+                }
             }
         }
 

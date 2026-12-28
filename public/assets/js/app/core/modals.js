@@ -323,7 +323,7 @@ leantime.modals = (function () {
         var findOpener = focusReturn && oldContent.contains(focusReturn)
             ? leantime.pagePlace.locator(oldContent, focusReturn)
             : null;
-        waitingForms.forEach(function (waiting) { waiting.find = leantime.pagePlace.locator(oldContent, waiting.form); });
+        var moveWaitingForms = waitingForms.map(function (waiting) { return formMover(waiting, oldContent); });
         // A form saved next to a part with its own content (the to-do open beside the To-Do list):
         // that part moves over as it is, with what is being typed in it.
         var kept = saved ? Array.prototype.filter.call(oldContent.querySelectorAll('[data-lt-keep-on-save][id]'), function (part) {
@@ -336,7 +336,7 @@ leantime.modals = (function () {
         var pickedRow = oldContent.querySelector('.ticketRows.active[id]');
         releaseContent(oldContent, true);
         oldContent.replaceWith(newContent);
-        waitingForms.forEach(function (waiting) { waiting.form = waiting.find(newContent) || waiting.form; });
+        moveWaitingForms.forEach(function (move) { move(newContent); });
         if (findOpener) {
             focusReturn = findOpener(newContent);
         }
@@ -398,8 +398,35 @@ leantime.modals = (function () {
     // The request for new page content that is on its way: { isSave, refreshAgain }.
     var pageRequest = null;
 
-    // Forms sent while another save was on its way; they go one after the other.
+    // Forms sent while another save was on its way; they go one after the other, each with what was
+    // in it when it was sent: { form, data, values }.
     var waitingForms = [];
+
+    // The page around a waiting form is replaced: finds the form and its fields in the new page. What
+    // it sends stays the same, except for a one-time token, which is different on each page.
+    var formMover = function (waiting, oldContent) {
+        var findForm = leantime.pagePlace.locator(oldContent, waiting.form);
+        var fields = Array.from(waiting.values, function (entry) {
+            return { find: leantime.pagePlace.locator(oldContent, entry[0]), value: entry[1] };
+        });
+
+        return function (newContent) {
+            var form = findForm(newContent);
+            if (!form) {
+                return;
+            }
+            var oldToken = waiting.form.querySelector('[data-lt-form-token]');
+            var newToken = form.querySelector('[data-lt-form-token]');
+            if (oldToken && newToken) {
+                waiting.data.delete(oldToken.name);
+                waiting.data.append(newToken.name, newToken.value);
+            }
+            waiting.form = form;
+            waiting.values = new Map(fields.map(function (field) {
+                return [field.find(newContent), field.value];
+            }).filter(function (entry) { return entry[0]; }));
+        };
+    };
 
     /**
      * Sends a request that is answered with this page. Its answer is only shown while nothing newer
@@ -453,7 +480,7 @@ leantime.modals = (function () {
                 }
                 if (waitingForms.length > 0) {
                     var next = waitingForms.shift();
-                    saveInPlace(next.form, next.data);
+                    saveInPlace(next);
                 } else if (request.refreshAgain) {
                     softReload();
                 }
@@ -508,15 +535,16 @@ leantime.modals = (function () {
         }
         event.preventDefault();
 
+        var sent = { form: form, data: dataOf(form, event.submitter), values: leantime.pagePlace.valuesOf(form) };
         if (pageRequest && pageRequest.isSave) {
             // Pressed twice: the first one counts. Another form waits its turn.
             var isKnown = pageRequest.form === form || waitingForms.some(function (waiting) { return waiting.form === form; });
             if (!isKnown) {
-                waitingForms.push({ form: form, data: dataOf(form, event.submitter) });
+                waitingForms.push(sent);
             }
             return;
         }
-        saveInPlace(form, dataOf(form, event.submitter));
+        saveInPlace(sent);
     });
 
     // What the browser would send, with the pressed button.
@@ -528,13 +556,14 @@ leantime.modals = (function () {
         return data;
     };
 
-    var saveInPlace = function (form, data) {
+    var saveInPlace = function (sent) {
+        var form = sent.form;
         // getAttribute: a field named "action" would hide the property.
         var action = form.getAttribute('action') || window.location.pathname + window.location.search;
-        var saved = { form: form, values: leantime.pagePlace.valuesOf(form) };
+        var saved = { form: form, values: sent.values };
 
         requestPage(true, function (headers) {
-            return fetch(action, { method: 'POST', body: data, credentials: 'same-origin', headers: headers });
+            return fetch(action, { method: 'POST', body: sent.data, credentials: 'same-origin', headers: headers });
         }, function (response, html) {
             var answeredFrom = new URL(response.url);
             // Some links to a page end in a slash (/users/editOwn/), its save comes back without.

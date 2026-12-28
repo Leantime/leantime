@@ -135,6 +135,17 @@ final class LdapLoginAccountStatusTest extends TestCase
         $this->assertNull(session('userdata.id'));
     }
 
+    public function test_ldap_login_fails_when_no_account_can_be_added(): void
+    {
+        $auth = $this->authService($this->make(UserRepository::class, [
+            'getUserByEmail' => fn () => false,
+            'addUser' => fn () => false,
+        ]));
+
+        $this->assertFalse($auth->login('ada', 'directory-password'));
+        $this->assertNull(session('userdata.id'));
+    }
+
     public function test_ldap_login_still_signs_in_an_active_account(): void
     {
         $writes = [];

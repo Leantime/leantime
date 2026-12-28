@@ -2,9 +2,13 @@
     One goal metric value using the goal board's units: currency prefix, percent suffix,
     no visible label for plain/legacy numbers. Unknown metric labels are appended only when
     showMetricType is true (report formats show the label once, after the target value).
+    A value that is null reads "–", not 0; leaving the value out still reads 0.
 --}}
+@php
+    $isValueGiven = $attributes->has('value');
+@endphp
 @props([
-    'value' => 0,
+    'value' => null,
     'metricType' => '',
     'showMetricType' => false,
 ])
@@ -17,4 +21,4 @@
         ? ' '.$metricType
         : '';
 @endphp
-{{ $unitPrefix.$formattedValue.$unitSuffix.$metricLabel }}
+{{ $value === null && $isValueGiven ? '–' : $unitPrefix.$formattedValue.$unitSuffix.$metricLabel }}

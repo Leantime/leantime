@@ -160,6 +160,7 @@ class Dashboard extends BaseService
         $tplVars['sorting'] = collect($this->getUserSorting($userId));
         // Load more and refresh continue from the rows shown: a large item can pass the limit.
         $tplVars['limit'] = max((int) $params['limit'], (int) ($tplVars['shownRows'] ?? 0));
+        $tplVars['hasOwnOrder'] = $tplVars['sorting']->isNotEmpty();
 
         return $tplVars;
     }
@@ -187,6 +188,7 @@ class Dashboard extends BaseService
         $tplVars['nextOffset'] = $params['offset'] + $params['limit'];
         $tplVars['isLoadMore'] = true;
         $tplVars['limit'] = max($params['limit'], (int) ($tplVars['shownRows'] ?? 0));
+        $tplVars['hasOwnOrder'] = $this->getUserSorting($userId) !== [];
 
         return $tplVars;
     }
@@ -289,6 +291,20 @@ class Dashboard extends BaseService
             'successCount' => $successCount,
             'errorCount' => $errorCount,
         ];
+    }
+
+    /**
+     * Removes the signed-in person's saved to-do order, so the widget sorts by due date again
+     * (or by priority when grouped by priority). The to-dos themselves don't change, and the next
+     * drag saves a new order.
+     *
+     * Self-service: takes no user id, so it can only ever clear the caller's own order.
+     *
+     * Not @api: only the My To-Dos menu sends it.
+     */
+    public function clearTodoSorting(): void
+    {
+        $this->settingsService->deleteSetting($this->sortingKey((int) session('userdata.id')));
     }
 
     /**
