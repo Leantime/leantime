@@ -113,6 +113,18 @@ final class FullImportTest extends TestCase
         $this->assertSame([1 => -1, 2 => 7], $this->db->table('zp_canvas')->pluck('projectId', 'id')->all());
     }
 
+    public function test_a_title_that_wouldnt_fit_anymore_keeps_the_old_address(): void
+    {
+        $this->db->statement('drop table zp_tickets');
+        $this->db->statement('create table zp_tickets (id integer primary key, headline varchar(30), description text)');
+
+        $this->import([['todos', ['id' => 1, 'title' => 'See https://old.test/tickets/1', 'description' => 'See https://old.test/tickets/1']]], 'https://longer.new.test');
+
+        $row = $this->db->table('zp_tickets')->first();
+        $this->assertSame('See https://old.test/tickets/1', $row->headline);
+        $this->assertSame('See https://longer.new.test/tickets/1', $row->description);
+    }
+
     public function test_only_a_projects_own_statuses_are_stored(): void
     {
         $status = ['id' => 3, 'name' => 'Ideen', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 2];
@@ -215,7 +227,7 @@ final class FullImportTest extends TestCase
      * @param  array<int, array{string, array<string, mixed>}>  $rows
      * @return array{imported: array<string, int>, skipped: array<string, int>}
      */
-    private function import(array $rows): array
+    private function import(array $rows, string $to = 'https://new.test/'): array
     {
         $repository = (new \ReflectionClass(FullImportRepository::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(FullImportRepository::class, 'connection'))->setValue($repository, $this->db);
@@ -225,7 +237,7 @@ final class FullImportTest extends TestCase
             }
         })();
 
-        return (new FullImport($repository, $this->settingCache))->bringIn($read, self::SECTIONS, '/^companysettings\.\w+$/', 'https://old.test', 'https://new.test/');
+        return (new FullImport($repository, $this->settingCache))->bringIn($read, self::SECTIONS, '/^companysettings\.\w+$/', 'https://old.test', $to);
     }
 
     /** @param  array<int, array{string, array<string, mixed>}>  $rows */

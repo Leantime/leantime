@@ -33,7 +33,32 @@ class FullImport
      */
     public function allOrNothing(\Closure $import): mixed
     {
-        return $this->connection->transaction($import);
+        if (! in_array($this->connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return $this->connection->transaction($import);
+        }
+
+        // Leantime's connection lets MySQL cut off what doesn't fit. Here that has to be an error.
+        $mode = (string) $this->connection->scalar('select @@session.sql_mode');
+        $this->connection->statement('set session sql_mode = ?', [trim($mode.',STRICT_ALL_TABLES', ',')]);
+
+        try {
+            return $this->connection->transaction($import);
+        } finally {
+            $this->connection->statement('set session sql_mode = ?', [$mode]);
+        }
+    }
+
+    /** @return array<string, int> How many characters fit in the short text columns of a table. */
+    public function textLimits(string $table): array
+    {
+        $limits = [];
+        foreach ($this->connection->getSchemaBuilder()->getColumns($table) as $column) {
+            if (preg_match('/^(?:var)?char(?:acter)?(?: varying)?\((\d+)\)/i', $column['type'], $found) === 1) {
+                $limits[$column['name']] = (int) $found[1];
+            }
+        }
+
+        return $limits;
     }
 
     /** A name for the database that no other Leantime on the same cache has. */

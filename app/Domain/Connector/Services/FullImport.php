@@ -70,6 +70,7 @@ class FullImport
             }
         }
 
+        $limits = array_map($this->repository->textLimits(...), array_combine($tables, $tables));
         $imported = [];
         $skipped = [];
         foreach ($rows as $section => $row) {
@@ -79,7 +80,7 @@ class FullImport
                 continue;
             }
 
-            $record = self::record($sections[$section]['fields'], $row, $from, $to);
+            $record = self::record($sections[$section]['fields'], $row, $from, $to, $limits[$sections[$section]['table']] ?? []);
             match ($section) {
                 'settings' => $this->saveSetting($record['key'], $record['value'] ?? null),
                 'people' => $this->add($sections[$section]['table'], self::person($record)),
@@ -104,9 +105,10 @@ class FullImport
      *
      * @param  array<string, string>  $fields  "name in the file" => "column" or "kind:column".
      * @param  array<string, mixed>  $row
+     * @param  array<string, int>  $limits  How many characters fit in a column.
      * @return array<string, mixed>
      */
-    private static function record(array $fields, array $row, string $from, string $to): array
+    private static function record(array $fields, array $row, string $from, string $to, array $limits = []): array
     {
         $record = [];
         foreach ($fields as $name => $field) {
@@ -124,7 +126,7 @@ class FullImport
                 // A text was stored as it is. Everything else is read back from JSON.
                 $kind === 'data' => is_string($value) ? $value : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR),
                 ! is_scalar($value) => throw self::refuse('damaged'),
-                is_string($value) => self::moveAddresses($value, $from, $to),
+                is_string($value) => self::moveAddresses($value, $from, $to, $limits[$column] ?? PHP_INT_MAX),
                 default => $value,
             };
         }
@@ -269,13 +271,16 @@ class FullImport
     }
 
     /** Links to the old Leantime lead to this one, but not those to https://old.test.example or another port. */
-    private static function moveAddresses(string $text, string $from, string $to): string
+    private static function moveAddresses(string $text, string $from, string $to, int $limit): string
     {
         if ($from === '' || ! str_contains($text, $from)) {
             return $text;
         }
 
-        return preg_replace_callback('/'.preg_quote($from, '/').'(?![\w@%-]|\.\w|:\d)/', fn (): string => $to, $text) ?? throw self::refuse('damaged');
+        $moved = preg_replace_callback('/'.preg_quote($from, '/').'(?![\w@%-]|\.\w|:\d)/', fn (): string => $to, $text) ?? throw self::refuse('damaged');
+
+        // An old address is better than a text that is cut off.
+        return mb_strlen($moved) > $limit ? $text : $moved;
     }
 
     /** 2027-01-04T09:00:00Z as the database has it. */
