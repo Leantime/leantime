@@ -133,9 +133,10 @@ final class TitleAreaTest extends TestCase
             $this->assertMatchesRegularExpression('/--modal-band-background:\s*var\(--header-bg-color\)/', $themeCss, $theme);
         }
 
-        // Pale schemes: one color, not a gradient that may end in black under the dark label.
+        // Where the second color is too light for the label, the band is one color (sections/header).
         $header = (string) file_get_contents(APP_ROOT.'/app/Views/Templates/sections/header.blade.php');
-        $this->assertMatchesRegularExpression('/--main-action-label-color: [^\n]+--modal-band-background: var\(--header-bg-color\)/', $header);
+        $this->assertMatchesRegularExpression('/@if\(\$bandIsOneColor\)\s*:root \{ --modal-band-background: var\(--header-bg-color\); \}/', $header);
+        $this->assertStringContainsString('--nav-scrim', $css);
     }
 
     /**
