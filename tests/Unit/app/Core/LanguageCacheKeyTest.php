@@ -3,6 +3,7 @@
 namespace Unit\app\Core;
 
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Language;
 use Unit\TestCase;
 
@@ -13,6 +14,28 @@ use Unit\TestCase;
  */
 final class LanguageCacheKeyTest extends TestCase
 {
+    private array $dispatcherSnapshot = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $reflection = new \ReflectionClass(EventDispatcher::class);
+        foreach (['filterRegistry', 'available_hooks', 'patternMatchCache', 'compiledPatternCache', 'filterRegistryVersion'] as $prop) {
+            $this->dispatcherSnapshot[$prop] = $reflection->getProperty($prop)->getValue();
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        $reflection = new \ReflectionClass(EventDispatcher::class);
+        foreach ($this->dispatcherSnapshot as $prop => $value) {
+            $reflection->getProperty($prop)->setValue(null, $value);
+        }
+
+        parent::tearDown();
+    }
+
     public function test_cache_key_contains_language_and_app_version(): void
     {
         $language = (new \ReflectionClass(Language::class))->newInstanceWithoutConstructor();
@@ -162,7 +185,7 @@ final class LanguageCacheKeyTest extends TestCase
         $store = new \Illuminate\Cache\Repository(new \Illuminate\Cache\ArrayStore);
         $store->put(Language::cacheKeyFor('en-US'), ['cached' => 'text']);
         \Illuminate\Support\Facades\Cache::shouldReceive('store')->with('installation')->andReturn($store);
-        \Leantime\Core\Events\EventDispatcher::addFilterListener(
+        EventDispatcher::addFilterListener(
             'leantime.core.language.readIni.language_resources',
             fn (array $strings) => $strings + ['added' => 'by a listener']
         );
