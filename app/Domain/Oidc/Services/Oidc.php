@@ -329,7 +329,7 @@ class Oidc
 
                     $user = $this->userRepo->getUserByEmail($userName);
                 } else {
-                    throw new \Exception('OIDC user creation failed.');
+                    $this->displayError('oidc.error.accountNotFound');
                 }
             } else {
                 $this->displayError('oidc.error.user_not_found');
