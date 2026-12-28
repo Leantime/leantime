@@ -105,4 +105,21 @@ final class CountTicketGroupsTest extends TestCase
             $this->assertSame($listed, $this->counted(...$arguments));
         }
     }
+
+    public function test_the_list_can_be_narrowed_to_each_projects_open_statuses(): void
+    {
+        $rows = fn (?array $statusesByProject): array => array_count_values(array_map(
+            fn (array $ticket) => "{$ticket['projectId']} {$ticket['status']}",
+            $this->repository->simpleTicketQuery(7, null, statusesByProject: $statusesByProject)
+        ));
+
+        $all = $rows(null);
+        ksort($all);
+        $this->assertSame(['4 0' => 2, '4 3' => 8, '6 3' => 2, '9 3' => 3], $all);
+        // Status 0 is open in project 4 only, project 9 isn't asked for, 5 isn't theirs to see.
+        $narrowed = $rows([4 => [0], 5 => [3], 6 => [3, 0]]);
+        ksort($narrowed);
+        $this->assertSame(['4 0' => 2, '6 3' => 2], $narrowed);
+        $this->assertSame([], $rows([]));
+    }
 }
