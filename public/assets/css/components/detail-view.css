@@ -122,6 +122,13 @@
     line-height: 1.2;
 }
 
+/* Everything written on the band has the band's own text color. */
+.lt-title-area--gradient.lt-modal-header--band .lt-modal-title .lt-modal-parent,
+.lt-title-area--gradient.lt-modal-header--band .lt-modal-meta,
+.lt-title-area--gradient.lt-modal-header--band .lt-modal-desc {
+    color: inherit;
+}
+
 /* ── Title field ───────────────────────────────────────────────────────────────────────────────────────── */
 /* The letters line up with the text above and below; the box reaches past them. */
 .lt-title-field {
