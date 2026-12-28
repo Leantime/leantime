@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Leantime\Domain\Connector\Services;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\AccountStatus;
 use Leantime\Core\Configuration\AppSettings;
 use Leantime\Core\Configuration\Environment;
@@ -81,13 +82,40 @@ class FullImportRun
     /**
      * What is in the file. Nothing is changed.
      *
-     * @return array{leantimeVersion: string, source: string, created: string, counts: array<string, int>, uploads: int, notIncluded: array<string, mixed>}
+     * @return array{leantimeVersion: string, source: string, created: string, counts: array<string, int>, uploads: int, notIncluded: array<string, mixed>, unknown: array<string, int>}
      *
      * @throws ValidationException When the file can't be used.
      */
     public function check(string $path): array
     {
-        return $this->open($path)->check();
+        $about = $this->open($path)->check();
+
+        // A plugin of the other Leantime can add its own.
+        return $about + ['unknown' => array_filter(array_diff_key($about['counts'], FullExportTables::TABLES))];
+    }
+
+    /**
+     * What to tell about an import that worked, as plain text: names in it come from the file.
+     *
+     * @param  array{skipped: array<string, int>, uploadsLeftOut: array<int, string>}  $result
+     */
+    public static function report(array $result): string
+    {
+        $lines = [__('notification.full_import_done')];
+        if ($result['uploadsLeftOut'] !== []) {
+            $lines[] = sprintf(__('text.import_everything_left_out'), implode(', ', $result['uploadsLeftOut']));
+        }
+        if ($result['skipped'] !== []) {
+            $lines[] = self::unknownText($result['skipped']);
+        }
+
+        return implode(' ', $lines);
+    }
+
+    /** @param  array<string, int>  $sections  Numbers of rows by the name in the file. */
+    public static function unknownText(array $sections): string
+    {
+        return sprintf(__('text.import_everything_unknown'), implode(', ', array_map(fn (string $name, int $count): string => $name.' ('.$count.')', array_keys($sections), $sections)));
     }
 
     /**
@@ -120,11 +148,11 @@ class FullImportRun
                 throw $e;
             }
         } finally {
-            $lock->release();
+            self::afterwards(fn (): bool => $lock->release());
         }
 
         // Only now, because until the end of the transaction someone could have read the old ones again.
-        $this->import->forgetSettings();
+        self::afterwards($this->import->forgetSettings(...));
 
         return $result + ['uploadsLeftOut' => $leftOut];
     }
@@ -137,9 +165,15 @@ class FullImportRun
         $owner = $this->repository->onlyPerson();
         assert($owner !== null);
 
+        // The database decides: work that someone added since the check would be deleted here too.
         $cleared = $this->repository->clear([...array_keys(self::NEW_HAS_AT_MOST), ...self::TRACES]);
+        foreach (self::NEW_HAS_AT_MOST as $table => $most) {
+            if ($cleared['deleted'][$table] > $most) {
+                throw new ValidationException(['file' => ['notification.full_import_not_new']]);
+            }
+        }
         $result = $this->import->bringIn($file->rows(), FullExportTables::TABLES, FullExportTables::SETTINGS, $source, $address);
-        $this->import->changed($cleared);
+        $this->import->changed($cleared['cached']);
         $this->keepOwner($owner);
 
         // They know Leantime already, so nobody gets the first steps again.
@@ -168,6 +202,16 @@ class FullImportRun
         }
 
         $this->repository->addPerson(['clientId' => 0, 'profileId' => '', 'session' => ''] + array_diff_key($owner, ['id' => true]));
+    }
+
+    /** What happens after the import is saved can't undo it anymore, so it must not look like a failure. */
+    private static function afterwards(\Closure $do): void
+    {
+        try {
+            $do();
+        } catch (\Throwable $e) {
+            Log::warning('The full import is saved, but the clean-up after it failed.', ['type' => $e::class, 'at' => basename($e->getFile()).':'.$e->getLine()]);
+        }
     }
 
     private function refuseUnlessNew(): void

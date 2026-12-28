@@ -24,7 +24,9 @@
         @if (! empty($about['notIncluded']['missingFiles']) && is_array($about['notIncluded']['missingFiles']))
             <p>{{ sprintf(__('text.import_everything_missing_files'), implode(', ', array_filter($about['notIncluded']['missingFiles'], 'is_string'))) }}</p>
         @endif
-
+        @if ($about['unknown'] !== [])
+            <p>{{ \Leantime\Domain\Connector\Services\FullImportRun::unknownText($about['unknown']) }}</p>
+        @endif
     </x-global::layout.content-box>
 
     <x-global::layout.content-box>
@@ -33,6 +35,7 @@
             <li>{{ sprintf(__('text.import_everything_replaces'), $replaced['projects'], $replaced['todos']) }}</li>
             <li>{{ __('text.import_everything_owner') }}</li>
             <li>{{ __('text.import_everything_passwords') }}</li>
+            <li>{{ __('text.import_everything_invited') }}</li>
         </ul>
 
         <form method="post" action="{{ BASE_URL }}/connector/fullImport">

@@ -167,6 +167,46 @@ class FullImportRunTest extends TestCase
         $this->assertSame([0, 0], [$this->db->table('zp_queue')->count(), $this->db->table('zp_jobs')->count()]);
     }
 
+    public function test_work_added_during_the_import_stops_it(): void
+    {
+        // Someone saves a comment right after the last look, and before the old rows are deleted.
+        $done = false;
+        $this->db->listen(function (object $query) use (&$done): void {
+            if (! $done && str_starts_with($query->sql, 'delete from "zp_user"')) {
+                $done = true;
+                $this->db->table('zp_comment')->insert(['id' => 1, 'text' => 'Just now', 'module' => 'ticket', 'moduleId' => 1, 'userId' => 1]);
+            }
+        });
+
+        $this->assertRefused('not_new', $this->file());
+        $this->assertSame('First project', $this->db->table('zp_projects')->value('name'));
+    }
+
+    public function test_a_failed_clean_up_doesnt_look_like_a_failed_import(): void
+    {
+        $settings = $this->createMock(SettingCache::class);
+        $calls = 0;
+        // The first round is inside the import itself.
+        $settings->method('forget')->willReturnCallback(function () use (&$calls): void {
+            if ($this->db->transactionLevel() === 0) {
+                $calls++;
+                throw new \RuntimeException('The cache is gone.');
+            }
+        });
+
+        $this->assertArrayHasKey('imported', $this->service($settings)->run($this->file(), 'https://new.test'));
+        $this->assertSame(1, $calls);
+    }
+
+    public function test_the_report_names_what_was_left_out(): void
+    {
+        $report = FullImportRun::report(['skipped' => ['budgets' => 12], 'uploadsLeftOut' => ['a.php']]);
+
+        $this->assertStringContainsString('a.php', $report);
+        $this->assertStringContainsString('budgets (12)', $report);
+        $this->assertSame(__('notification.full_import_done'), FullImportRun::report(['skipped' => [], 'uploadsLeftOut' => []]));
+    }
+
     public function test_only_what_changed_is_forgotten(): void
     {
         foreach (['setting:usersettings.1.theme', 'projectsettings.1.ticketlabels', 'reportengine.progress.1', 'setting:companysettings.sitename', 'of something else'] as $key) {
@@ -203,7 +243,7 @@ class FullImportRunTest extends TestCase
         }
     }
 
-    private function service(): FullImportRun
+    private function service(?SettingCache $settings = null): FullImportRun
     {
         config(['filesystems.default' => 'here', 'filesystems.disks.here' => ['driver' => 'local', 'root' => $this->folder.'/stored']]);
         $repository = (new \ReflectionClass(FullImportRepository::class))->newInstanceWithoutConstructor();
@@ -211,7 +251,7 @@ class FullImportRunTest extends TestCase
         $config = new Environment;
         $config->set('fullImport', $this->turnedOn);
 
-        return new FullImportRun($repository, new FullImport($repository, new SettingCache), new FullImportUploads(new FilesystemManager(app())), new AppSettings, $config);
+        return new FullImportRun($repository, new FullImport($repository, $settings ?? new SettingCache), new FullImportUploads(new FilesystemManager(app())), new AppSettings, $config);
     }
 
     private function file(string $created = '2027-01-04T09:00:00Z'): string

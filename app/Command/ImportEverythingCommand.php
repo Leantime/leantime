@@ -11,6 +11,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Domain\Connector\Services\FullImportRun;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 
 /**
  * Imports the file of "Export everything" into a new Leantime, for files too large for the page.
@@ -50,6 +51,9 @@ class ImportEverythingCommand extends Command
             $replaced = $import->replaced();
             $this->table(['In the file', 'Number'], array_map(null, array_keys($about['counts']), array_values($about['counts'])));
             $this->line(sprintf(__('text.import_everything_replaces'), $replaced['projects'], $replaced['todos']));
+            if ($about['unknown'] !== []) {
+                $this->warn(OutputFormatter::escape(FullImportRun::unknownText($about['unknown'])));
+            }
             if (! $this->option('force') && ! $this->confirm(__('label.import_everything_confirm').'?')) {
                 return self::FAILURE;
             }
@@ -67,9 +71,7 @@ class ImportEverythingCommand extends Command
             return self::FAILURE;
         }
 
-        $this->info($result['uploadsLeftOut'] === []
-            ? __('notification.full_import_done')
-            : sprintf(__('notification.full_import_done_without'), implode(', ', $result['uploadsLeftOut'])));
+        $this->info(OutputFormatter::escape(FullImportRun::report($result)));
 
         return self::SUCCESS;
     }

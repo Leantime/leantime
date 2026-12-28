@@ -78,7 +78,18 @@ final class FullImportTest extends TestCase
 
         $this->assertStringEndsWith('/auth/login', (string) $response->headers->get('Location'));
         $this->assertSame([], $this->kept());
-        $this->assertSame(['notification.full_import_done'], $this->told);
+        $this->assertSame([__('notification.full_import_done')], $this->told);
+    }
+
+    public function test_names_from_the_file_are_no_html(): void
+    {
+        $this->upload();
+        $this->import->method('run')->willReturn(['imported' => [], 'skipped' => ['<b>x' => 1], 'uploadsLeftOut' => ['<img src=x onerror=alert(1)>.php']]);
+
+        $this->controller()->post(['step' => 'import', 'replace' => '1']);
+
+        $this->assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;.php', $this->told[0]);
+        $this->assertStringNotContainsString('<', $this->told[0]);
     }
 
     public function test_nothing_is_replaced_without_the_checkbox(): void

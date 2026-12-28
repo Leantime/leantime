@@ -133,9 +133,8 @@ class FullImport extends Controller
         $this->forgetUpload();
         // The person who is signed in may have another id now.
         $this->authService->logout();
-        $this->tpl->setNotification($result['uploadsLeftOut'] === []
-            ? $this->language->__('notification.full_import_done')
-            : sprintf($this->language->__('notification.full_import_done_without'), implode(', ', $result['uploadsLeftOut'])), 'success');
+        // The sign-in page shows it as HTML, and names in it come from the file.
+        $this->tpl->setNotification(e(FullImportRun::report($result)), 'success');
 
         return Frontcontroller::redirect(BASE_URL.'/auth/login');
     }

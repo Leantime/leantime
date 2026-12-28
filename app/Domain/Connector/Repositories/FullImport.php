@@ -106,7 +106,8 @@ class FullImport
      * can get their ids afterwards.
      *
      * @param  array<int, string>  $tables
-     * @return array<int, string> The keys that caches can still have: of the deleted settings, projects and people.
+     * @return array{deleted: array<string, int>, cached: array<int, string>} The numbers of deleted rows by table, and the
+     *                                                                        keys that caches can still have of them.
      */
     public function clear(array $tables): array
     {
@@ -114,8 +115,9 @@ class FullImport
             ...$this->connection->table('zp_projects')->pluck('id')->map(fn (mixed $id): string => 'reportengine.progress.'.$id)->all(),
             ...$this->connection->table('zp_user')->pluck('id')->map(fn (mixed $id): string => 'calendar.external.'.$id)->all(),
         ];
+        $deleted = [];
         foreach ($tables as $table) {
-            $this->connection->table($table)->delete();
+            $deleted[$table] = $this->connection->table($table)->delete();
         }
 
         $settings = $this->connection->table('zp_settings')->where(fn (Builder $of) => $of
@@ -124,7 +126,7 @@ class FullImport
         $keys = $settings->pluck('key')->all();
         $settings->delete();
 
-        return [...$keys, ...$cached];
+        return ['deleted' => $deleted, 'cached' => [...$keys, ...$cached]];
     }
 
     /** @return array<string, mixed>|null The only person there is; null when there are none or more. */
