@@ -6,10 +6,16 @@ leantime.ticketsRepository = (function () {
 
     /**
      * Patch a single ticket via JSON-RPC. Returns the underlying promise so
-     * callers can chain success/error handling.
+     * callers can chain success/error handling. A write the server answers with
+     * false rejects too.
      */
     function patchTicket(id, values) {
-        return leantime.rpc('Tickets.Tickets.patchTicket', { id: id, values: values });
+        return leantime.rpc('Tickets.Tickets.patchTicket', { id: id, values: values }).then(function (saved) {
+            if (saved === false) {
+                throw new Error(leantime.i18n.__("short_notifications.not_saved"));
+            }
+            return saved;
+        });
     }
 
     /**

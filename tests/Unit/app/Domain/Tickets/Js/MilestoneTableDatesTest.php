@@ -15,7 +15,7 @@ class MilestoneTableDatesTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const sent = [];
-        let online = true;
+        let answer = 'saved';
         let changed;
         const from = { value: '2026-12-01', getAttribute: () => '3' };
         const to = { value: '2026-12-10' };
@@ -26,7 +26,7 @@ class MilestoneTableDatesTest extends TestCase
             dateController: { initDateRangePicker: () => {} },
             rpc: (method, params) => {
                 sent.push(params.values);
-                return online ? Promise.resolve(true) : Promise.reject(new Error('offline'));
+                return answer === 'offline' ? Promise.reject(new Error('offline')) : Promise.resolve(answer === 'saved');
             },
         };
         global.jQuery = (selector) => {
@@ -43,7 +43,7 @@ class MilestoneTableDatesTest extends TestCase
         leantime.ticketsController.initMilestoneDatesAsyncUpdate();
         (async () => {
             for (const pick of JSON.parse(process.argv[3])) {
-                online = !pick.offline;
+                answer = pick.answer || 'saved';
                 from.value = pick.from;
                 to.value = pick.to;
                 changed();
@@ -89,9 +89,12 @@ class MilestoneTableDatesTest extends TestCase
     {
         $pick = ['from' => '2026-12-05', 'to' => '2026-12-10'];
 
-        $this->assertSame(
-            [['editFrom' => '2026-12-05'], ['editFrom' => '2026-12-05']],
-            $this->sentAfter([$pick + ['offline' => true], $pick, $pick])
-        );
+        foreach (['offline', 'refused'] as $answer) {
+            $this->assertSame(
+                [['editFrom' => '2026-12-05'], ['editFrom' => '2026-12-05']],
+                $this->sentAfter([$pick + ['answer' => $answer], $pick, $pick]),
+                $answer
+            );
+        }
     }
 }
