@@ -100,13 +100,14 @@ final class FullExportTest extends TestCase
         $this->assertSame(1, $data['counts']['todos']);
     }
 
-    public function test_private_notes_are_in_the_file_and_drafts_are_not(): void
+    public function test_private_notes_and_drafts_are_in_the_file(): void
     {
         [$data] = $this->export();
 
         $this->assertSame(['Goals', 'Notebook'], array_column($data['data']['boards'], 'title'));
-        $this->assertSame(['A goal', 'A private note'], array_column($data['data']['boardItems'], 'title'));
-        $this->assertSame(['On the to-do', 'On the goal'], array_column($data['data']['comments'], 'text'), 'not the one on the draft');
+        $this->assertSame(['A goal', 'A private note', 'A draft'], array_column($data['data']['boardItems'], 'title'));
+        $this->assertSame('draft', $data['data']['boardItems'][2]['status'], 'so only its author sees it after a move');
+        $this->assertSame(['On the to-do', 'On the goal', 'On the draft'], array_column($data['data']['comments'], 'text'));
     }
 
     public function test_secrets_are_nowhere_in_the_file(): void
@@ -130,8 +131,8 @@ final class FullExportTest extends TestCase
         $this->assertStringNotContainsString(self::SECRET, $json);
         $left = $data['notIncluded'];
         $this->assertSame(1, $left['rowsByTable']['zp_some_plugin']);
-        $this->assertSame(1, $left['rowsByTable']['zp_canvas_items'], 'the draft');
-        $this->assertSame(2, $left['rowsByTable']['zp_comment'], 'on the draft, and of an unknown kind');
+        $this->assertSame(1, $left['rowsByTable']['zp_comment'], 'of an unknown kind');
+        $this->assertSame(1, $left['rowsByTable']['zp_canvas'], 'of a deleted project');
         $this->assertSame(['zp_tickets' => ['pluginToken']], $left['unknownFieldsByTable']);
         $this->assertSame(['gone.pdf'], $left['missingFiles']);
         $this->assertSame(2, $left['settings']);
@@ -190,24 +191,14 @@ final class FullExportTest extends TestCase
         $this->service()->create('');
     }
 
-    public function test_images_in_docs_come_with_the_text_that_shows_them_and_not_from_drafts(): void
+    public function test_images_in_docs_come_along_however_they_were_stored(): void
     {
-        $image = fn (int $id, string $module, string $name, int $on = 0): array => ['id' => $id, 'module' => $module, 'moduleId' => $on, 'encName' => $name, 'realName' => $name, 'extension' => 'png'];
-        $this->db->table('zp_file')->insert([
-            $image(10, '', 'old-shown'), $image(11, '', 'old-draft'), $image(12, '', 'old-nowhere'),
-            $image(13, 'project', 'new-shown', 5), $image(14, 'project', 'new-draft', 5), $image(15, 'project', 'in-both', 5),
-            $image(16, 'wiki', 'wiki-shown', 4), $image(17, 'wiki', 'wiki-draft', 3),
-            $image(18, 'project', 'draft-comment', 5), $image(19, 'project', 'goal-comment', 5),
-        ]);
-        $show = fn (string ...$names): string => implode('', array_map(fn (string $name): string => '<img src="/files/get?module=project&amp;encName='.$name.'&amp;ext=png">', $names));
-        $this->db->table('zp_canvas_items')->insert(['id' => 4, 'canvasId' => 1, 'box' => 'article', 'title' => 'Doc', 'status' => 'published', 'description' => $show('old-shown', 'new-shown', 'in-both')]);
-        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => $show('old-draft', 'new-draft', 'in-both')]);
-        $this->db->table('zp_comment')->where('id', 3)->update(['text' => $show('draft-comment', 'goal-comment')]);
-        $this->db->table('zp_comment')->where('id', 2)->update(['text' => $show('goal-comment')]);
+        $image = fn (int $id, ?string $module, int $on = 0): array => ['id' => $id, 'module' => $module, 'moduleId' => $on, 'encName' => 'image'.$id, 'realName' => 'image', 'extension' => 'png'];
+        $this->db->table('zp_file')->insert([$image(10, 'project', 5), $image(11, 'wiki', 3), $image(12, ''), $image(13, null)]);
 
         [$data] = $this->export();
 
-        $this->assertSame([1, 2, 10, 13, 15, 16, 19], array_column($data['data']['files'], 'id'));
+        $this->assertSame([1, 2, 10, 11, 12, 13], array_column($data['data']['files'], 'id'));
     }
 
     public function test_a_project_with_its_own_statuses_says_so(): void
@@ -218,128 +209,6 @@ final class FullExportTest extends TestCase
 
         $this->assertTrue($data['data']['projects'][0]['ownStatuses']);
         $this->assertSame([['id' => 3, 'name' => 'Ideas']], $data['data']['projects'][0]['statuses']);
-    }
-
-    public function test_images_of_a_draft_stay_out_without_an_extension_and_with_an_old_module_name(): void
-    {
-        $file = ['moduleId' => 5, 'realName' => self::SECRET];
-        $this->db->table('zp_file')->insert([
-            ['id' => 10, 'module' => 'project', 'encName' => 'plain', 'extension' => ''] + $file,
-            ['id' => 11, 'module' => 'projects', 'encName' => 'old', 'extension' => 'png'] + $file,
-            ['id' => 12, 'module' => 'project', 'encName' => 'nameonly', 'extension' => 'png'] + $file,
-            ['id' => 13, 'module' => 'project', 'encName' => 'both', 'extension' => 'png', 'realName' => 'both.png'] + $file,
-        ]);
-        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => '<img src="/files/get?encName=plain&ext="><img src="/files/get?encName=old&ext=png"><img src="/files/get?encName=nameonly"><img src="/files/get?encName=both&ext=png">']);
-        $this->db->table('zp_tickets')->where('id', 11)->update(['description' => 'See /files/get?encName=both']);
-
-        [$data, $json] = $this->export();
-
-        $this->assertSame([1, 2, 13], array_column($data['data']['files'], 'id'));
-        $this->assertStringNotContainsString(self::SECRET, $json);
-    }
-
-    /** @dataProvider addresses */
-    public function test_an_image_of_a_draft_is_recognized_however_its_address_is_written(string $address): void
-    {
-        $this->db->table('zp_file')->insert(['id' => 10, 'module' => 'project', 'moduleId' => 5, 'encName' => 'my report', 'realName' => self::SECRET, 'extension' => 'png']);
-        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => 'Look: '.$address.' and more']);
-
-        [$data, $json] = $this->export();
-
-        $this->assertSame([1, 2], array_column($data['data']['files'], 'id'));
-        $this->assertStringNotContainsString(self::SECRET, $json);
-    }
-
-    public function test_a_name_with_spaces_does_not_stand_for_a_shorter_one(): void
-    {
-        $file = ['module' => 'project', 'moduleId' => 5, 'realName' => 'x', 'extension' => 'png'];
-        $this->db->table('zp_file')->insert([['id' => 10, 'encName' => 'my report'] + $file, ['id' => 11, 'encName' => 'my'] + $file, ['id' => 12, 'encName' => "it's"] + $file]);
-        $this->db->table('zp_tickets')->where('id', 11)->update(['description' => '<img src="/files/get?encName=my report&ext=png">']);
-        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => '<img src="/files/get?encName=my&ext=png"><img src="/files/get?ext=png&encName=it\'s">']);
-
-        [$data] = $this->export();
-
-        $this->assertSame([1, 2, 10], array_column($data['data']['files'], 'id'));
-    }
-
-    /** @return array<string, array{string}> */
-    public static function addresses(): array
-    {
-        return [
-            'as the editor writes it' => ['<img src="https://a.test/files/get?module=project&amp;encName=my%20report&amp;ext=png&amp;realName=x">'],
-            'extension first' => ['<img src="/files/get?ext=png&module=project&encName=my%20report">'],
-            'something in between' => ["<img src='/files/get?encName=my report&amp;realName=x&amp;ext=png'>"],
-            'numeric entities' => ['<img src="/files/get?encName=my%20report&#38;ext=png">'],
-            'an address without a tag' => ['/files/get?encName=my%20report&ext=png'],
-            'the name last, with text after it' => ['/files/get?ext=png&encName=my%20report'],
-            'two addresses in a row' => ['/files/get?ext=png&encName=my%20report /files/get?ext=png&encName=other'],
-        ];
-    }
-
-    public function test_images_are_found_in_every_long_text(): void
-    {
-        $places = ['zp_note' => 'description', 'zp_tickets' => 'acceptanceCriteria', 'zp_canvas_items' => 'conclusion', 'zp_projects' => 'details', 'zp_timesheets' => 'description', 'zp_comment' => 'text'];
-        $draft = '';
-        foreach (array_keys($places) as $index => $table) {
-            $link = '<img src="/files/get?module=project&encName=in-'.$table.'&ext=png">';
-            $draft .= $link;
-            $this->db->table('zp_file')->insert([
-                ['id' => 100 + $index, 'module' => 'project', 'moduleId' => 5, 'encName' => 'in-'.$table, 'realName' => 'new', 'extension' => 'png'],
-                ['id' => 200 + $index, 'module' => '', 'moduleId' => 0, 'encName' => 'in-'.$table, 'realName' => 'old', 'extension' => 'png'],
-            ]);
-            $this->db->table($table)->insert([
-                'zp_note' => ['userId' => 1, 'title' => 'Note'],
-                'zp_tickets' => ['headline' => 'To-do', 'projectId' => 5, 'type' => 'task'],
-                'zp_canvas_items' => ['canvasId' => 1, 'box' => 'goal', 'title' => 'Goal'],
-                'zp_projects' => ['name' => 'Project', 'clientId' => 1],
-                'zp_timesheets' => ['userId' => 1, 'ticketId' => 11, 'workDate' => '2027-01-04 09:00:00', 'hours' => 1, 'kind' => 'GENERAL_BILLABLE'],
-                'zp_comment' => ['module' => 'ticket', 'moduleId' => 11, 'userId' => 1],
-            ][$table] + [$places[$table] => $link]);
-        }
-        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => $draft]);
-
-        [$data] = $this->export();
-
-        $this->assertSame([1, 2, ...range(100, 105), ...range(200, 205)], array_column($data['data']['files'], 'id'));
-    }
-
-    public function test_a_shown_file_does_not_bring_a_draft_file_whose_name_contains_its_name(): void
-    {
-        $file = ['module' => 'project', 'moduleId' => 5];
-        $this->db->table('zp_file')->insert([
-            ['id' => 10, 'encName' => 'report', 'extension' => 'png', 'realName' => 'report.png'] + $file,
-            ['id' => 11, 'encName' => 'report.png', 'extension' => 'jpg', 'realName' => self::SECRET] + $file,
-        ]);
-        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => '<img src="/files/get?encName=report.png&ext=jpg">']);
-        $this->db->table('zp_tickets')->where('id', 11)->update(['description' => '<img src="/files/get?encName=report&ext=png">']);
-
-        [$data, $json] = $this->export();
-
-        $this->assertSame([1, 2, 10], array_column($data['data']['files'], 'id'));
-        $this->assertStringNotContainsString(self::SECRET, $json);
-    }
-
-    /** @dataProvider unusualExtensions */
-    public function test_an_unusual_extension_belongs_to_one_file_only(string $extension, string $inAddress): void
-    {
-        $file = ['module' => 'project', 'moduleId' => 5, 'encName' => 'plan'];
-        $this->db->table('zp_file')->insert([
-            ['id' => 10, 'extension' => $extension, 'realName' => 'plan'] + $file,
-            ['id' => 11, 'extension' => 'png', 'realName' => self::SECRET] + $file,
-        ]);
-        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => '<img src="/files/get?encName=plan&ext=png">']);
-        $this->db->table('zp_tickets')->where('id', 11)->update(['description' => '<img src="/files/get?encName=plan&ext='.$inAddress.'">']);
-
-        [$data, $json] = $this->export();
-
-        $this->assertSame([1, 2, 10], array_column($data['data']['files'], 'id'));
-        $this->assertStringNotContainsString(self::SECRET, $json);
-    }
-
-    /** @return array<string, array<int, string>> */
-    public static function unusualExtensions(): array
-    {
-        return ['a hyphen' => ['x-png', 'x-png'], 'a plus' => ['c++', 'c++'], 'encoded' => ['x~1', 'x%7E1']];
     }
 
     public function test_files_without_an_extension_come_along_with_a_new_name_and_with_their_own(): void
@@ -358,37 +227,6 @@ final class FullExportTest extends TestCase
         $this->assertSame('own name', $zip->getFromName('files/README.'));
         $this->assertSame('new name', $zip->getFromName('files/f00d.'));
         $this->assertSame(['gone.pdf'], $data['notIncluded']['missingFiles']);
-    }
-
-    public function test_uploads_are_told_apart_by_their_whole_name(): void
-    {
-        $file = fn (int $id, string $module, int $on, string $extension): array => ['id' => $id, 'module' => $module, 'moduleId' => $on, 'encName' => 'my report', 'realName' => 'report', 'extension' => $extension];
-        $this->db->table('zp_file')->insert([$file(10, 'project', 5, 'jpg'), $file(11, 'project', 5, 'png'), $file(12, 'ticket', 11, 'png')]);
-        $show = fn (string $name, string $extension): string => '<img src="/files/get?module=project&encName='.$name.'&ext='.$extension.'&realName=report">';
-        $this->db->table('zp_tickets')->where('id', 11)->update(['description' => $show('my report', 'jpg')]);
-        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => $show('my%20report', 'png')]);
-
-        [$data] = $this->export();
-
-        $this->assertSame([1, 2, 10, 12], array_column($data['data']['files'], 'id'));
-    }
-
-    public function test_many_old_images_dont_mean_many_queries(): void
-    {
-        $queries = function (): int {
-            $this->db->flushQueryLog();
-            $this->export();
-
-            return count($this->db->getQueryLog());
-        };
-        $this->db->enableQueryLog();
-        $before = $queries();
-
-        foreach (array_chunk(range(1000, 2999), 200) as $ids) {
-            $this->db->table('zp_file')->insert(array_map(fn (int $id): array => ['id' => $id, 'module' => '', 'moduleId' => 0, 'encName' => 'old'.$id, 'realName' => 'old', 'extension' => 'png'], $ids));
-        }
-
-        $this->assertLessThan($before + 10, $queries(), '2,000 files are read in batches of 500');
     }
 
     public function test_files_from_another_storage_keep_their_own_content(): void
@@ -515,12 +353,12 @@ final class FullExportTest extends TestCase
         $insert('zp_canvas_items',
             ['id' => 1, 'canvasId' => 1, 'box' => 'goal', 'title' => 'A goal', 'status' => 'draft'],
             ['id' => 2, 'canvasId' => 2, 'box' => 'notes', 'title' => 'A private note'],
-            ['id' => 3, 'canvasId' => 1, 'box' => 'article', 'title' => self::SECRET, 'status' => 'draft'],
+            ['id' => 3, 'canvasId' => 1, 'box' => 'article', 'title' => 'A draft', 'status' => 'draft'],
         );
         $insert('zp_comment',
             ['id' => 1, 'module' => 'ticket', 'moduleId' => 11, 'text' => 'On the to-do'],
             ['id' => 2, 'module' => 'goalcanvasitem', 'moduleId' => 1, 'text' => 'On the goal'],
-            ['id' => 3, 'module' => 'article', 'moduleId' => 3, 'text' => self::SECRET],
+            ['id' => 3, 'module' => 'article', 'moduleId' => 3, 'text' => 'On the draft'],
             ['id' => 4, 'module' => 'someplugin', 'moduleId' => 1, 'text' => self::SECRET],
         );
         file_put_contents($this->uploads.'/abc.txt', "Budget ✓\n");

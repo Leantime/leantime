@@ -175,6 +175,6 @@ final class FullExportTables
     public const NEVER_INCLUDED = [
         'Passwords, two-factor codes and sign-ins. Everyone sets a new password after a move.',
         'API keys, app connections, chat webhooks and plugin licenses.',
-        'Personal calendar events and calendar links, docs that are still drafts, and chats with an AI assistant.',
+        'Personal calendar events and calendar links, and chats with an AI assistant.',
     ];
 }
