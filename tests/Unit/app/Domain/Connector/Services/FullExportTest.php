@@ -221,6 +221,18 @@ final class FullExportTest extends TestCase
         $this->assertStringNotContainsString(self::SECRET, $json);
     }
 
+    public function test_a_name_with_spaces_does_not_stand_for_a_shorter_one(): void
+    {
+        $file = ['module' => 'project', 'moduleId' => 5, 'realName' => 'x', 'extension' => 'png'];
+        $this->db->table('zp_file')->insert([['id' => 10, 'encName' => 'my report'] + $file, ['id' => 11, 'encName' => 'my'] + $file, ['id' => 12, 'encName' => "it's"] + $file]);
+        $this->db->table('zp_tickets')->where('id', 11)->update(['description' => '<img src="/files/get?encName=my report&ext=png">']);
+        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => '<img src="/files/get?encName=my&ext=png"><img src="/files/get?ext=png&encName=it\'s">']);
+
+        [$data] = $this->export();
+
+        $this->assertSame([1, 2, 10], array_column($data['data']['files'], 'id'));
+    }
+
     /** @return array<string, array{string}> */
     public static function addresses(): array
     {

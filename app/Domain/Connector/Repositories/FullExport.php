@@ -228,19 +228,41 @@ class FullExport
             ->chunkById(self::BATCH, function (Collection $rows) use (&$names, $columns): void {
                 foreach ($rows as $row) {
                     $text = implode(' ', array_map(fn (string $column): string => (string) $row->{$column}, $columns));
-                    // The address of an upload has its name and extension in any order.
-                    preg_match_all('/\?([^"\'<>?]*encName=[^"\'<>?]*)/', $text, $addresses);
-                    foreach ($addresses[1] as $address) {
-                        $address = '&'.html_entity_decode($address);
-                        if (preg_match('/&encName=([^&]+)/', $address, $name) === 1 && preg_match('/&ext=(\w+)/', $address, $extension) === 1) {
-                            // A name can have spaces, but in plain text a space can also be the end of the address.
-                            foreach ([$name[1], (string) preg_replace('/\s.*/s', '', $name[1])] as $stored) {
-                                $names[rawurldecode($stored).'.'.$extension[1]] = true;
-                            }
-                        }
-                    }
+                    $names += self::uploadNamesIn($text);
                 }
             });
+
+        return $names;
+    }
+
+    /**
+     * The stored names of the uploads whose address is in a text. An address has the name and the
+     * extension in any order. In the quotes of a tag a name can have spaces; in plain text a space ends
+     * the address.
+     *
+     * @return array<string, true>
+     */
+    private static function uploadNamesIn(string $text): array
+    {
+        $addresses = [];
+        // Possessive (*+), so a huge pasted image is read once and not again and again.
+        $plain = preg_replace_callback('/=\s*+(?:"([^"]*+)"|\'([^\']*+)\')/', function (array $value) use (&$addresses): string {
+            $addresses[] = $value[2] ?? $value[1];
+
+            return ' ';
+        }, $text) ?? throw new \RuntimeException('Could not read a text for the export.');
+        array_push($addresses, ...(preg_split('/[\s"\'<>]++/', $plain) ?: []));
+
+        $names = [];
+        foreach ($addresses as $address) {
+            if (! str_contains($address, 'encName=')) {
+                continue;
+            }
+            $address = html_entity_decode($address, ENT_QUOTES);
+            if (preg_match('/[?&]encName=([^&]+)/', $address, $name) === 1 && preg_match('/[?&]ext=(\w+)/', $address, $extension) === 1) {
+                $names[rawurldecode($name[1]).'.'.$extension[1]] = true;
+            }
+        }
 
         return $names;
     }
