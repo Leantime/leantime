@@ -6,6 +6,7 @@ namespace Leantime\Domain\Connector\Repositories;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Leantime\Core\Db\Db as DbCore;
 
 /**
@@ -20,8 +21,8 @@ class FullExport
 
     private Connection $connection;
 
-    /** @var array<int, int>|null */
-    private ?array $imagesInText = null;
+    /** @var array{shown: array<int, int>, hidden: array<int, int>}|null */
+    private ?array $filesInText = null;
 
     public function __construct(DbCore $db)
     {
@@ -130,10 +131,14 @@ class FullExport
                 ->orWhere(fn (Builder $onItem) => $onItem
                     ->where(fn (Builder $kind) => $kind->whereIn('module', ['article', 'idea'])->orWhere('module', 'like', '%canvasitem'))
                     ->whereIn('moduleId', $this->boardItems($this->connection->table('zp_canvas_items'))->select('id')))),
-            'zp_file' => $query->where(fn (Builder $on) => $on
-                ->whereIn('module', self::SHARED_MODULES)
-                ->orWhereIn('id', $this->profilePictures())
-                ->orWhereIn('id', $this->imagesInText())),
+            'zp_file' => $query
+                ->whereIntegerNotInRaw('id', $this->filesInText()['hidden'])
+                ->where(fn (Builder $on) => $on
+                    ->whereIn('module', self::SHARED_MODULES)
+                    ->orWhere(fn (Builder $wiki) => $wiki->where('module', 'wiki')
+                        ->whereIn('moduleId', $this->boardItems($this->connection->table('zp_canvas_items'))->select('id')))
+                    ->orWhereIntegerInRaw('id', $this->filesInText()['shown'])
+                    ->orWhereIntegerInRaw('id', $this->profilePictures())),
             default => $query,
         };
     }
@@ -148,24 +153,58 @@ class FullExport
     }
 
     /**
-     * Images of older docs were stored without saying what they belong to. They are exported when a text
-     * that is exported shows them, so an image that is only in a draft stays out with it.
+     * The uploads that texts show, by whether the text is exported.
      *
-     * @return array<int, int>
+     * An image in a doc is stored as a file of the project, and in older versions without saying what it
+     * belongs to. So only the texts tell which one comes along (shown) and which is only in a draft (hidden).
+     *
+     * @return array{shown: array<int, int>, hidden: array<int, int>} Ids of files.
      */
-    private function imagesInText(): array
+    private function filesInText(): array
     {
-        return $this->imagesInText ??= $this->connection->table('zp_file')
-            ->where(fn (Builder $file) => $file->whereNull('module')->orWhere('module', ''))
-            ->where('encName', '!=', '')
-            ->pluck('encName', 'id')
-            ->filter(function (string $name): bool {
-                $shown = '%'.addcslashes($name, '%_\\').'%';
+        if ($this->filesInText !== null) {
+            return $this->filesInText;
+        }
 
-                return $this->boardItems($this->connection->table('zp_canvas_items'))->where('description', 'like', $shown)->exists()
-                    || $this->connection->table('zp_tickets')->where('description', 'like', $shown)->exists();
-            })
-            ->keys()->all();
+        $items = fn (): Builder => $this->connection->table('zp_canvas_items');
+        $shown = $this->uploadNames($this->boardItems($items()), 'description')
+            + $this->uploadNames($this->connection->table('zp_tickets'), 'description')
+            + $this->uploadNames($this->connection->table('zp_projects'), 'details')
+            + $this->uploadNames($this->exportable('zp_comment'), 'text');
+        $hidden = array_diff_key($this->uploadNames($items()->whereNotIn('id', $this->boardItems($items())->select('id')), 'description'), $shown);
+
+        $files = ['shown' => [], 'hidden' => []];
+        $this->connection->table('zp_file')->select(['id', 'module', 'encName'])->orderBy('id')
+            ->chunkById(self::BATCH, function (Collection $rows) use (&$files, $shown, $hidden): void {
+                foreach ($rows as $file) {
+                    if (isset($hidden[$file->encName])) {
+                        $files['hidden'][] = (int) $file->id;
+                    } elseif (isset($shown[$file->encName]) && (string) $file->module === '') {
+                        $files['shown'][] = (int) $file->id;
+                    }
+                }
+            });
+
+        return $this->filesInText = $files;
+    }
+
+    /**
+     * The stored names of the uploads that a text column links to.
+     *
+     * @return array<string, true>
+     */
+    private function uploadNames(Builder $texts, string $column): array
+    {
+        $names = [];
+        $texts->select(['id', $column])->where($column, 'like', '%encName=%')->orderBy('id')
+            ->chunkById(self::BATCH, function (Collection $rows) use (&$names, $column): void {
+                foreach ($rows as $row) {
+                    preg_match_all('/encName=([^&"\'\s<>]+)/', (string) $row->{$column}, $links);
+                    $names += array_fill_keys(array_map(urldecode(...), $links[1]), true);
+                }
+            });
+
+        return $names;
     }
 
     /** A project's stored to-do statuses; null when it uses the default ones. */

@@ -177,35 +177,51 @@ final class FullExportTest extends TestCase
 
     public function test_people_who_sign_in_with_another_service_have_no_password_to_give(): void
     {
-        session(['userdata.isExternalAuth' => true]);
-        $this->assertFalse($this->service()->asksForPassword());
-        $this->assertIsResource($this->service()->create('')['file']);
-
-        // Single sign-on starts a normal session, for an account that was made with an empty password.
-        session(['userdata.isExternalAuth' => false]);
         $this->password = '';
         $this->assertFalse($this->service()->asksForPassword());
         $this->assertIsResource($this->service()->create('')['file']);
 
+        // Someone with a password is asked for it, also when they signed in with LDAP this time.
+        session(['userdata.isExternalAuth' => true]);
         $this->password = 'right';
         $this->assertTrue($this->service()->asksForPassword());
+        $this->expectException(ValidationException::class);
+        $this->service()->create('');
     }
 
-    public function test_images_of_older_docs_come_with_the_text_that_shows_them(): void
+    public function test_images_in_docs_come_with_the_text_that_shows_them_and_not_from_drafts(): void
     {
-        $file = ['module' => '', 'moduleId' => 0, 'extension' => 'png'];
+        $image = fn (int $id, string $module, string $name, int $on = 0): array => ['id' => $id, 'module' => $module, 'moduleId' => $on, 'encName' => $name, 'realName' => $name, 'extension' => 'png'];
         $this->db->table('zp_file')->insert([
-            ['id' => 10, 'encName' => 'inthegoal', 'realName' => 'goal.png'] + $file,
-            ['id' => 11, 'encName' => 'inthedraft', 'realName' => self::SECRET] + $file,
-            ['id' => 12, 'encName' => 'in_hegoal', 'realName' => self::SECRET] + $file,
+            $image(10, '', 'old-shown'), $image(11, '', 'old-draft'), $image(12, '', 'old-nowhere'),
+            $image(13, 'project', 'new-shown', 5), $image(14, 'project', 'new-draft', 5), $image(15, 'project', 'in-both', 5),
+            $image(16, 'wiki', 'wiki-shown', 4), $image(17, 'wiki', 'wiki-draft', 3),
         ]);
-        $this->db->table('zp_canvas_items')->where('id', 1)->update(['description' => '<img src="/files/get?encName=inthegoal&ext=png">']);
-        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => '<img src="/files/get?encName=inthedraft&ext=png">']);
+        $show = fn (string ...$names): string => implode('', array_map(fn (string $name): string => '<img src="/files/get?module=project&amp;encName='.$name.'&amp;ext=png">', $names));
+        $this->db->table('zp_canvas_items')->insert(['id' => 4, 'canvasId' => 1, 'box' => 'article', 'title' => 'Doc', 'status' => 'published', 'description' => $show('old-shown', 'new-shown', 'in-both')]);
+        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => $show('old-draft', 'new-draft', 'in-both')]);
 
-        [$data, $json] = $this->export();
+        [$data] = $this->export();
 
-        $this->assertSame([1, 2, 10], array_column($data['data']['files'], 'id'));
-        $this->assertStringNotContainsString(self::SECRET, $json);
+        $this->assertSame([1, 2, 10, 13, 15, 16], array_column($data['data']['files'], 'id'));
+    }
+
+    public function test_many_old_images_dont_mean_many_queries(): void
+    {
+        $queries = function (): int {
+            $this->db->flushQueryLog();
+            $this->export();
+
+            return count($this->db->getQueryLog());
+        };
+        $this->db->enableQueryLog();
+        $before = $queries();
+
+        foreach (array_chunk(range(1000, 2999), 200) as $ids) {
+            $this->db->table('zp_file')->insert(array_map(fn (int $id): array => ['id' => $id, 'module' => '', 'moduleId' => 0, 'encName' => 'old'.$id, 'realName' => 'old', 'extension' => 'png'], $ids));
+        }
+
+        $this->assertLessThan($before + 10, $queries(), '2,000 files are read in batches of 500');
     }
 
     public function test_files_from_another_storage_keep_their_own_content(): void

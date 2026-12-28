@@ -101,7 +101,7 @@ class FullExport extends BaseService
     {
         $password = (string) ($this->currentUser()['password'] ?? '');
 
-        return ! session('userdata.isExternalAuth') && $password !== '' && ! password_verify('', $password);
+        return $password !== '' && ! password_verify('', $password);
     }
 
     /** Asks for the password again, so an open browser isn't enough to take everything. Five tries a minute. */
