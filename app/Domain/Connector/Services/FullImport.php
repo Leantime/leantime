@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
 use Leantime\Domain\Setting\Services\SettingCache;
-use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 
 /**
  * Brings the rows of a full export into an empty Leantime.
@@ -30,7 +29,6 @@ class FullImport
 
     public function __construct(
         private readonly FullImportRepository $repository,
-        private readonly TicketRepository $ticketRepository,
         private readonly SettingCache $settingCache,
     ) {}
 
@@ -89,7 +87,7 @@ class FullImport
                 default => $this->add($sections[$section]['table'], $record),
             };
             if ($section === 'projects') {
-                $this->keepStatuses((int) $record['id'], $row['statuses'] ?? null);
+                $this->keepStatuses($row);
             }
             $imported[$section] = ($imported[$section] ?? 0) + 1;
         }
@@ -168,26 +166,41 @@ class FullImport
         return $record;
     }
 
-    /** Stores the to-do statuses of a project, unless they are the ones every project starts with. */
-    private function keepStatuses(int $projectId, mixed $statuses): void
+    /**
+     * Stores the to-do statuses of a project that has its own. The others have those of every new project,
+     * so nothing is stored for them and they stay in everyone's language.
+     *
+     * @param  array<string, mixed>  $project  The row of the file.
+     */
+    private function keepStatuses(array $project): void
     {
-        if ($statuses !== null && ! is_array($statuses)) {
+        $own = $project['ownStatuses'] ?? false;
+        $statuses = $project['statuses'] ?? [];
+        if (! is_bool($own) || ! is_array($statuses) || ($own && $statuses === [])) {
             throw self::refuse('damaged');
+        }
+        if (! $own) {
+            return;
         }
 
         $labels = [];
-        foreach ($statuses ?? [] as $status) {
-            if (! is_array($status) || ! is_int($status['id'] ?? null) || ! is_string($status['name'] ?? null)) {
+        foreach ($statuses as $status) {
+            $id = is_array($status) ? $status['id'] ?? null : null;
+            if (! is_int($id) || isset($labels[$id]) || ! is_string($status['name'] ?? null) || $status !== array_filter($status, fn (mixed $value): bool => $value === null || is_scalar($value))) {
                 throw self::refuse('damaged');
             }
-            $labels[$status['id']] = array_diff_key($status, ['id' => true]);
+            // Older statuses don't have all of these, but everything that shows them needs them.
+            $labels[$id] = [
+                'name' => $status['name'],
+                'class' => (string) ($status['class'] ?? 'label-default'),
+                'statusType' => (string) ($status['statusType'] ?? 'NEW'),
+                'kanbanCol' => $status['kanbanCol'] ?? false,
+                'sortKey' => (int) ($status['sortKey'] ?? count($labels) + 1),
+            ];
         }
 
-        // != compares by status, whatever the order: sortKey has that.
-        if ($labels !== [] && $labels != $this->ticketRepository->getDefaultStateLabels()) {
-            // saveStateLabels() would put them in the cache before it is certain that they stay.
-            $this->saveSetting('projectsettings.'.$projectId.'.ticketlabels', serialize($labels));
-        }
+        // Not with saveStateLabels(): it puts them in the cache before it is certain that they stay.
+        $this->saveSetting('projectsettings.'.$project['id'].'.ticketlabels', serialize($labels));
     }
 
     private function saveSetting(string $key, ?string $value): void

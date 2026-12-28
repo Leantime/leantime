@@ -15,7 +15,6 @@ use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
 use Leantime\Domain\Connector\Services\FullImport;
 use Leantime\Domain\Install\Services\SchemaBuilder;
 use Leantime\Domain\Setting\Services\SettingCache;
-use Leantime\Domain\Tickets\Repositories\Tickets;
 use Unit\TestCase;
 
 /**
@@ -30,8 +29,6 @@ final class FullImportTest extends TestCase
         'files' => ['table' => 'zp_file', 'fields' => ['id' => 'id', 'name' => 'realName', 'extension' => 'extension', 'storedName' => 'encName']],
         'settings' => ['table' => 'zp_settings', 'fields' => ['key' => 'key', 'value' => 'data:value']],
     ];
-
-    private const DEFAULT_STATUSES = [3 => ['name' => 'New', 'sortKey' => 1], 0 => ['name' => 'Done', 'sortKey' => 2]];
 
     private Connection $db;
 
@@ -104,24 +101,27 @@ final class FullImportTest extends TestCase
         );
     }
 
-    public function test_a_projects_own_statuses_are_kept_and_the_default_ones_stay_the_default(): void
+    public function test_only_a_projects_own_statuses_are_stored(): void
     {
-        $project = fn (int $id, array $statuses): array => ['projects', ['id' => $id, 'name' => 'P', 'statuses' => $statuses]];
+        $status = ['id' => 3, 'name' => 'Ideen', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 2];
         $this->import([
-            $project(1, [['id' => 0, 'name' => 'Done', 'sortKey' => 2], ['id' => 3, 'name' => 'New', 'sortKey' => 1]]),
-            $project(2, [['id' => 3, 'name' => 'Ideas', 'sortKey' => 1]]),
+            ['projects', ['id' => 1, 'name' => 'P', 'ownStatuses' => false, 'statuses' => [$status]]],
+            ['projects', ['id' => 2, 'name' => 'P', 'ownStatuses' => true, 'statuses' => [$status, ['id' => -1, 'name' => 'Old']]]],
         ]);
 
         $stored = $this->db->table('zp_settings')->pluck('value', 'key')->all();
         $this->assertSame(['projectsettings.2.ticketlabels'], array_keys($stored));
-        $this->assertSame([3 => ['name' => 'Ideas', 'sortKey' => 1]], safe_unserialize($stored['projectsettings.2.ticketlabels']));
+        $this->assertSame([
+            3 => ['name' => 'Ideen', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 2],
+            -1 => ['name' => 'Old', 'class' => 'label-default', 'statusType' => 'NEW', 'kanbanCol' => false, 'sortKey' => 2],
+        ], safe_unserialize($stored['projectsettings.2.ticketlabels']));
     }
 
     public function test_no_old_value_stays_in_the_cache(): void
     {
         $rows = [
             ['settings', ['key' => 'companysettings.sitename', 'value' => 'Pantry']],
-            ['projects', ['id' => 2, 'name' => 'P', 'statuses' => [['id' => 3, 'name' => 'Ideas', 'sortKey' => 1]]]],
+            ['projects', ['id' => 2, 'name' => 'P', 'ownStatuses' => true, 'statuses' => [['id' => 3, 'name' => 'Ideas', 'sortKey' => 1]]]],
         ];
         foreach ([[], [['todos', ['id' => 1, 'title' => ['broken']]]]] as $broken) {
             $this->settingCache->set('companysettings.sitename', 'Old');
@@ -192,7 +192,10 @@ final class FullImportTest extends TestCase
             'statuses that are no list' => ['projects', ['id' => 1, 'name' => 'P', 'statuses' => 'New']],
             'a stored name that leads elsewhere' => ['files', ['id' => 1, 'storedName' => '../../config/', 'extension' => 'env', 'file' => null]],
             'another file than the one in the ZIP' => ['files', ['id' => 1, 'storedName' => 'abc', 'extension' => 'png', 'file' => 'files/def.png']],
-            'a status without an id' => ['projects', ['id' => 1, 'name' => 'P', 'statuses' => [['name' => 'New']]]],
+            'a status without an id' => ['projects', ['id' => 1, 'name' => 'P', 'ownStatuses' => true, 'statuses' => [['name' => 'New']]]],
+            'a status twice' => ['projects', ['id' => 1, 'name' => 'P', 'ownStatuses' => true, 'statuses' => [['id' => 3, 'name' => 'New'], ['id' => 3, 'name' => 'Newer']]]],
+            'a list in a status' => ['projects', ['id' => 1, 'name' => 'P', 'ownStatuses' => true, 'statuses' => [['id' => 3, 'name' => 'New', 'sortKey' => [1]]]]],
+            'own statuses that are missing' => ['projects', ['id' => 1, 'name' => 'P', 'ownStatuses' => true]],
         ];
     }
 
@@ -202,8 +205,6 @@ final class FullImportTest extends TestCase
      */
     private function import(array $rows): array
     {
-        $tickets = $this->createMock(Tickets::class);
-        $tickets->method('getDefaultStateLabels')->willReturn(self::DEFAULT_STATUSES);
         $repository = (new \ReflectionClass(FullImportRepository::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(FullImportRepository::class, 'connection'))->setValue($repository, $this->db);
         $read = (function () use ($rows): \Generator {
@@ -212,7 +213,7 @@ final class FullImportTest extends TestCase
             }
         })();
 
-        return (new FullImport($repository, $tickets, $this->settingCache))->bringIn($read, self::SECTIONS, '/^companysettings\.\w+$/', 'https://old.test', 'https://new.test/');
+        return (new FullImport($repository, $this->settingCache))->bringIn($read, self::SECTIONS, '/^companysettings\.\w+$/', 'https://old.test', 'https://new.test/');
     }
 
     /** @param  array<int, array{string, array<string, mixed>}>  $rows */
