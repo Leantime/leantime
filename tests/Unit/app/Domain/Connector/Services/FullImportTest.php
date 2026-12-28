@@ -125,6 +125,17 @@ final class FullImportTest extends TestCase
         $this->assertSame('See https://longer.new.test/tickets/1', $row->description);
     }
 
+    public function test_nobody_new_becomes_the_author_of_a_deleted_persons_work(): void
+    {
+        $this->import([
+            ['people', ['id' => 3, 'email' => 'ada@example.test', 'status' => 'a', 'role' => '50']],
+            ['todos', ['id' => 1, 'title' => 'Of someone who left', 'assignedToId' => '9', 'assignedTo' => null]],
+        ]);
+
+        $this->assertSame([3], $this->db->table('zp_user')->pluck('id')->all());
+        $this->assertSame(10, $this->db->table('zp_user')->insertGetId(['username' => 'new@example.test', 'role' => '20', 'status' => 'a']));
+    }
+
     public function test_only_a_projects_own_statuses_are_stored(): void
     {
         $status = ['id' => 3, 'name' => 'Ideen', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 2];

@@ -221,6 +221,15 @@ class FullImportRunTest extends TestCase
         $this->assertSame('old', Cache::get('of something else'), 'another Leantime can share the cache');
     }
 
+    public function test_a_board_that_someone_described_is_work(): void
+    {
+        $this->db->table('zp_canvas')->insert(['id' => 1, 'type' => 'wiki', 'title' => 'Default', 'projectId' => 1]);
+        $this->assertNull($this->service()->whyNot(), 'the setup makes empty ones');
+
+        $this->db->table('zp_canvas')->where('id', 1)->update(['description' => 'How we work']);
+        $this->assertRefused('not_new', $this->file());
+    }
+
     public function test_two_imports_dont_run_at_once(): void
     {
         $lock = Cache::store('installation')->lock('full-import.'.md5('//:memory:'), 60);

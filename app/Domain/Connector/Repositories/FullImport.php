@@ -148,6 +148,30 @@ class FullImport
         return ['deleted' => $deleted, 'cached' => [...$keys, ...$cached]];
     }
 
+    public function hasDescribedBoards(): bool
+    {
+        return $this->connection->table('zp_canvas')->where('description', '<>', '')->exists();
+    }
+
+    /**
+     * New people get higher ids than this one. Someone who was deleted can still have comments and to-dos,
+     * and a new person with the same id would become their author.
+     */
+    public function startPeopleAfter(int $id): void
+    {
+        if ($id <= (int) $this->connection->table('zp_user')->max('id')) {
+            return;
+        }
+        if ($this->connection->getDriverName() === 'pgsql') {
+            $this->connection->select("select setval(pg_get_serial_sequence('zp_user', 'id'), ?)", [$id]);
+
+            return;
+        }
+        // Changing the counter directly would end the transaction on MySQL. A row moves it too.
+        $this->connection->table('zp_user')->insert(['id' => $id, 'username' => 'reserved-'.$id, 'role' => '0', 'status' => '0']);
+        $this->connection->table('zp_user')->where('id', $id)->delete();
+    }
+
     /** @return array<string, mixed>|null The only person there is; null when there are none or more. */
     public function onlyPerson(): ?array
     {

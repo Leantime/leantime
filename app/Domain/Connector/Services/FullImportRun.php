@@ -66,6 +66,11 @@ class FullImportRun
             }
         }
 
+        // The setup makes empty boards. One with a description is somebody's work.
+        if ($this->repository->hasDescribedBoards()) {
+            return 'notification.full_import_not_new';
+        }
+
         $owner = $this->repository->onlyPerson();
 
         return $owner === null || ! AccountStatus::isActive($owner) || (string) ($owner['password'] ?? '') === '' ? 'notification.full_import_no_owner' : null;

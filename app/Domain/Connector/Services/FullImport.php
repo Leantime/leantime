@@ -73,6 +73,7 @@ class FullImport
         $limits = array_map($this->repository->textLimits(...), array_combine($tables, $tables));
         $imported = [];
         $skipped = [];
+        $lastPerson = 0;
         foreach ($rows as $section => $row) {
             if (! isset($sections[$section]) || ($section === 'settings' && preg_match($settings, (string) ($row['key'] ?? '')) !== 1)) {
                 $skipped[$section] = ($skipped[$section] ?? 0) + 1;
@@ -88,6 +89,11 @@ class FullImport
                 'boards' => $this->add($sections[$section]['table'], self::board($record)),
                 default => $this->add($sections[$section]['table'], $record),
             };
+            foreach ($sections[$section]['fields'] as $name => $field) {
+                if (str_starts_with($field, 'person:') && is_scalar($row[$name.'Id'] ?? null)) {
+                    $lastPerson = max($lastPerson, (int) $row[$name.'Id']);
+                }
+            }
             if ($section === 'projects') {
                 $this->keepStatuses($row);
             }
@@ -96,6 +102,7 @@ class FullImport
 
         array_map($this->writeWaiting(...), array_keys($this->waiting));
         array_map($this->repository->continueIds(...), $tables);
+        $this->repository->startPeopleAfter($lastPerson);
 
         return ['imported' => $imported, 'skipped' => $skipped];
     }
