@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Schema;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
 use Leantime\Domain\Connector\Services\FullImport;
+use Leantime\Domain\Connector\Support\FullExportTables;
 use Leantime\Domain\Install\Services\SchemaBuilder;
 use Leantime\Domain\Setting\Services\SettingCache;
 use Unit\TestCase;
@@ -125,15 +126,33 @@ final class FullImportTest extends TestCase
         $this->assertSame('See https://longer.new.test/tickets/1', $row->description);
     }
 
-    public function test_nobody_new_becomes_the_author_of_a_deleted_persons_work(): void
+    /**
+     * @dataProvider rowsAboutSomethingDeleted
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public function test_nothing_new_gets_the_id_of_something_deleted(string $section, array $row): void
     {
         $this->import([
             ['people', ['id' => 3, 'email' => 'ada@example.test', 'status' => 'a', 'role' => '50']],
-            ['todos', ['id' => 1, 'title' => 'Of someone who left', 'assignedToId' => '9', 'assignedTo' => null]],
-        ]);
+            [$section, $row],
+        ], sections: FullExportTables::TABLES, settings: FullExportTables::SETTINGS);
 
         $this->assertSame([3], $this->db->table('zp_user')->pluck('id')->all());
         $this->assertSame(10, $this->db->table('zp_user')->insertGetId(['username' => 'new@example.test', 'role' => '20', 'status' => 'a']));
+        $this->assertSame(10, $this->db->table('zp_tickets')->insertGetId(['headline' => 'New']));
+    }
+
+    /** @return array<string, array{string, array<string, mixed>}> */
+    public static function rowsAboutSomethingDeleted(): array
+    {
+        return [
+            'a to-do of theirs' => ['todos', ['id' => 1, 'title' => 'x', 'assignedToId' => '9', 'assignedTo' => null]],
+            'a link to them' => ['links', ['id' => 1, 'from' => 9, 'fromType' => 'User', 'to' => 1, 'toType' => 'Ticket', 'relationship' => 'x']],
+            'an assignment in the history' => ['todoHistory', ['id' => 1, 'todoId' => 1, 'field' => 'editors', 'value' => '9']],
+            'the history of a to-do' => ['todoHistory', ['id' => 1, 'todoId' => 9, 'field' => 'status', 'value' => '3000']],
+            'their settings' => ['settings', ['key' => 'usersettings.9.theme', 'value' => 'default']],
+        ];
     }
 
     public function test_only_a_projects_own_statuses_are_stored(): void
@@ -238,7 +257,7 @@ final class FullImportTest extends TestCase
      * @param  array<int, array{string, array<string, mixed>}>  $rows
      * @return array{imported: array<string, int>, skipped: array<string, int>}
      */
-    private function import(array $rows, string $to = 'https://new.test/'): array
+    private function import(array $rows, string $to = 'https://new.test/', array $sections = self::SECTIONS, string $settings = '/^companysettings\.\w+$/'): array
     {
         $repository = (new \ReflectionClass(FullImportRepository::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(FullImportRepository::class, 'connection'))->setValue($repository, $this->db);
@@ -248,7 +267,7 @@ final class FullImportTest extends TestCase
             }
         })();
 
-        return (new FullImport($repository, $this->settingCache))->bringIn($read, self::SECTIONS, '/^companysettings\.\w+$/', 'https://old.test', $to);
+        return (new FullImport($repository, $this->settingCache))->bringIn($read, $sections, $settings, 'https://old.test', $to);
     }
 
     /** @param  array<int, array{string, array<string, mixed>}>  $rows */

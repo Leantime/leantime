@@ -73,7 +73,7 @@ class FullImport
         $limits = array_map($this->repository->textLimits(...), array_combine($tables, $tables));
         $imported = [];
         $skipped = [];
-        $lastPerson = 0;
+        $highest = 0;
         foreach ($rows as $section => $row) {
             if (! isset($sections[$section]) || ($section === 'settings' && preg_match($settings, (string) ($row['key'] ?? '')) !== 1)) {
                 $skipped[$section] = ($skipped[$section] ?? 0) + 1;
@@ -89,11 +89,7 @@ class FullImport
                 'boards' => $this->add($sections[$section]['table'], self::board($record)),
                 default => $this->add($sections[$section]['table'], $record),
             };
-            foreach ($sections[$section]['fields'] as $name => $field) {
-                if (str_starts_with($field, 'person:') && is_scalar($row[$name.'Id'] ?? null)) {
-                    $lastPerson = max($lastPerson, (int) $row[$name.'Id']);
-                }
-            }
+            $highest = max($highest, self::highestReference($section, $row));
             if ($section === 'projects') {
                 $this->keepStatuses($row);
             }
@@ -101,10 +97,35 @@ class FullImport
         }
 
         array_map($this->writeWaiting(...), array_keys($this->waiting));
-        array_map($this->repository->continueIds(...), $tables);
-        $this->repository->startPeopleAfter($lastPerson);
+        foreach ($tables as $table) {
+            $this->repository->continueIds($table, $highest);
+        }
 
         return ['imported' => $imported, 'skipped' => $skipped];
+    }
+
+    /**
+     * The highest id of something else that a row names. What it names can be deleted already, and nothing new
+     * may get that id: it would take over the comments, history, links or settings.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private static function highestReference(string $section, array $row): int
+    {
+        $ids = array_filter($row, fn (string $name): bool => str_ends_with($name, 'Id'), ARRAY_FILTER_USE_KEY);
+        if ($section === 'links') {
+            array_push($ids, $row['from'] ?? null, $row['to'] ?? null);
+        }
+        if ($section === 'todoHistory' && ($row['field'] ?? null) === 'editors') {
+            $ids[] = $row['value'] ?? null;
+        }
+        if ($section === 'settings' && preg_match('/^(?:user|project)settings\.(\d+)\./', (string) $row['key'], $found) === 1) {
+            $ids[] = $found[1];
+        }
+        // Higher numbers don't fit in an id column, so they can't be one.
+        $ids = array_filter($ids, fn (mixed $id): bool => is_numeric($id) && $id > 0 && $id < 2 ** 31 - 1);
+
+        return $ids === [] ? 0 : (int) max($ids);
     }
 
     /**

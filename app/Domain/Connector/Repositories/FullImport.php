@@ -6,6 +6,7 @@ namespace Leantime\Domain\Connector\Repositories;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\AccountStatus;
 use Leantime\Core\Db\Db;
 
@@ -44,7 +45,12 @@ class FullImport
         try {
             return $this->connection->transaction($import);
         } finally {
-            $this->connection->statement('set session sql_mode = ?', [$mode]);
+            try {
+                $this->connection->statement('set session sql_mode = ?', [$mode]);
+            } catch (\Throwable $e) {
+                // The import may be saved already, so this can't make it look like it failed.
+                Log::error('The database mode could not be set back after an import.', ['type' => $e::class]);
+            }
         }
     }
 
@@ -153,25 +159,6 @@ class FullImport
         return $this->connection->table('zp_canvas')->where('description', '<>', '')->exists();
     }
 
-    /**
-     * New people get higher ids than this one. Someone who was deleted can still have comments and to-dos,
-     * and a new person with the same id would become their author.
-     */
-    public function startPeopleAfter(int $id): void
-    {
-        if ($id <= (int) $this->connection->table('zp_user')->max('id')) {
-            return;
-        }
-        if ($this->connection->getDriverName() === 'pgsql') {
-            $this->connection->select("select setval(pg_get_serial_sequence('zp_user', 'id'), ?)", [$id]);
-
-            return;
-        }
-        // Changing the counter directly would end the transaction on MySQL. A row moves it too.
-        $this->connection->table('zp_user')->insert(['id' => $id, 'username' => 'reserved-'.$id, 'role' => '0', 'status' => '0']);
-        $this->connection->table('zp_user')->where('id', $id)->delete();
-    }
-
     /** @return array<string, mixed>|null The only person there is; null when there are none or more. */
     public function onlyPerson(): ?array
     {
@@ -207,17 +194,30 @@ class FullImport
     }
 
     /**
-     * Lets new rows continue after the highest imported id. MySQL does that by itself, PostgreSQL counts
-     * on its own and would give out ids that are taken.
+     * New rows get higher ids than all rows of the table, and higher than $highest. Never lower than before:
+     * PostgreSQL keeps its counter when the import is rolled back.
      */
-    public function continueIds(string $table): void
+    public function continueIds(string $table, int $highest): void
     {
-        if ($this->connection->getDriverName() !== 'pgsql') {
+        $highest = max($highest, (int) $this->connection->table($table)->max('id'));
+        if ($highest === 0) {
             return;
         }
-        $last = $this->connection->table($table)->max('id');
-        if ($last !== null) {
-            $this->connection->select("select setval(pg_get_serial_sequence(?, 'id'), ?)", [$table, $last]);
+
+        switch ($this->connection->getDriverName()) {
+            case 'pgsql':
+                $this->connection->select("select setval(s::regclass, greatest(?, coalesce(pg_sequence_last_value(s::regclass), 0))) from pg_get_serial_sequence(?, 'id') as s", [$highest, $table]);
+                break;
+            case 'sqlite':
+                $this->connection->table('sqlite_sequence')->updateOrInsert(['name' => $table], ['seq' => $highest]);
+                break;
+            default:
+                if ($this->connection->table($table)->where('id', $highest)->exists()) {
+                    return;
+                }
+                // Changing the counter directly would end the transaction. A row moves it too, and "ignore" lets it be empty.
+                $this->connection->statement('insert ignore into '.$this->connection->getQueryGrammar()->wrapTable($table).' (id) values (?)', [$highest]);
+                $this->connection->table($table)->where('id', $highest)->delete();
         }
     }
 }
