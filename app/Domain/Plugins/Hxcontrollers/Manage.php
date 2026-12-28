@@ -152,6 +152,11 @@ class Manage extends HtmxController
         $enabled = false;
         $problem = null;
 
+        // "Turn on all" on a page from before someone turned this one on and off again: it stays off.
+        if ($this->posted('onlyNeverTurnedOn') === '1' && $this->pluginService->neverTurnedOn([$id]) === []) {
+            return $this->installedRow($this->pluginList->find($id));
+        }
+
         try {
             $enabled = $id > 0 && $this->pluginService->enablePlugin($id);
             $problem = $enabled ? null : $this->pluginService->lastEnableProblem($id);

@@ -407,7 +407,12 @@ leantime.pluginsController = (function () {
         var id = turning.left.shift();
         var row = document.getElementById(id);
         if (row && row.querySelector('.lt-accordion-actions .plugin-state--on') === null) {
-            turning.failed.push(id);
+            if (row.querySelector('[data-post-field="enable"]') !== null && row.querySelector('[data-problem]') === null) {
+                // Someone turned it on and off again after this page was loaded: it stays off.
+                turning.total--;
+            } else {
+                turning.failed.push(id);
+            }
         }
         turnOnNext();
     };
@@ -415,6 +420,12 @@ leantime.pluginsController = (function () {
     var endTurningOn = function () {
         var hadFocus = !document.activeElement || document.activeElement === document.body || document.activeElement === part('all');
         var done = part('done');
+        // One that couldn't be turned on can be deleted in another window since.
+        var known = turning.failed.length;
+        turning.failed = turning.failed.filter(function (id) {
+            return document.getElementById(id) !== null;
+        });
+        turning.total -= known - turning.failed.length;
         var count = turning.total - turning.left.length - turning.failed.length;
         turning.left = [];
         done.textContent = done.getAttribute('data-text').replace('%1$s', count).replace('%2$s', turning.total);
@@ -457,6 +468,14 @@ leantime.pluginsController = (function () {
         turning.stop = message.replace('%s', nameOf(row));
         endTurningOn();
     };
+
+    // "Turn on all" is only for plugins that were never turned on, also when this page is older than that.
+    document.addEventListener('htmx:configRequest', function (event) {
+        var row = turning.left.length > 0 ? event.detail.elt.closest('[data-plugin-row]') : null;
+        if (row && row.id === turning.left[0] && /\/manage\/enable/.test(event.detail.path)) {
+            event.detail.parameters.onlyNeverTurnedOn = '1';
+        }
+    });
 
     document.addEventListener('htmx:afterRequest', function (event) {
         var config = event.detail.requestConfig;

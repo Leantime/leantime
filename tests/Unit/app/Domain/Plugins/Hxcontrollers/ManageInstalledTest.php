@@ -90,4 +90,27 @@ final class ManageInstalledTest extends TestCase
         $this->assertSame(204, $install(__('notification.plugin_update_busy'))->getStatusCode());
         $this->assertStringEndsWith('availableRow', (string) $install('Something else')->getContent());
     }
+
+    /** Its page can be from before someone turned the plugin on and off again. */
+    public function test_turn_on_all_leaves_a_plugin_alone_that_was_turned_on_before(): void
+    {
+        $turnedOn = 0;
+        $turnOn = function (array $posted, array $neverTurnedOn) use (&$turnedOn): int {
+            $turnedOn = 0;
+            $this->controller(IncomingRequest::create('/hx/plugins/manage/enable', 'POST', ['id' => '7'] + $posted), [
+                'neverTurnedOn' => $neverTurnedOn,
+                'enablePlugin' => function () use (&$turnedOn): bool {
+                    $turnedOn++;
+
+                    return true;
+                },
+            ])->enable();
+
+            return $turnedOn;
+        };
+
+        $this->assertSame(0, $turnOn(['onlyNeverTurnedOn' => '1'], []), 'Turned off by someone since.');
+        $this->assertSame(1, $turnOn(['onlyNeverTurnedOn' => '1'], [7]));
+        $this->assertSame(1, $turnOn([], []), 'Its own button always works.');
+    }
 }
