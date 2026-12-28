@@ -116,7 +116,7 @@ class FullImport
         if ($section === 'links') {
             array_push($ids, $row['from'] ?? null, $row['to'] ?? null);
         }
-        if ($section === 'todoHistory' && ($row['field'] ?? null) === 'editors') {
+        if ($section === 'todoHistory' && in_array($row['field'] ?? null, ['editors', 'project'], true)) {
             $ids[] = $row['value'] ?? null;
         }
         if ($section === 'settings' && preg_match('/^(?:user|project)settings\.(\d+)\./', (string) $row['key'], $found) === 1) {

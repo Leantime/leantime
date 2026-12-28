@@ -150,6 +150,7 @@ final class FullImportTest extends TestCase
             'a to-do of theirs' => ['todos', ['id' => 1, 'title' => 'x', 'assignedToId' => '9', 'assignedTo' => null]],
             'a link to them' => ['links', ['id' => 1, 'from' => 9, 'fromType' => 'User', 'to' => 1, 'toType' => 'Ticket', 'relationship' => 'x']],
             'an assignment in the history' => ['todoHistory', ['id' => 1, 'todoId' => 1, 'field' => 'editors', 'value' => '9']],
+            'a move to a project in the history' => ['todoHistory', ['id' => 1, 'todoId' => 1, 'field' => 'project', 'value' => '9']],
             'the history of a to-do' => ['todoHistory', ['id' => 1, 'todoId' => 9, 'field' => 'status', 'value' => '3000']],
             'their settings' => ['settings', ['key' => 'usersettings.9.theme', 'value' => 'default']],
         ];

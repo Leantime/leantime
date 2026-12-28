@@ -230,6 +230,14 @@ class FullImportRunTest extends TestCase
         $this->assertRefused('not_new', $this->file());
     }
 
+    public function test_links_stay_when_the_old_address_is_too_long_to_know(): void
+    {
+        $address = 'https://old.example.org/'.str_repeat('a/', 150);
+        $this->service()->run($this->file(source: $address, details: $address.'page'), 'https://new.example.org');
+
+        $this->assertSame($address.'page', $this->db->table('zp_projects')->where('id', 7)->value('details'));
+    }
+
     public function test_two_imports_dont_run_at_once(): void
     {
         $lock = Cache::store('installation')->lock('full-import.'.md5('//:memory:'), 60);
@@ -263,7 +271,7 @@ class FullImportRunTest extends TestCase
         return new FullImportRun($repository, new FullImport($repository, $settings ?? new SettingCache), new FullImportUploads(new FilesystemManager(app())), new AppSettings, $config);
     }
 
-    private function file(string $created = '2027-01-04T09:00:00Z'): string
+    private function file(string $created = '2027-01-04T09:00:00Z', string $source = 'https://old.example.org', string $details = ''): string
     {
         $data = [
             'clients' => [['id' => 3, 'name' => 'Riverside']],
@@ -272,10 +280,10 @@ class FullImportRunTest extends TestCase
                 ['id' => 4, 'email' => 'maya@example.org', 'firstName' => 'Maya Old', 'role' => '40', 'status' => 'a'],
                 ['id' => 9, 'email' => 'invited@example.org', 'firstName' => 'Ada', 'role' => '20', 'status' => 'i'],
             ],
-            'projects' => [['id' => 7, 'name' => 'Garden', 'ownStatuses' => false, 'statuses' => []]],
+            'projects' => [['id' => 7, 'name' => 'Garden', 'description' => $details, 'ownStatuses' => false, 'statuses' => []]],
             'files' => [['id' => 2, 'name' => 'picture.png', 'storedName' => 'abc', 'extension' => 'png', 'date' => $created, 'file' => 'files/abc.png']],
         ];
-        $json = '{"format":"leantime-export","formatVersion":1,"leantimeVersion":"3.19.0","databaseVersion":'.json_encode((new AppSettings)->dbVersion).',"source":"https://old.example.org","created":"2027-01-11T09:00:00Z",'."\n".'"data":{'."\n";
+        $json = '{"format":"leantime-export","formatVersion":1,"leantimeVersion":"3.19.0","databaseVersion":'.json_encode((new AppSettings)->dbVersion).',"source":"'.$source.'","created":"2027-01-11T09:00:00Z",'."\n".'"data":{'."\n";
         foreach ($data as $section => $rows) {
             $json .= '"'.$section.'":['."\n".implode(",\n", array_map(json_encode(...), $rows)).']'.($section === 'files' ? '' : ',')."\n";
         }

@@ -143,10 +143,12 @@ class FullImportRun
             $this->refuseUnlessNew();
             $file = $this->open($path);
             $about = $file->check();
+            // check() shortens texts to 255 characters, and links with a part of an address would be changed wrongly.
+            $source = mb_strlen($about['source']) < 255 ? $about['source'] : '';
             $leftOut = $this->uploads->copy($file);
 
             try {
-                $result = $this->repository->allOrNothing(fn (): array => $this->replace($file, $about['source'], $address));
+                $result = $this->repository->allOrNothing(fn (): array => $this->replace($file, $source, $address));
             } catch (\Throwable $e) {
                 $this->uploads->takeBack();
 
