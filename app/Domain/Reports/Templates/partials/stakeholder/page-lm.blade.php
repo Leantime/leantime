@@ -345,9 +345,9 @@
             $exceptionLine = function (array $prog, bool $critical) use ($statusLead, $riskItemName) {
                 $item = $riskItemName($prog);
                 $onClause = $item !== '' ? sprintf(__('stakeholder.lm.read_on_item_clause'), e($item)) : '';
-                $tmpl = $critical ? 'stakeholder.lm.read_critical_cited' : 'stakeholder.lm.read_watch_cited';
                 // Only a goal at risk or missed is critical; one nobody marked is something to watch.
                 $critical = $critical && $prog['ragClass'] === 'risk';
+                $tmpl = $critical ? 'stakeholder.lm.read_critical_cited' : 'stakeholder.lm.read_watch_cited';
                 // Order: NAME is STATUS_WORD on ITEM — but at X% ...
                 // statusLead comes BEFORE onClause; onClause carries its own
                 // leading space so tokens don't run together.

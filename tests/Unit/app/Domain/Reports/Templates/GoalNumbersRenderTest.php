@@ -60,6 +60,9 @@ final class GoalNumbersRenderTest extends TestCase
         // Shares or not, the badge says that somebody is at risk; without a mark it is in progress.
         $this->assertStringContainsString('Producing · Outputs at risk', $render('number'));
         $this->assertStringContainsString('Producing · Outputs in progress', $render('number', 'today', ''));
+        // The line and its label say the same: only a program at risk is "critical".
+        $this->assertMatchesRegularExpression("/Critical: Summer Program [^.]*at 33% of output, it's the driver/", $render('number'));
+        $this->assertMatchesRegularExpression('/Watch: Summer Program [^.]*at 33% of output, low concern/', $render('number', 'today', ''));
         $this->assertStringContainsString('100%', $render('number', 'start'));
         $mixed = $render('percent');
         $this->assertStringNotContainsString('67%', $mixed);
