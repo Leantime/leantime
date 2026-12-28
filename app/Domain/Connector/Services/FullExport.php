@@ -208,7 +208,7 @@ class FullExport extends BaseService
 
             $entry[$name] = match ($kind) {
                 'date' => self::date($value),
-                'data' => safe_unserialize($value === null ? null : (string) $value, $value),
+                'data' => self::data($value),
                 default => $value,
             };
         }
@@ -220,6 +220,16 @@ class FullExport extends BaseService
             'people' => $entry['accountType'] === 'api' ? ['email' => null] + $entry : $entry,
             default => $entry,
         };
+    }
+
+    /**
+     * A stored list, readable. Everything else stays as it is: a company can be called "1.50" or "null".
+     */
+    private static function data(mixed $value): mixed
+    {
+        $list = is_string($value) ? safe_unserialize($value, null) : null;
+
+        return is_array($list) && json_encode($list, self::JSON & ~JSON_THROW_ON_ERROR) !== false ? $list : $value;
     }
 
     /**

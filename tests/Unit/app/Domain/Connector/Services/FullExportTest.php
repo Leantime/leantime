@@ -191,6 +191,29 @@ final class FullExportTest extends TestCase
         $this->service()->create('');
     }
 
+    /** @dataProvider settings */
+    public function test_a_setting_is_only_unpacked_when_it_is_a_list(string $stored, mixed $inFile): void
+    {
+        $this->db->table('zp_settings')->where('key', 'companysettings.sitename')->update(['value' => $stored]);
+
+        $this->assertSame($inFile, $this->export()[0]['data']['settings'][0]['value']);
+    }
+
+    /** @return array<string, array{string, mixed}> */
+    public static function settings(): array
+    {
+        return [
+            'a number' => ['1.50', '1.50'],
+            'a number no file can hold' => ['1e999', '1e999'],
+            'a list no file can hold' => ['[1e999]', '[1e999]'],
+            'a word with a meaning' => ['null', 'null'],
+            'quotes' => ['"Riverside"', '"Riverside"'],
+            'something packed' => ['i:5;', 'i:5;'],
+            'a packed list' => [serialize(['workStart' => '9']), ['workStart' => '9']],
+            'a list' => ['["todo","goal"]', ['todo', 'goal']],
+        ];
+    }
+
     public function test_many_projects_dont_mean_many_queries(): void
     {
         $queries = function (): int {
