@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Schema;
 use Leantime\Core\Configuration\AppSettings;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Domain\Audit\Repositories\Audit as AuditRepository;
 use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
 use Leantime\Domain\Connector\Services\FullImport;
 use Leantime\Domain\Connector\Services\FullImportRun;
@@ -167,6 +168,16 @@ class FullImportRunTest extends TestCase
         $this->assertSame([0, 0], [$this->db->table('zp_queue')->count(), $this->db->table('zp_jobs')->count()]);
     }
 
+    public function test_history_from_before_the_import_isnt_shown_for_what_came_with_it(): void
+    {
+        $this->db->table('zp_audit')->insert(['userId' => 1, 'projectId' => 1, 'action' => 'article.create', 'entity' => 'article', 'entityId' => 5, 'values' => '{"title":"Secret"}', 'date' => '2027-01-04 09:00:00']);
+
+        $this->service()->run($this->file(), 'https://new.test');
+
+        $owner = $this->db->table('zp_user')->where('username', 'maya@example.org')->value('id');
+        $this->assertSame([['connector.fullImport', $owner]], $this->db->table('zp_audit')->get()->map(fn (object $row): array => [$row->action, $row->userId])->all());
+    }
+
     public function test_work_added_during_the_import_stops_it(): void
     {
         // Someone saves a comment right after the last look, and before the old rows are deleted.
@@ -268,7 +279,10 @@ class FullImportRunTest extends TestCase
         $config = new Environment;
         $config->set('fullImport', $this->turnedOn);
 
-        return new FullImportRun($repository, new FullImport($repository, $settings ?? new SettingCache), new FullImportUploads(new FilesystemManager(app())), new AppSettings, $config);
+        $audit = (new \ReflectionClass(AuditRepository::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(AuditRepository::class, 'db'))->setValue($audit, $this->db);
+
+        return new FullImportRun($repository, new FullImport($repository, $settings ?? new SettingCache), new FullImportUploads(new FilesystemManager(app())), new AppSettings, $config, $audit);
     }
 
     private function file(string $created = '2027-01-04T09:00:00Z', string $source = 'https://old.example.org', string $details = ''): string

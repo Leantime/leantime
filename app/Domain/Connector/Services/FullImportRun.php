@@ -10,6 +10,7 @@ use Leantime\Core\Auth\AccountStatus;
 use Leantime\Core\Configuration\AppSettings;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Domain\Audit\Repositories\Audit as AuditRepository;
 use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
 use Leantime\Domain\Connector\Support\FullExportFile;
 use Leantime\Domain\Connector\Support\FullExportTables;
@@ -39,6 +40,8 @@ class FullImportRun
         'zp_relationuserproject', 'zp_tickethistory', 'zp_notifications', 'zp_read', 'zp_stats',
         // Waiting emails and jobs name people by id, and someone else can have that id afterwards.
         'zp_queue', 'zp_jobs',
+        // It names docs and people by id too, and is shown as the history of a doc.
+        'zp_audit',
     ];
 
     public function __construct(
@@ -47,6 +50,7 @@ class FullImportRun
         private readonly FullImportUploads $uploads,
         private readonly AppSettings $appSettings,
         private readonly Environment $config,
+        private readonly AuditRepository $audit,
     ) {}
 
     /** Why nothing can be imported here, as a language key; null when it can. */
@@ -183,7 +187,7 @@ class FullImportRun
         }
         $result = $this->import->bringIn($file->rows(), FullExportTables::TABLES, FullExportTables::SETTINGS, $source, $address);
         $this->import->changed($cleared['cached']);
-        $this->keepOwner($owner);
+        $this->audit->storeEvent('connector.fullImport', '', 'import', 0, $this->keepOwner($owner));
 
         // They know Leantime already, so nobody gets the first steps again.
         foreach ($this->repository->activePeople() as $id) {
@@ -199,7 +203,7 @@ class FullImportRun
      *
      * @param  array<string, mixed>  $owner
      */
-    private function keepOwner(array $owner): void
+    private function keepOwner(array $owner): int
     {
         $access = array_intersect_key($owner, array_flip(['password', 'role', 'status', 'twoFAEnabled', 'twoFASecret', 'lastpwd_change', 'source']));
         $id = $this->repository->personByEmail((string) $owner['username']);
@@ -207,10 +211,10 @@ class FullImportRun
         if ($id !== null) {
             $this->repository->updatePerson($id, $access);
 
-            return;
+            return $id;
         }
 
-        $this->repository->addPerson(['clientId' => 0, 'profileId' => '', 'session' => ''] + array_diff_key($owner, ['id' => true]));
+        return $this->repository->addPerson(['clientId' => 0, 'profileId' => '', 'session' => ''] + array_diff_key($owner, ['id' => true]));
     }
 
     /** What happens after the import is saved can't undo it anymore, so it must not look like a failure. */
