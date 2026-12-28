@@ -69,27 +69,31 @@ $bootstrapper = get_class(new class
         $pass = getenv('LEAN_DB_PASSWORD');
         $db = getenv('LEAN_DB_DATABASE');
 
-        $this->createStep('Dropping Test Database');
-        $result = $this->executeCommand([
-            'mysql',
-            "--host=$host",
-            "--user=$user",
-            "--password=$pass",
-            '--skip-ssl',
-            '-e',
-            "DROP DATABASE IF EXISTS $db;",
-        ], ['cwd' => DEV_ROOT]);
+        if (getenv('LEAN_DB_DEFAULT_CONNECTION') === 'pgsql') {
+            $this->createPostgresDatabase((string) $host, (string) $user, (string) $pass, (string) $db);
+        } else {
+            $this->createStep('Dropping Test Database');
+            $result = $this->executeCommand([
+                'mysql',
+                "--host=$host",
+                "--user=$user",
+                "--password=$pass",
+                '--skip-ssl',
+                '-e',
+                "DROP DATABASE IF EXISTS $db;",
+            ], ['cwd' => DEV_ROOT]);
 
-        $this->createStep('Creating Test Database');
-        $this->executeCommand([
-            'mysql',
-            "--host=$host",
-            "--user=$user",
-            "--password=$pass",
-            '--skip-ssl',
-            '-e',
-            'CREATE DATABASE IF NOT EXISTS leantime_test;',
-        ], ['cwd' => DEV_ROOT]);
+            $this->createStep('Creating Test Database');
+            $this->executeCommand([
+                'mysql',
+                "--host=$host",
+                "--user=$user",
+                "--password=$pass",
+                '--skip-ssl',
+                '-e',
+                'CREATE DATABASE IF NOT EXISTS leantime_test;',
+            ], ['cwd' => DEV_ROOT]);
+        }
 
         $this->createStep('Clearing Application Cache');
         $this->executeCommand(
@@ -103,6 +107,21 @@ $bootstrapper = get_class(new class
         // Restart Apache to clear OPcache and any in-memory state
         $this->executeCommand('apache2ctl graceful', ['cwd' => PROJECT_ROOT], false);
         sleep(2);
+    }
+
+    /**
+     * The same on PostgreSQL. Its database can't be dropped while something is connected to it, so
+     * FORCE closes those connections.
+     */
+    protected function createPostgresDatabase(string $host, string $user, string $pass, string $db): void
+    {
+        $server = new PDO("pgsql:host=$host;port=".getenv('LEAN_DB_PORT').';dbname=postgres', $user, $pass);
+
+        $this->createStep('Dropping Test Database');
+        $server->exec("DROP DATABASE IF EXISTS \"$db\" WITH (FORCE)");
+
+        $this->createStep('Creating Test Database');
+        $server->exec("CREATE DATABASE \"$db\"");
     }
 
     protected function setFolderPermissions(): void

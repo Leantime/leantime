@@ -1,0 +1,41 @@
+name: Acceptance Tests on PostgreSQL
+
+# Once a night, and on pull requests that change this setup. Not on every pull request, so it doesn't
+# slow them down.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * *'
+  pull_request:
+    branches: [ "master" ]
+    paths:
+      - '.github/workflows/postgresqltests.yml'
+      - '.dev/docker-compose.pgsql.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance-postgresql:
+    # Scheduled runs only in Leantime's own repository, not in forks.
+    if: github.event_name != 'schedule' || github.repository == 'Leantime/leantime'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: redis, gd, ldap, mbstring, pdo_mysql, pdo_pgsql, zip, bcmath, exif, pcntl
+
+      - name: Run Acceptance Tests on PostgreSQL
+        run: make acceptance-test-pgsql-ci
+
+      - name: Store screenshots
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: acceptance-test-postgresql
+          path: tests/_output

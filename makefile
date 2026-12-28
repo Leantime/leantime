@@ -156,6 +156,13 @@ acceptance-test-ci: build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept build
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept run Acceptance --steps
 
+# The acceptance tests on PostgreSQL. The database service keeps its name, only what runs in it changes.
+acceptance-test-pgsql-ci: build-dev
+	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml --file .dev/docker-compose.pgsql.yaml up --detach --build --remove-orphans
+	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml --file .dev/docker-compose.pgsql.yaml exec -u root leantime-dev sh -c 'mkdir -p userfiles && chown -R www-data:www-data userfiles'
+	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml --file .dev/docker-compose.pgsql.yaml exec leantime-dev php vendor/bin/codecept build
+	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml --file .dev/docker-compose.pgsql.yaml exec leantime-dev php vendor/bin/codecept run Acceptance --env pgsql --steps
+
 bearer-api-test-ci: build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml up --detach --build --remove-orphans
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept build
