@@ -48,8 +48,8 @@ leantime.ideasController = (function () {
 
     /**
      * Gives every idea its place on the wall while the page is still arriving, so the ideas never stand
-     * in one long column first and jump. Called from the top of the wall (showBoards.blade.php), until
-     * initMasonryWall takes over. An observer runs before the browser paints what just arrived.
+     * in one long column first and jump. Runs until initMasonryWall takes over. An observer runs before
+     * the browser paints what just arrived.
      *
      * @param {HTMLElement} grid The wall
      */
@@ -62,6 +62,27 @@ leantime.ideasController = (function () {
         });
         arrivingIdeas.observe(grid, { childList: true });
     };
+
+    /**
+     * Waits for the wall while the page arrives. This file loads in the head, before the wall is there.
+     */
+    var watchForWall = function () {
+        if (document.readyState !== 'loading' || !/\/ideas\/showBoards/i.test(window.location.pathname)) {
+            return;
+        }
+
+        var arrivingPage = new MutationObserver(function () {
+            var grid = document.getElementById('ideaMason');
+            if (grid) {
+                arrivingPage.disconnect();
+                placeIdeasAsTheyArrive(grid);
+            }
+        });
+        arrivingPage.observe(document.documentElement, { childList: true, subtree: true });
+        document.addEventListener('DOMContentLoaded', function () { arrivingPage.disconnect(); });
+    };
+
+    watchForWall();
 
     var initMasonryWall = function () {
 
@@ -329,7 +350,6 @@ leantime.ideasController = (function () {
         toggleMilestoneSelectors: toggleMilestoneSelectors,
         openModalManually:openModalManually,
         initMasonryWall:initMasonryWall,
-        placeIdeasAsTheyArrive:placeIdeasAsTheyArrive,
         initBoardControlModal:initBoardControlModal,
         initWallImageModals:initWallImageModals,
         initUserDropdown:initUserDropdown,
