@@ -102,6 +102,25 @@ class FullImport
     }
 
     /**
+     * Waits until others have finished writing to the tables, and lets them only read until the end of the
+     * transaction. Has to be the first thing in it: MySQL shows the rows as they were at the first read.
+     *
+     * @param  array<int, string>  $tables
+     */
+    public function lock(array $tables): void
+    {
+        if ($this->connection->getDriverName() === 'pgsql') {
+            $this->connection->statement('lock table '.implode(', ', array_map($this->connection->getQueryGrammar()->wrapTable(...), $tables)).' in share row exclusive mode');
+
+            return;
+        }
+        foreach ($tables as $table) {
+            // InnoDB locks every row that is read, and the gaps where new ones would go.
+            $this->connection->table($table)->lockForUpdate()->selectRaw('count(*) as rows_locked')->value('rows_locked');
+        }
+    }
+
+    /**
      * Deletes all rows of the tables, and the settings of people and projects. Another person or project
      * can get their ids afterwards.
      *

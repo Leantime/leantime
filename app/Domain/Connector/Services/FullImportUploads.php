@@ -72,7 +72,7 @@ class FullImportUploads
                 $removed = false;
             }
             if (! $removed) {
-                Log::warning('A file of an import that failed could not be removed.', ['file' => $name]);
+                Log::error('A file of an import that failed could not be removed.', ['file' => $name]);
             }
         }
         $this->written = [];

@@ -160,13 +160,15 @@ class FullImportRun
     /** @return array{imported: array<string, int>, skipped: array<string, int>} */
     private function replace(FullExportFile $file, string $source, string $address): array
     {
-        // Again, because copying the files can take a while.
+        // From here until the end nobody else can write. Then look again, because copying the files can take a while.
+        $tables = [...array_keys(self::NEW_HAS_AT_MOST), ...self::TRACES];
+        $this->repository->lock([...$tables, 'zp_settings']);
         $this->refuseUnlessNew();
         $owner = $this->repository->onlyPerson();
         assert($owner !== null);
 
-        // The database decides: work that someone added since the check would be deleted here too.
-        $cleared = $this->repository->clear([...array_keys(self::NEW_HAS_AT_MOST), ...self::TRACES]);
+        // Not every database can keep others out completely, so what was really deleted decides.
+        $cleared = $this->repository->clear($tables);
         foreach (self::NEW_HAS_AT_MOST as $table => $most) {
             if ($cleared['deleted'][$table] > $most) {
                 throw new ValidationException(['file' => ['notification.full_import_not_new']]);
@@ -210,7 +212,8 @@ class FullImportRun
         try {
             $do();
         } catch (\Throwable $e) {
-            Log::warning('The full import is saved, but the clean-up after it failed.', ['type' => $e::class, 'at' => basename($e->getFile()).':'.$e->getLine()]);
+            // Not a warning: those are only logged with LEAN_DEBUG.
+            Log::error('The full import is saved, but the clean-up after it failed.', ['type' => $e::class, 'at' => basename($e->getFile()).':'.$e->getLine()]);
         }
     }
 
