@@ -14,8 +14,7 @@ use Unit\TestCase;
 
 /**
  * The temporary switch for the new settings layout: off by default, saved only when sent, read through
- * Setting::usesNewSettingsLayout(). While the settings pages move over, each page reads that one helper;
- * no page does yet, so Company settings doesn't show the switch either.
+ * Setting::usesNewSettingsLayout(). While the settings pages move over, each page reads that one helper.
  */
 final class NewSettingsLayoutSwitchTest extends TestCase
 {
