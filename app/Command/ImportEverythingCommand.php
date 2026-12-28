@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Leantime\Command;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Domain\Connector\Services\FullImportRun;
 use Symfony\Component\Console\Attribute\AsCommand;
 
@@ -22,7 +24,7 @@ class ImportEverythingCommand extends Command
     protected $signature = 'system:import {file : The ZIP from Export everything} {--force : Import without asking}';
 
     /** Shows what is in the file, asks, and imports it. */
-    public function handle(FullImportRun $import): int
+    public function handle(FullImportRun $import, TrustedAppUrl $trustedUrl): int
     {
         $path = (string) $this->argument('file');
         if (! is_file($path)) {
@@ -37,6 +39,13 @@ class ImportEverythingCommand extends Command
                 throw new ValidationException(['file' => [$why]]);
             }
 
+            // Links and images in the texts get this address. A command doesn't have one of its own.
+            $address = $trustedUrl->get();
+            if ($address === null) {
+                throw new ValidationException(['file' => ['notification.full_import_no_address']]);
+            }
+            $this->useCachesOf($address);
+
             $about = $import->check($path);
             $replaced = $import->replaced();
             $this->table(['In the file', 'Number'], array_map(null, array_keys($about['counts']), array_values($about['counts'])));
@@ -45,13 +54,14 @@ class ImportEverythingCommand extends Command
                 return self::FAILURE;
             }
 
-            $result = $import->run($path);
+            $result = $import->run($path, $address);
         } catch (ValidationException $e) {
             $this->error(__($e->getErrorData()['file'][0] ?? 'notification.full_import_failed'));
 
             return self::FAILURE;
         } catch (\Throwable $e) {
-            Log::error($e);
+            // Without the message: a database error repeats the values, and they are private.
+            Log::error('The full import failed.', ['type' => $e::class, 'code' => $e->getCode(), 'at' => basename($e->getFile()).':'.$e->getLine()]);
             $this->error(__('notification.full_import_failed'));
 
             return self::FAILURE;
@@ -62,5 +72,18 @@ class ImportEverythingCommand extends Command
             : sprintf(__('notification.full_import_done_without'), implode(', ', $result['uploadsLeftOut'])));
 
         return self::SUCCESS;
+    }
+
+    /** Caches are kept by address. The website would go on with old settings if this forgot only its own. */
+    private function useCachesOf(string $address): void
+    {
+        if ((string) config('app.url') === $address) {
+            return;
+        }
+        config(['app.url' => $address]);
+        foreach (['cache', 'cache.store'] as $name) {
+            app()->forgetInstance($name);
+        }
+        Cache::clearResolvedInstance('cache');
     }
 }

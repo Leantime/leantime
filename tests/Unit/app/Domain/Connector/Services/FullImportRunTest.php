@@ -65,7 +65,7 @@ class FullImportRunTest extends TestCase
 
     public function test_the_file_replaces_what_the_setup_made(): void
     {
-        $result = $this->service()->run($this->file());
+        $result = $this->service()->run($this->file(), 'https://new.test');
 
         $this->assertSame(['clients' => 1, 'people' => 3, 'projects' => 1, 'files' => 1], $result['imported']);
         $this->assertSame([], $result['uploadsLeftOut']);
@@ -77,7 +77,7 @@ class FullImportRunTest extends TestCase
 
     public function test_the_owner_keeps_the_password_as_the_person_with_the_same_email(): void
     {
-        $this->service()->run($this->file());
+        $this->service()->run($this->file(), 'https://new.test');
 
         $people = $this->db->table('zp_user')->orderBy('id')->get()->keyBy('id');
         $this->assertSame(['maya@example.org', 'Maya Old', 'hash', '50', 'code'], [$people[4]->username, $people[4]->firstname, $people[4]->password, $people[4]->role, $people[4]->twoFASecret]);
@@ -89,7 +89,7 @@ class FullImportRunTest extends TestCase
     {
         $this->db->table('zp_user')->update(['username' => 'new@example.org']);
 
-        $this->service()->run($this->file());
+        $this->service()->run($this->file(), 'https://new.test');
 
         $owner = $this->db->table('zp_user')->where('username', 'new@example.org')->first();
         $this->assertSame([10, 'hash', '50'], [(int) $owner->id, $owner->password, $owner->role]);
@@ -157,22 +157,46 @@ class FullImportRunTest extends TestCase
         $this->assertSame([], glob($this->folder.'/stored/*'));
     }
 
+    public function test_waiting_emails_and_jobs_dont_reach_someone_else(): void
+    {
+        $this->db->table('zp_queue')->insert(['msghash' => 'abc', 'channel' => 'email', 'userId' => 1, 'subject' => 'For Maya', 'message' => 'Hi', 'thedate' => '2027-01-04 09:00:00', 'projectId' => 1]);
+        $this->db->table('zp_jobs')->insert(['queue' => 'default', 'payload' => '{"userId":1}', 'attempts' => 0, 'available_at' => 1, 'created_at' => 1]);
+
+        $this->service()->run($this->file(), 'https://new.test');
+
+        $this->assertSame([0, 0], [$this->db->table('zp_queue')->count(), $this->db->table('zp_jobs')->count()]);
+    }
+
+    public function test_only_what_changed_is_forgotten(): void
+    {
+        foreach (['setting:usersettings.1.theme', 'projectsettings.1.ticketlabels', 'reportengine.progress.1', 'setting:companysettings.sitename', 'of something else'] as $key) {
+            Cache::put($key, 'old');
+        }
+
+        $this->service()->run($this->file(), 'https://new.test');
+
+        $this->assertNull(Cache::get('setting:usersettings.1.theme'));
+        $this->assertNull(Cache::get('projectsettings.1.ticketlabels'));
+        $this->assertNull(Cache::get('reportengine.progress.1'));
+        $this->assertSame('old', Cache::get('of something else'), 'another Leantime can share the cache');
+    }
+
     public function test_two_imports_dont_run_at_once(): void
     {
-        $lock = Cache::lock('full-import', 60);
+        $lock = Cache::store('installation')->lock('full-import.'.md5('//:memory:'), 60);
         $lock->get();
 
         $this->assertRefused('running', $this->file());
 
         $lock->release();
-        $this->service()->run($this->file());
+        $this->service()->run($this->file(), 'https://new.test');
         $this->assertSame(1, $this->db->table('zp_projects')->count());
     }
 
     private function assertRefused(string $why, string $path): void
     {
         try {
-            $this->service()->run($path);
+            $this->service()->run($path, 'https://new.test');
             $this->fail('It was imported.');
         } catch (ValidationException $e) {
             $this->assertSame(['file' => ['notification.full_import_'.$why]], $e->getErrorData());

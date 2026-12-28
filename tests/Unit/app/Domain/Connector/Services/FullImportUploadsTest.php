@@ -66,6 +66,20 @@ class FullImportUploadsTest extends TestCase
         $this->assertSame(['a.png' => 'same'], $this->stored());
     }
 
+    public function test_an_upload_that_arrives_at_the_same_moment_is_kept(): void
+    {
+        file_put_contents($this->folder.'/a.png', 'just uploaded');
+        $disk = $this->createPartialMock(\Illuminate\Filesystem\FilesystemAdapter::class, ['exists', 'getAdapter', 'path', 'delete']);
+        $disk->method('exists')->willReturn(false);
+        $disk->method('getAdapter')->willReturn(new \League\Flysystem\Local\LocalFilesystemAdapter($this->folder));
+        $disk->method('path')->willReturn($this->folder.'/a.png');
+        $disk->expects($this->never())->method('delete');
+        $this->disk = $disk;
+
+        $this->assertRefused('notification.full_import_file_exists', ['a.png' => 'from the import']);
+        $this->assertSame('just uploaded', file_get_contents($this->folder.'/a.png'));
+    }
+
     public function test_a_damaged_file_leaves_nothing_behind(): void
     {
         $export = fn (): FullExportFile => $this->export(['a.png' => 'first', 'b.png' => 'DAMAGE-ME'], fn (string $zip): string => str_replace('DAMAGE-ME', 'DAMAGE-YO', $zip));

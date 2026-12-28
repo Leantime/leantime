@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Unit\app\Domain\Connector\Controllers;
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Http\IncomingRequest;
@@ -14,6 +16,7 @@ use Leantime\Domain\Auth\Services\Auth as AuthService;
 use Leantime\Domain\Connector\Controllers\FullImport;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Services\FullImportRun;
+use Leantime\Domain\Connector\Services\ImportStorage;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
@@ -27,6 +30,8 @@ final class FullImportTest extends TestCase
 
     private AuthService&MockObject $auth;
 
+    private string $folder;
+
     /** @var array<int, string> What the person was told. */
     private array $told = [];
 
@@ -35,13 +40,15 @@ final class FullImportTest extends TestCase
         parent::setUp();
         $this->import = $this->createMock(FullImportRun::class);
         $this->auth = $this->createMock(AuthService::class);
+        $this->folder = sys_get_temp_dir().'/leantime-full-import-'.bin2hex(random_bytes(6));
+        config(['filesystems.default' => 'here', 'filesystems.disks.here' => ['driver' => 'local', 'root' => $this->folder]]);
         session()->flush();
         session(['userdata.role' => 'owner', 'userdata.id' => 1]);
     }
 
     protected function tearDown(): void
     {
-        $this->controller()->post(['step' => 'cancel']);
+        File::deleteDirectory($this->folder);
         parent::tearDown();
     }
 
@@ -85,15 +92,23 @@ final class FullImportTest extends TestCase
         $this->assertCount(1, $this->kept(), 'the file is still there for the next try');
     }
 
-    public function test_a_file_nobody_imported_is_removed_after_a_day(): void
+    public function test_a_file_in_shared_storage_reaches_every_server(): void
     {
         $this->upload();
-        FullImportRun::deleteExpired();
-        $this->assertCount(1, $this->kept());
 
-        touch($this->kept()[0], time() - 90000);
-        FullImportRun::deleteExpired();
-        $this->assertSame([], $this->kept());
+        $this->assertCount(1, (new ImportStorage)->disk()->files(ImportStorage::FOLDER), 'the daily clean-up looks there');
+        $this->import->expects($this->once())->method('check')->with($this->callback(fn (string $path): bool => file_get_contents($path) === 'zip'))->willReturn(['counts' => []]);
+        $this->assertSame(200, $this->controller()->get()->getStatusCode());
+    }
+
+    public function test_the_log_has_no_values_of_a_failed_import(): void
+    {
+        $this->upload();
+        $this->import->method('run')->willThrowException(new \RuntimeException('insert into zp_user values (secret-hash)'));
+        Log::shouldReceive('error')->once()->withArgs(fn (mixed ...$logged): bool => ! str_contains(serialize($logged), 'secret-hash'));
+
+        $this->controller()->post(['step' => 'import', 'replace' => '1']);
+        $this->assertSame(['notification.full_import_failed'], $this->told);
     }
 
     /** @dataProvider problems */
@@ -138,7 +153,7 @@ final class FullImportTest extends TestCase
     /** @return array<int, string> */
     private function kept(): array
     {
-        return glob(storage_path('app/full-import').'/*') ?: [];
+        return glob($this->folder.'/imports/*') ?: [];
     }
 
     private function controller(?UploadedFile $file = null): FullImport
@@ -155,7 +170,7 @@ final class FullImportTest extends TestCase
         foreach (['tpl' => $tpl, 'language' => $language, 'incomingRequest' => new IncomingRequest(files: $file === null ? [] : ['file' => $file])] as $name => $value) {
             (new \ReflectionProperty($controller, $name))->setValue($controller, $value);
         }
-        $controller->init($this->import, $this->auth);
+        $controller->init($this->import, $this->auth, new ImportStorage);
 
         return $controller;
     }

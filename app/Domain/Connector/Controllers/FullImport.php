@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Leantime\Domain\Connector\Controllers;
 
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
@@ -14,6 +13,7 @@ use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Auth\Services\Auth as AuthService;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Services\FullImportRun;
+use Leantime\Domain\Connector\Services\ImportStorage;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -21,15 +21,18 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class FullImport extends Controller
 {
-    /** The name of the uploaded file on this server, until it is imported or cancelled. */
+    /** The uploaded file in the import storage, until it is imported or cancelled. The daily clean-up removes others. */
     private const SESSION_FILE = 'fullImport.file';
 
     private FullImportRun $import;
 
     private AuthService $authService;
 
-    public function init(FullImportRun $import, AuthService $authService): void
+    private ImportStorage $storage;
+
+    public function init(FullImportRun $import, AuthService $authService, ImportStorage $storage): void
     {
+        $this->storage = $storage;
         $this->import = $import;
         $this->authService = $authService;
     }
@@ -41,13 +44,13 @@ class FullImport extends Controller
         if (! self::isOwner()) {
             return $this->tpl->display('errors.error403', responseCode: 403);
         }
-        $path = self::uploaded();
-        if ($path === null) {
+        $key = $this->uploaded();
+        if ($key === null) {
             return self::back();
         }
 
         try {
-            $about = $this->import->check($path);
+            $about = $this->storage->withLocalFile($key, $this->import->check(...));
         } catch (ValidationException $e) {
             return $this->refused($e);
         }
@@ -86,19 +89,22 @@ class FullImport extends Controller
             return $this->refused(new ValidationException(['file' => ['notification.full_import_no_file']]));
         }
 
-        self::forgetUploads();
-        $name = bin2hex(random_bytes(16)).'.zip';
-        File::ensureDirectoryExists(FullImportRun::folder(), 0700);
-        $file->move(FullImportRun::folder(), $name);
-        session([self::SESSION_FILE => $name]);
+        $this->forgetUpload();
+        $key = $this->storage->key(bin2hex(random_bytes(16)).'.zip');
+        $content = fopen($file->getPathname(), 'rb') ?: throw new \RuntimeException('Could not read the uploaded file.');
+        $this->storage->write($key, $content);
+        if (is_resource($content)) {
+            fclose($content);
+        }
+        session([self::SESSION_FILE => $key]);
 
         return Frontcontroller::redirect(BASE_URL.'/connector/fullImport');
     }
 
     private function import(bool $confirmed): Response
     {
-        $path = self::uploaded();
-        if ($path === null) {
+        $key = $this->uploaded();
+        if ($key === null) {
             return $this->refused(new ValidationException(['file' => ['notification.full_import_file_gone']]));
         }
         if (! $confirmed) {
@@ -114,16 +120,17 @@ class FullImport extends Controller
         ignore_user_abort(true);
 
         try {
-            $result = $this->import->run($path);
+            $result = $this->storage->withLocalFile($key, fn (string $path): array => $this->import->run($path, BASE_URL));
         } catch (ValidationException $e) {
             return $this->refused($e);
         } catch (\Throwable $e) {
-            Log::error($e);
+            // Without the message: a database error repeats the values, and they are private.
+            Log::error('The full import failed.', ['type' => $e::class, 'code' => $e->getCode(), 'at' => basename($e->getFile()).':'.$e->getLine()]);
 
             return $this->refused(new ValidationException(['file' => ['notification.full_import_failed']]));
         }
 
-        self::forgetUploads();
+        $this->forgetUpload();
         // The person who is signed in may have another id now.
         $this->authService->logout();
         $this->tpl->setNotification($result['uploadsLeftOut'] === []
@@ -135,14 +142,14 @@ class FullImport extends Controller
 
     private function cancel(): Response
     {
-        self::forgetUploads();
+        $this->forgetUpload();
 
         return self::back();
     }
 
     private function refused(ValidationException $e): Response
     {
-        self::forgetUploads();
+        $this->forgetUpload();
         $this->tpl->setNotification($e->getErrorData()['file'][0] ?? 'notification.full_import_failed', 'error');
 
         return self::back();
@@ -158,17 +165,19 @@ class FullImport extends Controller
         return AuthService::userIsAtLeast(Roles::$owner, true);
     }
 
-    private static function uploaded(): ?string
+    private function uploaded(): ?string
     {
-        $path = FullImportRun::folder().'/'.basename((string) session(self::SESSION_FILE, ''));
+        $key = (string) session(self::SESSION_FILE, '');
 
-        return is_file($path) ? $path : null;
+        return $key !== '' && $this->storage->disk()->exists($key) ? $key : null;
     }
 
-    /** There is one owner and one import at a time, so files of earlier tries go as well. */
-    private static function forgetUploads(): void
+    private function forgetUpload(): void
     {
-        File::deleteDirectory(FullImportRun::folder());
+        $key = $this->uploaded();
+        if ($key !== null) {
+            $this->storage->disk()->delete($key);
+        }
         session()->forget(self::SESSION_FILE);
     }
 }

@@ -36,6 +36,12 @@ class FullImport
         return $this->connection->transaction($import);
     }
 
+    /** A name for the database that no other Leantime on the same cache has. */
+    public function database(): string
+    {
+        return md5($this->connection->getConfig('host').'/'.$this->connection->getConfig('port').'/'.$this->connection->getDatabaseName());
+    }
+
     /** Whether this Leantime has its tables. */
     public function isSetUp(): bool
     {
@@ -75,10 +81,14 @@ class FullImport
      * can get their ids afterwards.
      *
      * @param  array<int, string>  $tables
-     * @return array<int, string> The keys of the deleted settings.
+     * @return array<int, string> The keys that caches can still have: of the deleted settings, projects and people.
      */
     public function clear(array $tables): array
     {
+        $cached = [
+            ...$this->connection->table('zp_projects')->pluck('id')->map(fn (mixed $id): string => 'reportengine.progress.'.$id)->all(),
+            ...$this->connection->table('zp_user')->pluck('id')->map(fn (mixed $id): string => 'calendar.external.'.$id)->all(),
+        ];
         foreach ($tables as $table) {
             $this->connection->table($table)->delete();
         }
@@ -89,7 +99,7 @@ class FullImport
         $keys = $settings->pluck('key')->all();
         $settings->delete();
 
-        return $keys;
+        return [...$keys, ...$cached];
     }
 
     /** @return array<string, mixed>|null The only person there is; null when there are none or more. */

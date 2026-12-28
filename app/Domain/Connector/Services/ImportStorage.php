@@ -118,6 +118,7 @@ class ImportStorage
      * @return T
      *
      * @throws \RuntimeException When the file is missing or can't be copied here.
+     * @throws \Throwable What $read throws.
      */
     public function withLocalFile(string $key, callable $read): mixed
     {

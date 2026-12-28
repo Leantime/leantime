@@ -34,7 +34,11 @@ class FullImportRun
     ];
 
     /** What the setup and the first steps leave besides. It is deleted with the rest, however much there is. */
-    private const TRACES = ['zp_relationuserproject', 'zp_tickethistory', 'zp_notifications', 'zp_read', 'zp_stats'];
+    private const TRACES = [
+        'zp_relationuserproject', 'zp_tickethistory', 'zp_notifications', 'zp_read', 'zp_stats',
+        // Waiting emails and jobs name people by id, and someone else can have that id afterwards.
+        'zp_queue', 'zp_jobs',
+    ];
 
     public function __construct(
         private readonly FullImportRepository $repository,
@@ -89,13 +93,15 @@ class FullImportRun
     /**
      * Replaces what the setup made with everything in the file. When anything goes wrong, all stays as it was.
      *
+     * @param  string  $address  The address of this Leantime, for links and images in the texts.
      * @return array{imported: array<string, int>, skipped: array<string, int>, uploadsLeftOut: array<int, string>}
      *
      * @throws ValidationException When this Leantime isn't new anymore, or the file can't be used.
      */
-    public function run(string $path): array
+    public function run(string $path, string $address): array
     {
-        $lock = Cache::lock('full-import', 6 * 3600);
+        // The website and the command share this store, whatever address they were started with.
+        $lock = Cache::store('installation')->lock('full-import.'.$this->repository->database(), 6 * 3600);
         if (! $lock->get()) {
             throw new ValidationException(['file' => ['notification.full_import_running']]);
         }
@@ -107,7 +113,7 @@ class FullImportRun
             $leftOut = $this->uploads->copy($file);
 
             try {
-                $result = $this->repository->allOrNothing(fn (): array => $this->replace($file, $about['source']));
+                $result = $this->repository->allOrNothing(fn (): array => $this->replace($file, $about['source'], $address));
             } catch (\Throwable $e) {
                 $this->uploads->takeBack();
 
@@ -117,27 +123,28 @@ class FullImportRun
             $lock->release();
         }
 
-        // Lists of people and projects are kept there too.
-        Cache::flush();
+        // Only now, because until the end of the transaction someone could have read the old ones again.
+        $this->import->forgetSettings();
 
         return $result + ['uploadsLeftOut' => $leftOut];
     }
 
     /** @return array{imported: array<string, int>, skipped: array<string, int>} */
-    private function replace(FullExportFile $file, string $source): array
+    private function replace(FullExportFile $file, string $source, string $address): array
     {
         // Again, because copying the files can take a while.
         $this->refuseUnlessNew();
         $owner = $this->repository->onlyPerson();
         assert($owner !== null);
 
-        $this->repository->clear([...array_keys(self::NEW_HAS_AT_MOST), ...self::TRACES]);
-        $result = $this->import->bringIn($file->rows(), FullExportTables::TABLES, FullExportTables::SETTINGS, $source, BASE_URL);
+        $cleared = $this->repository->clear([...array_keys(self::NEW_HAS_AT_MOST), ...self::TRACES]);
+        $result = $this->import->bringIn($file->rows(), FullExportTables::TABLES, FullExportTables::SETTINGS, $source, $address);
+        $this->import->changed($cleared);
         $this->keepOwner($owner);
 
         // They know Leantime already, so nobody gets the first steps again.
         foreach ($this->repository->activePeople() as $id) {
-            $this->repository->saveSetting('user.'.$id.'.firstLoginCompleted', '1');
+            $this->import->saveSetting('user.'.$id.'.firstLoginCompleted', '1');
         }
 
         return $result;
@@ -174,21 +181,5 @@ class FullImportRun
     private function open(string $path): FullExportFile
     {
         return new FullExportFile($path, $this->appSettings->dbVersion);
-    }
-
-    /** Where the page keeps an uploaded file until it is imported. */
-    public static function folder(): string
-    {
-        return storage_path('app/full-import');
-    }
-
-    /** Removes files that were uploaded and never imported, after a day. */
-    public static function deleteExpired(): void
-    {
-        foreach (glob(self::folder().'/*') ?: [] as $file) {
-            if (filemtime($file) < time() - 86400) {
-                unlink($file);
-            }
-        }
     }
 }

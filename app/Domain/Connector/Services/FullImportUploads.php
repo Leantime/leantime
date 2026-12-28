@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Leantime\Domain\Connector\Services;
 
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Filesystem\FilesystemManager;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use League\Flysystem\Local\LocalFilesystemAdapter;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Connector\Support\FullExportFile;
 
@@ -88,9 +91,34 @@ class FullImportUploads
         }
 
         $size = fstat($content)['size'] ?? null;
+        if ($disk instanceof FilesystemAdapter && $disk->getAdapter() instanceof LocalFilesystemAdapter) {
+            $this->storeHere($disk->path($name), $name, $content, $size);
+
+            return;
+        }
+
         // Before writing, because a full disk can leave a part of it.
         $this->written[] = $name;
         if (! $disk->writeStream($name, $content) || $disk->size($name) !== $size) {
+            throw new \RuntimeException('Could not store an uploaded file of the import.');
+        }
+    }
+
+    /**
+     * Stores a file in a folder of this server, only when there is none with its name at that moment.
+     *
+     * @param  resource  $content
+     */
+    private function storeHere(string $path, string $name, $content, ?int $size): void
+    {
+        File::ensureDirectoryExists(dirname($path));
+        $file = @fopen($path, 'xb');
+        if ($file === false) {
+            throw is_file($path) ? new ValidationException(['file' => ['notification.full_import_file_exists']]) : new \RuntimeException('Could not store an uploaded file of the import.');
+        }
+        $this->written[] = $name;
+        $copied = stream_copy_to_stream($content, $file);
+        if (! fclose($file) || $copied !== $size) {
             throw new \RuntimeException('Could not store an uploaded file of the import.');
         }
     }

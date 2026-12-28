@@ -52,7 +52,7 @@ class FullImport
         try {
             return $this->repository->allOrNothing(fn (): array => $this->write($rows, $sections, $settings, rtrim($from, '/'), rtrim($to, '/')));
         } finally {
-            $this->forgetOldSettings();
+            $this->forgetSettings();
         }
     }
 
@@ -221,7 +221,7 @@ class FullImport
         $this->saveSetting('projectsettings.'.$project['id'].'.ticketlabels', serialize($labels));
     }
 
-    private function saveSetting(string $key, ?string $value): void
+    public function saveSetting(string $key, ?string $value): void
     {
         $this->repository->saveSetting($key, $value);
         $this->settings[] = $key;
@@ -249,8 +249,18 @@ class FullImport
         }
     }
 
-    /** Called after the transaction, so nobody can put an old value back before the new ones are there. */
-    private function forgetOldSettings(): void
+    /**
+     * Also forget these when the settings are forgotten: what the caches have of rows that were deleted.
+     *
+     * @param  array<int, string>  $keys
+     */
+    public function changed(array $keys): void
+    {
+        array_push($this->settings, ...$keys);
+    }
+
+    /** Makes every request read the settings from the database again. For after the transaction. */
+    public function forgetSettings(): void
     {
         foreach ($this->settings as $key) {
             $this->settingCache->forget($key);
