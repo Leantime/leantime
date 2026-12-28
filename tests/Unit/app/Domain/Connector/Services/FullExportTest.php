@@ -230,6 +230,8 @@ final class FullExportTest extends TestCase
             'something in between' => ["<img src='/files/get?encName=my report&amp;realName=x&amp;ext=png'>"],
             'numeric entities' => ['<img src="/files/get?encName=my%20report&#38;ext=png">'],
             'an address without a tag' => ['/files/get?encName=my%20report&ext=png'],
+            'the name last, with text after it' => ['/files/get?ext=png&encName=my%20report'],
+            'two addresses in a row' => ['/files/get?ext=png&encName=my%20report /files/get?ext=png&encName=other'],
         ];
     }
 

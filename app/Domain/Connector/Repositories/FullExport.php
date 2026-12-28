@@ -233,7 +233,10 @@ class FullExport
                     foreach ($addresses[1] as $address) {
                         $address = '&'.html_entity_decode($address);
                         if (preg_match('/&encName=([^&]+)/', $address, $name) === 1 && preg_match('/&ext=(\w+)/', $address, $extension) === 1) {
-                            $names[rawurldecode($name[1]).'.'.$extension[1]] = true;
+                            // A name can have spaces, but in plain text a space can also be the end of the address.
+                            foreach ([$name[1], (string) preg_replace('/\s.*/s', '', $name[1])] as $stored) {
+                                $names[rawurldecode($stored).'.'.$extension[1]] = true;
+                            }
                         }
                     }
                 }
