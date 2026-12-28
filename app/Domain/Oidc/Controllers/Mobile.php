@@ -19,8 +19,9 @@ use Symfony\Component\HttpFoundation\Response;
  * POST /oidc/mobile/exchange. Public (no session/cookie): the validated,
  * single-use one-time code IS the authorization. See OidcMobileCode.
  *
- * Second factor: the identity provider vouches for the person, not for
- * Leantime's own 2FA. When the code's user has it enabled, the exchange
+ * Second factor: a single sign-on login doesn't need Leantime's own 2FA, so a
+ * code marked secondFactorSatisfied is exchanged right away. For a code without
+ * that mark whose user has 2FA enabled, the exchange
  * answers the first PKCE-verified request with 401 {"error":"two_factor_required"}
  * and leaves the code alive for OidcMobileCode::SECOND_FACTOR_TTL_SECONDS; the
  * app then repeats the POST with `twofaCode`. A wrong code is 401
@@ -145,11 +146,11 @@ class Mobile extends Controller
             return new JsonResponse(['error' => 'invalid_user'], 401);
         }
 
-        // Leantime's own second factor. The provider vouched for the person; a
-        // 2FA account must also present its code here, since this request is
+        // Leantime's own second factor, for a code that wasn't marked as satisfied
+        // when it was minted. It has to happen here, since this request is
         // where the bearer token is minted and no web session ever asks for it.
         // Read from the POST body only, like the code and verifier.
-        if (! empty($user['twoFAEnabled'])) {
+        if (! empty($user['twoFAEnabled']) && ! $data['secondFactorSatisfied']) {
             $twofaCode = $this->bodyParam('twofaCode');
 
             if ($twofaCode === '') {
