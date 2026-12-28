@@ -85,6 +85,17 @@ final class FullImportTest extends TestCase
         $this->assertCount(1, $this->kept(), 'the file is still there for the next try');
     }
 
+    public function test_a_file_nobody_imported_is_removed_after_a_day(): void
+    {
+        $this->upload();
+        FullImportRun::deleteExpired();
+        $this->assertCount(1, $this->kept());
+
+        touch($this->kept()[0], time() - 90000);
+        FullImportRun::deleteExpired();
+        $this->assertSame([], $this->kept());
+    }
+
     /** @dataProvider problems */
     public function test_a_problem_is_explained_and_the_file_is_removed(\Throwable $problem, string $message): void
     {

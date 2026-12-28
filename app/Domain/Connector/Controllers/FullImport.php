@@ -88,8 +88,8 @@ class FullImport extends Controller
 
         self::forgetUploads();
         $name = bin2hex(random_bytes(16)).'.zip';
-        File::ensureDirectoryExists(self::folder(), 0700);
-        $file->move(self::folder(), $name);
+        File::ensureDirectoryExists(FullImportRun::folder(), 0700);
+        $file->move(FullImportRun::folder(), $name);
         session([self::SESSION_FILE => $name]);
 
         return Frontcontroller::redirect(BASE_URL.'/connector/fullImport');
@@ -108,7 +108,9 @@ class FullImport extends Controller
         }
 
         // A large file takes minutes, and must not stop halfway when the browser gives up.
-        set_time_limit(0);
+        if (function_exists('set_time_limit')) {
+            set_time_limit(0);
+        }
         ignore_user_abort(true);
 
         try {
@@ -156,14 +158,9 @@ class FullImport extends Controller
         return AuthService::userIsAtLeast(Roles::$owner, true);
     }
 
-    private static function folder(): string
-    {
-        return storage_path('app/full-import');
-    }
-
     private static function uploaded(): ?string
     {
-        $path = self::folder().'/'.basename((string) session(self::SESSION_FILE, ''));
+        $path = FullImportRun::folder().'/'.basename((string) session(self::SESSION_FILE, ''));
 
         return is_file($path) ? $path : null;
     }
@@ -171,7 +168,7 @@ class FullImport extends Controller
     /** There is one owner and one import at a time, so files of earlier tries go as well. */
     private static function forgetUploads(): void
     {
-        File::deleteDirectory(self::folder());
+        File::deleteDirectory(FullImportRun::folder());
         session()->forget(self::SESSION_FILE);
     }
 }

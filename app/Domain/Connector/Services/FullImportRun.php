@@ -175,4 +175,20 @@ class FullImportRun
     {
         return new FullExportFile($path, $this->appSettings->dbVersion);
     }
+
+    /** Where the page keeps an uploaded file until it is imported. */
+    public static function folder(): string
+    {
+        return storage_path('app/full-import');
+    }
+
+    /** Removes files that were uploaded and never imported, after a day. */
+    public static function deleteExpired(): void
+    {
+        foreach (glob(self::folder().'/*') ?: [] as $file) {
+            if (filemtime($file) < time() - 86400) {
+                unlink($file);
+            }
+        }
+    }
 }
