@@ -145,6 +145,21 @@ final class FullImportTest extends TestCase
         $this->assertSame(1202, $this->db->table('zp_tickets')->insertGetId(['headline' => 'Next']));
     }
 
+    public function test_rows_with_different_fields_keep_their_values_apart(): void
+    {
+        $this->import([
+            ['todos', ['id' => 1, 'title' => 'Only a title']],
+            ['todos', ['id' => 2, 'description' => 'Only a description']],
+            ['todos', ['id' => 3, 'title' => 'Both', 'description' => 'of them']],
+            ['todos', ['id' => 4, 'title' => 'Title again']],
+        ]);
+
+        $this->assertSame(
+            [['Only a title', null], [null, 'Only a description'], ['Both', 'of them'], ['Title again', null]],
+            $this->db->table('zp_tickets')->orderBy('id')->get(['headline', 'description'])->map(fn (object $row): array => array_values((array) $row))->all(),
+        );
+    }
+
     public function test_nothing_is_written_over_existing_data(): void
     {
         $this->db->table('zp_projects')->insert(['name' => 'Already here']);

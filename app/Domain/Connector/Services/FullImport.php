@@ -199,6 +199,11 @@ class FullImport
     /** @param  array<string, mixed>  $record */
     private function add(string $table, array $record): void
     {
+        // Rows are written together by the columns of the first one, so the others need the same.
+        if (array_keys($this->waiting[$table][0] ?? $record) !== array_keys($record)) {
+            $this->writeWaiting($table);
+        }
+
         $this->waiting[$table][] = $record;
         if (count($this->waiting[$table]) === self::BATCH) {
             $this->writeWaiting($table);
