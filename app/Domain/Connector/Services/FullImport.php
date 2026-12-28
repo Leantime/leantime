@@ -143,7 +143,13 @@ class FullImport
     {
         if (($record['username'] ?? null) === null) {
             $record['username'] = 'api-key-'.$record['id'];
-            $record['status'] = '';
+            $record['status'] = '0';
+        }
+        // Empty means switched off as well, but PostgreSQL doesn't take an empty one.
+        foreach (['status', 'role'] as $column) {
+            if (($record[$column] ?? '0') === '') {
+                $record[$column] = '0';
+            }
         }
 
         // No password is right for an empty one.
