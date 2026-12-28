@@ -319,6 +319,29 @@ final class FullExportTest extends TestCase
         $this->assertStringNotContainsString(self::SECRET, $json);
     }
 
+    /** @dataProvider unusualExtensions */
+    public function test_an_unusual_extension_belongs_to_one_file_only(string $extension, string $inAddress): void
+    {
+        $file = ['module' => 'project', 'moduleId' => 5, 'encName' => 'plan'];
+        $this->db->table('zp_file')->insert([
+            ['id' => 10, 'extension' => $extension, 'realName' => 'plan'] + $file,
+            ['id' => 11, 'extension' => 'png', 'realName' => self::SECRET] + $file,
+        ]);
+        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => '<img src="/files/get?encName=plan&ext=png">']);
+        $this->db->table('zp_tickets')->where('id', 11)->update(['description' => '<img src="/files/get?encName=plan&ext='.$inAddress.'">']);
+
+        [$data, $json] = $this->export();
+
+        $this->assertSame([1, 2, 10], array_column($data['data']['files'], 'id'));
+        $this->assertStringNotContainsString(self::SECRET, $json);
+    }
+
+    /** @return array<string, array<int, string>> */
+    public static function unusualExtensions(): array
+    {
+        return ['a hyphen' => ['x-png', 'x-png'], 'a plus' => ['c++', 'c++'], 'encoded' => ['x~1', 'x%7E1']];
+    }
+
     public function test_files_without_an_extension_come_along_with_a_new_name_and_with_their_own(): void
     {
         $file = ['module' => 'ticket', 'moduleId' => 11, 'extension' => ''];

@@ -263,7 +263,7 @@ class FullExport
             }
             // A slash is never part of a name, so report.png without one isn't the file report with png.
             // Without a clear extension the name counts for any: Leantime finds the file by its name.
-            $extension = preg_match('/[?&]ext=(\w*)(?=[&#.,;:!?)\]]|$)/D', $address, $found) === 1 ? '/'.$found[1] : '';
+            $extension = preg_match('/[?&]ext=([\w+~%-]*)(?=[&#.,;:!?)\]]|$)/D', $address, $found) === 1 ? '/'.rawurldecode($found[1]) : '';
             $names[rawurldecode($name[1]).$extension] = true;
         }
 
