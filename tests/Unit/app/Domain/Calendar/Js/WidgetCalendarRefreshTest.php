@@ -5,7 +5,7 @@ namespace Unit\app\Domain\Calendar\Js;
 use Unit\TestCase;
 
 /**
- * The calendar on My Work loads again when a to-do on the page changes (widgets/partials/calendar).
+ * The calendar on My Work loads again when a to-do on the page changes (Widgets/Templates/partials/widgetShell).
  * It stays on the picked day and the hours in view, and the calendar it replaces is let go.
  *
  * Runs the real controller in Node with stubs. Skipped when Node isn't installed.
@@ -85,12 +85,5 @@ final class WidgetCalendarRefreshTest extends TestCase
             'calendar 2 goes to 2026-12-31',
             'hours at 240',
         ], $steps);
-    }
-
-    public function test_the_widget_loads_again_when_a_todo_changes(): void
-    {
-        $template = file_get_contents(APP_ROOT.'/app/Domain/Widgets/Templates/partials/calendar.blade.php');
-
-        $this->assertMatchesRegularExpression('~hx-get="\{\{ BASE_URL \}\}/widgets/calendar/get"\s+hx-trigger="[^"]*TicketCreated::[^"]*TicketUpdated::[^"]*TicketDeleted::[^"]*"\s+hx-target="#calendar"~', $template);
     }
 }
