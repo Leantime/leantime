@@ -140,10 +140,10 @@ final class NewSettingsLayoutSwitchTest extends TestCase
     }
 
     /**
-     * Nothing reads the switch yet, so no page shows it. Each page that moves to the new layout reads
-     * usesNewSettingsLayout() and adds itself here; the first one adds the toggle to Company settings.
+     * Each page that moves to the new layout reads usesNewSettingsLayout() and adds itself here. Company
+     * settings has the toggle.
      */
-    public function test_no_page_reads_or_shows_the_switch_yet(): void
+    public function test_only_the_pages_that_moved_read_the_switch(): void
     {
         $readers = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(APP_ROOT.'/app', \FilesystemIterator::SKIP_DOTS));
@@ -159,7 +159,10 @@ final class NewSettingsLayoutSwitchTest extends TestCase
         sort($readers);
 
         $this->assertSame([
+            'app/Domain/Modulemanager/Templates/partials/projectModules.blade.php',
+            'app/Domain/Projects/Templates/showProject.blade.php',
             'app/Domain/Setting/Services/Setting.php',
+            'app/Domain/Setting/Templates/editCompanySettings.blade.php',
         ], $readers);
     }
 }

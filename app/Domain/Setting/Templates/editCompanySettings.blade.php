@@ -75,6 +75,10 @@
                                             <x-global::forms.checkbox variant="toggle" name="helpGuide" id="helpGuide" value="1" :checked="(bool) $companySettings['helpGuide']" aria-describedby="helpGuide-help" />
                                         </x-global::forms.field>
                                     @endif
+                                    <x-global::forms.field layout="inline" for="newSettingsLayout" :label="__('label.new_settings_layout')" :help="__('text.new_settings_layout_helper')">
+                                        <input type="hidden" name="newSettingsLayout" value="0" />
+                                        <x-global::forms.checkbox variant="toggle" name="newSettingsLayout" id="newSettingsLayout" value="1" :checked="(bool) $companySettings['newSettingsLayout']" aria-describedby="newSettingsLayout-help" />
+                                    </x-global::forms.field>
                                     {{-- Only shown when the client list could be loaded: an empty list would save "None". --}}
                                     @if ($clients !== null)
                                         <x-global::forms.field layout="inline" for="defaultClientId" :label="__('label.default_client')" :help="__('text.default_client_helper')">

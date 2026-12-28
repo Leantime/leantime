@@ -6,6 +6,11 @@
     $state = $state ?? null;
 @endphp
 
+{{-- "New settings layout" in Company settings (off by default): the same settings in separate boxes. --}}
+@if (app(\Leantime\Domain\Setting\Services\Setting::class)->usesNewSettingsLayout())
+    @include('projects::settings.page')
+@else
+
 <x-global::layout.page-header icon="fa fa-suitcase" :eyebrow="__('label.administration')">
     {!! sprintf(__('headline.project'), $tpl->escape($project['name'])) !!}
 </x-global::layout.page-header>
@@ -434,6 +439,7 @@
     </div>
 </x-global::elements.card>
 </template>
+@endif
 
 @once @push('scripts')
 <script type='text/javascript'>

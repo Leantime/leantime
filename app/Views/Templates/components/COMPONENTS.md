@@ -874,17 +874,19 @@ fixture with every piece: `tests/Unit/app/Views/Components/fixtures/settings-lay
   `help` is the meta line with id `{for}-help` (or `helpId`) for the control's `aria-describedby`; `icon` + `tone` →
   tile; `statusClass` → status edge; `stack` puts a wide control (editor, several fields) under the label; the default
   slot is the control. On phones a trailing toggle keeps its size.
+- **`lt-settings-page`** (class on `layout.content-box`): the page's own box goes; the menu and the open section are the
+  boxes. **`lt-settings-panel`** on a form makes it one panel: its sections lose their own boxes and get a line between
+  them, with one `lt-card-ft` for the Save.
 - **`layout.title-area`** (`tone` = quiet | gradient; slots `eyebrow`, default, `below`): the top of a screen that shows one
   thing. Quiet on pages, gradient in windows (`actions.modal-header band` uses it and adds the ⋮ and the close X).
 - **`forms.title-field`** (`value`, `multiline`): `forms.text-input variant="headline"` in a white box with a pencil.
 - **detail-view.css**: `lt-detail-body` (text left, `lt-detail-side` right, lines instead of boxes), rows with an icon tile
   in the side, `lt-editor-box` around a tiptap textarea (its toolbar shows at the bottom while someone writes, so nothing
-  moves). Opt-in: nothing uses them yet. Project settings and the to-do window are next, each behind its switch.
-- **Switch**: workspace setting `companysettings.ui.newSettingsLayout`, off by default. Company settings gets a
-  toggle for it together with the first page that uses the layout. Pages read it only through
-  `Setting::usesNewSettingsLayout()`, one check per page, e.g.
-  `:layout="app(\Leantime\Domain\Setting\Services\Setting::class)->usesNewSettingsLayout() ? 'menu' : null"`. Turning it
-  off restores today's look at once. Temporary: it goes once every settings page has moved. No page reads it yet
-  (`NewSettingsLayoutSwitchTest`).
+  moves). Used by project settings.
+- **Switch**: workspace setting `companysettings.ui.newSettingsLayout`, off by default, with a toggle in Company
+  settings. Pages read it only through `Setting::usesNewSettingsLayout()`, one check per page. Turning it off restores
+  today's look at once. Temporary: it goes once every settings page has moved. Moved so far: project settings
+  (`projects::settings.page`, `modulemanager::partials.projectModulesSection`). `NewSettingsLayoutSwitchTest` lists
+  every file that reads it.
 - Not built yet: a row drag handle (Statuses keeps the mouse sortable and the Order field); the board column headers
   still own the `title-border-label-*` map.

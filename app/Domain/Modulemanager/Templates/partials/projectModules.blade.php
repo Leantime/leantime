@@ -2,6 +2,9 @@
     Project settings → Modules: switch features on or off for everyone in the project.
     Each switch posts modules[id]=0 from the hidden field and modules[id]=1 when checked.
 --}}
+@if (app(\Leantime\Domain\Setting\Services\Setting::class)->usesNewSettingsLayout())
+    @include('modulemanager::partials.projectModulesSection')
+@else
 <form method="post" action="{{ BASE_URL }}/modulemanager/projectModules/{{ $projectId }}">
 
     <p>{{ __('text.project_modules_intro') }}</p>
@@ -29,3 +32,4 @@
     @endif
 
 </form>
+@endif

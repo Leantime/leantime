@@ -19,7 +19,7 @@ use Unit\TestCase;
  *   renders with the `layout` prop and its class taken out, with the same props and tabs each page passes. The
  *   baseline is built from the current component file, so other changes to section tabs don't break this check;
  *   only the opt-in part is compared.
- * - No page passes `layout=` to section tabs or uses the menu class yet. A page that switches to the new layout
+ * - Only the pages in MENU_LAYOUT_PAGES pass `layout=` to section tabs. A page that switches to the new layout
  *   has to change this test on purpose.
  * - ListItem and ButtonGroup without the new props render byte for byte what they rendered before.
  * - Every selector in settings-layout.css names one of the new classes, so the stylesheet can't reach existing markup.
@@ -27,6 +27,9 @@ use Unit\TestCase;
 final class SettingsLayoutInertTest extends TestCase
 {
     private const FIXTURES = __DIR__.'/fixtures/settings-layout-inert';
+
+    /** Pages on the new layout. Each is only shown while Setting::usesNewSettingsLayout() is on. */
+    private const MENU_LAYOUT_PAGES = ['app/Domain/Projects/Templates/settings/page.blade.php'];
 
     /**
      * Isolated Blade stack (see SectionTabsTest): the app's view factory needs a database.
@@ -228,7 +231,7 @@ final class SettingsLayoutInertTest extends TestCase
         }
     }
 
-    public function test_no_page_uses_the_menu_layout_yet(): void
+    public function test_only_the_pages_that_moved_use_the_menu_layout(): void
     {
         $setsFound = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(APP_ROOT.'/app/Domain', \FilesystemIterator::SKIP_DOTS));
@@ -238,6 +241,9 @@ final class SettingsLayoutInertTest extends TestCase
             }
             $source = (string) file_get_contents($file->getPathname());
             $relative = substr($file->getPathname(), strlen(APP_ROOT) + 1);
+            if (in_array($relative, self::MENU_LAYOUT_PAGES, true)) {
+                continue;
+            }
 
             $this->assertStringNotContainsString('lt-section-tabs--menu', $source, $relative.' uses the menu layout.');
 
@@ -302,7 +308,7 @@ final class SettingsLayoutInertTest extends TestCase
 
         // Selector lists: the text before each "{", skipping at-rules (@media).
         preg_match_all('/([^{};]+)\{/', $css, $matches);
-        $scopes = '/lt-section-tabs--menu|lt-list-item--tile|lt-list-item--current|lt-list-item--edge|lt-btn-group--radio|lt-settings-section|lt-settings-row/';
+        $scopes = '/lt-section-tabs--menu|lt-list-item--tile|lt-list-item--current|lt-list-item--edge|lt-btn-group--radio|lt-settings-section|lt-settings-row|lt-settings-page/';
 
         $checked = 0;
         foreach ($matches[1] as $selectorList) {

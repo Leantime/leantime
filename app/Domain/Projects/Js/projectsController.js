@@ -152,6 +152,59 @@ leantime.projectsController = (function () {
 
     };
 
+    // Project settings → Team: picking a name in the search puts that person in the list, the
+    // remove button takes them out again. Nothing is saved until the page's Save.
+    var removedTeamRows = {};
+
+    var updateTeamCount = function (form) {
+        var badge = form.querySelector('.lt-badge--count');
+        if (badge) {
+            badge.textContent = form.querySelectorAll('[data-lt-team-list] > [data-lt-team-person]').length;
+        }
+    };
+
+    document.addEventListener('change', function (event) {
+        var search = event.target;
+        if (!search.matches || !search.matches('[data-lt-team-add]') || !search.value) {
+            return;
+        }
+        var form = search.closest('[data-lt-team]');
+        var id = search.value;
+        var template = Array.prototype.find.call(form.querySelectorAll('template[data-lt-team-template]'), function (item) {
+            return item.getAttribute('data-lt-team-template') === id;
+        });
+        var row = removedTeamRows[id] || (template && document.importNode(template.content, true).firstElementChild);
+        if (!row) {
+            return;
+        }
+        delete removedTeamRows[id];
+        form.querySelector('[data-lt-team-list]').appendChild(row);
+        updateTeamCount(form);
+
+        leantime.selectController.setValue(search, '');
+        Array.prototype.slice.call(search.options).forEach(function (option) {
+            if (option.value === id) {
+                option.remove();
+            }
+        });
+    });
+
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest ? event.target.closest('[data-lt-team-remove]') : null;
+        if (!button) {
+            return;
+        }
+        var row = button.closest('[data-lt-team-person]');
+        var form = button.closest('[data-lt-team]');
+        var id = row.getAttribute('data-lt-team-person');
+        removedTeamRows[id] = row;
+        row.remove();
+        updateTeamCount(form);
+
+        var search = form.querySelector('[data-lt-team-add]');
+        search.add(new Option(row.getAttribute('data-name'), id));
+    });
+
     var addToDoStatus = function (id) {
 
         var highestKey = -1;
