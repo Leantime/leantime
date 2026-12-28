@@ -303,6 +303,40 @@ final class FullExportTest extends TestCase
         $this->assertSame([1, 2, ...range(100, 105), ...range(200, 205)], array_column($data['data']['files'], 'id'));
     }
 
+    public function test_a_shown_file_does_not_bring_a_draft_file_whose_name_contains_its_name(): void
+    {
+        $file = ['module' => 'project', 'moduleId' => 5];
+        $this->db->table('zp_file')->insert([
+            ['id' => 10, 'encName' => 'report', 'extension' => 'png', 'realName' => 'report.png'] + $file,
+            ['id' => 11, 'encName' => 'report.png', 'extension' => 'jpg', 'realName' => self::SECRET] + $file,
+        ]);
+        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => '<img src="/files/get?encName=report.png&ext=jpg">']);
+        $this->db->table('zp_tickets')->where('id', 11)->update(['description' => '<img src="/files/get?encName=report&ext=png">']);
+
+        [$data, $json] = $this->export();
+
+        $this->assertSame([1, 2, 10], array_column($data['data']['files'], 'id'));
+        $this->assertStringNotContainsString(self::SECRET, $json);
+    }
+
+    public function test_files_without_an_extension_come_along_with_a_new_name_and_with_their_own(): void
+    {
+        $file = ['module' => 'ticket', 'moduleId' => 11, 'extension' => ''];
+        $this->db->table('zp_file')->insert([
+            ['id' => 10, 'encName' => 'README', 'realName' => 'README'] + $file,
+            ['id' => 11, 'encName' => 'f00d', 'realName' => 'LICENSE'] + $file,
+        ]);
+        file_put_contents($this->uploads.'/README', 'own name');
+        file_put_contents($this->uploads.'/f00d.', 'new name');
+
+        [$data, , $zip] = $this->export();
+
+        $this->assertSame([10 => 'files/README.', 11 => 'files/f00d.'], array_slice(array_column($data['data']['files'], 'file', 'id'), -2, null, true));
+        $this->assertSame('own name', $zip->getFromName('files/README.'));
+        $this->assertSame('new name', $zip->getFromName('files/f00d.'));
+        $this->assertSame(['gone.pdf'], $data['notIncluded']['missingFiles']);
+    }
+
     public function test_uploads_are_told_apart_by_their_whole_name(): void
     {
         $file = fn (int $id, string $module, int $on, string $extension): array => ['id' => $id, 'module' => $module, 'moduleId' => $on, 'encName' => 'my report', 'realName' => 'report', 'extension' => $extension];
