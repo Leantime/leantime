@@ -228,9 +228,13 @@ class FullExport
             ->chunkById(self::BATCH, function (Collection $rows) use (&$names, $columns): void {
                 foreach ($rows as $row) {
                     $text = implode(' ', array_map(fn (string $column): string => (string) $row->{$column}, $columns));
-                    preg_match_all('/encName=([^&"\'<>]+)&(?:amp;)?ext=(\w+)/', $text, $links, PREG_SET_ORDER);
-                    foreach ($links as [, $name, $extension]) {
-                        $names[rawurldecode($name).'.'.$extension] = true;
+                    // The address of an upload has its name and extension in any order.
+                    preg_match_all('/\?([^"\'<>?]*encName=[^"\'<>?]*)/', $text, $addresses);
+                    foreach ($addresses[1] as $address) {
+                        $address = '&'.html_entity_decode($address);
+                        if (preg_match('/&encName=([^&]+)/', $address, $name) === 1 && preg_match('/&ext=(\w+)/', $address, $extension) === 1) {
+                            $names[rawurldecode($name[1]).'.'.$extension[1]] = true;
+                        }
                     }
                 }
             });

@@ -209,6 +209,30 @@ final class FullExportTest extends TestCase
         $this->assertSame([1, 2, 10, 13, 15, 16, 19], array_column($data['data']['files'], 'id'));
     }
 
+    /** @dataProvider addresses */
+    public function test_an_image_of_a_draft_is_recognized_however_its_address_is_written(string $address): void
+    {
+        $this->db->table('zp_file')->insert(['id' => 10, 'module' => 'project', 'moduleId' => 5, 'encName' => 'my report', 'realName' => self::SECRET, 'extension' => 'png']);
+        $this->db->table('zp_canvas_items')->where('id', 3)->update(['description' => 'Look: '.$address.' and more']);
+
+        [$data, $json] = $this->export();
+
+        $this->assertSame([1, 2], array_column($data['data']['files'], 'id'));
+        $this->assertStringNotContainsString(self::SECRET, $json);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function addresses(): array
+    {
+        return [
+            'as the editor writes it' => ['<img src="https://a.test/files/get?module=project&amp;encName=my%20report&amp;ext=png&amp;realName=x">'],
+            'extension first' => ['<img src="/files/get?ext=png&module=project&encName=my%20report">'],
+            'something in between' => ["<img src='/files/get?encName=my report&amp;realName=x&amp;ext=png'>"],
+            'numeric entities' => ['<img src="/files/get?encName=my%20report&#38;ext=png">'],
+            'an address without a tag' => ['/files/get?encName=my%20report&ext=png'],
+        ];
+    }
+
     public function test_images_are_found_in_every_long_text(): void
     {
         $places = ['zp_note' => 'description', 'zp_tickets' => 'acceptanceCriteria', 'zp_canvas_items' => 'conclusion', 'zp_projects' => 'details', 'zp_timesheets' => 'description', 'zp_comment' => 'text'];
