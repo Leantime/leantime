@@ -4104,6 +4104,22 @@ class Tickets extends BaseService
     }
 
     /**
+     * The status id a submitted status means in a project, read as addTicket() and updateTicket()
+     * read it, or null when it names none. Not exposed over JSON-RPC.
+     *
+     * @param  string  $status  A status id, name or type.
+     * @param  int  $projectId  The project whose statuses apply.
+     */
+    public function findStatusId(string $status, int $projectId): ?int
+    {
+        try {
+            return $this->resolveStatusInput($status, $projectId);
+        } catch (ValidationException) {
+            return null;
+        }
+    }
+
+    /**
      * Reject a status that is not defined for the project, listing the valid ones.
      *
      * @param  string  $status  The submitted status (for the message).

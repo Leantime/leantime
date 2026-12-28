@@ -311,8 +311,8 @@ class ReviewFixes
                             $open[$key]['options'] += $this->newStatusOptions($from);
                         }
                         $open[$key]['rows']++;
-                        // A row that becomes a milestone (a board's list, an epic) is counted as one.
-                        if (($rawByRow[$rowNumber][Connector::ROW_KIND] ?? '') === 'milestone') {
+                        // A row that becomes a milestone (a milestone file's, a board's list, an epic) is counted as one.
+                        if ($entity === 'milestones' || ($rawByRow[$rowNumber][Connector::ROW_KIND] ?? '') === 'milestone') {
                             $open[$key]['milestones']++;
                         }
                     }
