@@ -31,6 +31,9 @@ final class FullExportFile
     /** @var array<string, mixed> What stands before and after the data. */
     private array $about = [];
 
+    /** @var array<string, int> How many rows were read, by section. */
+    private array $counts = [];
+
     /**
      * @param  string  $path  Where the ZIP is on this server.
      * @param  string  $databaseVersion  The database version of this Leantime.
@@ -56,12 +59,10 @@ final class FullExportFile
     public function check(): array
     {
         $uploads = $this->uploads();
-        $counts = [];
         $ids = [];
         $used = [];
 
         foreach ($this->rows() as $section => $row) {
-            $counts[$section] = ($counts[$section] ?? 0) + 1;
             // Settings have a name instead of an id.
             $id = $row[$section === 'settings' ? 'key' : 'id'] ?? null;
             $right = $section === 'settings' ? is_string($id) && $id !== '' : is_int($id) && $id > 0;
@@ -78,17 +79,14 @@ final class FullExportFile
             }
         }
 
-        $promised = $this->about['counts'] ?? null;
-        // == compares the counts by name, whatever their order.
-        if (! is_array($promised) || array_filter($promised) != $counts || count($used) !== count($uploads)) {
-            throw self::refuse('damaged');
-        }
+        // Every section with the number of rows that were really there; "2" or true is not a count.
+        self::expect(($this->about['counts'] ?? null) === $this->counts && count($used) === count($uploads));
 
         return [
             'leantimeVersion' => self::text($this->about['leantimeVersion'] ?? ''),
             'source' => self::text($this->about['source'] ?? ''),
             'created' => self::text($this->about['created'] ?? ''),
-            'counts' => $promised,
+            'counts' => $this->counts,
             'uploads' => count($uploads),
             'notIncluded' => is_array($this->about['notIncluded'] ?? null) ? $this->about['notIncluded'] : [],
         ];
@@ -104,22 +102,25 @@ final class FullExportFile
     public function rows(): \Generator
     {
         $lines = $this->lines();
-        $this->about = self::decode(rtrim(self::next($lines), ',').'}', 'not_an_export');
+        $header = self::next($lines);
+        $this->about = self::decode((string) preg_replace('/,$/D', '}', $header), 'not_an_export');
         $this->refuseOtherFormats();
         self::expect(self::next($lines) === '"data":{');
 
-        $seen = [];
+        $this->counts = [];
         $line = self::next($lines);
         while ($line !== '},') {
-            self::expect(preg_match('/^"(\w+)":\[(\],?)?$/', $line, $start) === 1 && ! isset($seen[$start[1]]));
+            self::expect(preg_match('/^"(\w+)":\[(\],?)?$/', $line, $start) === 1 && ! isset($this->counts[$start[1]]));
             $section = $start[1];
-            $seen[$section] = true;
+            $this->counts[$section] = 0;
             $end = $start[2] ?? '';
 
             while ($end === '') {
                 // A row ends with "}," and the last one of a section with "}]" or "}],".
                 self::expect(preg_match('/\}(,|\],?)$/D', $line = self::next($lines), $match) === 1);
                 $end = $match[1] === ',' ? '' : $match[1];
+
+                $this->counts[$section]++;
 
                 yield $section => self::decode(substr($line, 0, -strlen($match[1])));
             }
@@ -128,8 +129,9 @@ final class FullExportFile
             self::expect(($end === ']') === ($line === '},'));
         }
 
-        $this->about += self::decode('{'.self::next($lines));
-        self::expect(! $lines->valid());
+        $footer = self::decode('{'.self::next($lines));
+        self::expect(! $lines->valid() && array_intersect_key($this->about, $footer) === []);
+        $this->about += $footer;
     }
 
     /**
@@ -171,32 +173,30 @@ final class FullExportFile
             throw self::refuse('damaged');
         }
 
-        try {
-            $checksum = hash_init('crc32b');
-            $size = 0;
-            // A damaged ZIP makes fgets() warn and stop; the checks below see it.
-            $line = '';
-            while (($part = @fgets($stream, self::PART)) !== false) {
-                hash_update($checksum, $part);
-                $size += strlen($part);
-                $line .= $part;
-                self::expect($size <= $entry['size'] && strlen($line) <= self::MAX_LINE);
-                if ($size < $entry['size'] && ! str_ends_with($part, "\n")) {
-                    continue;
-                }
-
-                // The last line is only used once the whole file is known to be right.
-                if ($size === $entry['size']) {
-                    self::expect(hash_final($checksum) === sprintf('%08x', $entry['crc'] & 0xFFFFFFFF));
-                    yield rtrim($line, "\n");
-
-                    return;
-                }
-                yield rtrim($line, "\n");
-                $line = '';
+        // No try/finally to close the stream: PHP can corrupt its memory when an exception ends a generator
+        // that waits inside one. The stream closes by itself.
+        $checksum = hash_init('crc32b');
+        $size = 0;
+        // A damaged ZIP makes fgets() warn and stop; the checks below see it.
+        $line = '';
+        while (($part = @fgets($stream, self::PART)) !== false) {
+            hash_update($checksum, $part);
+            $size += strlen($part);
+            $line .= $part;
+            self::expect($size <= $entry['size'] && strlen($line) <= self::MAX_LINE);
+            if ($size < $entry['size'] && ! str_ends_with($part, "\n")) {
+                continue;
             }
-        } finally {
-            fclose($stream);
+
+            // The last line is only used once the whole file is known to be right.
+            if ($size === $entry['size']) {
+                self::expect(hash_final($checksum) === sprintf('%08x', $entry['crc'] & 0xFFFFFFFF));
+                yield rtrim($line, "\n");
+
+                return;
+            }
+            yield rtrim($line, "\n");
+            $line = '';
         }
 
         throw self::refuse('damaged');
