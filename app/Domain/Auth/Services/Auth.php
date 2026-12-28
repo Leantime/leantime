@@ -627,11 +627,14 @@ class Auth implements Authenticatable
 
         if ($userFromDB !== false && count($userFromDB) > 0) {
             if ($userFromDB['pwResetCount'] < $this->pwResetLimit) {
+                // As it is spelled on the account.
+                $address = (string) $userFromDB['username'];
+
                 // 256 bits from the CSPRNG. Only the hash is persisted; the plain token
                 // exists solely in the emailed link.
                 $resetToken = bin2hex(random_bytes(32));
 
-                $result = $this->authRepo->setPWResetLink($username, $this->hashResetToken($resetToken));
+                $result = $this->authRepo->setPWResetLink((int) $userFromDB['id'], $this->hashResetToken($resetToken));
 
                 if ($result) {
                     // Don't queue, send right away
@@ -641,12 +644,12 @@ class Auth implements Authenticatable
                     $actual_link = $trustedAppUrl.'/auth/resetPw/'.$resetToken;
                     // The builder escapes every value it puts into the HTML, and the email carries
                     // its own plain-text part (strict mail filters score HTML-only mail as spam).
-                    $email = (new PasswordResetEmail($this->language))->build($actual_link, $username, $this->workspaceName());
+                    $email = (new PasswordResetEmail($this->language))->build($actual_link, $address, $this->workspaceName());
                     // Its own layout, not the notification frame (no unsubscribe line: it isn't a
                     // notification setting). The footer line says why it came.
                     $mailer->setHtml($email['html'], true);
                     $mailer->setText($email['text']);
-                    $to = [$username];
+                    $to = [$address];
                     // The same sender as every other Leantime email: "Leantime System" read as
                     // "Leantime System (Leantime)".
                     $mailer->sendMail($to, 'Leantime');

@@ -27,7 +27,7 @@
                 <div class="col-md-2 tw-text-right">
                     <a  href="javascript:void(0);"
                         hx-patch="{{ BASE_URL }}/hx/projects/projectCard/toggleFavorite"
-                        hx-vals='{"isFavorite": {{ $project['isFavorite'] }}, "projectId": {{ $project['id'] }}, "type": "{{ $type === 'simple' ? 'simple' : 'detailed' }}"}'
+                        hx-vals='{"isFavorite": {{ (int) $project['isFavorite'] }}, "projectId": {{ $project['id'] }}, "type": "{{ $type === 'simple' ? 'simple' : 'detailed' }}"}'
                         hx-target="#projectBox-{{ $project['id'] }}"
                         onclick="jQuery(this).addClass('go')"
                         hx-swap="none"
@@ -48,8 +48,12 @@
                     hx-swap="innerHTML"
                     hx-target="#projectProgressBox-{{ $project['id'] }}"
                     hx-indicator=".htmx-indicator">
-                    <div class="htmx-indicator">
-                        <x-global::loadingText type="card" count="1" />
+                    {{-- As high as the progress of a team that fits on one row, so the cards don't grow when it
+                         arrives. The loading shape is taller on narrow screens and is cut off here. --}}
+                    <div style="height: 97px; overflow: hidden;">
+                        <div class="htmx-indicator">
+                            <x-global::loadingText type="card" count="1" />
+                        </div>
                     </div>
                 </div>
             @endif

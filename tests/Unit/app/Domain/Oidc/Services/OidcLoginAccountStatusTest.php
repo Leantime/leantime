@@ -25,7 +25,7 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
     /** @var array<int, mixed> arguments of the last setUserSession() call */
     private array $sessionArguments = [];
 
-    private function oidc(array $row, array &$writes, int &$sessionsStarted): Oidc
+    private function oidc(array $row, array &$writes, int &$sessionsStarted, bool $known = true): Oidc
     {
         $settings = [
             'oidcProviderUrl' => 'https://idp.example.com',
@@ -39,11 +39,11 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
         ]);
 
         $userRepo = $this->make(UserRepository::class, [
-            'getUserByEmail' => fn (string $email, string $status = 'a') => $status === 'a' && strtolower($row['status']) !== 'a' ? false : $row,
-            'addUser' => function () use (&$writes) {
+            'getUserByEmail' => fn (string $email, string $status = 'a') => ! $known || $status === 'a' && strtolower($row['status']) !== 'a' ? false : $row,
+            'addUser' => function () use (&$writes, $known) {
                 $writes[] = 'addUser';
 
-                return '99';
+                return $known ? '99' : false;
             },
             'editUser' => function () use (&$writes) {
                 $writes[] = 'editUser';
@@ -118,6 +118,23 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
         }
 
         $this->assertSame([], $writes, 'The account must be neither created again nor updated');
+        $this->assertSame(0, $sessionsStarted);
+    }
+
+    public function test_oidc_login_says_so_when_no_account_can_be_added(): void
+    {
+        $writes = [];
+        $sessionsStarted = 0;
+        $oidc = $this->oidc($this->row('a'), $writes, $sessionsStarted, known: false);
+
+        try {
+            $this->login($oidc, ['email' => 'ada@example.com', 'email_verified' => true]);
+            $this->fail('There is no account to sign in to');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('oidc.error.accountNotFound', $e->getMessage());
+        }
+
+        $this->assertSame(['addUser'], $writes);
         $this->assertSame(0, $sessionsStarted);
     }
 

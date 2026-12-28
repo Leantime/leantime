@@ -126,10 +126,16 @@ class Auth
         return $result ? (array) $result : false;
     }
 
-    public function setPWResetLink(string $username, string $resetLink): bool
+    /**
+     * Stores a password reset for one account: the token's hash, when it expires and one more try.
+     *
+     * @param  int  $userId  The account the reset is for.
+     * @param  string  $resetLink  The hash of the reset token.
+     */
+    public function setPWResetLink(int $userId, string $resetLink): bool
     {
         $this->db->table('zp_user')
-            ->where('username', $username)
+            ->where('id', $userId)
             ->update([
                 'pwReset' => $resetLink,
                 // Store the EXPIRY moment (not creation): the reset link is valid for 1 hour.

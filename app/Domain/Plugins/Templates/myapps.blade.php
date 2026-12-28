@@ -16,7 +16,12 @@
                 <x-global::feedback.alert class="tw-mb-m">{{ __('text.plugins_read_only') }}</x-global::feedback.alert>
             @endif
 
-            @if ($installedPlugins !== [])
+            @if (! $pluginsReadOnly)
+                @include('plugins::partials.manage.bundle')
+            @endif
+
+            {{-- Without plugins it is there but hidden: pluginsController.js moves the first one in. --}}
+            <div class="plugin-installed-section" data-plugin-installed-section @if ($installedPlugins === []) hidden @endif>
                 <x-global::elements.section-header as="h2">{{ __('text.installed_plugins') }}</x-global::elements.section-header>
                 <ul class="lt-list plugin-list" data-plugin-queue>
                     @foreach ($installedPlugins as $plugin)
@@ -26,7 +31,7 @@
                         ])
                     @endforeach
                 </ul>
-            @endif
+            </div>
 
             {{-- Asks the marketplace, so it loads after the page. --}}
             @if (! $pluginsReadOnly)
