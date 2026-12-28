@@ -26,6 +26,7 @@ final class FullImportTest extends TestCase
         'people' => ['table' => 'zp_user', 'fields' => ['id' => 'id', 'email' => 'username', 'firstName' => 'firstname', 'status' => 'status', 'role' => 'role', 'accountType' => 'source']],
         'projects' => ['table' => 'zp_projects', 'fields' => ['id' => 'id', 'name' => 'name', 'partOf' => 'project:parent', 'options' => 'data:metadata']],
         'todos' => ['table' => 'zp_tickets', 'fields' => ['id' => 'id', 'title' => 'headline', 'description' => 'description', 'project' => 'project:projectId', 'assignedTo' => 'person:editorId', 'dueDate' => 'date:dateToFinish', 'plannedHours' => 'planHours']],
+        'boards' => ['table' => 'zp_canvas', 'fields' => ['id' => 'id', 'type' => 'type', 'project' => 'project:projectId', 'createdBy' => 'person:author']],
         'files' => ['table' => 'zp_file', 'fields' => ['id' => 'id', 'name' => 'realName', 'extension' => 'extension', 'storedName' => 'encName']],
         'settings' => ['table' => 'zp_settings', 'fields' => ['key' => 'key', 'value' => 'data:value']],
     ];
