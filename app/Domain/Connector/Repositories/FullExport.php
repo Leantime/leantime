@@ -182,7 +182,7 @@ class FullExport
         $this->connection->table('zp_file')->select(['id', 'module', 'encName', 'extension'])->orderBy('id')
             ->chunkById(self::BATCH, function (Collection $rows) use (&$files, $shown, $hidden): void {
                 foreach ($rows as $file) {
-                    $isIn = fn (array $names): bool => isset($names[$file->encName.'.'.$file->extension]) || isset($names[$file->encName]);
+                    $isIn = fn (array $names): bool => isset($names[$file->encName.'/'.$file->extension]) || isset($names[$file->encName]);
                     // A file of a to-do or a client comes with it, also when a draft shows it too.
                     if (in_array($file->module, ['project', 'projects'], true) && $isIn($hidden) && ! $isIn($shown)) {
                         $files['hidden'][] = (int) $file->id;
@@ -261,8 +261,9 @@ class FullExport
             if (preg_match('/[?&]encName=([^&#]+)/', $address, $name) !== 1) {
                 continue;
             }
+            // A slash is never part of a name, so report.png without one isn't the file report with png.
             // Without a clear extension the name counts for any: Leantime finds the file by its name.
-            $extension = preg_match('/[?&]ext=(\w*)(?=[&#.,;:!?)\]]|$)/D', $address, $found) === 1 ? '.'.$found[1] : '';
+            $extension = preg_match('/[?&]ext=(\w*)(?=[&#.,;:!?)\]]|$)/D', $address, $found) === 1 ? '/'.$found[1] : '';
             $names[rawurldecode($name[1]).$extension] = true;
         }
 

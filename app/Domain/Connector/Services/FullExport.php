@@ -249,7 +249,12 @@ class FullExport extends BaseService
             return 'files/'.$stored;
         }
         $disk = $this->storage->disk();
+        $inZip = 'files/'.$stored;
 
+        // Without an extension the dot is only there when uploads get a new name.
+        if ((string) $entry['extension'] === '' && ! $disk->exists($stored)) {
+            $stored = substr($stored, 0, -1);
+        }
         if (! $disk->exists($stored)) {
             $this->missing[] = (string) $entry['name'];
 
@@ -268,9 +273,9 @@ class FullExport extends BaseService
             fclose($source);
         }
 
-        $this->uploads['files/'.$stored] = $path;
+        $this->uploads[$inZip] = $path;
 
-        return 'files/'.$stored;
+        return $inZip;
     }
 
     /**
