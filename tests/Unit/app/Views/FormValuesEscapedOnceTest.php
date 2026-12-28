@@ -230,9 +230,7 @@ final class FormValuesEscapedOnceTest extends TestCase
         return new \DOMXPath($dom);
     }
 
-    /** @testWith [false]
-     *            [true]
-     */
+    /** @dataProvider layouts */
     public function test_the_project_integrations_show_the_values_as_typed(bool $newLayout): void
     {
         app()->instance(SettingService::class, $this->make(SettingService::class, ['usesNewSettingsLayout' => $newLayout]));
@@ -259,6 +257,12 @@ final class FormValuesEscapedOnceTest extends TestCase
         foreach (array_merge(...array_values($fields)) as $name) {
             $this->assertField(self::TYPED, $page, '//input[@name="'.$name.'"]');
         }
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function layouts(): array
+    {
+        return ['current layout' => [false], 'new settings layout' => [true]];
     }
 
     public function test_a_refused_quick_add_keeps_the_title_as_typed(): void
