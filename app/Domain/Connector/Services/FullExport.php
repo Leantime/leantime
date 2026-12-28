@@ -33,6 +33,9 @@ class FullExport extends BaseService
 
     private const JSON = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR;
 
+    /** Seconds after which a temporary folder can't belong to a running export anymore. */
+    private const LEFT_BEHIND_AFTER = 3600;
+
     /** @var array<int, string> Names by id, for the fields that point at a person. */
     private array $people = [];
 
@@ -78,22 +81,40 @@ class FullExport extends BaseService
             set_time_limit(300);
         }
 
+        // What a server that was stopped or restarted couldn't remove.
+        foreach (glob(sys_get_temp_dir().'/lt-full-export-*') ?: [] as $left) {
+            if ((int) @filemtime($left) < time() - self::LEFT_BEHIND_AFTER) {
+                self::remove($left);
+            }
+        }
+
         $folder = sys_get_temp_dir().'/lt-full-export-'.bin2hex(random_bytes(8));
         if (! mkdir($folder, 0700)) {
             throw new \RuntimeException('Could not make a temporary folder for the export.');
         }
 
+        // PHP skips "finally" when the time or the memory runs out, but not this.
+        register_shutdown_function(self::remove(...), $folder);
+
         try {
             $this->repository->atOneMoment(fn () => $this->writeJson($folder));
             $file = $this->zip($folder);
         } finally {
-            array_map(unlink(...), glob($folder.'/*') ?: []);
-            rmdir($folder);
+            self::remove($folder);
         }
 
         $this->audit->storeEvent('connector.fullExport', '', 'export', 0, (int) $this->currentUserId());
 
         return ['name' => 'leantime-everything-'.dtHelper()->userNow()->format('Y-m-d').'.zip', 'type' => 'application/zip', 'file' => $file];
+    }
+
+    /** Removes a temporary folder; quietly, because it can be gone already or belong to another account of the server. */
+    private static function remove(string $folder): void
+    {
+        foreach (glob($folder.'/*') ?: [] as $file) {
+            @unlink($file);
+        }
+        @rmdir($folder);
     }
 
     /**

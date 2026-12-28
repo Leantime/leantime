@@ -152,6 +152,24 @@ final class FullExportTest extends TestCase
         $this->assertSame('connector.fullExport', $this->db->table('zp_audit')->value('action'));
     }
 
+    public function test_what_a_stopped_server_left_behind_is_removed(): void
+    {
+        $old = sys_get_temp_dir().'/lt-full-export-old'.bin2hex(random_bytes(4));
+        $running = sys_get_temp_dir().'/lt-full-export-running'.bin2hex(random_bytes(4));
+        foreach ([$old, $running] as $folder) {
+            mkdir($folder);
+            file_put_contents($folder.'/leantime.json', '{}');
+        }
+        touch($old, time() - 7200);
+
+        $this->export();
+
+        $this->assertDirectoryDoesNotExist($old);
+        $this->assertFileExists($running.'/leantime.json');
+        unlink($running.'/leantime.json');
+        rmdir($running);
+    }
+
     public function test_more_rows_than_one_batch_all_arrive_once(): void
     {
         foreach (array_chunk(range(100, 1300), 100) as $ids) {
