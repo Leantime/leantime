@@ -132,6 +132,8 @@ final class FullExportFile
         $footer = self::decode('{'.self::next($lines));
         self::expect(! $lines->valid() && array_intersect_key($this->about, $footer) === []);
         $this->about += $footer;
+        // The rows are the only data: a second one here would be ignored without a word.
+        self::expect(! array_key_exists('data', $this->about));
     }
 
     /**
