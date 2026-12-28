@@ -11,6 +11,7 @@ use Leantime\Core\UI\Template;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Logicmodelcanvas\Controllers\Export;
+use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Wiki\Models\Article;
 use Leantime\Domain\Wiki\Models\Wiki;
 use Unit\TestCase;
@@ -229,8 +230,13 @@ final class FormValuesEscapedOnceTest extends TestCase
         return new \DOMXPath($dom);
     }
 
-    public function test_the_project_integrations_show_the_values_as_typed(): void
+    /** @testWith [false]
+     *            [true]
+     */
+    public function test_the_project_integrations_show_the_values_as_typed(bool $newLayout): void
     {
+        app()->instance(SettingService::class, $this->make(SettingService::class, ['usesNewSettingsLayout' => $newLayout]));
+
         $fields = [
             'zulip' => ['zulipURL', 'zulipEmail', 'zulipBotKey', 'zulipStream', 'zulipTopic'],
             'telegram' => ['telegramBotToken', 'telegramChatId', 'telegramTopicId'],

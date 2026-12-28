@@ -1,6 +1,6 @@
 {{-- Project settings → Integrations: one row per chat app, open it for its fields. Each app is its own form. --}}
 @php
-    $discordUrls = array_map(fn ($number) => ${'discordWebhookURL'.$number} ?? '', [1, 2, 3]);
+    $discordUrls = [$discordWebhookURL1 ?? '', $discordWebhookURL2 ?? '', $discordWebhookURL3 ?? ''];
 
     // [name, icon, how-to text, name of its Save button, the value that says it is set up, fields: name => [label, value, placeholder]]
     $chatApps = [
