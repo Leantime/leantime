@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Widgets\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\ValidationException;
@@ -23,6 +24,11 @@ use Leantime\Domain\Users\Services\Users as UserService;
  */
 class Dashboard extends BaseService
 {
+    /** Set while Home leaves the usage report alone, because the last try got no answer. */
+    private const TELEMETRY_PAUSE_KEY = 'widgets.telemetryPaused';
+
+    private const TELEMETRY_PAUSE_HOURS = 6;
+
     /**
      * Constructs the dashboard service.
      *
@@ -46,12 +52,18 @@ class Dashboard extends BaseService
      * Fires the anonymous telemetry collection and waits for it to complete.
      *
      * Failures are logged and swallowed so the dashboard render path is never
-     * blocked or broken by telemetry issues.
+     * blocked or broken by telemetry issues. A server that can't reach ours would wait for it on
+     * every visit of Home, so after a failed try Home leaves it for some hours. The daily job
+     * still tries every day.
      *
      * Not @api: only the dashboard's welcome widget sends it.
      */
     public function sendAnonymousTelemetry(): void
     {
+        if (Cache::store('installation')->has(self::TELEMETRY_PAUSE_KEY)) {
+            return;
+        }
+
         try {
             $promise = $this->reportService->sendAnonymousTelemetry();
             if ($promise !== false) {
@@ -59,6 +71,7 @@ class Dashboard extends BaseService
             }
         } catch (\Exception $e) {
             Log::error($e);
+            Cache::store('installation')->put(self::TELEMETRY_PAUSE_KEY, true, now()->addHours(self::TELEMETRY_PAUSE_HOURS));
         }
     }
 

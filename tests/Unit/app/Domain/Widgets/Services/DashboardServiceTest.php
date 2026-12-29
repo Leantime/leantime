@@ -2,6 +2,8 @@
 
 namespace Unit\app\Domain\Widgets\Services;
 
+use GuzzleHttp\Promise\Create;
+use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Reports\Services\Reports as ReportService;
@@ -588,5 +590,35 @@ final class DashboardServiceTest extends TestCase
         $this->assertSame([], $data['allProjects']);
         $this->assertSame(0, $data['projectCount']);
         $this->assertFalse($data['showSettingsIndicator']);
+    }
+
+    /**
+     * On a server that can't reach ours, every visit of Home waited for the usage report.
+     */
+    public function test_home_leaves_the_usage_report_alone_for_a_while_after_a_failed_try(): void
+    {
+        Cache::store('installation')->forget('widgets.telemetryPaused');
+        $tries = 0;
+        $answer = Create::rejectionFor(new \RuntimeException('no connection'));
+        $service = $this->makeService(['reports' => $this->make(ReportService::class, [
+            'sendAnonymousTelemetry' => function () use (&$tries, &$answer) {
+                $tries++;
+
+                return $answer;
+            },
+        ])]);
+
+        $service->sendAnonymousTelemetry();
+        $service->sendAnonymousTelemetry();
+        $this->assertSame(1, $tries, 'the second visit does not wait again');
+
+        $answer = Create::promiseFor(null);
+        $this->travel(7)->hours();
+        $service->sendAnonymousTelemetry();
+        $service->sendAnonymousTelemetry();
+        $this->assertSame(3, $tries, 'tried again later, and an answer does not pause it');
+
+        $this->travelBack();
+        Cache::store('installation')->forget('widgets.telemetryPaused');
     }
 }
