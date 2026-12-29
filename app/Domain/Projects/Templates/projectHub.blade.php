@@ -12,6 +12,8 @@
     <x-global::layout.page-header visuallyHidden>{{ __('label.project_hub') }}</x-global::layout.page-header>
 
     <div class="maincontent" style="margin-top:0px">
+        <x-tickets::portfolio-tabs />
+
         <div style="padding:10px 0px">
             <div class="center">
                 <span style="font-size:38px; color:var(--main-titles-color););">
