@@ -42,9 +42,9 @@ final class DateFields
                     throw new \InvalidArgumentException('Not a string.');
                 }
                 $parsed = dtHelper()->parseUserDateTime(trim($value), $edge);
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
                 $message = "{$field} is not a date. Use YYYY-MM-DD or ISO 8601.";
-                throw new ValidationException([$field => [$message]], $message);
+                throw new ValidationException([$field => [$message]], $message, $e);
             }
 
             // The parser rolls a day that doesn't exist (Feb 31) over to another day and only

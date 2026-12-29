@@ -149,7 +149,7 @@ class DateTimeHelper extends CarbonImmutable
 
             return $this->datetime;
 
-        } catch (\Exception) {
+        } catch (\Exception $e) {
             // Try standard formats first (non timezone formats are assumed user timezone)
             $standardFormat = $this->tryParseStandardFormats($userDate, $this->userTimezone);
             if ($standardFormat !== false) {
@@ -166,7 +166,7 @@ class DateTimeHelper extends CarbonImmutable
                 return $this->datetime;
             }
 
-            throw new InvalidFormatException('The string is not a valid date time string to parse as user datetime string');
+            throw new InvalidFormatException('The string is not a valid date time string to parse as user datetime string', previous: $e);
         }
 
     }
@@ -273,7 +273,7 @@ class DateTimeHelper extends CarbonImmutable
 
             return $this->datetime;
 
-        } catch (\Exception) {
+        } catch (\Exception $e) {
 
             // Try standard formats first (non timezone formats are assumed user timezone)
             $standardFormat = $this->tryParseStandardFormats($dbDate, $this->dbTimezone);
@@ -283,7 +283,7 @@ class DateTimeHelper extends CarbonImmutable
                 return $this->datetime;
             }
 
-            throw new InvalidFormatException('The string is not a valid date time string to parse as Database string');
+            throw new InvalidFormatException('The string is not a valid date time string to parse as Database string', previous: $e);
         }
     }
 

@@ -502,10 +502,10 @@ class Standup extends BaseService
     {
         try {
             return dtHelper()->parseUserDateTime($value)->setTimezone(dtHelper()->userNow()->getTimezone());
-        } catch (CarbonInvalidArgument) {
+        } catch (CarbonInvalidArgument $e) {
             $message = "{$field} must be a date and time in ISO 8601 format, like 2026-11-30T09:00:00.";
 
-            throw new ValidationException([$field => [$message]], $message);
+            throw new ValidationException([$field => [$message]], $message, $e);
         }
     }
 

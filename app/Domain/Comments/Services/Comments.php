@@ -471,10 +471,10 @@ class Comments extends BaseService
             // In the person's date format (12/01/2026) a plain date covers the whole day too; a value
             // with a time falls through to the standard formats and keeps its time.
             return dtHelper()->parseUserDateTime($value, $field === 'until' ? 'end' : 'start')->formatDateTimeForDb();
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
             $message = "{$field} must be a date, for example 2026-12-01.";
 
-            throw new ValidationException([$field => [$message]], $message);
+            throw new ValidationException([$field => [$message]], $message, $e);
         }
     }
 

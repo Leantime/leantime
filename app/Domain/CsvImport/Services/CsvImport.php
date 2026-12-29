@@ -265,7 +265,7 @@ class CsvImport extends Provider implements ProviderIntegration
         } catch (\RuntimeException $e) {
             Log::error($e);
 
-            throw new ImportFileException(__('notification.import_file_not_saved'));
+            throw new ImportFileException(__('notification.import_file_not_saved'), previous: $e);
         }
 
         $integration = new Integration;
@@ -331,7 +331,7 @@ class CsvImport extends Provider implements ProviderIntegration
             // Removed (the daily cleanup) or unreadable on the file storage since the check.
             Log::warning('Import file '.$id.' could not be read again', ['exception' => $e]);
 
-            throw new ImportFileException(__('notification.import_file_gone'));
+            throw new ImportFileException(__('notification.import_file_gone'), previous: $e);
         }
         // The file's own name, as the upload stored it (the reader doesn't know it).
         $table->fileName = $this->importFiles->table($id)?->fileName;
@@ -360,8 +360,8 @@ class CsvImport extends Provider implements ProviderIntegration
 
                 return $table;
             });
-        } catch (LockTimeoutException) {
-            throw new ImportFileException(__('notification.import_file_busy'));
+        } catch (LockTimeoutException $e) {
+            throw new ImportFileException(__('notification.import_file_busy'), previous: $e);
         }
     }
 
