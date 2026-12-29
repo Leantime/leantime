@@ -10,8 +10,6 @@ use Symfony\Component\Console\Input\InputOption;
 use function Symfony\Component\String\u;
 
 /**
- * Class ListPluginCommand
- *
  * This class represents a command that lists all plugins.
  */
 #[AsCommand(

@@ -1230,8 +1230,6 @@ class Timesheets extends Repository
     }
 
     /**
-     * Clean up empty timesheets.
-     *
      * This function deletes all timesheets from the "zp_timesheets" table
      * where the hours value is equal to 0.
      */

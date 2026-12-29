@@ -14,8 +14,6 @@ use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Language;
 
 /**
- * Class DateTimeHelper
- *
  * A helper class for working with dates and times.
  * This class should NOT contain any formatting methods. Any datetime formatting should be included into the
  * CarbonMacros class

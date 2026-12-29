@@ -8,8 +8,6 @@ use Leantime\Core\Http\IncomingRequest;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Class TrustProxies
- *
  * The TrustProxies class is responsible for handling incoming requests and checking if they are from trusted proxies.
  */
 class TrustProxies

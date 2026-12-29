@@ -13,8 +13,6 @@ use Illuminate\Database\ConnectionInterface;
 class DatabaseHelper
 {
     /**
-     * Constructor
-     *
      * @param  ConnectionInterface  $db  The database connection
      */
     public function __construct(private ConnectionInterface $db) {}
