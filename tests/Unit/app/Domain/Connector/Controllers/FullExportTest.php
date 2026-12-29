@@ -12,6 +12,7 @@ use Leantime\Domain\Connector\Controllers\FullExport;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Services\FullExport as FullExportService;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
 
 /**
@@ -44,9 +45,39 @@ final class FullExportTest extends TestCase
         $this->assertSame('3', $response->headers->get('Content-Length'));
         $this->assertSame('attachment; filename=leantime-everything-2026-12-27.zip', $response->headers->get('Content-Disposition'));
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
-        ob_start();
+        $this->assertSame('zip', $this->sent($response));
+    }
+
+    public function test_a_large_file_is_sent_in_parts(): void
+    {
+        $file = tmpfile();
+        $content = random_bytes(3 * 1024 * 1024 + 7);
+        fwrite($file, $content);
+        rewind($file);
+        $export = $this->createMock(FullExportService::class);
+        $export->method('create')->willReturn(['name' => 'export.zip', 'type' => 'application/zip', 'file' => $file]);
+
+        $largest = 0;
+        $sent = $this->sent($this->controller($export, $this->createMock(Template::class))->post(['password' => 'right']), $largest);
+
+        $this->assertSame(md5($content), md5($sent));
+        $this->assertLessThanOrEqual(1024 * 1024, $largest, 'The whole file would have to fit into the memory.');
+    }
+
+    /** What a response sends, and the size of the largest part. */
+    private function sent(Response $response, int &$largest = 0): string
+    {
+        $sent = '';
+        ob_start(function (string $part) use (&$sent, &$largest): string {
+            $sent .= $part;
+            $largest = max($largest, strlen($part));
+
+            return '';
+        });
         $response->sendContent();
-        $this->assertSame('zip', ob_get_clean());
+        ob_end_flush();
+
+        return $sent;
     }
 
     public function test_a_refused_password_goes_back_to_the_page_with_the_reason(): void

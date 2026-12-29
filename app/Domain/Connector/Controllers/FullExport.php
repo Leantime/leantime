@@ -19,6 +19,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class FullExport extends Controller
 {
+    /** How much of the file is sent at once, in bytes. */
+    private const PART = 1024 * 1024;
+
     private FullExportService $export;
 
     /** @param  FullExportService  $export  Makes the file. */
@@ -42,7 +45,14 @@ class FullExport extends Controller
         }
 
         return new StreamedResponse(function () use ($file): void {
-            fpassthru($file);
+            // In parts: where PHP buffers its output, fpassthru() needs as much memory as the file is large.
+            while (! feof($file)) {
+                echo fread($file, self::PART);
+                if (ob_get_level() > 0) {
+                    ob_flush();
+                }
+                flush();
+            }
             fclose($file);
         }, Response::HTTP_OK, [
             'Content-Type' => $type,
