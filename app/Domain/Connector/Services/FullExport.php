@@ -356,7 +356,8 @@ class FullExport extends BaseService
         $zip = new \ZipArchive;
         $complete = $zip->open($path, \ZipArchive::CREATE) === true && $zip->addFile($folder.'/leantime.json', 'leantime.json');
         foreach ($this->uploads as $name => $upload) {
-            $complete = $complete && $zip->addFile($upload, $name);
+            // Not compressed: photos, videos and PDFs hardly get smaller, and gigabytes of them take minutes.
+            $complete = $complete && $zip->addFile($upload, $name) && $zip->setCompressionName($name, \ZipArchive::CM_STORE);
         }
 
         // close() reads and writes the files, so this is where a full disk shows. The open file stays
