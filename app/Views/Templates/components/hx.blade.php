@@ -22,7 +22,7 @@
                    classes, HtmxEvent enum cases or raw names.
       target/swap  Standard htmx overrides. swap defaults to the component's $swap, else innerHTML.
       vals         Array serialized into hx-vals.
-      loader       loadingText skeleton type. loaderCount  number of skeleton rows.
+      loader       loadingText skeleton type, 'none' to show nothing while it loads. loaderCount  number of skeleton rows.
 --}}
 @props([
     'for' => null,
