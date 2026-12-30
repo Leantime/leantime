@@ -61,20 +61,21 @@ class CopyBoard extends Controller
 
         $error = match (true) {
             $title === '' => 'notification.please_enter_title',
-            in_array($title, array_column($this->goalService->getGoalBoards($projectId), 'title'), true) => 'notification.board_exists',
+            $this->goalService->hasGoalBoardNamed($projectId, $title) => 'notification.board_exists',
             default => null,
         };
 
         if ($error !== null) {
             $this->tpl->setNotification($this->language->__($error), 'error');
 
-            return Frontcontroller::redirect(BASE_URL.'/goalcanvas/showCanvas/'.$boardId);
+            return Frontcontroller::redirect(BASE_URL.'/goalcanvas/showCanvas/'.$boardId.'?projectId='.$projectId);
         }
 
+        // The project goes along in the address: another tab may have switched to a different one.
         // copyGoalBoard authorizes VIEW and CREATE against the board's real project.
         $newBoardId = $this->goalService->copyGoalBoard($boardId, $projectId, (int) session('userdata.id'), $title);
         $this->tpl->setNotification($this->language->__('notification.board_copied'), 'success');
 
-        return Frontcontroller::redirect(BASE_URL.'/goalcanvas/showCanvas/'.$newBoardId);
+        return Frontcontroller::redirect(BASE_URL.'/goalcanvas/showCanvas/'.$newBoardId.'?projectId='.$projectId);
     }
 }

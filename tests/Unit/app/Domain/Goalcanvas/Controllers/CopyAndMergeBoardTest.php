@@ -37,6 +37,9 @@ class CopyAndMergeBoardTest extends TestCase
             ['id' => 7, 'title' => 'Reach'],
             ['id' => 8, 'title' => 'Growth'],
         ]);
+        $this->goals->method('hasGoalBoardNamed')->willReturnCallback(
+            fn (int $projectId, string $title): bool => $projectId === 3 && $title === 'Growth'
+        );
     }
 
     public function test_the_menu_links_to_both_dialogs(): void
@@ -53,7 +56,7 @@ class CopyAndMergeBoardTest extends TestCase
 
         $response = $this->controller(CopyBoard::class)->post(['id' => '7', 'title' => ' Copy of Reach ']);
 
-        $this->assertStringEndsWith('/goalcanvas/showCanvas/12', (string) $response->headers->get('Location'));
+        $this->assertStringEndsWith('/goalcanvas/showCanvas/12?projectId=3', (string) $response->headers->get('Location'));
         $this->assertSame(['notification.board_copied'], $this->notes);
     }
 
@@ -84,8 +87,9 @@ class CopyAndMergeBoardTest extends TestCase
     {
         $this->goals->expects($this->once())->method('mergeGoalBoard')->with(7, 8)->willReturn(true);
 
-        $this->controller(MergeBoard::class)->post(['id' => '7', 'sourceBoard' => '8']);
+        $response = $this->controller(MergeBoard::class)->post(['id' => '7', 'sourceBoard' => '8']);
 
+        $this->assertStringEndsWith('/goalcanvas/showCanvas/7?projectId=3', (string) $response->headers->get('Location'));
         $this->assertSame(['notification.board_merged'], $this->notes);
     }
 

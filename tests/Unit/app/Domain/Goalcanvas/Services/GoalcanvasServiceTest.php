@@ -398,6 +398,23 @@ final class GoalcanvasServiceTest extends TestCase
         $this->assertSame(0, $merged);
     }
 
+    public function test_merge_goal_board_into_itself_changes_nothing(): void
+    {
+        $merged = 0;
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getCanvasProjectId' => fn () => 5,
+            'mergeCanvas' => function () use (&$merged) {
+                $merged++;
+
+                return true;
+            },
+        ]);
+
+        $this->assertFalse($this->service($repo)->mergeGoalBoard(2, 2));
+        $this->assertTrue($this->service($repo)->mergeGoalBoard(2, 1));
+        $this->assertSame(1, $merged);
+    }
+
     public function test_copy_goal_board_throws_when_source_unresolved(): void
     {
         $copied = 0;

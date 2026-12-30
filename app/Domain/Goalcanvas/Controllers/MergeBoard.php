@@ -59,18 +59,18 @@ class MergeBoard extends Controller
         $boardId = (int) $board['id'];
         $sourceId = (int) ($params['sourceBoard'] ?? 0);
 
-        // Only a board the dialog offers: never the board itself, which would double its goals.
-        if (! in_array($sourceId, array_map('intval', array_column($this->otherBoards($board), 'id')), true)) {
-            $this->tpl->setNotification($this->language->__('notification.merge_error'), 'error');
+        // Only a board the dialog offers. mergeGoalBoard authorizes EDIT on this board's project and
+        // VIEW on the other's.
+        $offered = array_map('intval', array_column($this->otherBoards($board), 'id'));
+        $merged = in_array($sourceId, $offered, true) && $this->goalService->mergeGoalBoard($boardId, $sourceId);
 
-            return Frontcontroller::redirect(BASE_URL.'/goalcanvas/showCanvas/'.$boardId);
-        }
+        $this->tpl->setNotification(
+            $this->language->__($merged ? 'notification.board_merged' : 'notification.merge_error'),
+            $merged ? 'success' : 'error'
+        );
 
-        // mergeGoalBoard authorizes EDIT on this board's project and VIEW on the other's.
-        $this->goalService->mergeGoalBoard($boardId, $sourceId);
-        $this->tpl->setNotification($this->language->__('notification.board_merged'), 'success');
-
-        return Frontcontroller::redirect(BASE_URL.'/goalcanvas/showCanvas/'.$boardId);
+        // The project goes along: another tab may have switched to a different one.
+        return Frontcontroller::redirect(BASE_URL.'/goalcanvas/showCanvas/'.$boardId.'?projectId='.(int) $board['projectId']);
     }
 
     /**
