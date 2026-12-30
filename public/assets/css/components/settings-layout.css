@@ -342,7 +342,7 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
 }
 
 /* mobile.css stretches every button in the content box to full width between 576 and 1200px. */
-body .lt-settings-page .lt-settings-section .btn {
+body .lt-settings-page :is(.lt-settings-section, .lt-settings-panel) .btn {
     width: auto;
 }
 

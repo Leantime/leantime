@@ -104,6 +104,22 @@ final class NewSettingsLayoutFormsTest extends TestCase
         }
     }
 
+    /**
+     * projectsController.js finds the controls by these attributes. Renamed on one side only, a
+     * control would do nothing.
+     */
+    public function test_the_page_has_every_attribute_the_script_looks_for(): void
+    {
+        $script = (string) file_get_contents(APP_ROOT.'/app/Domain/Projects/Js/projectsController.js');
+        preg_match_all('/\[(data-lt-(?:team|picture|status)[a-z-]*)\]/', $script, $found);
+        $attributes = array_unique($found[1]);
+        $this->assertGreaterThanOrEqual(10, count($attributes));
+
+        foreach ($attributes as $attribute) {
+            $this->assertGreaterThan(0, $this->page->query('//*[@'.$attribute.']')->length, $attribute);
+        }
+    }
+
     /** @return array<int, string> The names of all fields in one section of the page. */
     private function fieldsOf(string $section): array
     {
