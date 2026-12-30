@@ -1,6 +1,22 @@
+### See it
+
+*Screenshots in the order it happens, one plain sentence above each. Before and after for a fix. Use made-up names. If something surprised you while taking the pictures, say so at the top. If nothing changes on screen, say that in one line instead.*
+
+**Where:** *the page or window where people see it*
+
+**Who:** *who can use it, and who can't*
+
+### How does it work?
+
+*The steps in plain words, one line each.*
+
+### How it's built
+
+*Which way you chose, what you decided against, and what to watch out for.*
+
 ### What and why
 
-*What changes for users or developers, and why this approach.*
+*What changes for users or developers, and why.*
 
 ### Issue and related PRs
 
@@ -21,4 +37,10 @@
 - [ ] New UI uses the components in `COMPONENTS.md`, theme CSS variables and HTMX; no inline styles or scripts
 - [ ] Reused existing helpers (dates, permissions, settings) instead of writing new ones
 - [ ] Tests cover the change
-- [ ] Screenshot for UI changes
+
+<details>
+<summary>Read the code with me</summary>
+
+*The 3 to 8 lines that matter most, never every line. Quote each exactly as in the diff, with one plain sentence above it for someone learning to read code. If a line surprised you or you weren't sure, say so.*
+
+</details>
