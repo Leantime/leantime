@@ -24,7 +24,7 @@ use Leantime\Domain\Users\Services\Users as UserService;
  */
 class Dashboard extends BaseService
 {
-    /** Set while Home leaves the usage report alone, because the last try got no answer. */
+    /** Set for a while after a failed request. In the site's own cache, so sites on one server don't affect each other. */
     private const TELEMETRY_PAUSE_KEY = 'widgets.telemetryPaused';
 
     private const TELEMETRY_PAUSE_HOURS = 6;
@@ -52,15 +52,14 @@ class Dashboard extends BaseService
      * Fires the anonymous telemetry collection and waits for it to complete.
      *
      * Failures are logged and swallowed so the dashboard render path is never
-     * blocked or broken by telemetry issues. A server that can't reach ours would wait for it on
-     * every visit of Home, so after a failed try Home leaves it for some hours. The daily job
-     * still tries every day.
+     * blocked or broken by telemetry issues. After a failed request the widget skips it for some
+     * hours, so an offline server doesn't wait for it on every load. The daily job is not affected.
      *
      * Not @api: only the dashboard's welcome widget sends it.
      */
     public function sendAnonymousTelemetry(): void
     {
-        if (Cache::store('installation')->has(self::TELEMETRY_PAUSE_KEY)) {
+        if (Cache::has(self::TELEMETRY_PAUSE_KEY)) {
             return;
         }
 
@@ -71,7 +70,7 @@ class Dashboard extends BaseService
             }
         } catch (\Exception $e) {
             Log::error($e);
-            Cache::store('installation')->put(self::TELEMETRY_PAUSE_KEY, true, now()->addHours(self::TELEMETRY_PAUSE_HOURS));
+            Cache::put(self::TELEMETRY_PAUSE_KEY, true, now()->addHours(self::TELEMETRY_PAUSE_HOURS));
         }
     }
 
