@@ -20,4 +20,6 @@ services:
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
-      test: "pg_isready -U leantime -d leantime_test"
+      # Over the network (127.0.0.1), not the socket: while PostgreSQL sets itself up, a temporary server
+      # answers on the socket only, so it must not count as ready.
+      test: "pg_isready -h 127.0.0.1 -U leantime -d leantime_test"

@@ -1,24 +1,19 @@
 name: Acceptance Tests on PostgreSQL
 
-# Once a night, and on pull requests that change this setup. Not on every pull request, so it doesn't
-# slow them down.
+# Sibling to acceptancetests.yml: the same tests on PostgreSQL, which Leantime supports as well.
+
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 6 * * *'
+  push:
+    branches: [ "master", "*.*-dev" ]
   pull_request:
-    branches: [ "master" ]
-    paths:
-      - '.github/workflows/postgresqltests.yml'
-      - '.dev/docker-compose.pgsql.yaml'
+    branches: [ "master", "*.*-dev" ]
 
 permissions:
   contents: read
 
 jobs:
   acceptance-postgresql:
-    # Scheduled runs only in Leantime's own repository, not in forks.
-    if: github.event_name != 'schedule' || github.repository == 'Leantime/leantime'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
