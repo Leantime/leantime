@@ -106,15 +106,15 @@ class ShowProject extends Controller
             $this->projectService->changeCurrentSessionProject($project['id']);
         }
 
-        // Handle Mattermost integration
+        // Handle Mattermost integration. An emptied field arrives as null and removes the address.
         if (isset($_POST['mattermostSave'])) {
-            $this->projectService->saveMattermostWebhook($id, $_POST['mattermostWebhookURL']);
+            $this->projectService->saveMattermostWebhook($id, (string) ($_POST['mattermostWebhookURL'] ?? ''));
             $this->tpl->setNotification($this->language->__('notification.saved_mattermost_webhook'), 'success');
         }
 
         // Handle Slack integration
         if (isset($_POST['slackSave'])) {
-            $this->projectService->saveSlackWebhook($id, $_POST['slackWebhookURL']);
+            $this->projectService->saveSlackWebhook($id, (string) ($_POST['slackWebhookURL'] ?? ''));
             $this->tpl->setNotification($this->language->__('notification.saved_slack_webhook'), 'success');
         }
 
