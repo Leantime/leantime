@@ -8,7 +8,7 @@ namespace Leantime\Domain\Connector\Support;
  * What goes into the full export, table by table, and what every field is called in the file.
  *
  * Nothing is exported unless it is listed here, so a new column can't end up in a download by accident.
- * FullExportTablesTest fails when a core table has a column that is in neither `fields` nor `leftOut`.
+ * FullExportTest fails when a core table has a column that is in neither `fields` nor `leftOut`.
  *
  * A field is "name in the file" => "column", or "kind:column":
  *   date:    a date and time, stored in UTC, written as 2027-01-04T09:00:00Z
