@@ -882,20 +882,6 @@ class Goalcanvas extends BaseService
     }
 
     /**
-     * The goal boards of a project, by title. Requires VIEW in the project.
-     *
-     * @return array<int, array<string, mixed>>
-     *
-     * @throws AuthorizationException When VIEW is denied.
-     */
-    public function getGoalBoards(int $projectId): array
-    {
-        $this->authorize(GoalcanvasPermissions::VIEW, $projectId);
-
-        return $this->goalRepository->getAllCanvas($projectId) ?: [];
-    }
-
-    /**
      * Whether a project already has a goal board with this title. Requires VIEW in the project.
      *
      * @throws AuthorizationException When VIEW is denied.

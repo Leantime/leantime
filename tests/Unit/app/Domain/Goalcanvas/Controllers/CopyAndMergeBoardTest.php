@@ -34,8 +34,8 @@ class CopyAndMergeBoardTest extends TestCase
             fn ($id) => $id === 7 ? ['id' => 7, 'title' => 'Reach', 'projectId' => 3] : false
         );
         $this->goals->method('getGoalBoards')->with(3)->willReturn([
-            ['id' => 7, 'title' => 'Reach'],
-            ['id' => 8, 'title' => 'Growth'],
+            ['id' => 7, 'title' => 'Reach', 'boxItems' => 2],
+            ['id' => 8, 'title' => 'Growth', 'boxItems' => 0],
         ]);
         $this->goals->method('hasGoalBoardNamed')->willReturnCallback(
             fn (int $projectId, string $title): bool => $projectId === 3 && $title === 'Growth'
