@@ -90,7 +90,8 @@ class QuickPlan extends BaseService
                 + ['canClear' => $task['canClear']], $tomorrow['planned']),
             'suggestions' => array_map(fn (array $task): array => $this->row($task, $this->reason($task)), $tomorrow['suggestions']),
             'projects' => $this->projectsForNewToDo(),
-            'plannerUrl' => $this->plugins->isEnabled('MyWeek') ? BASE_URL.'/my-week/show' : null,
+            // When tomorrow is a Monday, it's in the planner's next week.
+            'plannerUrl' => $this->plugins->isEnabled('MyWeek') ? BASE_URL.'/my-week/show'.($day->isMonday() ? '?week=1' : '') : null,
         ];
     }
 

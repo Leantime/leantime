@@ -158,6 +158,9 @@ final class QuickPlanTest extends TestCase
 
         $this->planner = true;
         $this->assertStringEndsWith('/my-week/show', $this->service()->getPanel()['plannerUrl']);
+
+        $this->tomorrow['day'] = '2026-11-30'; // a Monday: the planner's next week
+        $this->assertStringEndsWith('/my-week/show?week=1', $this->service()->getPanel()['plannerUrl']);
     }
 
     public function test_picks_are_saved_for_the_persons_tomorrow(): void
