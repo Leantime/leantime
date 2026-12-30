@@ -27,6 +27,9 @@ class FullImportUploads
     /** @var array<int, string> The files that this import wrote. */
     private array $written = [];
 
+    /** How many files of the export are in the storage now, with the ones that were there already. */
+    private int $stored = 0;
+
     public function __construct(private readonly FilesystemManager $storage) {}
 
     /**
@@ -39,6 +42,7 @@ class FullImportUploads
     public function copy(FullExportFile $export): array
     {
         $this->written = [];
+        $this->stored = 0;
         $leftOut = [];
         $disk = $this->storage->disk();
 
@@ -50,6 +54,7 @@ class FullImportUploads
                     return;
                 }
                 $this->store($disk, $name, $content);
+                $this->stored++;
             });
         } catch (\Throwable $e) {
             $this->takeBack();
@@ -58,6 +63,12 @@ class FullImportUploads
         }
 
         return $leftOut;
+    }
+
+    /** How many files the last copy() stored. */
+    public function stored(): int
+    {
+        return $this->stored;
     }
 
     /** Whether Leantime refuses this type as an upload: a server might run it, or it can hold scripts. */

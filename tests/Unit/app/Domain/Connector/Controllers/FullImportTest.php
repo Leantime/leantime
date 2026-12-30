@@ -22,15 +22,20 @@ use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
 
 /**
- * "Import everything" on the Integrations page: who may use it, and what happens to the uploaded file.
+ * "From another Leantime" on the Import & export page: who may use it, and what happens to the uploaded file.
  */
 final class FullImportTest extends TestCase
 {
+    private const RESULT = ['imported' => [], 'skipped' => [], 'owner' => 4, 'uploadsLeftOut' => [], 'counted' => ['rows' => ['people' => [3, 3]], 'passwords' => 1, 'invitations' => 1]];
+
     private FullImportRun&MockObject $import;
 
     private AuthService&MockObject $auth;
 
     private string $folder;
+
+    /** @var array<string, mixed> What the page got. */
+    private array $assigned = [];
 
     /** @var array<int, string> What the person was told. */
     private array $told = [];
@@ -71,40 +76,79 @@ final class FullImportTest extends TestCase
     {
         $this->upload();
         $this->assertCount(1, $this->kept());
-        $this->import->expects($this->once())->method('run')->with($this->kept()[0])->willReturn(['imported' => [], 'skipped' => [], 'uploadsLeftOut' => []]);
-        $this->auth->expects($this->once())->method('logout');
+        $this->import->expects($this->once())->method('run')->with($this->kept()[0])->willReturn(self::RESULT);
+        $this->auth->expects($this->once())->method('continueAs')->with(4)->willReturn(true);
+
+        $response = $this->controller()->post(['step' => 'import', 'replace' => '1']);
+
+        $this->assertStringEndsWith('/connector/fullImport', (string) $response->headers->get('Location'));
+        $this->assertSame([], $this->kept());
+        $this->assertSame([], $this->told);
+        $this->assertSame(['counted' => self::RESULT['counted'], 'notes' => []], session('fullImport.done'));
+    }
+
+    public function test_the_page_shows_the_step_the_person_is_at(): void
+    {
+        $this->import->method('check')->willReturn(['counts' => []]);
+
+        $this->controller()->get();
+        $this->assertSame(1, $this->assigned['step']);
+
+        $this->upload();
+        $this->controller()->get();
+        $this->assertSame(2, $this->assigned['step']);
+
+        $this->import->method('run')->willReturn(self::RESULT);
+        $this->auth->method('continueAs')->willReturn(true);
+        $this->controller()->post(['step' => 'import', 'replace' => '1']);
+        $this->controller()->get();
+        $this->assertSame(3, $this->assigned['step']);
+        $this->assertSame(self::RESULT['counted'], $this->assigned['done']['counted']);
+    }
+
+    public function test_a_leantime_with_work_has_no_page_for_it(): void
+    {
+        $this->import->method('whyNot')->willReturn('notification.full_import_not_new');
+
+        $this->assertStringEndsWith('/connector/show', (string) $this->controller()->get()->headers->get('Location'));
+    }
+
+    public function test_whoever_has_no_account_anymore_signs_in_again(): void
+    {
+        $this->upload();
+        $this->import->method('run')->willReturn(self::RESULT);
+        $this->auth->method('continueAs')->willReturn(false);
 
         $response = $this->controller()->post(['step' => 'import', 'replace' => '1']);
 
         $this->assertStringEndsWith('/auth/login', (string) $response->headers->get('Location'));
-        $this->assertSame([], $this->kept());
-        $this->assertSame([__('notification.full_import_done')], $this->told);
+        $this->assertFalse(session()->has('fullImport.done'));
     }
 
-    public function test_a_storage_problem_after_the_import_still_signs_out(): void
+    public function test_a_storage_problem_after_the_import_still_changes_the_session(): void
     {
         $this->upload();
         $this->import->method('run')->willReturnCallback(function (): array {
             // Every use of the storage fails from now on.
             config(['filesystems.default' => 'gone']);
 
-            return ['imported' => [], 'skipped' => [], 'uploadsLeftOut' => []];
+            return self::RESULT;
         });
-        $this->auth->expects($this->once())->method('logout');
+        $this->auth->expects($this->once())->method('continueAs')->willReturn(true);
 
         $response = $this->controller()->post(['step' => 'import', 'replace' => '1']);
-        $this->assertStringEndsWith('/auth/login', (string) $response->headers->get('Location'));
+        $this->assertStringEndsWith('/connector/fullImport', (string) $response->headers->get('Location'));
     }
 
-    public function test_names_from_the_file_are_no_html(): void
+    public function test_what_was_left_out_is_named(): void
     {
         $this->upload();
-        $this->import->method('run')->willReturn(['imported' => [], 'skipped' => ['<b>x' => 1], 'uploadsLeftOut' => ['<img src=x onerror=alert(1)>.php']]);
+        $this->import->method('run')->willReturn(['skipped' => ['budgets' => 12], 'uploadsLeftOut' => ['a.php']] + self::RESULT);
+        $this->auth->method('continueAs')->willReturn(true);
 
         $this->controller()->post(['step' => 'import', 'replace' => '1']);
 
-        $this->assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;.php', $this->told[0]);
-        $this->assertStringNotContainsString('<', $this->told[0]);
+        $this->assertCount(2, session('fullImport.done')['notes']);
     }
 
     public function test_nothing_is_replaced_without_the_checkbox(): void
@@ -142,7 +186,7 @@ final class FullImportTest extends TestCase
     {
         $this->upload();
         $this->import->method('run')->willThrowException($problem);
-        $this->auth->expects($this->never())->method('logout');
+        $this->auth->expects($this->never())->method('continueAs');
 
         $this->controller()->post(['step' => 'import', 'replace' => '1']);
 
@@ -187,6 +231,9 @@ final class FullImportTest extends TestCase
         $tpl = $this->createMock(Template::class);
         $tpl->method('setNotification')->willReturnCallback(function (string $message): void {
             $this->told[] = $message;
+        });
+        $tpl->method('assign')->willReturnCallback(function (string $name, mixed $value): void {
+            $this->assigned[$name] = $value;
         });
         $tpl->method('display')->willReturnCallback(fn (string $page, string $layout = 'app', int $responseCode = 200): Response => new Response($page, $responseCode));
         $language = $this->createMock(Language::class);

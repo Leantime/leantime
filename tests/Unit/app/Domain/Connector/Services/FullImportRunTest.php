@@ -70,10 +70,19 @@ class FullImportRunTest extends TestCase
 
         $this->assertSame(['clients' => 1, 'people' => 3, 'projects' => 1, 'files' => 1], $result['imported']);
         $this->assertSame([], $result['uploadsLeftOut']);
+        $this->assertSame(4, $result['owner'], 'the person with the same email address');
         $this->assertSame([7 => 'Garden'], $this->db->table('zp_projects')->pluck('name', 'id')->all());
         $this->assertSame(0, $this->db->table('zp_tickets')->count() + $this->db->table('zp_relationuserproject')->count());
         $this->assertSame('picture', file_get_contents($this->folder.'/stored/abc.png'));
         $this->assertSame(['db-version', 'user.1.firstLoginCompleted', 'user.4.firstLoginCompleted'], $this->db->table('zp_settings')->orderBy('key')->pluck('key')->all(), 'settings of the old ids are gone');
+    }
+
+    public function test_it_counts_again_what_is_here(): void
+    {
+        $counted = $this->service()->run($this->file(), 'https://new.test')['counted'];
+
+        $this->assertSame(['people' => [3, 3], 'projects' => [1, 1], 'todos' => [0, 0], 'boardItems' => [0, 0], 'comments' => [0, 0], 'files' => [1, 1]], $counted['rows']);
+        $this->assertSame([1, 1], [$counted['passwords'], $counted['invitations']], 'Ben needs a password, Ada an invitation, and the owner nothing');
     }
 
     public function test_the_owner_keeps_the_password_as_the_person_with_the_same_email(): void
@@ -90,8 +99,9 @@ class FullImportRunTest extends TestCase
     {
         $this->db->table('zp_user')->update(['username' => 'new@example.org']);
 
-        $this->service()->run($this->file(), 'https://new.test');
+        $result = $this->service()->run($this->file(), 'https://new.test');
 
+        $this->assertSame([10, [3, 4]], [$result['owner'], $result['counted']['rows']['people']]);
         $owner = $this->db->table('zp_user')->where('username', 'new@example.org')->first();
         $this->assertSame([10, 'hash', '50'], [(int) $owner->id, $owner->password, $owner->role]);
         $this->assertSame(4, $this->db->table('zp_user')->count());

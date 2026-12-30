@@ -16,17 +16,32 @@ use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
 
 /**
- * The full export on the Integrations page: who may use it, and how the file is sent.
+ * The full export on the Import & export page: who may use it, and how the file is sent.
  */
 final class FullExportTest extends TestCase
 {
     public function test_only_admins_and_owners_may_use_it(): void
     {
-        $rule = (new \ReflectionMethod(FullExport::class, 'post'))->getAttributes(RequiresPermission::class)[0]->newInstance();
-        $this->assertSame([ConnectorPermissions::MANAGE, true], [$rule->permission, $rule->global]);
+        foreach (['get', 'post'] as $method) {
+            $rule = (new \ReflectionMethod(FullExport::class, $method))->getAttributes(RequiresPermission::class)[0]->newInstance();
+            $this->assertSame([ConnectorPermissions::MANAGE, true], [$rule->permission, $rule->global]);
+        }
 
         foreach (['readonly' => false, 'commenter' => false, 'editor' => false, 'manager' => false, 'admin' => true, 'owner' => true] as $role => $allowed) {
             $this->assertSame($allowed, in_array(ConnectorPermissions::MANAGE, DefaultRolePermissions::grantsFor($role, (new ConnectorPermissions)->permissions()), true), $role);
+        }
+    }
+
+    public function test_the_window_only_asks_for_a_password_when_there_is_one(): void
+    {
+        foreach ([true, false] as $asks) {
+            $export = $this->createMock(FullExportService::class);
+            $export->method('asksForPassword')->willReturn($asks);
+            $tpl = $this->createMock(Template::class);
+            $tpl->expects($this->once())->method('assign')->with('exportAsksForPassword', $asks);
+            $tpl->expects($this->once())->method('displayPartial')->with('connector.partials.fullExportWindow')->willReturn(new Response);
+
+            $this->controller($export, $tpl)->get();
         }
     }
 
@@ -91,7 +106,7 @@ final class FullExportTest extends TestCase
         $response = $this->controller($export, $tpl)->post(['password' => ['not text']]);
 
         $this->assertInstanceOf(RedirectResponse::class, $response);
-        $this->assertStringEndsWith('/connector/show', $response->getTargetUrl());
+        $this->assertStringEndsWith('/connector/show?tab=export', $response->getTargetUrl());
     }
 
     private function controller(FullExportService $export, Template $tpl): FullExport

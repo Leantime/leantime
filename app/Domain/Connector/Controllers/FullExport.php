@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The download of the "Export everything" section on the Integrations page.
+ * "Export everything" on the Import & export page: its window, and the download.
  */
 class FullExport extends Controller
 {
@@ -30,6 +30,15 @@ class FullExport extends Controller
         $this->export = $export;
     }
 
+    /** The window that asks for the password. */
+    #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
+    public function get(): Response
+    {
+        $this->tpl->assign('exportAsksForPassword', $this->export->asksForPassword());
+
+        return $this->tpl->displayPartial('connector.partials.fullExportWindow');
+    }
+
     /** @param  array<string, mixed>  $params  The form: the person's password. */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function post(array $params): Response
@@ -41,7 +50,7 @@ class FullExport extends Controller
         } catch (ValidationException $e) {
             $this->tpl->setNotification($e->getErrorData()['password'][0], 'error');
 
-            return Frontcontroller::redirect(BASE_URL.'/connector/show');
+            return Frontcontroller::redirect(BASE_URL.'/connector/show?tab=export');
         }
 
         return new StreamedResponse(function () use ($file): void {

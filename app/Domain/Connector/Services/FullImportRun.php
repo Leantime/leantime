@@ -16,7 +16,7 @@ use Leantime\Domain\Connector\Support\FullExportFile;
 use Leantime\Domain\Connector\Support\FullExportTables;
 
 /**
- * The import of a full export from start to end, for the Integrations page and the system:import command.
+ * The import of a full export from start to end, for the Import & export page and the system:import command.
  *
  * Only for a Leantime that is still new. What its setup made is replaced; the owner stays, with the same
  * password.
@@ -111,7 +111,18 @@ class FullImportRun
      */
     public static function report(array $result): string
     {
-        $lines = [__('notification.full_import_done')];
+        return implode(' ', [__('notification.full_import_done'), ...self::notes($result)]);
+    }
+
+    /**
+     * What an import left out, as plain text.
+     *
+     * @param  array{skipped: array<string, int>, uploadsLeftOut: array<int, string>}  $result
+     * @return array<int, string>
+     */
+    public static function notes(array $result): array
+    {
+        $lines = [];
         if ($result['uploadsLeftOut'] !== []) {
             $lines[] = sprintf(__('text.import_everything_left_out'), implode(', ', $result['uploadsLeftOut']));
         }
@@ -119,7 +130,7 @@ class FullImportRun
             $lines[] = self::unknownText($result['skipped']);
         }
 
-        return implode(' ', $lines);
+        return $lines;
     }
 
     /** @param  array<string, int>  $sections  Numbers of rows by the name in the file. */
@@ -132,7 +143,7 @@ class FullImportRun
      * Replaces what the setup made with everything in the file. When anything goes wrong, all stays as it was.
      *
      * @param  string  $address  The address of this Leantime, for links and images in the texts.
-     * @return array{imported: array<string, int>, skipped: array<string, int>, uploadsLeftOut: array<int, string>}
+     * @return array{imported: array<string, int>, skipped: array<string, int>, owner: int, uploadsLeftOut: array<int, string>, counted: array{rows: array<string, array{int, int}>, passwords: int, invitations: int}|null} "owner" is the id the signed-in person has now; "counted" is null when counting failed.
      *
      * @throws ValidationException When this Leantime isn't new anymore, or the file can't be used.
      */
@@ -166,10 +177,30 @@ class FullImportRun
         // Only now, because until the end of the transaction someone could have read the old ones again.
         self::afterwards($this->import->forgetSettings(...));
 
-        return $result + ['uploadsLeftOut' => $leftOut];
+        $counted = null;
+        self::afterwards(function () use (&$counted, $about, $result): void {
+            $counted = $this->count($about, $result['owner']);
+        });
+
+        return $result + ['uploadsLeftOut' => $leftOut, 'counted' => $counted];
     }
 
-    /** @return array{imported: array<string, int>, skipped: array<string, int>} */
+    /**
+     * Counts what is here now, next to what the file has.
+     *
+     * @param  array{counts: array<string, int>, uploads: int}  $about
+     * @return array{rows: array<string, array{int, int}>, passwords: int, invitations: int} The rows have [in the file, here].
+     */
+    private function count(array $about, int $owner): array
+    {
+        $tables = ['people' => 'zp_user', 'projects' => 'zp_projects', 'todos' => 'zp_tickets', 'boardItems' => 'zp_canvas_items', 'comments' => 'zp_comment'];
+        $here = $this->repository->counts(array_values($tables));
+        $rows = array_map(fn (string $section, string $table): array => [$about['counts'][$section] ?? 0, $here[$table]], array_keys($tables), $tables);
+
+        return ['rows' => array_combine(array_keys($tables), $rows) + ['files' => [$about['uploads'], $this->uploads->stored()]]] + $this->repository->peopleToTell($owner);
+    }
+
+    /** @return array{imported: array<string, int>, skipped: array<string, int>, owner: int} */
     private function replace(FullExportFile $file, string $source, string $address): array
     {
         // From here until the end nobody else can write. Then look again, because copying the files can take a while.
@@ -188,14 +219,15 @@ class FullImportRun
         }
         $result = $this->import->bringIn($file->rows(), FullExportTables::TABLES, FullExportTables::SETTINGS, $source, $address);
         $this->import->changed($cleared['cached']);
-        $this->audit->storeEvent('connector.fullImport', '', 'import', 0, $this->keepOwner($owner));
+        $ownerId = $this->keepOwner($owner);
+        $this->audit->storeEvent('connector.fullImport', '', 'import', 0, $ownerId);
 
         // They know Leantime already, so nobody gets the first steps again.
         foreach ($this->repository->activePeople() as $id) {
             $this->import->saveSetting('user.'.$id.'.firstLoginCompleted', '1');
         }
 
-        return $result;
+        return $result + ['owner' => $ownerId];
     }
 
     /**

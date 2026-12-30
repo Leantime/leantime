@@ -9,6 +9,7 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Core\Files\FileManager;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Auth\Services\Auth as AuthService;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
@@ -17,12 +18,15 @@ use Leantime\Domain\Connector\Services\ImportStorage;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * "Import everything" on the Integrations page: takes the file, shows what is in it, and imports it.
+ * "From another Leantime" on the Import & export page: takes the file, shows what is in it, imports it, and shows what arrived.
  */
 class FullImport extends Controller
 {
     /** The uploaded file in the import storage, until it is imported or cancelled. The daily clean-up removes others. */
     private const SESSION_FILE = 'fullImport.file';
+
+    /** What arrived, for the last step. It stays until the person signs out, so reloading shows it again. */
+    private const SESSION_DONE = 'fullImport.done';
 
     private FullImportRun $import;
 
@@ -37,7 +41,7 @@ class FullImport extends Controller
         $this->authService = $authService;
     }
 
-    /** Shows what is in the uploaded file and what the import replaces. */
+    /** The step the person is at: choose the file, check what is in it, or see what arrived. */
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function get(): Response
     {
@@ -46,7 +50,7 @@ class FullImport extends Controller
         }
         $key = $this->uploaded();
         if ($key === null) {
-            return self::back();
+            return $this->withoutFile();
         }
 
         try {
@@ -55,6 +59,7 @@ class FullImport extends Controller
             return $this->refused($e);
         }
 
+        $this->tpl->assign('step', 2);
         $this->tpl->assign('about', $about);
         $this->tpl->assign('replaced', $this->import->replaced());
 
@@ -74,6 +79,24 @@ class FullImport extends Controller
             'cancel' => $this->cancel(),
             default => $this->upload(),
         };
+    }
+
+    private function withoutFile(): Response
+    {
+        if (session()->has(self::SESSION_DONE)) {
+            $this->tpl->assign('step', 3);
+            $this->tpl->assign('done', session(self::SESSION_DONE));
+
+            return $this->tpl->display('connector.fullImport');
+        }
+        // The page with the cards says why.
+        if ($this->import->whyNot() !== null) {
+            return self::back();
+        }
+        $this->tpl->assign('step', 1);
+        $this->tpl->assign('importLimit', round(FileManager::getMaximumFileUploadSize() / 1024 / 1024).' MB');
+
+        return $this->tpl->display('connector.fullImport');
     }
 
     private function upload(): Response
@@ -132,11 +155,14 @@ class FullImport extends Controller
 
         $this->forgetUpload();
         // The person who is signed in may have another id now.
-        $this->authService->logout();
-        // The sign-in page shows it as HTML, and names in it come from the file.
-        $this->tpl->setNotification(e(FullImportRun::report($result)), 'success');
+        if (! $this->authService->continueAs($result['owner'])) {
+            $this->tpl->setNotification('notification.full_import_done', 'success');
 
-        return Frontcontroller::redirect(BASE_URL.'/auth/login');
+            return Frontcontroller::redirect(BASE_URL.'/auth/login');
+        }
+        session([self::SESSION_DONE => ['counted' => $result['counted'], 'notes' => FullImportRun::notes($result)]]);
+
+        return Frontcontroller::redirect(BASE_URL.'/connector/fullImport');
     }
 
     private function cancel(): Response
@@ -151,7 +177,7 @@ class FullImport extends Controller
         $this->forgetUpload();
         $this->tpl->setNotification($e->getErrorData()['file'][0] ?? 'notification.full_import_failed', 'error');
 
-        return self::back();
+        return Frontcontroller::redirect(BASE_URL.'/connector/fullImport');
     }
 
     private static function back(): Response
@@ -179,7 +205,7 @@ class FullImport extends Controller
                 $this->storage->disk()->delete($key);
             }
         } catch (\Throwable $e) {
-            // The daily clean-up gets it. After an import the person still has to be signed out.
+            // The daily clean-up gets it. After an import the person's session still has to change.
             Log::error('The file of the full import could not be removed.', ['type' => $e::class]);
         }
         session()->forget(self::SESSION_FILE);

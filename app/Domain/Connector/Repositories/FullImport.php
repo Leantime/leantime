@@ -193,6 +193,15 @@ class FullImport
         return $this->connection->table('zp_user')->whereIn('status', AccountStatus::ACTIVE_VALUES)->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
     }
 
+    /** @return array{passwords: int, invitations: int} How many others need a new password, and a new invitation. API keys don't. */
+    public function peopleToTell(int $owner): array
+    {
+        $others = $this->connection->table('zp_user')->where('id', '!=', $owner)
+            ->where(fn (Builder $query) => $query->whereNull('source')->orWhere('source', '!=', 'api'));
+
+        return ['passwords' => (clone $others)->whereIn('status', AccountStatus::ACTIVE_VALUES)->count(), 'invitations' => $others->whereIn('status', ['i', 'I'])->count()];
+    }
+
     /**
      * New rows get higher ids than all rows of the table, and higher than $highest. Never lower than before:
      * PostgreSQL keeps its counter when the import is rolled back.
