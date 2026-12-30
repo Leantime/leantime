@@ -538,7 +538,7 @@ body .lt-settings-page :is(.lt-settings-section, .lt-settings-panel) .btn {
     max-width: 360px;
 }
 
-.lt-settings-page .lt-settings-add > .btn {
+.lt-settings-page .lt-settings-add > .ss-main ~ .btn {
     margin-left: auto;
 }
 
@@ -586,7 +586,7 @@ body .lt-settings-page :is(.lt-settings-section, .lt-settings-panel) .btn {
 .lt-settings-page .lt-settings-status {
     display: grid;
     grid-template-areas: "order name color type board remove";
-    grid-template-columns: 52px minmax(140px, 1fr) 128px minmax(290px, 1.2fr) 48px 20px;
+    grid-template-columns: 52px minmax(140px, 1fr) 128px minmax(290px, 1.2fr) 48px 32px;
     gap: 8px 12px;
     align-items: center;
 }
@@ -656,6 +656,7 @@ body .lt-settings-page :is(.lt-settings-section, .lt-settings-panel) .btn {
 
 .lt-settings-page .lt-settings-status-remove {
     grid-area: remove;
+    text-align: center;
     color: var(--color-text-muted);
 }
 
@@ -666,7 +667,7 @@ body .lt-settings-page :is(.lt-settings-section, .lt-settings-panel) .btn {
     font-weight: 400;
 }
 
-@container lt-settings-status-list (max-width: 759px) {
+@container lt-settings-status-list (max-width: 761px) {
     .lt-settings-page .lt-settings-status-head {
         display: none;
     }
@@ -675,7 +676,7 @@ body .lt-settings-page :is(.lt-settings-section, .lt-settings-panel) .btn {
         grid-template-areas:
             "order name name name remove"
             ". color type board board";
-        grid-template-columns: 52px 128px minmax(0, 1fr) auto 20px;
+        grid-template-columns: 52px 128px minmax(0, 1fr) auto 32px;
     }
 
     .lt-settings-page .lt-settings-status-label {
@@ -690,7 +691,7 @@ body .lt-settings-page :is(.lt-settings-section, .lt-settings-panel) .btn {
             "color color color"
             "type type type"
             "board board board";
-        grid-template-columns: 52px minmax(0, 1fr) 20px;
+        grid-template-columns: 52px minmax(0, 1fr) 32px;
     }
 
     .lt-settings-page :is(.lt-settings-status-color, .lt-settings-status-board) {

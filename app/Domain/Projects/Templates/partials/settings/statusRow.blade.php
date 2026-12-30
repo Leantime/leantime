@@ -44,7 +44,7 @@
                 @if ($isArchive)
                     <i class="fa fa-lock" role="img" aria-label="{{ ltrim(__('text.archive_status_protected'), '* ') }}" data-tippy-content="{{ ltrim(__('text.archive_status_protected'), '* ') }}"></i>
                 @else
-                    <a href="javascript:void(0);" data-lt-status-remove="{{ $key }}" class="delete" aria-label="{{ __('buttons.remove') }}"><span class="fa fa-trash" aria-hidden="true"></span></a>
+                    <x-global::forms.button contentRole="ghost" scale="s" icon="fa fa-trash" class="lt-settings-remove" :data-lt-status-remove="$key" :ariaLabel="__('buttons.remove')" />
                 @endif
             </div>
         </div>

@@ -98,6 +98,23 @@ final class ProjectSettingsFormsTest extends TestCase
         }
     }
 
+    public function test_statuses_are_added_and_removed_with_real_buttons(): void
+    {
+        $remove = $this->page->query('//*[@id="todoStatusList"]//button[@data-lt-status-remove]');
+        $this->assertSame(1, $remove->length, 'the archive status has a lock instead');
+        $this->assertSame('3', $remove->item(0)->getAttribute('data-lt-status-remove'));
+        $this->assertSame('button', $remove->item(0)->getAttribute('type'), 'a submit button would save the page');
+        $this->assertNotSame('', $remove->item(0)->getAttribute('aria-label'));
+
+        $new = $this->page->query('//button[@data-lt-status-remove="XXNEWKEYXX"]');
+        $this->assertSame(1, $new->length, 'the row a new status is copied from');
+        $this->assertSame('button', $new->item(0)->getAttribute('type'));
+
+        $add = $this->page->query('//*[@id="todosettings"]//button[@data-lt-status-add]');
+        $this->assertSame(1, $add->length);
+        $this->assertSame('button', $add->item(0)->getAttribute('type'));
+    }
+
     /**
      * projectsController.js finds the controls by these attributes. Renamed on one side only, a
      * control would do nothing.

@@ -17,7 +17,9 @@
                 @endforeach
             </ul>
         </div>
-        <a href="javascript:void(0);" data-lt-status-add class="quickAddLink">{!! __('links.add_status') !!}</a>
+        <div class="lt-settings-add">
+            <x-global::forms.button inputType="button" contentRole="default" data-lt-status-add="">{!! __('links.add_status') !!}</x-global::forms.button>
+        </div>
         <x-slot:footer>
             <x-global::forms.button tag="input" inputType="submit" :labelText="__('buttons.save')" name="submitSettings" contentRole="primary" />
         </x-slot:footer>
