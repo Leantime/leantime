@@ -813,17 +813,11 @@ class Tickets
             ])
             ->selectRaw("CASE WHEN zp_tickets.type <> '' THEN zp_tickets.type ELSE 'task' END AS type")
             ->selectRaw('CASE WHEN ('.$this->dbHelper->wrapColumn('milestone.tags').' IS NULL OR '.$this->dbHelper->wrapColumn('milestone.tags')." = '') THEN 'var(--grey)' ELSE ".$this->dbHelper->wrapColumn('milestone.tags').' END AS '.$this->dbHelper->wrapColumn('milestoneColor'))
-            ->selectRaw('COALESCE(timesheet_agg.total_hours, 0) AS '.$this->dbHelper->wrapColumn('bookedHours'));
-
-        if ($includeCounts) {
-            $query->selectRaw('COALESCE(comment_agg.comment_count, 0) AS '.$this->dbHelper->wrapColumn('commentCount'))
-                ->selectRaw('COALESCE(file_agg.file_count, 0) AS '.$this->dbHelper->wrapColumn('fileCount'))
-                ->selectRaw('COALESCE(subtask_agg.subtask_count, 0) AS '.$this->dbHelper->wrapColumn('subtaskCount'));
-        } else {
-            $query->selectRaw('0 AS '.$this->dbHelper->wrapColumn('commentCount'))
-                ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('fileCount'))
-                ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('subtaskCount'));
-        }
+            // Filled in by withHoursAndCounts() for the rows that come back.
+            ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('bookedHours'))
+            ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('commentCount'))
+            ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('fileCount'))
+            ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('subtaskCount'));
 
         $query->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
             ->leftJoin('zp_clients', 'zp_projects.clientId', '=', 'zp_clients.id')
@@ -840,53 +834,7 @@ class Tickets
                     ->where('zp_tickets.milestoneid', '>', 0)
                     ->where('milestone.type', '=', 'milestone');
             })
-            ->leftJoin('zp_tickets as parent', 'zp_tickets.dependingTicketId', '=', 'parent.id')
-            ->leftJoinSub(
-                $this->connection->table('zp_timesheets')
-                    ->select('ticketId')
-                    ->selectRaw('CAST(SUM(hours) AS DECIMAL(10,2)) as total_hours')
-                    ->groupBy('ticketId'),
-                'timesheet_agg',
-                'zp_tickets.id',
-                '=',
-                'timesheet_agg.ticketId'
-            );
-
-        if ($includeCounts) {
-            $query->leftJoinSub(
-                $this->connection->table('zp_comment')
-                    ->select('moduleId')
-                    ->selectRaw('COUNT(*) as comment_count')
-                    ->where('module', 'ticket')
-                    ->groupBy('moduleId'),
-                'comment_agg',
-                'zp_tickets.id',
-                '=',
-                'comment_agg.moduleId'
-            )
-                ->leftJoinSub(
-                    $this->connection->table('zp_file')
-                        ->select('moduleId')
-                        ->selectRaw('COUNT(*) as file_count')
-                        ->where('module', 'ticket')
-                        ->groupBy('moduleId'),
-                    'file_agg',
-                    'zp_tickets.id',
-                    '=',
-                    'file_agg.moduleId'
-                )
-                ->leftJoinSub(
-                    $this->connection->table('zp_tickets')
-                        ->select('dependingTicketId')
-                        ->selectRaw('COUNT(*) as subtask_count')
-                        ->where('dependingTicketId', '>', 0)
-                        ->groupBy('dependingTicketId'),
-                    'subtask_agg',
-                    'zp_tickets.id',
-                    '=',
-                    'subtask_agg.dependingTicketId'
-                );
-        }
+            ->leftJoin('zp_tickets as parent', 'zp_tickets.dependingTicketId', '=', 'parent.id');
 
         $this->applyProjectAccessScope($query, $userId, $clientId);
 
@@ -1095,14 +1043,7 @@ class Tickets
             'milestone.tags',
             'parent.headline',
             'zp_tickets.type',
-            'timesheet_agg.total_hours',
         ];
-
-        if ($includeCounts) {
-            $groupByColumns[] = 'comment_agg.comment_count';
-            $groupByColumns[] = 'file_agg.file_count';
-            $groupByColumns[] = 'subtask_agg.subtask_count';
-        }
 
         $query->groupBy($groupByColumns);
 
@@ -1115,9 +1056,45 @@ class Tickets
             }
         }
 
-        $results = $query->get();
+        $tickets = array_map(fn ($item) => (array) $item, $query->get()->toArray());
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return $this->withHoursAndCounts($tickets, (bool) $includeCounts);
+    }
+
+    /**
+     * Adds each to-do's logged hours and, on request, its numbers of comments, files and subtasks.
+     * They are read for these to-dos only: joined to the list's query, they would be added up for
+     * every to-do in the workspace each time a list opens.
+     *
+     * @param  array<int, array<string, mixed>>  $tickets  Rows with an id
+     * @return array<int, array<string, mixed>>
+     */
+    private function withHoursAndCounts(array $tickets, bool $includeCounts): array
+    {
+        if ($tickets === []) {
+            return [];
+        }
+
+        $ids = array_column($tickets, 'id');
+        $perTicket = fn (string $table, string $ticketColumn, string $sql) => $this->connection->table($table)
+            ->select($ticketColumn)
+            ->selectRaw($sql.' as total')
+            ->whereIntegerInRaw($ticketColumn, $ids)
+            ->groupBy($ticketColumn);
+
+        $hours = $perTicket('zp_timesheets', 'ticketId', 'CAST(SUM(hours) AS DECIMAL(10,2))')->pluck('total', 'ticketId');
+        $comments = $includeCounts ? $perTicket('zp_comment', 'moduleId', 'COUNT(*)')->where('module', 'ticket')->pluck('total', 'moduleId') : [];
+        $files = $includeCounts ? $perTicket('zp_file', 'moduleId', 'COUNT(*)')->where('module', 'ticket')->pluck('total', 'moduleId') : [];
+        $subtasks = $includeCounts ? $perTicket('zp_tickets', 'dependingTicketId', 'COUNT(*)')->pluck('total', 'dependingTicketId') : [];
+
+        foreach ($tickets as &$ticket) {
+            $ticket['bookedHours'] = $hours[$ticket['id']] ?? '0.00';
+            $ticket['commentCount'] = $comments[$ticket['id']] ?? 0;
+            $ticket['fileCount'] = $files[$ticket['id']] ?? 0;
+            $ticket['subtaskCount'] = $subtasks[$ticket['id']] ?? 0;
+        }
+
+        return $tickets;
     }
 
     /**
