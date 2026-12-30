@@ -140,6 +140,39 @@ final class FullImportTest extends TestCase
         $this->assertStringEndsWith('/connector/fullImport', (string) $response->headers->get('Location'));
     }
 
+    public function test_a_problem_with_the_session_is_no_error_page(): void
+    {
+        $this->upload();
+        $this->import->method('run')->willReturn(self::RESULT);
+        $this->auth->method('continueAs')->willThrowException(new \RuntimeException('no database'));
+
+        $response = $this->controller()->post(['step' => 'import', 'replace' => '1']);
+
+        $this->assertStringEndsWith('/auth/login', (string) $response->headers->get('Location'));
+        $this->assertSame(['notification.full_import_done'], $this->told);
+    }
+
+    public function test_a_second_click_leaves_the_running_import_its_file(): void
+    {
+        $this->upload();
+        $this->import->method('run')->willThrowException(new ValidationException(['file' => ['notification.full_import_running']]));
+
+        $this->controller()->post(['step' => 'import', 'replace' => '1']);
+
+        $this->assertNotSame([], $this->kept());
+        $this->assertSame(['notification.full_import_running'], $this->told);
+    }
+
+    public function test_going_back_after_an_import_shows_the_result_without_an_error(): void
+    {
+        session(['fullImport.done' => ['counted' => null, 'notes' => []]]);
+
+        $response = $this->controller()->post(['step' => 'import', 'replace' => '1']);
+
+        $this->assertStringEndsWith('/connector/fullImport', (string) $response->headers->get('Location'));
+        $this->assertSame([], $this->told);
+    }
+
     public function test_what_was_left_out_is_named(): void
     {
         $this->upload();

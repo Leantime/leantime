@@ -22,22 +22,11 @@
     <p>{{ \Leantime\Domain\Connector\Services\FullImportRun::unknownText($about['unknown']) }}</p>
 @endif
 
-<form method="post" action="{{ BASE_URL }}/connector/fullImport" class="lt-move-confirm" id="fullImportConfirm">
+<form method="post" action="{{ BASE_URL }}/connector/fullImport" class="lt-move-confirm" data-full-import="check">
     <x-global::forms.checkbox name="replace" value="1" required>{{ sprintf(__('label.import_everything_confirm'), $replaced['projects'], $replaced['todos']) }}</x-global::forms.checkbox>
-    <p id="fullImportWait" role="status" data-text="{{ __('text.import_everything_wait_import') }}"></p>
+    <p role="status" data-full-import-wait="{{ __('text.import_everything_wait_import') }}"></p>
     <div class="lt-form-actions">
         <x-global::forms.button inputType="submit" contentRole="tertiary" name="step" value="cancel" formnovalidate>{{ __('buttons.cancel') }}</x-global::forms.button>
         <x-global::forms.button inputType="submit" contentRole="primary" name="step" value="import">{{ __('buttons.import_everything') }}</x-global::forms.button>
     </div>
 </form>
-
-@once
-<script>
-    document.getElementById('fullImportConfirm').addEventListener('submit', (event) => {
-        if (event.submitter && event.submitter.value === 'import') {
-            const wait = document.getElementById('fullImportWait');
-            wait.textContent = wait.dataset.text;
-        }
-    });
-</script>
-@endonce

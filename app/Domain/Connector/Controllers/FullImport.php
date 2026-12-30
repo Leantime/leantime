@@ -127,6 +127,10 @@ class FullImport extends Controller
     private function import(bool $confirmed): Response
     {
         $key = $this->uploaded();
+        // The browser's Back button leads here again after an import that worked.
+        if ($key === null && session()->has(self::SESSION_DONE)) {
+            return Frontcontroller::redirect(BASE_URL.'/connector/fullImport');
+        }
         if ($key === null) {
             return $this->refused(new ValidationException(['file' => ['notification.full_import_file_gone']]));
         }
@@ -155,7 +159,7 @@ class FullImport extends Controller
 
         $this->forgetUpload();
         // The person who is signed in may have another id now.
-        if (! $this->authService->continueAs($result['owner'])) {
+        if (! $this->staySignedIn($result['owner'])) {
             $this->tpl->setNotification('notification.full_import_done', 'success');
 
             return Frontcontroller::redirect(BASE_URL.'/auth/login');
@@ -163,6 +167,19 @@ class FullImport extends Controller
         session([self::SESSION_DONE => ['counted' => $result['counted'], 'notes' => FullImportRun::notes($result)]]);
 
         return Frontcontroller::redirect(BASE_URL.'/connector/fullImport');
+    }
+
+    /** Everything is imported by now, so a problem here means signing in again and not an error page. */
+    private function staySignedIn(int $owner): bool
+    {
+        try {
+            return $this->authService->continueAs($owner);
+        } catch (\Throwable $e) {
+            Log::error('The full import is saved, but the session could not go on.', ['type' => $e::class, 'at' => basename($e->getFile()).':'.$e->getLine()]);
+            session()->flush();
+
+            return false;
+        }
     }
 
     private function cancel(): Response
@@ -174,8 +191,12 @@ class FullImport extends Controller
 
     private function refused(ValidationException $e): Response
     {
-        $this->forgetUpload();
-        $this->tpl->setNotification($e->getErrorData()['file'][0] ?? 'notification.full_import_failed', 'error');
+        $why = $e->getErrorData()['file'][0] ?? 'notification.full_import_failed';
+        // The import that is running still reads the file.
+        if ($why !== 'notification.full_import_running') {
+            $this->forgetUpload();
+        }
+        $this->tpl->setNotification($why, 'error');
 
         return Frontcontroller::redirect(BASE_URL.'/connector/fullImport');
     }

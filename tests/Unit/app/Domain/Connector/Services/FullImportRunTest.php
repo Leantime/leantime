@@ -85,6 +85,14 @@ class FullImportRunTest extends TestCase
         $this->assertSame([1, 1], [$counted['passwords'], $counted['invitations']], 'Ben needs a password, Ada an invitation, and the owner nothing');
     }
 
+    public function test_a_file_left_out_on_purpose_isnt_missing(): void
+    {
+        $result = $this->service()->run($this->file(upload: 'abc.svg'), 'https://new.test');
+
+        $this->assertSame(['abc.svg'], $result['uploadsLeftOut']);
+        $this->assertSame([0, 0], $result['counted']['rows']['files']);
+    }
+
     public function test_the_owner_keeps_the_password_as_the_person_with_the_same_email(): void
     {
         $this->service()->run($this->file(), 'https://new.test');
@@ -309,7 +317,7 @@ class FullImportRunTest extends TestCase
         return new FullImportRun($repository, new FullImport($repository, $settings ?? new SettingCache), new FullImportUploads(new FilesystemManager(app())), new AppSettings, $config, $audit);
     }
 
-    private function file(string $created = '2027-01-04T09:00:00Z', string $source = 'https://old.example.org', string $details = ''): string
+    private function file(string $created = '2027-01-04T09:00:00Z', string $source = 'https://old.example.org', string $details = '', string $upload = 'abc.png'): string
     {
         $data = [
             'clients' => [['id' => 3, 'name' => 'Riverside']],
@@ -319,7 +327,7 @@ class FullImportRunTest extends TestCase
                 ['id' => 9, 'email' => 'invited@example.org', 'firstName' => 'Ada', 'role' => '20', 'status' => 'i'],
             ],
             'projects' => [['id' => 7, 'name' => 'Garden', 'description' => $details, 'ownStatuses' => false, 'statuses' => []]],
-            'files' => [['id' => 2, 'name' => 'picture.png', 'storedName' => 'abc', 'extension' => 'png', 'date' => $created, 'file' => 'files/abc.png']],
+            'files' => [['id' => 2, 'name' => 'picture.png', 'storedName' => 'abc', 'extension' => 'png', 'date' => $created, 'file' => 'files/'.$upload]],
         ];
         $json = '{"format":"leantime-export","formatVersion":1,"leantimeVersion":"3.19.0","databaseVersion":'.json_encode((new AppSettings)->dbVersion).',"source":"'.$source.'","created":"2027-01-11T09:00:00Z",'."\n".'"data":{'."\n";
         foreach ($data as $section => $rows) {
@@ -331,7 +339,7 @@ class FullImportRunTest extends TestCase
         $zip = new \ZipArchive;
         $zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
         $zip->addFromString('leantime.json', $json);
-        $zip->addFromString('files/abc.png', 'picture');
+        $zip->addFromString('files/'.$upload, 'picture');
         $zip->close();
 
         return $path;

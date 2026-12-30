@@ -178,26 +178,26 @@ class FullImportRun
         self::afterwards($this->import->forgetSettings(...));
 
         $counted = null;
-        self::afterwards(function () use (&$counted, $about, $result): void {
-            $counted = $this->count($about, $result['owner']);
+        self::afterwards(function () use (&$counted, $about, $leftOut, $result): void {
+            $counted = $this->count($about, count($leftOut), $result['owner']);
         });
 
         return $result + ['uploadsLeftOut' => $leftOut, 'counted' => $counted];
     }
 
     /**
-     * Counts what is here now, next to what the file has.
+     * Counts what is here now, next to what the file has. Uploads left out on purpose don't count as missing.
      *
      * @param  array{counts: array<string, int>, uploads: int}  $about
      * @return array{rows: array<string, array{int, int}>, passwords: int, invitations: int} The rows have [in the file, here].
      */
-    private function count(array $about, int $owner): array
+    private function count(array $about, int $leftOut, int $owner): array
     {
         $tables = ['people' => 'zp_user', 'projects' => 'zp_projects', 'todos' => 'zp_tickets', 'boardItems' => 'zp_canvas_items', 'comments' => 'zp_comment'];
         $here = $this->repository->counts(array_values($tables));
         $rows = array_map(fn (string $section, string $table): array => [$about['counts'][$section] ?? 0, $here[$table]], array_keys($tables), $tables);
 
-        return ['rows' => array_combine(array_keys($tables), $rows) + ['files' => [$about['uploads'], $this->uploads->stored()]]] + $this->repository->peopleToTell($owner);
+        return ['rows' => array_combine(array_keys($tables), $rows) + ['files' => [$about['uploads'] - $leftOut, $this->uploads->stored()]]] + $this->repository->peopleToTell($owner);
     }
 
     /** @return array{imported: array<string, int>, skipped: array<string, int>, owner: int} */

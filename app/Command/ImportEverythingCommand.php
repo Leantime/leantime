@@ -50,11 +50,13 @@ class ImportEverythingCommand extends Command
             $about = $import->check($path);
             $replaced = $import->replaced();
             $this->table(['In the file', 'Number'], array_map(null, array_keys($about['counts']), array_values($about['counts'])));
-            $this->line(sprintf(__('text.import_everything_replaces'), $replaced['projects'], $replaced['todos']));
             if ($about['unknown'] !== []) {
                 $this->warn(OutputFormatter::escape(FullImportRun::unknownText($about['unknown'])));
             }
-            if (! $this->option('force') && ! $this->confirm(__('label.import_everything_confirm').'?')) {
+            $overwrite = sprintf(__('label.import_everything_confirm'), $replaced['projects'], $replaced['todos']);
+            if ($this->option('force')) {
+                $this->line($overwrite);
+            } elseif (! $this->confirm($overwrite)) {
                 return self::FAILURE;
             }
 
