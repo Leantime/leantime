@@ -129,7 +129,7 @@ Note: You may need to repeat this when you upgrade PHP.
 #### Production Installation via Docker ####
 
 We maintain an official <a href="https://hub.docker.com/r/leantime/leantime">Docker image on dockerhub</a>. 
-To run the image enter your MySQL credentials and execute. You can pass in all the configuration variables from .env
+To run the image enter your database credentials and execute. You can pass in all the configuration variables from .env
 
 ```
 docker run -d --restart unless-stopped -p 8080:8080 --network leantime-net \
@@ -139,6 +139,13 @@ docker run -d --restart unless-stopped -p 8080:8080 --network leantime-net \
 -e LEAN_DB_DATABASE=leantime \
 -e LEAN_EMAIL_RETURN=changeme@local.local \
 --name leantime leantime/leantime:latest
+```
+
+Using PostgreSQL? Add these two lines to the command as well:
+
+```
+-e LEAN_DB_DEFAULT_CONNECTION=pgsql \
+-e LEAN_DB_PORT=5432 \
 ```
 
 Unless you have a database defined somewhere else you should use our [docker-compose file](https://github.com/Leantime/docker-leantime/blob/master/docker-compose.yml). 
