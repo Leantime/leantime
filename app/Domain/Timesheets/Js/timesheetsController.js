@@ -89,6 +89,35 @@ leantime.timesheetsController = (function () {
         ];
     };
 
+    /** The boxes ticked on table pages that are not on screen: those rows are not in the document. */
+    var ticksOnOtherPages = function (table) {
+        return table.$('input:checked').toArray().filter(function (box) {
+            return !box.isConnected;
+        }).map(function (box) {
+            return { name: box.name, value: box.value };
+        });
+    };
+
+    /** Save sends the ticks of every table page, and "Select all" shows the page on screen. */
+    var keepTicksAcrossPages = function (table) {
+        var form = jQuery('#allTimesheetsTable').closest('form');
+
+        form.on('submit', function () {
+            form.find('.tickOnOtherPage').remove();
+            ticksOnOtherPages(table).forEach(function (tick) {
+                jQuery('<input type="hidden" class="tickOnOtherPage" />').attr('name', tick.name).val(tick.value).appendTo(form);
+            });
+        });
+
+        jQuery('#allTimesheetsTable').on('draw.dt', function () {
+            var body = jQuery(this).find('tbody');
+            jQuery.each({ checkAllEmpl: 'invoicedEmpl', checkAllComp: 'invoicedComp', checkAllPaid: 'paid' }, function (selectAll, name) {
+                var boxes = body.find('input.' + name);
+                jQuery('#' + selectAll).prop('checked', boxes.length > 0 && boxes.not(':checked').length === 0);
+            });
+        });
+    };
+
     var initTimesheetsTable = function (groupBy) {
         jQuery(document).ready(function () {
             var rowsSource = document.getElementById('allTimesheetsRows');
@@ -134,6 +163,8 @@ leantime.timesheetsController = (function () {
                 "displayLength":100,
 
             }));
+
+            keepTicksAcrossPages(allTimesheets);
 
             var buttons = new jQuery.fn.dataTable.Buttons(allTimesheets, {
                 buttons: [
@@ -298,6 +329,7 @@ leantime.timesheetsController = (function () {
     return {
         initProjectTicketSync:initProjectTicketSync,
         initTimesheetsTable:initTimesheetsTable,
+        keepTicksAcrossPages:keepTicksAcrossPages,
         initEditTimeModal:initEditTimeModal,
         formatHoursMinutes:formatHoursMinutes,
         refreshHoursMinutesTitles:refreshHoursMinutesTitles,
