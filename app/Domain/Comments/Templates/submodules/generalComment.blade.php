@@ -120,11 +120,7 @@
                                     <span class="fa fa-reply"></span> {!! __('links.reply') !!}
                                 </a>
                             @endif
-                            <span class="comment-reactions" id="reactions-{{ $row['id'] }}"
-                                 hx-get="{{ BASE_URL }}/hx/comments/reactions/get?commentId={{ $row['id'] }}"
-                                 hx-trigger="intersect once" data-lt-load-near
-                                 hx-swap="outerHTML">
-                            </span>
+                            <x-global::hx tag="span" near loader="none" :indicator="false" swap="outerHTML" class="comment-reactions" :wrapperId="'reactions-'.$row['id']" :endpoint="'comments/reactions/get?commentId='.$row['id']" />
                         </div>
 
                         {{-- Reply/edit box for the parent comment. Kept ABOVE the replies thread so
@@ -172,11 +168,7 @@
                                                         </a>
                                                     @endif
                                                 @endif
-                                                <span class="comment-reactions" id="reactions-{{ $comment['id'] }}"
-                                                     hx-get="{{ BASE_URL }}/hx/comments/reactions/get?commentId={{ $comment['id'] }}"
-                                                     hx-trigger="intersect once" data-lt-load-near
-                                                     hx-swap="outerHTML">
-                                                </span>
+                                                <x-global::hx tag="span" near loader="none" :indicator="false" swap="outerHTML" class="comment-reactions" :wrapperId="'reactions-'.$comment['id']" :endpoint="'comments/reactions/get?commentId='.$comment['id']" />
                                             </div>
                                         </div>
                                         <div class="clearall"></div>

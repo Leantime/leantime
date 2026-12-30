@@ -13,22 +13,21 @@
     'title' => null,
 ])
 
-@php($named = $title !== null)
-
-<div @if (! $named) hx-trigger="intersect once" data-lt-load-near hx-get="{{ BASE_URL }}/hx/tickets/milestones/showCard?milestoneId={{ $milestoneId }}" @endif>
-    {{-- Every .ticketBox gets a tab stop (accessibility.js). Not this one when the whole card is replaced: the focus would be lost. --}}
-    <x-tickets::milestone-card :tabindex="$named ? null : '-1'" :title="$named ? $title : html_entity_decode('&nbsp;')" :href="$named ? BASE_URL.'/tickets/showKanban?milestone='.$milestoneId : null">
-        <x-slot:progress>
-            {{-- The rows of tickets::milestone-progress, so the card keeps its height on every width. --}}
-            <div @if ($named) hx-trigger="intersect once" data-lt-load-near hx-get="{{ BASE_URL }}/hx/tickets/milestones/progress?milestoneId={{ $milestoneId }}" @endif>
-                <div class="row progress-wrapper">
-                    <div class="col-md-7 percent-label">{{ __('label.loading_milestone') }}</div>
-                    <div class="col-md-5 percent-label">&nbsp;</div>
-                </div>
-                <div class="row">
-                    <div class="col-md-12"><x-global::feedback.progress style="visibility: hidden;" /></div>
-                </div>
-            </div>
-        </x-slot:progress>
-    </x-tickets::milestone-card>
-</div>
+@if ($title !== null)
+    <div>
+        <x-tickets::milestone-card :title="$title" :href="BASE_URL.'/tickets/showKanban?milestone='.$milestoneId">
+            <x-slot:progress>
+                <x-global::hx near :indicator="false" :endpoint="'tickets/milestones/progress?milestoneId='.$milestoneId">
+                    <x-tickets::milestone-progress loading />
+                </x-global::hx>
+            </x-slot:progress>
+        </x-tickets::milestone-card>
+    </div>
+@else
+    <x-global::hx near :indicator="false" :endpoint="'tickets/milestones/showCard?milestoneId='.$milestoneId">
+        {{-- Every .ticketBox gets a tab stop (accessibility.js). Not this one, the whole card is replaced: the focus would be lost. --}}
+        <x-tickets::milestone-card tabindex="-1" :title="html_entity_decode('&nbsp;')">
+            <x-slot:progress><x-tickets::milestone-progress loading /></x-slot:progress>
+        </x-tickets::milestone-card>
+    </x-global::hx>
+@endif

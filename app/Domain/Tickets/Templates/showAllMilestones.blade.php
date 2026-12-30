@@ -91,12 +91,11 @@
 
                             <td>
                                 @if ($row['type'] == 'milestone')
-                                    <div hx-trigger="intersect once" data-lt-load-near
-                                         hx-get="{{ BASE_URL }}/hx/tickets/milestones/progress?milestoneId={{ $row['id'] }}&view=Progress">
+                                    <x-global::hx near :indicator="false" :endpoint="'tickets/milestones/progress?milestoneId='.$row['id'].'&view=Progress'">
                                         <div class="htmx-indicator">
                                             {!! __('label.calculating_progress') !!}
                                         </div>
-                                    </div>
+                                    </x-global::hx>
                                 @endif
                             </td>
 
