@@ -1149,17 +1149,18 @@ class Timesheets extends Repository
     }
 
     /**
-     * The given time entries with their invoiced and paid flags and their to-do's project.
+     * The given time entries with their invoiced and paid flags and their to-do's project. Both ids of
+     * the to-do are null for time that isn't on one, like General work.
      *
      * @param  array<int, int>  $ids
-     * @return array<int, array{id: int, invoicedEmpl: int|null, paid: int|null, projectId: int}>
+     * @return array<int, array{id: int, invoicedEmpl: int|null, paid: int|null, todoId: int|null, projectId: int|null}>
      */
     public function getEntriesForInvoicing(array $ids): array
     {
         return $this->db->table('zp_timesheets')
-            ->join('zp_tickets', 'zp_tickets.id', '=', 'zp_timesheets.ticketId')
+            ->leftJoin('zp_tickets', 'zp_tickets.id', '=', 'zp_timesheets.ticketId')
             ->whereIn('zp_timesheets.id', $ids)
-            ->select('zp_timesheets.id', 'zp_timesheets.invoicedEmpl', 'zp_timesheets.paid', 'zp_tickets.projectId')
+            ->select('zp_timesheets.id', 'zp_timesheets.invoicedEmpl', 'zp_timesheets.paid', 'zp_tickets.id as todoId', 'zp_tickets.projectId')
             ->get()
             ->map(fn ($row): array => (array) $row)
             ->all();
