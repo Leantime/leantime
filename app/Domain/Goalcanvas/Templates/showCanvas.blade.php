@@ -67,10 +67,10 @@
                     <li><a href="#/goalcanvas/bigRock/{{ $currentCanvas }}">{!! __('links.icon.edit') !!}</a></li>
                 @endcan
                 @can('goals.create')
-                    <li><a href="javascript:void(0)" class="cloneCanvasLink ">{!! __('links.icon.clone') !!}</a></li>
+                    <li><a href="#/goalcanvas/copyBoard/{{ $currentCanvas }}">{!! __('links.icon.clone') !!}</a></li>
                 @endcan
                 @can('goals.edit')
-                    <li><a href="javascript:void(0)" class="mergeCanvasLink ">{!! __('links.icon.merge') !!}</a></li>
+                    <li><a href="#/goalcanvas/mergeBoard/{{ $currentCanvas }}">{!! __('links.icon.merge') !!}</a></li>
                 @endcan
                 @can('blueprints.create')
                     <li><a href="javascript:void(0)" class="importCanvasLink ">{!! __('links.icon.import') !!}</a>
