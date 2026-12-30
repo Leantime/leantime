@@ -76,7 +76,7 @@
     @endforeach
     <br />
     @can('blueprints.create')
-        <a href="#/blueprints/{{ $canvasSlug }}/editCanvasItem?type={{ $elementName }}"
+        <a href="#/blueprints/{{ $canvasSlug }}/editCanvasItem?type={{ $elementName }}&canvasId={{ (int) $currentCanvas }}"
            class="" id="{{ $elementName }}"
            style="padding-bottom: 10px;">{!! __('links.add_new_canvas_item') !!}</a>
     @endcan
