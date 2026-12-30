@@ -148,6 +148,7 @@ final class FullExportTest extends TestCase
         $this->assertSame(['files/abc.txt', null], array_column($files, 'file'), 'the third file belongs to one person');
         $this->assertSame("Budget ✓\n", $zip->getFromName('files/abc.txt'));
         $this->assertSame(2, $zip->numFiles);
+        $this->assertSame(\ZipArchive::CM_STORE, $zip->statName('files/abc.txt')['comp_method'], 'the import refuses a ZIP that unpacks to far more than its size');
         $this->assertSame($before, glob(sys_get_temp_dir().'/lt-full-export-*'));
         $this->assertSame('connector.fullExport', $this->db->table('zp_audit')->value('action'));
     }
