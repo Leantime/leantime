@@ -28,7 +28,7 @@
             echo '<h4>'.__('headlines.no_tickets').'<br /></h4></div>';
         }
         @endphp
-        <div class="gantt-wrapper">
+        <div @class(['gantt-wrapper', 'gantt-no-lines' => ! ($timelineView['lines'] ?? true)])>
             <svg id="gantt"></svg>
         </div>
 

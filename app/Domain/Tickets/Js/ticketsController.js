@@ -490,6 +490,12 @@ leantime.ticketsController = (function () {
                     }
                 );
 
+                // In the Timeline's settings: redraws the chart, without the save and reload of the form around it.
+                jQuery("#ganttTimeControl").on("change", "input[name='timeframe']", function (event) {
+                    event.stopPropagation();
+                    gantt_chart.change_view_mode(this.value);
+                });
+
                 // Constructor already built the chart at the saved viewMode; construction is done,
                 // so from here on real user-driven view changes are allowed to persist.
                 ganttInitializing = false;
