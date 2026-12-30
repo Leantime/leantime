@@ -9,6 +9,7 @@ use Carbon\Exceptions\InvalidArgumentException as UnreadableDate;
 use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
@@ -686,6 +687,7 @@ class Timesheets extends BaseService
      * @param  array  $values  The updated time entry values
      *
      * @throws ValidationException When the type of work isn't in the list and isn't the one the entry already has
+     * @throws UniqueConstraintViolationException When another entry has the same person, to-do, day and type of work
      *
      * @api
      */
@@ -1534,8 +1536,7 @@ class Timesheets extends BaseService
      * Validates the edit-time values and, when valid, updates the entry.
      *
      * Returns a result describing the outcome: a notification message key and
-     * type, plus the refreshed values reloaded from the database on success.
-     * This preserves the controller's previous behavior exactly.
+     * type, plus the values reloaded from the database after the save, also when it failed.
      *
      * @param  int  $id  The timesheet entry ID
      * @param  array  $values  The parsed time entry values
@@ -1563,6 +1564,9 @@ class Timesheets extends BaseService
 
         try {
             $this->updateTime($values);
+        } catch (UniqueConstraintViolationException) {
+            // One entry per person, to-do, day and type of work (a unique key).
+            $notification = ['message' => 'notifications.time_entry_exists', 'type' => 'error'];
         } catch (\Exception $e) {
             Log::error($e);
             $notification = ['message' => 'notifications.could_not_store_time', 'type' => 'error'];

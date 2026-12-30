@@ -4,6 +4,8 @@ namespace Unit\app\Domain\Timesheets\Services;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
 use Leantime\Core\Events\EventDispatcher;
@@ -1586,6 +1588,45 @@ final class TimesheetsServiceTest extends TestCase
 
             $this->assertSame($shown, $service->getTimesheetForEdit(50)['kind'], $stored);
         }
+    }
+
+    /** The edit window says that the person already has an entry of that type, and to change that one. */
+    public function test_an_edit_that_collides_with_another_entry_says_so(): void
+    {
+        $duplicate = new \PDOException("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '1-3-2026-12-22 12:00:00-DEVELOPMENT' for key 'zp_timesheets.Unique'", 23000);
+
+        Log::spy();
+        $result = $this->saveEditFailingWith(new UniqueConstraintViolationException('mysql', 'update zp_timesheets', [], $duplicate));
+
+        $this->assertSame(['message' => 'notifications.time_entry_exists', 'type' => 'error'], $result['notification']);
+        Log::shouldNotHaveReceived('error');
+    }
+
+    /** MySQL gives other broken constraints the same code, 23000: they aren't called a duplicate. */
+    public function test_an_edit_that_fails_for_another_reason_keeps_the_general_message(): void
+    {
+        $missing = new \PDOException("SQLSTATE[23000]: Integrity constraint violation: 1048 Column 'userId' cannot be null", 23000);
+
+        Log::spy();
+        $result = $this->saveEditFailingWith(new QueryException('mysql', 'update zp_timesheets', [], $missing));
+
+        $this->assertSame(['message' => 'notifications.could_not_store_time', 'type' => 'error'], $result['notification']);
+        Log::shouldHaveReceived('error')->once();
+    }
+
+    /** Saves an edit of a "label.development" entry while the database refuses it with this error. */
+    private function saveEditFailingWith(QueryException $error): array
+    {
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => [
+                'id' => 50, 'userId' => 1, 'ticketId' => -1, 'projectId' => 2, 'workDate' => '2026-12-22 12:00:00', 'kind' => 'label.development',
+                'hours' => 1, 'description' => '', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+                'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+            ],
+            'updateTime' => fn () => throw $error,
+        ]));
+
+        return $service->validateAndUpdateTime(50, ['description' => 'Read the draft'] + $service->getTimesheetForEdit(50));
     }
 
     private function assertKindRefused(callable $call): void
