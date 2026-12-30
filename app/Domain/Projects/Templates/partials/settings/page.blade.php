@@ -1,7 +1,6 @@
 {{--
-    Project settings, one panel per section: a menu beside the open section, each section one panel with one Save.
-    Shown instead of the tabs in showProject.blade.php while "New settings layout" is on. Same forms, field names
-    and tab ids (#team, #todosettings …) as there, and the same plugin hooks.
+    Project settings: a menu beside the open section, each section one panel with one Save.
+    Shown by showProject.blade.php, whose name the plugin hooks keep.
 --}}
 @php
     $isClosed = (int) ($project['state'] ?? 0) === -1;

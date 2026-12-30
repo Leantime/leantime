@@ -15,7 +15,7 @@ use Unit\TestCase;
  * Guard for the settings layout building blocks: they are opt-in, so nothing that doesn't ask for them may change.
  *
  * - Every section-tabs set in the app (project switcher, To-Do window and page, New To-Do window and page, Company
- *   settings, My Profile, Client, New project, Project settings) renders byte for byte what the same component
+ *   settings, My Profile, Client, New project) renders byte for byte what the same component
  *   renders with the `layout` prop and its class taken out, with the same props and tabs each page passes. The
  *   baseline is built from the current component file, so other changes to section tabs don't break this check;
  *   only the opt-in part is compared.
@@ -28,7 +28,7 @@ final class SettingsLayoutInertTest extends TestCase
 {
     private const FIXTURES = __DIR__.'/fixtures/settings-layout-inert';
 
-    /** Pages on the new layout. Each is only shown while Setting::usesNewSettingsLayout() is on. */
+    /** Pages with the menu beside the open section. */
     private const MENU_LAYOUT_PAGES = ['app/Domain/Projects/Templates/partials/settings/page.blade.php'];
 
     /**
@@ -130,13 +130,6 @@ final class SettingsLayoutInertTest extends TestCase
                 'class="projectTabs" label="Project Details"',
                 self::tab('projectdetails', 'Project Details', 'fa-leaf'),
                 ['projectdetails'],
-            )],
-            'project-settings' => ['app/Domain/Projects/Templates/showProject.blade.php', $set(
-                'class="projectTabs" label="Project Details" remember="hash"',
-                self::tab('projectdetails', 'Project Details', 'fa-leaf').self::tab('team', 'Team', 'fa-group').self::tab('modules', 'Modules', 'fa-puzzle-piece')
-                    .self::tab('integrations', 'Integrations', 'fa-asterisk').self::tab('todosettings', 'To-Do Statuses', 'fa-list-ul')
-                    ."<li><a href='#aisettings'><span class='fa fa-robot'></span> AI Settings</a></li>",
-                ['projectdetails', 'team', 'modules', 'integrations', 'todosettings', 'aisettings'],
             )],
         ];
     }

@@ -9,15 +9,13 @@ use Illuminate\Contracts\Auth\Access\Gate;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Plugins\Plugins;
 use Leantime\Domain\Auth\Models\Roles;
-use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Unit\TestCase;
 
 /**
- * Project settings with "New settings layout" switched on. The page posts to the same controller as
- * the old one, so its forms have to send the names ShowProject::post(), updateProjectUsers() and
+ * Project settings: the forms have to send the names ShowProject::post(), updateProjectUsers() and
  * saveStatusLabels() read. A name that is missing there would save an empty value.
  */
-final class NewSettingsLayoutFormsTest extends TestCase
+final class ProjectSettingsFormsTest extends TestCase
 {
     private DOMXPath $page;
 
@@ -39,10 +37,6 @@ final class NewSettingsLayoutFormsTest extends TestCase
         $permissions->method('currentUserCan')->willReturn(true);
         app()->instance(PermissionService::class, $permissions);
         app()->instance(Gate::class, app(Gate::class)->forUser((object) ['id' => 1]));
-
-        $settings = $this->createMock(SettingService::class);
-        $settings->method('usesNewSettingsLayout')->willReturn(true);
-        app()->instance(SettingService::class, $settings);
 
         $document = new DOMDocument;
         libxml_use_internal_errors(true);

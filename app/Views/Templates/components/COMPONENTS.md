@@ -882,11 +882,6 @@ fixture with every piece: `tests/Unit/app/Views/Components/fixtures/settings-lay
 - **`forms.title-field`** (`value`, `multiline`): `forms.text-input variant="headline"` in a white box with a pencil.
 - **detail-view.css**: `lt-detail-body` (text left, `lt-detail-side` right, lines instead of boxes), rows with an icon tile
   in the side, `lt-editor-box` around a tiptap textarea (its toolbar shows at the bottom while someone writes, so nothing
-  moves). Used by project settings.
-- **Switch**: workspace setting `companysettings.ui.newSettingsLayout`, off by default, with a toggle in Company
-  settings. Pages read it only through `Setting::usesNewSettingsLayout()`, one check per page. Turning it off restores
-  today's look at once. Temporary: it goes once every settings page has moved. Moved so far: project settings
-  (`projects::partials.settings.page`, `modulemanager::partials.projectModulesSection`). `NewSettingsLayoutSwitchTest` lists
-  every file that reads it.
+  moves). Used by project settings (`projects::partials.settings.page`).
 - Not built yet: a row drag handle (Statuses keeps the mouse sortable and the Order field); the board column headers
   still own the `title-border-label-*` map.

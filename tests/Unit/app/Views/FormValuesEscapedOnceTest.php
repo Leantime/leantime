@@ -11,7 +11,6 @@ use Leantime\Core\UI\Template;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Logicmodelcanvas\Controllers\Export;
-use Leantime\Domain\Setting\Services\Setting as SettingService;
 use Leantime\Domain\Wiki\Models\Article;
 use Leantime\Domain\Wiki\Models\Wiki;
 use Unit\TestCase;
@@ -230,11 +229,8 @@ final class FormValuesEscapedOnceTest extends TestCase
         return new \DOMXPath($dom);
     }
 
-    /** @dataProvider layouts */
-    public function test_the_project_integrations_show_the_values_as_typed(bool $newLayout): void
+    public function test_the_project_integrations_show_the_values_as_typed(): void
     {
-        app()->instance(SettingService::class, $this->make(SettingService::class, ['usesNewSettingsLayout' => $newLayout]));
-
         $fields = [
             'zulip' => ['zulipURL', 'zulipEmail', 'zulipBotKey', 'zulipStream', 'zulipTopic'],
             'telegram' => ['telegramBotToken', 'telegramChatId', 'telegramTopicId'],
@@ -259,12 +255,6 @@ final class FormValuesEscapedOnceTest extends TestCase
         }
     }
 
-    /** @return array<string, array{bool}> */
-    public static function layouts(): array
-    {
-        return ['current layout' => [false], 'new settings layout' => [true]];
-    }
-
     public function test_a_refused_quick_add_keeps_the_title_as_typed(): void
     {
         $page = $this->page('tickets::partials.quickadd-form', [
@@ -284,7 +274,7 @@ final class FormValuesEscapedOnceTest extends TestCase
                 'name' => htmlspecialchars(addslashes(self::TYPED)),
                 'language' => 'en-US', 'telemetryAllowedByConfig' => false, 'telemetryActive' => false,
                 'messageFrequency' => '', 'emojiSuggestions' => true, 'defaultClientId' => 0,
-                'newSettingsLayout' => false, 'idleTimeoutMinutes' => 0, 'helpGuideAllowedByConfig' => false,
+                'idleTimeoutMinutes' => 0, 'helpGuideAllowedByConfig' => false,
                 'logo' => '', 'primarycolor' => '', 'secondarycolor' => '',
             ],
             'languageList' => [], 'clients' => null, 'emailFrequencyChoices' => [], 'idleTimeoutOptions' => [], 'notificationCategories' => [],
