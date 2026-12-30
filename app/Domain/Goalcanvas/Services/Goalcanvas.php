@@ -288,6 +288,37 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * The sums getChildGoalsForReporting() gives, for many goals in one query. A goal in a project
+     * where the person may not see goals gets 0, as there.
+     *
+     * @param  array<int, int>  $projectIdByGoal  Goal id => id of the project its board belongs to
+     * @return array<int, int|float> By goal id, one for each goal asked for
+     */
+    public function getLinkedGoalSums(array $projectIdByGoal): array
+    {
+        $canView = [];
+        foreach (array_unique($projectIdByGoal) as $projectId) {
+            $canView[$projectId] = $this->can(GoalcanvasPermissions::VIEW, $projectId);
+        }
+        $goalIds = array_keys(array_filter($projectIdByGoal, fn (int $projectId): bool => $canView[$projectId]));
+
+        $rows = $this->goalRepository->getCanvasItemsByKPIs($goalIds);
+        $this->projectModules->preload(array_merge(array_column($rows, 'projectId'), array_column($rows, 'childProjectId')));
+
+        $linkedByParent = [];
+        foreach ($rows as $row) {
+            $linkedByParent[(int) $row['kpi']][] = $row;
+        }
+
+        $sums = array_fill_keys(array_keys($projectIdByGoal), 0);
+        foreach ($linkedByParent as $goalId => $linked) {
+            $sums[$goalId] = $this->sumLinkedGoalValues($linked);
+        }
+
+        return $sums;
+    }
+
+    /**
      * Sum the linked children's current values for a parent goal, authorized for VIEW against
      * the PARENT goal's project. The cross-project roll-up of linked children is the feature;
      * the gate is on the parent the caller asked about. Linked goals in projects with the Goals
