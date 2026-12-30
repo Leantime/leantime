@@ -84,19 +84,18 @@
                             @endforeach
                         </x-global::forms.select>
                     </x-global::settings.row>
+                    @can('clients.create')
+                        <li class="lt-settings-note"><a href="{{ BASE_URL }}/clients/newClient" target="_blank">{!! __('label.client_not_listed') !!}</a></li>
+                    @endcan
+                    <x-global::settings.row icon="fa fa-lock-open" tone="info" :title="__('settings.who_has_access')">
+                        <x-global::forms.select enhanced name="globalProjectUserAccess" aria-label="{{ __('settings.who_has_access') }}" aria-describedby="projectAccess-help">
+                            <option value="restricted" @selected($project['psettings'] == 'restricted')>{{ __('settings.only_the_team') }}</option>
+                            <option value="clients" @selected($project['psettings'] == 'clients')>{!! __('labels.everyone_in_client') !!}</option>
+                            <option value="all" @selected($project['psettings'] == 'all')>{!! __('labels.everyone_in_org') !!}</option>
+                        </x-global::forms.select>
+                    </x-global::settings.row>
+                    <li class="lt-settings-note" id="projectAccess-help">{{ __('text.project_access_help') }}</li>
                 </ul>
-                @can('clients.create')
-                    <a class="lt-settings-note" href="{{ BASE_URL }}/clients/newClient" target="_blank">{!! __('label.client_not_listed') !!}</a>
-                @endcan
-            </x-global::elements.card>
-
-            <x-global::elements.card :title="__('labels.defaultaccess')">
-                <p class="lt-settings-note" id="projectAccess-help">{{ __('text.project_access_help') }}</p>
-                <x-global::forms.select enhanced width="full" name="globalProjectUserAccess" aria-label="{{ __('labels.defaultaccess') }}" aria-describedby="projectAccess-help">
-                    <option value="restricted" @selected($project['psettings'] == 'restricted')>{!! __('labels.only_chose') !!}</option>
-                    <option value="clients" @selected($project['psettings'] == 'clients')>{!! __('labels.everyone_in_client') !!}</option>
-                    <option value="all" @selected($project['psettings'] == 'all')>{!! __('labels.everyone_in_org') !!}</option>
-                </x-global::forms.select>
             </x-global::elements.card>
 
             @if ($pluginDetails !== '')

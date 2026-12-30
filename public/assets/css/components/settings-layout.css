@@ -3,6 +3,7 @@
  * opt in can't change (tests/Unit/app/Views/Components/SettingsLayoutInertTest.php checks it):
  *   lt-section-tabs--menu        navigation.section-tabs layout="menu"
  *   lt-list-item--tile           elements.list-item lead="tile"
+ *   lt-accordion--tile           elements.accordion row lead="tile"
  *   lt-list-item--current        elements.list-item current
  *   lt-list-item--edge           elements.list-item edge="status"
  *   lt-btn-group--radio          forms.button-group name="…" (segmented radios that post in a form)
@@ -23,6 +24,22 @@
     height: 32px;
     border-radius: var(--box-radius-small);
     /* The tone classes set `color`; the tile is that colour at the soft badge mix. */
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* The same square on a fold-out row (elements.accordion row lead="tile"). */
+.lt-accordion--tile.lt-accordion--row:has(> details > .lt-accordion-summary > .lt-accordion-chevron + i) {
+    --lt-accordion-lead: 42px;
+}
+
+.lt-accordion--tile.lt-accordion--row > details > .lt-accordion-summary > .lt-accordion-chevron + i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    border-radius: var(--box-radius-small);
     background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
@@ -437,8 +454,18 @@ body .lt-settings-page :is(.lt-settings-section, .lt-settings-panel) .btn {
     box-shadow: inset 0 0 0 1px var(--color-text-muted);
 }
 
-.lt-settings-page p.lt-settings-note {
-    margin: 0 0 8px;
+/* A note under a row belongs to that row, so the line comes after it. */
+.lt-settings-page li.lt-settings-note {
+    padding: 2px 0 12px;
+    text-align: end;
+}
+
+.lt-settings-page li.lt-settings-note:last-child {
+    padding-bottom: 0;
+}
+
+.lt-settings-page li.lt-settings-note + .lt-settings-row {
+    border-top: 1px solid var(--main-border-color);
 }
 
 /* What a plugin prints into the details looks like the parts above it. */
@@ -486,6 +513,11 @@ body .lt-settings-page :is(.lt-settings-section, .lt-settings-panel) .btn {
     padding: 8px 0;
 }
 
+.lt-settings-page .lt-settings-panel .lt-detail-side .lt-settings-row:has(+ .lt-settings-note) {
+    min-height: 0;
+    padding-bottom: 0;
+}
+
 .lt-settings-page .lt-settings-picture {
     display: flex;
     flex-wrap: wrap;
@@ -516,7 +548,7 @@ body .lt-settings-page :is(.lt-settings-section, .lt-settings-panel) .btn {
 
 /* Team: role and switch. */
 .lt-settings-page .lt-settings-role {
-    width: 170px;
+    width: 230px;
 }
 
 .lt-settings-page span.lt-settings-role {

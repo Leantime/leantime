@@ -54,6 +54,17 @@ final class ProjectSettingsFormsTest extends TestCase
         }
     }
 
+    /** Its three choices are saved by these values. */
+    public function test_who_has_access_offers_the_saved_values(): void
+    {
+        $values = [];
+        foreach ($this->page->query('//select[@name="globalProjectUserAccess"]/option') as $option) {
+            $values[] = $option instanceof DOMElement ? $option->getAttribute('value') : '';
+        }
+
+        $this->assertSame(['restricted', 'clients', 'all'], $values);
+    }
+
     public function test_team_sends_the_people_and_their_roles(): void
     {
         $fields = $this->fieldsOf('team');

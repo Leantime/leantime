@@ -14,7 +14,7 @@
         <span class="lt-settings-role">{{ $roles::label($person['role']) }}</span>
     @else
         <x-global::forms.select name="userProjectRole-{{ $person['id'] }}" class="lt-settings-role" aria-label="{{ $fullName }}: {{ __('label.role') }}">
-            <option value="inherit">{{ __('label.inherit') }}</option>
+            <option value="inherit">{{ __('settings.same_as_company_role') }}</option>
             @foreach ($roles::getProjectAssignableRoles() as $projectRoleKey => $projectRoleName)
                 <option value="{{ $projectRoleKey }}" @selected(($person['projectRole'] ?? '') == $projectRoleKey)>{{ $roles::label($projectRoleKey) }}</option>
             @endforeach

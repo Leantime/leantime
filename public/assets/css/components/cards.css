@@ -194,7 +194,7 @@ ol.lt-list {
 .lt-list-item-icon--success { color: var(--color-text-green); }
 .lt-list-item-icon--warning { color: var(--color-text-yellow); }
 .lt-list-item-icon--danger  { color: var(--red); }
-.lt-list-item-icon--info    { color: var(--blue); }
+.lt-list-item-icon--info    { color: var(--color-text-blue); }
 
 .lt-list-item-main {
     display: flex;

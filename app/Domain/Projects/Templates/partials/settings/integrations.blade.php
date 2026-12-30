@@ -38,7 +38,7 @@
     @foreach ($chatApps as [$name, $icon, $howTo, $saveName, $setUpValue, $fields])
         <li>
             {{-- The one that was just saved stays open, so a missing field can be filled in right away. --}}
-            <x-global::elements.accordion row size="sm" :title="$name" :icon="$icon" :open="request()->has($saveName)">
+            <x-global::elements.accordion row size="sm" lead="tile" :title="$name" :icon="$icon" :open="request()->has($saveName)">
                 <x-slot:actions>
                     @if (trim((string) $setUpValue) !== '')
                         <x-global::elements.badge tone="success" dot>{{ __('label.active') }}</x-global::elements.badge>

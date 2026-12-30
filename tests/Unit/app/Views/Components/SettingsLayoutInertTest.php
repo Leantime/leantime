@@ -301,7 +301,7 @@ final class SettingsLayoutInertTest extends TestCase
 
         // Selector lists: the text before each "{", skipping at-rules (@media).
         preg_match_all('/([^{};]+)\{/', $css, $matches);
-        $scopes = '/lt-section-tabs--menu|lt-list-item--tile|lt-list-item--current|lt-list-item--edge|lt-btn-group--radio|lt-settings-section|lt-settings-row|lt-settings-page/';
+        $scopes = '/lt-section-tabs--menu|lt-list-item--tile|lt-list-item--current|lt-list-item--edge|lt-accordion--tile|lt-btn-group--radio|lt-settings-section|lt-settings-row|lt-settings-page/';
 
         $checked = 0;
         foreach ($matches[1] as $selectorList) {
