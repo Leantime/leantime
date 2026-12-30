@@ -12,10 +12,10 @@ RewriteRule ^ index.php [L,QSA]
     </IfModule>
 </IfModule>
 
-# Scripts and styles with a version in their address (?v=...) get a new address with every update,
-# so browsers can keep them for a week.
+# Scripts and styles, also a theme's, with a version in their address (?v=...) get a new address with
+# every update, so browsers can keep them for a week.
 RewriteCond %{QUERY_STRING} (^|&)v=
-RewriteRule ^dist/.*\.(css|js)$ - [E=LEANTIME_VERSIONED:1]
+RewriteRule ^(dist|theme)/.*\.(css|js)$ - [E=LEANTIME_VERSIONED:1]
 <IfModule mod_headers.c>
     Header set Cache-Control "public, max-age=604800" env=LEANTIME_VERSIONED
 </IfModule>
