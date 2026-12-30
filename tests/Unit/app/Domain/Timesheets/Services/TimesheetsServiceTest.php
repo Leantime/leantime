@@ -1371,6 +1371,19 @@ final class TimesheetsServiceTest extends TestCase
         }
     }
 
+    /** The edit form can empty a description. A form without the field keeps the stored one. */
+    public function test_the_edit_form_takes_the_description_as_it_is_sent(): void
+    {
+        $stored = ['ticket' => 3, 'description' => 'Stored text'];
+        $description = fn (array $post) => $this->makeService()->applyEditTimePostUpdates($post, $stored)['description'];
+
+        $this->assertSame('', $description(['description' => '']), 'emptied');
+        $this->assertSame('', $description(['description' => null]), 'emptied, after the middleware turned it into null');
+        $this->assertSame('0', $description(['description' => '0']));
+        $this->assertSame('New text', $description(['description' => 'New text']));
+        $this->assertSame('Stored text', $description([]), 'not sent');
+    }
+
     /**
      * An entry invoiced between the read and the save isn't changed: the update matches nothing,
      * and the refusal says why.
