@@ -1360,6 +1360,55 @@ final class TimesheetsServiceTest extends TestCase
     }
 
     /**
+     * A decimal comma is read as one. Hours that only start with a number, and an Invoiced, Approved
+     * or Paid date that can't be read, are asked for again: nothing is written.
+     */
+    public function test_the_edit_form_reads_decimal_commas_and_refuses_what_it_cannot_read(): void
+    {
+        $saved = [];
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => [
+                'id' => 50, 'userId' => 1, 'ticketId' => -1, 'projectId' => 2, 'workDate' => '2026-12-22 00:00:00', 'kind' => 'TESTING',
+                'hours' => 1, 'description' => 'Stored text', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+                'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+            ],
+            'updateTime' => function (array $values) use (&$saved): void {
+                $saved[] = $values;
+            },
+        ]));
+        $save = function (array $post) use ($service): array {
+            $post += ['description' => 'Typed text'];
+            $values = $service->applyEditTimePostUpdates($post, $service->getTimesheetForEdit(50));
+
+            return $service->validateAndUpdateTime(50, $service->processEditTimeInvoiceFields($post, $values));
+        };
+
+        foreach (['1:30', '2h', '1,234.5', '1.234,5', '1,2,3', '1 5', '1e3', ',', ['1']] as $hours) {
+            $result = $save(['hours' => $hours]);
+            $this->assertSame('notifications.time_logged_error_no_hours', $result['notification']['message'], json_encode($hours));
+            $this->assertSame('Typed text', $result['values']['description']);
+        }
+        foreach (['invoicedEmpl', 'invoicedComp', 'paid'] as $field) {
+            foreach (['abc', '2026-02-30'] as $date) {
+                $result = $save([$field => 'on', $field.'Date' => $date, 'hours' => '3']);
+                $this->assertSame(['message' => 'notifications.time_logged_error_no_date', 'type' => 'error'], $result['notification'], $field.' '.$date);
+                $this->assertSame(['Typed text', 3.0, 1], [$result['values']['description'], $result['values']['hours'], $result['values'][$field]]);
+            }
+        }
+        $this->assertSame([], $saved, 'nothing is written');
+
+        foreach (['1,5', '1.5', ' 2 ', '2', ',5', '.5'] as $hours) {
+            $this->assertSame('success', $save(['hours' => $hours])['notification']['type'], $hours);
+        }
+        $this->assertSame([1.5, 1.5, 2.0, 2.0, 0.5, 0.5], array_column($saved, 'hours'));
+
+        $save(['invoicedEmpl' => 'on', 'invoicedEmplDate' => '', 'paid' => 'on', 'paidDate' => '2026-12-23']);
+        $last = end($saved);
+        $this->assertNotSame('', $last['invoicedEmplDate'], 'an empty date means today');
+        $this->assertSame('2026-12-23 00:00:00', $last['paidDate']);
+    }
+
+    /**
      * A day is the user's own day, in their date format: in New York with m/d/Y, Dec 10 is
      * stored as 05:00 UTC that day (local midnight), never as local noon.
      */

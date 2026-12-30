@@ -1454,7 +1454,7 @@ class Timesheets extends BaseService
         }
 
         if (array_key_exists('hours', $post)) {
-            $values['hours'] = ($post['hours'] ?? '') === '' ? '' : (float) $post['hours'];
+            $values['hours'] = self::typedHours($post['hours']);
         }
 
         if (! empty($post['description'])) {
@@ -1478,8 +1478,20 @@ class Timesheets extends BaseService
     }
 
     /**
+     * Hours typed into the edit window, with a decimal point or a decimal comma ("1.5", "1,5"). Empty for
+     * anything else, like "1:30", "2h" or "1,234.5", so that the window asks for the hours again.
+     */
+    private static function typedHours(mixed $typed): float|string
+    {
+        $hours = is_scalar($typed) ? str_replace(',', '.', trim((string) $typed)) : '';
+
+        return preg_match('/^(\d+\.?\d*|\.\d+)$/', $hours) === 1 ? (float) $hours : '';
+    }
+
+    /**
      * Processes the manager-gated invoice and payment fields from the edit-time
-     * form, applying the on/off toggles and default-now date fallbacks.
+     * form, applying the on/off toggles and default-now date fallbacks. A date
+     * that can't be read becomes empty: validateAndUpdateTime() refuses it.
      *
      * @param  array  $post  The raw POST data
      * @param  array  $values  The current values array
@@ -1496,7 +1508,7 @@ class Timesheets extends BaseService
                 $values['invoicedEmpl'] = 1;
             }
             $values['invoicedEmplDate'] = ! empty($post['invoicedEmplDate'])
-                ? dtHelper()->parseUserDateTime($post['invoicedEmplDate'], 'start')->formatDateTimeForDb()
+                ? $this->editedDateForDb((string) $post['invoicedEmplDate'])
                 : dtHelper()->userNow()->formatDateTimeForDb();
         } else {
             $values['invoicedEmpl'] = 0;
@@ -1508,7 +1520,7 @@ class Timesheets extends BaseService
                 $values['invoicedComp'] = 1;
             }
             $values['invoicedCompDate'] = ! empty($post['invoicedCompDate'])
-                ? dtHelper()->parseUserDateTime($post['invoicedCompDate'], 'start')->formatDateTimeForDb()
+                ? $this->editedDateForDb((string) $post['invoicedCompDate'])
                 : dtHelper()->userNow()->formatDateTimeForDb();
         } else {
             $values['invoicedComp'] = 0;
@@ -1520,7 +1532,7 @@ class Timesheets extends BaseService
                 $values['paid'] = 1;
             }
             if (! empty($post['paidDate'])) {
-                $values['paidDate'] = dtHelper()->parseUserDateTime($post['paidDate'], 'start')->formatDateTimeForDb();
+                $values['paidDate'] = $this->editedDateForDb((string) $post['paidDate']);
             } else {
                 $values['paidDate'] = dtHelper()->userNow()->formatDateTimeForDb();
             }
@@ -1553,7 +1565,12 @@ class Timesheets extends BaseService
             return ['notification' => ['message' => 'notifications.time_logged_error_no_kind', 'type' => 'error'], 'values' => $values];
         }
 
-        if ($values['date'] == '') {
+        // Without a typed date these are set to today, so an empty one is a date that can't be read.
+        $unreadableDate = ($values['invoicedEmpl'] && $values['invoicedEmplDate'] == '')
+            || ($values['invoicedComp'] && $values['invoicedCompDate'] == '')
+            || ($values['paid'] && $values['paidDate'] == '');
+
+        if ($values['date'] == '' || $unreadableDate) {
             return ['notification' => ['message' => 'notifications.time_logged_error_no_date', 'type' => 'error'], 'values' => $values];
         }
 
