@@ -190,6 +190,7 @@ Status: ⬜ todo · 🟡 in progress · ✅ no-op done (on master) · 🎨 desig
 | ticket-column | `tickets::ticket-column` | ⬜ | **= `column` from `refactor/card-column-components`** |
 | milestone-card | `tickets::milestone-card` (+ `tickets::milestone-progress`) | 🟡 | Milestone as a card: `title`, `href` (null = plain name, for a milestone that doesn't exist yet: the import preview), `due`, `percentDone`, `color` (hex, with or without `#`), `noText`; `progress` slot replaces the due/percent/bar block (the hx partial wraps it in its `progress` fragment), default slot = content under the bar. `milestone-progress` is the due line + percent + `feedback.progress`. Done: `tickets::partials.milestoneCard` (all hx milestone cards) |
 | project-card | `projects::project-card` | ⬜ | |
+| way | `connector::way` | ✅ | One way to bring data in or take it out, on Import & export: `title`, `image` (a drawing from dist/images/svg), `best` (after "Best if"); `picture` slot replaces the drawing, `action` slot = the button or a form, at the bottom so a row lines up |
 | comments list | `comments::list` | ⬜ | HxController-backed |
 
 ## Card naming resolution (decided)

@@ -30,6 +30,11 @@ class DataExport extends BaseService
     {
         $this->authorize(ConnectorPermissions::MANAGE, forceGlobal: true);
 
+        // A large Leantime takes longer than the usual limit.
+        if (function_exists('set_time_limit')) {
+            set_time_limit(300);
+        }
+
         $date = dtHelper()->userNow()->format('Y-m-d');
         $files = [];
         foreach ($contents as $content) {
