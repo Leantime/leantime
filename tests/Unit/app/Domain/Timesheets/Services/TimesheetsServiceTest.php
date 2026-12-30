@@ -660,6 +660,43 @@ final class TimesheetsServiceTest extends TestCase
         $this->assertSame(['kind' => '', 'hours' => []], $service->getUnsavedNewEntryRow(['ticketId' => '12'] + $typed));
     }
 
+    /**
+     * The weekly timesheet reads "1,5" as 1.5 in existing and new rows. Cells it can't read aren't
+     * saved and are listed in the last message, the one the page shows; the other cells are saved.
+     */
+    public function test_weekly_save_lists_the_hours_it_cannot_read_and_saves_the_rest(): void
+    {
+        app()->instance(LanguageCore::class, $this->make(LanguageCore::class, ['__' => fn (string $key): string => $key === 'notifications.hours_not_saved' ? 'Not saved: %s.' : $key]));
+
+        $written = [];
+        $service = $this->makeService(
+            timesheetsRepo: $this->make(TimesheetRepository::class, ['upsertTimesheetEntry' => function (array $values) use (&$written): bool {
+                $written[] = [$values['ticket'], $values['kind'], $values['hours']];
+
+                return true;
+            }]),
+            userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]),
+            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]),
+        );
+        $cell = fn (string $row, int $day): string => $row.'|GENERAL_BILLABLE|x|'.(1767571200 + $day * 86400);
+
+        $messages = $service->saveWeeklyTimesheetEntries([
+            $cell('12', 0) => '1,5', $cell('12', 1) => '1:30', $cell('12', 2) => '0', $cell('12', 3) => '2',
+            $cell('new', 0) => '0,5', $cell('new', 1) => '<b>2h</b>', $cell('new', 2) => '',
+            'ticketId' => '13', 'kindId' => 'TESTING',
+        ]);
+        $this->assertSame([[12, 'GENERAL_BILLABLE', 1.5], [12, 'GENERAL_BILLABLE', 0.0], [12, 'GENERAL_BILLABLE', 2.0], [13, 'TESTING', 0.5]], $written);
+        $this->assertSame(['type' => 'error', 'message' => 'Not saved: 1:30 (2026-01-06), &lt;b&gt;2h&lt;/b&gt; (2026-01-06).'], end($messages));
+
+        // Without a to-do the new row isn't saved either. Both problems are in the one message shown.
+        $written = [];
+        $messages = $service->saveWeeklyTimesheetEntries([$cell('12', 0) => 'abc', $cell('new', 0) => '1,5', 'ticketId' => '', 'kindId' => 'TESTING']);
+        $this->assertSame([], $written);
+        $this->assertSame([['type' => 'error', 'message' => 'notifications.task_id_required_new_entries Not saved: abc (2026-01-05).']], $messages);
+
+        $this->assertSame(['success', 'success'], array_column($service->saveWeeklyTimesheetEntries([$cell('12', 0) => '1.5', $cell('12', 1) => '1.19209E-8']), 'type'));
+    }
+
     public function test_time_writes_reject_a_missing_or_malformed_ticket(): void
     {
         $ticketRepo = $this->make(TicketRepository::class, [
@@ -854,7 +891,7 @@ final class TimesheetsServiceTest extends TestCase
 
         $this->assertCount(1, $writes);
         $this->assertSame(-1, $writes[0][1]['ticket']);
-        $this->assertSame('2', $writes[0][1]['hours']);
+        $this->assertSame(2.0, $writes[0][1]['hours']);
     }
 
     /** @param  array<string, callable>  $calls  Calls that must all be refused, by name. */

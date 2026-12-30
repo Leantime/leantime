@@ -10,6 +10,7 @@ use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
@@ -721,7 +722,8 @@ class Timesheets extends BaseService
      * Process and save weekly timesheet entries from the weekly view form.
      *
      * Parses pipe-delimited form keys (ticketId|kind|date|timestamp) and upserts
-     * each time entry. Returns an array of notification messages.
+     * each time entry. Returns an array of notification messages. Hours that can't be read aren't
+     * saved; the last message lists them, because the page shows only that one.
      *
      * @param  array  $postData  The raw POST data from the weekly timesheet form
      * @return array{type: string, message: string}[] Notification messages
@@ -731,6 +733,8 @@ class Timesheets extends BaseService
     public function saveWeeklyTimesheetEntries(array $postData): array
     {
         $notifications = [];
+        $problems = [];
+        $notSaved = [];
 
         foreach ($postData as $key => $dateEntry) {
             $tempData = explode('|', $key);
@@ -743,7 +747,15 @@ class Timesheets extends BaseService
             $kind = $tempData[1];
             $date = $tempData[2];
             $timestamp = $tempData[3];
-            $hours = $dateEntry;
+            // Any number stays as it is: a stored remainder can print as "1.19209E-8".
+            $hours = is_numeric($dateEntry) ? (float) $dateEntry : self::typedHours($dateEntry);
+
+            if ($hours === '' && ! blank($dateEntry)) {
+                $day = CarbonImmutable::createFromTimestamp((int) $timestamp, 'UTC')->formatDateForUser();
+                $notSaved[] = e((is_string($dateEntry) ? Str::limit($dateEntry, 20) : '').' ('.$day.')');
+
+                continue;
+            }
 
             // $ticketId comes from explode('|', ...) so it's always a string; compare
             // as strings. The placeholder row is keyed "new|...", but treat a "0"/empty
@@ -765,9 +777,9 @@ class Timesheets extends BaseService
                 $kind = $postData['kindId'];
 
                 if ($ticketId == 0 && $hours > 0) {
-                    $notifications[] = ['type' => 'error', 'message' => __('notifications.task_id_required_new_entries')];
+                    $problems[] = __('notifications.task_id_required_new_entries');
 
-                    return $notifications;
+                    break;
                 }
             }
 
@@ -798,6 +810,14 @@ class Timesheets extends BaseService
                 $notifications[] = ['type' => 'error', 'message' => sprintf(__('notifications.error_logging_time'), $e->getMessage())];
                 report($e);
             }
+        }
+
+        if ($notSaved !== []) {
+            $problems[] = sprintf(__('notifications.hours_not_saved'), implode(', ', $notSaved));
+        }
+
+        if ($problems !== []) {
+            $notifications[] = ['type' => 'error', 'message' => implode(' ', $problems)];
         }
 
         return $notifications;
@@ -1478,14 +1498,14 @@ class Timesheets extends BaseService
     }
 
     /**
-     * Hours typed into the edit window, with a decimal point or a decimal comma ("1.5", "1,5"). Empty for
-     * anything else, like "1:30", "2h" or "1,234.5", so that the window asks for the hours again.
+     * Hours typed into a form, with a decimal point or a decimal comma ("1.5", "1,5"). Empty for
+     * anything that isn't a plain number, like "1:30", "2h" or "1,234.5": the form then says so.
      */
-    private static function typedHours(mixed $typed): float|string
+    public static function typedHours(mixed $typed): float|string
     {
         $hours = is_scalar($typed) ? str_replace(',', '.', trim((string) $typed)) : '';
 
-        return preg_match('/^(\d+\.?\d*|\.\d+)$/', $hours) === 1 ? (float) $hours : '';
+        return preg_match('/^-?(\d+\.?\d*|\.\d+)$/', $hours) === 1 ? (float) $hours : '';
     }
 
     /**
