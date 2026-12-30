@@ -101,7 +101,7 @@
     @endif
 
     @if ($canSkip)
-        <p class="lt-import-hint">{{ __('text.import_question_skip_'.$kind.($one ? '_one' : '')) }}</p>
+        <p class="lt-import-hint">{{ __('text.import_question_skip_'.$kind.(($entity ?? '') === 'milestones' ? '_milestones' : ($one ? '_one' : ''))) }}</p>
     @endif
 
     <div class="lt-form-actions">

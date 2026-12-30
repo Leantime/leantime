@@ -29,8 +29,9 @@ class UserSessionBuilder
      *
      * @param  array  $user  A zp_user row (id, firstname, username, profileId, clientId, role, …).
      * @param  bool  $isExternalAuth  True when the user authenticated via an external provider.
-     * @param  bool  $twoFAVerified  True when 2FA is considered satisfied (token auth — the token
-     *                               is the strong credential and no interactive 2FA is possible).
+     * @param  bool  $twoFAVerified  True when 2FA is considered satisfied: token auth (the token is the
+     *                               strong credential and no interactive 2FA is possible) or a single
+     *                               sign-on provider signed the user in.
      * @return array<string, mixed> The userdata array to store in `session('userdata')`.
      */
     public static function build(array $user, bool $isExternalAuth = false, bool $twoFAVerified = false): array
