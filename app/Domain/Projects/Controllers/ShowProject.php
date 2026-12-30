@@ -10,6 +10,7 @@ use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
+use Leantime\Domain\Projects\Support\TypedBudget;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -191,8 +192,8 @@ class ShowProject extends Controller
                 'details' => $_POST['details'],
                 'clientId' => $_POST['clientId'],
                 'state' => $_POST['projectState'],
-                'hourBudget' => $_POST['hourBudget'],
-                'dollarBudget' => $_POST['dollarBudget'],
+                'hourBudget' => TypedBudget::hours($_POST['hourBudget']),
+                'dollarBudget' => TypedBudget::cost($_POST['dollarBudget']),
                 'psettings' => $_POST['globalProjectUserAccess'],
                 'type' => $_POST['type'] ?? $project['type'],
                 'parent' => $_POST['parent'] ?? '',
@@ -200,7 +201,18 @@ class ShowProject extends Controller
                 'end' => isset($_POST['end']) && dtHelper()->isValidDateString($_POST['end']) ? dtHelper()->parseUserDateTime($_POST['end'])->formatDateTimeForDb() : '',
             ];
 
-            if ($values['name'] !== '') {
+            // An amount that can't be read is asked for again. The page comes back with everything that was typed.
+            $unreadable = array_filter(
+                ['hourBudget' => 'label.hourly_budget', 'dollarBudget' => 'label.budget_cost'],
+                fn (string $field): bool => $values[$field] === null,
+                ARRAY_FILTER_USE_KEY
+            );
+
+            if ($unreadable !== []) {
+                $labels = array_map(fn (string $label): string => $this->language->__($label), $unreadable);
+                $this->tpl->setNotification(implode(', ', $labels).': '.$this->language->__('notification.import_cell_not_a_number'), 'error');
+                $project = [...$project, ...$values, 'hourBudget' => $_POST['hourBudget'], 'dollarBudget' => $_POST['dollarBudget']];
+            } elseif ($values['name'] !== '') {
                 if ($this->projectService->hasTickets($id) && $values['state'] == 1) {
                     $this->tpl->setNotification($this->language->__('notification.project_has_tickets'), 'error');
                 } else {
