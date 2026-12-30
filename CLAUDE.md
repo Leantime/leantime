@@ -646,6 +646,14 @@ writing code in an area, not only before review.
   description how this PR relates. Don't build a second version of something already in review.
 - **Use what exists.** Before writing a helper, component, CSS rule or JS module, search for one
   (`COMPONENTS.md`, Carbon macros, `dtHelper()`, `#[RequiresPermission]`, the Setting service).
+- **No new components** unless there is no other way. A variant of one we have is fine. Say which one
+  you looked at first.
+- **Swap hand-made controls.** When you change part of a template that still has hand-made controls,
+  swap those for our components in the same PR. Only in the part you're changing. Lower the number in
+  the raw markup baseline (`tests/Unit/app/Views/Components/fixtures/raw-markup-baseline.json`), or say
+  why it has to stay.
+- **UTC first.** Save and calculate in UTC. Turn it into the person's time zone only when showing it,
+  and back to UTC right when they enter it.
 
 **Shaping the PR**
 - **Size.** At most 500 changed lines of production code (not counting `tests/`, language files,
