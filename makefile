@@ -131,6 +131,8 @@ acceptance-test: build-dev
 unit-test: check-unit-shards
 	$(MAKE) build-dev
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml up --detach --build --remove-orphans
+	# Without Node the tests of our JavaScript would be skipped without a word.
+	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev node --version
 	docker compose --file .dev/docker-compose.yaml --file .dev/docker-compose.tests.yaml exec leantime-dev php vendor/bin/codecept build
 	status=0; shard=1; while [ $$shard -le $(UNIT_SHARDS) ]; do \
 		echo "Unit tests, shard $$shard of $(UNIT_SHARDS)"; \
