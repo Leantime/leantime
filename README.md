@@ -99,11 +99,12 @@ There are two main ways to install LeanTime for production. The first of which i
 #### Local Production Installation ####
 
 * Download latest release package (file is called: Leantime-vx.x.x.zip) from the <a href="https://github.com/Leantime/leantime/releases">release page</a>
-* Create an empty MySQL database
+* Create an empty database in MySQL, MariaDB or PostgreSQL
 * Upload the entire directory to your server 
 * Point your domain root to the `public/` directory
 * Rename `config/sample.env` to `config/.env`
 * Fill in your database credentials (username, password, host, dbname) in `config/.env`
+  * Using PostgreSQL? Also set `LEAN_DB_DEFAULT_CONNECTION = 'pgsql'` and `LEAN_DB_PORT = '5432'`. Remove the `#` in front of `LEAN_DB_DEFAULT_CONNECTION`
 * Navigate to `<yourdomain.com>/install`
 * Follow instructions to install database and set up first user account
 
