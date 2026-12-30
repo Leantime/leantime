@@ -177,8 +177,7 @@ final class SecondFactorAtSignInTest extends TestCase
      * After the full import the same person has another id. Nothing of the old session may stay, and a
      * second factor that was still owed stays owed.
      *
-     * @testWith [true]
-     *           [false]
+     * @dataProvider secondFactor
      */
     public function test_going_on_as_the_new_account_keeps_only_the_second_factor(bool $passed): void
     {
@@ -191,6 +190,12 @@ final class SecondFactorAtSignInTest extends TestCase
         $this->assertSame([5, $passed], [(int) session('userdata.id'), (bool) session('userdata.twoFAVerified')]);
         $this->assertFalse(session()->has('currentProject') || session()->has('lastTicketView'));
         $this->assertNotSame($oldSession, session()->getId());
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function secondFactor(): array
+    {
+        return ['passed' => [true], 'still owed' => [false]];
     }
 
     public function test_going_on_as_nobody_signs_out(): void
