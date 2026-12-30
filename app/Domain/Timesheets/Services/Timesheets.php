@@ -1478,14 +1478,14 @@ class Timesheets extends BaseService
     }
 
     /**
-     * Hours typed into the edit window, with a decimal point or a decimal comma ("1.5", "1,5"). Empty for
-     * anything else, like "1:30", "2h" or "1,234.5", so that the window asks for the hours again.
+     * Hours typed into a form, with a decimal point or a decimal comma ("1.5", "1,5"). Empty for
+     * anything that isn't a plain number, like "1:30", "2h" or "1,234.5": the form then says so.
      */
-    private static function typedHours(mixed $typed): float|string
+    public static function typedHours(mixed $typed): float|string
     {
         $hours = is_scalar($typed) ? str_replace(',', '.', trim((string) $typed)) : '';
 
-        return preg_match('/^(\d+\.?\d*|\.\d+)$/', $hours) === 1 ? (float) $hours : '';
+        return preg_match('/^-?(\d+\.?\d*|\.\d+)$/', $hours) === 1 ? (float) $hours : '';
     }
 
     /**

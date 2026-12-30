@@ -127,12 +127,13 @@ class ShowTicket extends Controller
 
         $this->tpl->assign('onTheClock', $this->timesheetService->isClocked(session('userdata.id')));
 
-        $this->tpl->assign('timesheetValues', [
+        // A time entry that was refused is filled in again, once.
+        $this->tpl->assign('timesheetValues', array_merge([
             'kind' => '',
             'date' => Carbon::now(session('usersettings.timezone'))->setTimezone('UTC'),
             'hours' => '',
             'description' => '',
-        ]);
+        ], session()->pull('refusedTimeEntry.'.$id, [])));
 
         // TODO: Refactor thumbnail generation in file manager
         $this->tpl->assign('imgExtensions', ['jpg', 'jpeg', 'png', 'gif', 'psd', 'bmp', 'tif', 'thm', 'yuv']);
@@ -218,14 +219,21 @@ class ShowTicket extends Controller
 
         // Log time
         if (isset($params['saveTimes'])) {
+            $hours = TimesheetService::typedHours($params['hours'] ?? '');
 
-            try {
-                $result = $this->timesheetService->logTime($id, $params);
-                $this->tpl->setNotification($this->language->__('notifications.time_logged_success'), 'success');
-            } catch (\Exception $e) {
-                $this->tpl->setNotification($e->getMessage(), 'error');
+            if ($hours === '') {
+                $typed = array_intersect_key($params, array_flip(['kind', 'date', 'hours', 'description']));
+                session(['refusedTimeEntry.'.$id => array_filter($typed, 'is_string')]);
+                $this->tpl->setNotification($this->language->__('notifications.time_logged_error_no_hours'), 'error');
+                $tab = '#timesheet';
+            } else {
+                try {
+                    $this->timesheetService->logTime($id, ['hours' => $hours] + $params);
+                    $this->tpl->setNotification($this->language->__('notifications.time_logged_success'), 'success');
+                } catch (\Exception $e) {
+                    $this->tpl->setNotification($e->getMessage(), 'error');
+                }
             }
-
         }
 
         // Save Ticket
