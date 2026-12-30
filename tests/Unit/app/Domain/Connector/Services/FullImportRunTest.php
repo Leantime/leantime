@@ -327,7 +327,7 @@ class FullImportRunTest extends TestCase
                 ['id' => 9, 'email' => 'invited@example.org', 'firstName' => 'Ada', 'role' => '20', 'status' => 'i'],
             ],
             'projects' => [['id' => 7, 'name' => 'Garden', 'description' => $details, 'ownStatuses' => false, 'statuses' => []]],
-            'files' => [['id' => 2, 'name' => 'picture.png', 'storedName' => 'abc', 'extension' => 'png', 'date' => $created, 'file' => 'files/'.$upload]],
+            'files' => [['id' => 2, 'name' => 'picture.png', 'storedName' => 'abc', 'extension' => pathinfo($upload, PATHINFO_EXTENSION), 'date' => $created, 'file' => 'files/'.$upload]],
         ];
         $json = '{"format":"leantime-export","formatVersion":1,"leantimeVersion":"3.19.0","databaseVersion":'.json_encode((new AppSettings)->dbVersion).',"source":"'.$source.'","created":"2027-01-11T09:00:00Z",'."\n".'"data":{'."\n";
         foreach ($data as $section => $rows) {

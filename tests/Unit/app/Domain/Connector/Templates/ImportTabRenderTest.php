@@ -35,7 +35,7 @@ final class ImportTabRenderTest extends TestCase
             $provider->button = $button;
         }
 
-        return view('connector::partials.import', ['tools' => [], 'providers' => ['some_tool' => $provider]])->render();
+        return view('connector::partials.import', ['tools' => [], 'providers' => ['some_tool' => $provider], 'showFullImport' => false])->render();
     }
 
     public function test_a_plugin_without_a_button_gets_the_usual_one(): void
