@@ -29,10 +29,18 @@ final class TypedBudget
 
     /**
      * The budget hours as a plain decimal, '' when nothing was typed, null when it isn't a number.
+     *
+     * The form sends the saved hours back when nobody touched them. A saved 37.125 is then no typed
+     * 37,125, and older text that isn't a number doesn't stop the rest of the page from being saved.
+     *
+     * @param  mixed  $saved  The hours the project has now
      */
-    public static function hours(mixed $typed): ?string
+    public static function hours(mixed $typed, mixed $saved = null): ?string
     {
-        return self::number($typed);
+        $hours = self::number($typed);
+        $untouched = is_scalar($typed) && is_scalar($saved) && trim((string) $typed) === trim((string) $saved);
+
+        return $untouched && ($hours === null || is_numeric($saved)) ? (string) $saved : $hours;
     }
 
     private static function number(mixed $typed): ?string

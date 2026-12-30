@@ -43,10 +43,34 @@ final class ShowProjectBudgetTest extends TestCase
     }
 
     /**
+     * @dataProvider savedHours
+     */
+    public function test_hours_nobody_touched_stay_when_only_the_name_changes(string $savedHours): void
+    {
+        $result = $this->save(['name' => 'New name', 'hourBudget' => $savedHours, 'dollarBudget' => '2'], $savedHours);
+
+        $this->assertSame('New name', $result['saved']['name']);
+        $this->assertSame($savedHours, $result['saved']['hourBudget']);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function savedHours(): array
+    {
+        return ['three decimals' => ['37.125'], 'text' => ['40 a month']];
+    }
+
+    public function test_newly_typed_hours_with_a_group_are_thousands(): void
+    {
+        $this->assertSame('12500', $this->save(['hourBudget' => '12.500', 'dollarBudget' => '2'], '37.125')['saved']['hourBudget']);
+    }
+
+    /**
      * @param  array<string, string>  $sent
      * @return array{saved: ?array<string, mixed>, message: array{string, string}, shown: array<string, mixed>}
      */
-    private function save(array $sent): array
+    private function save(array $sent, string $savedHours = '1'): array
     {
         session(['userdata.id' => 5, 'userdata.name' => 'Dana', 'userdata.role' => 'owner', 'currentProject' => 7]);
         $_POST = $sent + [
@@ -60,7 +84,7 @@ final class ShowProjectBudgetTest extends TestCase
 
         $projects = $this->createMock(Projects::class);
         $projects->method('isUserAssignedToProject')->willReturn(true);
-        $projects->method('getProject')->willReturn(['id' => 7, 'name' => 'Reading', 'type' => 'project', 'hourBudget' => '1', 'dollarBudget' => 2]);
+        $projects->method('getProject')->willReturn(['id' => 7, 'name' => 'Reading', 'type' => 'project', 'hourBudget' => $savedHours, 'dollarBudget' => 2]);
         $projects->method('editProjectAndNotify')->willReturnCallback(function (array $values) use (&$saved): void {
             $saved = $values;
         });

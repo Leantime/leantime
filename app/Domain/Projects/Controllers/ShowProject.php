@@ -192,7 +192,7 @@ class ShowProject extends Controller
                 'details' => $_POST['details'],
                 'clientId' => $_POST['clientId'],
                 'state' => $_POST['projectState'],
-                'hourBudget' => TypedBudget::hours($_POST['hourBudget']),
+                'hourBudget' => TypedBudget::hours($_POST['hourBudget'], $project['hourBudget'] ?? null),
                 'dollarBudget' => TypedBudget::cost($_POST['dollarBudget']),
                 'psettings' => $_POST['globalProjectUserAccess'],
                 'type' => $_POST['type'] ?? $project['type'],
