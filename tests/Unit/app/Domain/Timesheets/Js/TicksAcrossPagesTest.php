@@ -19,6 +19,7 @@ class TicksAcrossPagesTest extends TestCase
         const rows = [
             box('invoicedComp[]', '11', true, false),
             box('invoicedComp[]', '12', false, false),
+            box('invoicedComp[]', '13', true, false),
             box('paid[]', '11', true, false),
             box('invoicedComp[]', '21', true, true),
             box('invoicedComp[]', '22', false, true),
@@ -85,8 +86,8 @@ class TicksAcrossPagesTest extends TestCase
 
         $this->assertIsArray($result, $output);
         $this->assertSame([
-            ['name' => 'invoicedComp[]', 'value' => '11'],
-            ['name' => 'paid[]', 'value' => '11'],
+            ['name' => 'otherPages[invoicedComp]', 'value' => '11,13'],
+            ['name' => 'otherPages[paid]', 'value' => '11'],
         ], $result['sent']);
         // Page 2 has one box that isn't ticked, so "Select all" is off there.
         $this->assertSame(['checkAllEmpl' => false, 'checkAllComp' => false, 'checkAllPaid' => false], $result['selectAll']);

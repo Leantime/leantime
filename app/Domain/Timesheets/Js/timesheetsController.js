@@ -89,13 +89,16 @@ leantime.timesheetsController = (function () {
         ];
     };
 
-    /** The boxes ticked on table pages that are not on screen: those rows are not in the document. */
+    /** Ids of the boxes ticked on table pages that are not on screen (those rows are not in the document), by name. */
     var ticksOnOtherPages = function (table) {
-        return table.$('input:checked').toArray().filter(function (box) {
-            return !box.isConnected;
-        }).map(function (box) {
-            return { name: box.name, value: box.value };
+        var ticks = {};
+        table.$('input:checked').toArray().forEach(function (box) {
+            if (!box.isConnected) {
+                (ticks[box.name] = ticks[box.name] || []).push(box.value);
+            }
         });
+
+        return ticks;
     };
 
     /** Save sends the ticks of every table page, and "Select all" shows the page on screen. */
@@ -104,8 +107,10 @@ leantime.timesheetsController = (function () {
 
         form.on('submit', function () {
             form.find('.tickOnOtherPage').remove();
-            ticksOnOtherPages(table).forEach(function (tick) {
-                jQuery('<input type="hidden" class="tickOnOtherPage" />').attr('name', tick.name).val(tick.value).appendTo(form);
+            // One field for all ids: PHP drops the fields of a request after the first 1000 (max_input_vars).
+            jQuery.each(ticksOnOtherPages(table), function (name, ids) {
+                jQuery('<input type="hidden" class="tickOnOtherPage" />')
+                    .attr('name', 'otherPages[' + name.replace('[]', '') + ']').val(ids.join(',')).appendTo(form);
             });
         });
 
