@@ -151,7 +151,7 @@ Coming from another tool? See [Move from Trello](https://docs.leantime.io/using-
 <details>
 <summary><b>Is it really free?</b></summary>
 
-Yes. The open source version is free under the AGPL-3.0 license, with no limit on people, projects or to-dos. Plugins are optional, and most of them are paid. See [what is included in each version](https://docs.leantime.io/getting-started/compare-open-source-and-cloud/).
+Yes. The open source version is free under the AGPL-3.0 license, with no limit on people, projects or to-dos. Plugins are optional. [CalDAV Calendar Sync](https://docs.leantime.io/plugins/caldav/) is free and works with Nextcloud, Apple Calendar and others. Most other plugins are paid. See [what is included in each version](https://docs.leantime.io/getting-started/compare-open-source-and-cloud/).
 
 </details>
 
@@ -170,9 +170,9 @@ Only if you want it to. The open source version has no built-in AI, and everythi
 </details>
 
 <details>
-<summary><b>What data leaves my server?</b></summary>
+<summary><b>Is there telemetry?</b></summary>
 
-Your projects stay on your server. By default, Leantime sends a small anonymous summary once a day, with counts and versions. Turn it off with `LEAN_ALLOW_TELEMETRY = false`. See [everything Leantime can send](https://docs.leantime.io/installation/security-checklist/#what-does-leantime-send-to-the-internet).
+Yes, one anonymous summary a day with counts and version numbers. You can turn it off in Company Settings. See [what is in it](https://docs.leantime.io/installation/configuration/#telemetry).
 
 </details>
 
@@ -191,9 +191,17 @@ Yes. OIDC and LDAP are included. SAML and sign-in with Google, Microsoft and oth
 </details>
 
 <details>
-<summary><b>How does it help with ADHD, dyslexia and autism?</b></summary>
+<summary><b>What does “built with ADHD, dyslexia and autism in mind” mean?</b></summary>
 
-My Work shows what is due now, and you can plan your day on the calendar. You can turn off features a project doesn't need, pick a font that is easier to read and use dark mode. See [Accessibility](https://docs.leantime.io/using-leantime/accessibility/).
+We evaluate our pages for cognitive load, follow principles from motivational science, and recognize that productivity is not linear. This looks like:
+
+- **One place to start.** My Work brings your to-dos from all your projects together.
+- **A reason for the work.** Link milestones to goals, and see how the work moves them.
+- **Plans that can change.** Put to-dos on your calendar, and move them when the day goes differently.
+- **Less to look at.** Turn off the features a project does not need, or choose the calmer Less theme.
+- **Comfortable reading.** Choose the Atkinson Hyperlegible font or dark mode. If your device is set to reduce motion, Leantime follows it.
+
+See [Accessibility](https://docs.leantime.io/using-leantime/accessibility/) for more.
 
 </details>
 
