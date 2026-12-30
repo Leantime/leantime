@@ -45,7 +45,7 @@
                 @endcan
                 <li class="border"></li>
                 @foreach ($allCanvas as $canvasRow)
-                    <li><a href="{{ BASE_URL }}/{{ $canvasName }}canvas/showCanvas/{{ $canvasRow['id'] }}">{{ $tpl->escape($canvasRow['title']) }}</a></li>
+                    <li><a href="{{ BASE_URL }}/{{ $canvasName }}canvas/showCanvas/{{ $canvasRow['id'] }}">{{ $canvasRow['title'] }}</a></li>
                 @endforeach
             </x-global::subjectSwitcher>
         </x-slot:switcher>
