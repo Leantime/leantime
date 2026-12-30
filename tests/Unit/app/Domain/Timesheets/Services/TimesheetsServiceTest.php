@@ -1519,4 +1519,34 @@ final class TimesheetsServiceTest extends TestCase
         $this->assertTrue($service->upsertTime(TimesheetRepository::GENERAL_WORK_TICKET_ID, ['date' => '2026-12-22', 'hours' => 2, 'kind' => 'Design']));
         $this->assertSame([['Design', 2]], $saved);
     }
+
+    /** A failed save hands back what the person typed, a successful one what is stored now. */
+    public function test_a_failed_edit_keeps_what_the_person_typed(): void
+    {
+        $failure = new QueryException('mysql', 'update zp_timesheets', [], new \PDOException('Duplicate entry', 23000));
+        $stored = [
+            'id' => 50, 'userId' => 1, 'ticketId' => -1, 'projectId' => 2, 'workDate' => '2026-12-22 12:00:00', 'kind' => 'TESTING',
+            'hours' => 1, 'description' => 'Stored text', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+            'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+        ];
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => $stored,
+            'updateTime' => function () use (&$failure): void {
+                if ($failure !== null) {
+                    throw $failure;
+                }
+            },
+        ]));
+        $typed = ['description' => 'Typed text', 'hours' => 2.5, 'kind' => 'DEVELOPMENT', 'date' => '2026-12-23 00:00:00', 'invoicedEmpl' => 1]
+            + $service->getTimesheetForEdit(50);
+
+        $result = $service->validateAndUpdateTime(50, $typed);
+        $this->assertSame('error', $result['notification']['type']);
+        $this->assertSame($typed, $result['values']);
+
+        $failure = null;
+        $result = $service->validateAndUpdateTime(50, $typed);
+        $this->assertSame('success', $result['notification']['type']);
+        $this->assertSame('Stored text', $result['values']['description']);
+    }
 }
