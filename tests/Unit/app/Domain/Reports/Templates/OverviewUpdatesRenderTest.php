@@ -8,7 +8,8 @@ use Leantime\Core\Plugins\Plugins;
 use Unit\TestCase;
 
 /**
- * "What the team is saying" on the first page of the strategy and program report.
+ * The first page of the strategy and program report: the numbers at the top and "What the team is
+ * saying".
  */
 final class OverviewUpdatesRenderTest extends TestCase
 {
@@ -61,14 +62,24 @@ final class OverviewUpdatesRenderTest extends TestCase
         $this->assertStringContainsString('Family Nights at risk', $text);
     }
 
+    public function test_an_overdue_milestone_is_counted_once_in_the_totals(): void
+    {
+        // "inFlight" from the report engine already holds the overdue milestones.
+        $text = $this->overview([], [], [], ['completedCount' => 5, 'overdueCount' => 32, 'stats' => ['inFlight' => 49, 'overdue' => 32, 'upcoming' => 11]]);
+
+        $this->assertMatchesRegularExpression('~\b5 ?/65 milestones completed this period~', $text);
+        $this->assertMatchesRegularExpression('~\b32 ?/60 overdue of open milestones~', $text);
+    }
+
     /**
      * @param  array<int, list<object>>  $updates
      * @param  array<int, string>  $names
      * @param  array<string, list<object>>  $needsAttention
+     * @param  array<string, mixed>  $numbers
      */
-    private function overview(array $updates, array $names, array $needsAttention = []): string
+    private function overview(array $updates, array $names, array $needsAttention = [], array $numbers = []): string
     {
-        $html = view('reports::partials.stakeholder.page-overview', [
+        $html = view('reports::partials.stakeholder.page-overview', $numbers + [
             'scope' => 'program', 'subject' => 'Riverside Reads', 'hasLM' => false, 'logicModel' => null,
             'completedCount' => 0, 'completedDelta' => 0, 'goalsOnTrack' => 0, 'goalsTotal' => 0, 'overdueCount' => 0, 'hoursLogged' => 0.0,
             'needsAttn' => $needsAttention, 'stats' => [], 'goalsGroup' => [], 'programRows' => [], 'programUpdates' => [],
