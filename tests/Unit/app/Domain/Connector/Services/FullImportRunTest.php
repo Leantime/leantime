@@ -232,6 +232,20 @@ class FullImportRunTest extends TestCase
         $this->assertSame('old', Cache::get('of something else'), 'another Leantime can share the cache');
     }
 
+    public function test_a_leantime_in_use_is_recognised_without_counting_its_large_tables(): void
+    {
+        $this->db->table('zp_projects')->insert(['id' => 2, 'name' => 'Second project']);
+        $this->db->enableQueryLog();
+
+        $this->assertSame('notification.full_import_not_new', $this->service()->whyNot());
+
+        $queries = implode("\n", array_column($this->db->getQueryLog(), 'query'));
+        $this->assertStringContainsString('zp_projects', $queries);
+        foreach (['zp_tickets', 'zp_comment', 'zp_timesheets'] as $large) {
+            $this->assertStringNotContainsString($large, $queries);
+        }
+    }
+
     public function test_a_board_that_someone_described_is_work(): void
     {
         $this->db->table('zp_canvas')->insert(['id' => 1, 'type' => 'wiki', 'title' => 'Default', 'projectId' => 1]);

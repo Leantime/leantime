@@ -64,8 +64,9 @@ class FullImportRun
             return 'notification.full_import_no_owner';
         }
 
-        foreach ($this->repository->counts(array_keys(self::NEW_HAS_AT_MOST)) as $table => $count) {
-            if ($count > self::NEW_HAS_AT_MOST[$table]) {
+        // One table at a time: a Leantime in use is over the limit at the first ones, before the large ones are counted.
+        foreach (self::NEW_HAS_AT_MOST as $table => $most) {
+            if ($this->repository->counts([$table])[$table] > $most) {
                 return 'notification.full_import_not_new';
             }
         }

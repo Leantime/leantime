@@ -39,10 +39,12 @@ class Show extends Controller
         $this->tpl->assign('providers', $providers);
         $this->tpl->assign('exportAsksForPassword', $this->fullExport->asksForPassword());
 
-        $whyNot = $this->fullImport->whyNot();
+        // Only the owner can import, so nobody else waits for this look at the database.
+        $isOwner = Auth::userIsAtLeast(Roles::$owner, true);
+        $whyNot = $isOwner ? $this->fullImport->whyNot() : null;
         $this->tpl->assign('importWhyNot', $whyNot);
         $this->tpl->assign('importLimit', round(FileManager::getMaximumFileUploadSize() / 1024 / 1024).' MB');
-        $this->tpl->assign('showFullImport', $whyNot !== 'notification.full_import_off' && Auth::userIsAtLeast(Roles::$owner, true));
+        $this->tpl->assign('showFullImport', $isOwner && $whyNot !== 'notification.full_import_off');
 
         return $this->tpl->display('connector.show');
     }
