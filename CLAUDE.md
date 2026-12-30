@@ -640,7 +640,7 @@ writing code in an area, not only before review.
   PR description. Review is not the place to discover these.
   - No new tables unless there is no other way. First look for an existing table that already holds
     this kind of thing. If you still think you need one, say what you tried and why it doesn't fit,
-    and ask Marcel before writing code.
+    and ask before writing code.
 - **Look for related work.** Search open PRs and PRs merged in the last 30 days that touch the same
   files or feature (`gh pr list --state all --search "<feature words>"`), and say in the
   description how this PR relates. Don't build a second version of something already in review.
@@ -673,16 +673,11 @@ writing code in an area, not only before review.
 - **Description.** Start every PR that changes something people see with these parts. If nothing
   changes on screen, say that in one line instead.
   - **See it:** screenshots in the order it happens, one plain sentence above each. Before and after
-    for a fix. Use made-up names. If something surprised you while taking the pictures, say so at the
-    top.
+    for a fix. Use made-up names.
   - **Where:** the page or window where people see it.
   - **Who:** who can use it, and who can't.
   - **How does it work?** The steps in plain words, one line each.
   - **How it's built:** which way you chose, what you decided against, and what to watch out for.
-- **Read the code with me.** The last part of the description, folded (`<details>`). Pick the 3 to 8
-  lines that matter most, never every line. Quote each exactly as in the diff, with one plain sentence
-  above it for someone learning to read code. If a line surprised you or you weren't sure, say so. Why
-  it was built that way goes in "How it's built".
 - **Docs.** A change people see (a label, what a role may do, a `LEAN_*` variable, an install or
   upgrade step, an `@api` method) names the docs.leantime.io page to update, or says "No docs
   change".
