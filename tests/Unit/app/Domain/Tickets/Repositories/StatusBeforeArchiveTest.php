@@ -9,7 +9,7 @@ use Unit\TestCase;
 /**
  * The status a to-do had before it was last archived comes from its status history.
  */
-class StatusBeforeArchiveTest extends TestCase
+final class StatusBeforeArchiveTest extends TestCase
 {
     public function test_the_newest_status_that_isnt_archived(): void
     {

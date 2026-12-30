@@ -13,7 +13,7 @@ use Unit\TestCase;
  * ApiMethodCalled is reported only for token-authenticated (API key / Bearer / MCP) callers —
  * never for the web UI's own session-backed RPC calls.
  */
-class JsonrpcApiMethodCalledTest extends TestCase
+final class JsonrpcApiMethodCalledTest extends TestCase
 {
     private array $dispatcherSnapshot = [];
 

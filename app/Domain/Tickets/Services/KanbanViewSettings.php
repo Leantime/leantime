@@ -58,7 +58,7 @@ class KanbanViewSettings extends BaseService
     public const DEFAULT_SORT = 'manual';
 
     public function __construct(
-        private SettingService $settingService,
+        private readonly SettingService $settingService,
     ) {}
 
     /**

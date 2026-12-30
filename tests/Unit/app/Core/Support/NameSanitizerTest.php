@@ -11,7 +11,7 @@ use Unit\TestCase;
  * The sanitizer must strip abuse vectors (contact numbers, URLs, emails, bidi
  * tricks) while letting legitimate names in any script through unchanged.
  */
-class NameSanitizerTest extends TestCase
+final class NameSanitizerTest extends TestCase
 {
     public function test_legitimate_names_pass_unchanged(): void
     {

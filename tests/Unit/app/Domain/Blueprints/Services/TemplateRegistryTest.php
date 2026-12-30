@@ -10,7 +10,7 @@ use Unit\TestCase;
  * Unit tests for TemplateRegistry, which loads the canvas YAML definitions from
  * app/Domain/Blueprints/Templates/definitions into CanvasTemplate objects.
  */
-class TemplateRegistryTest extends TestCase
+final class TemplateRegistryTest extends TestCase
 {
     private function registry(): TemplateRegistry
     {

@@ -7,6 +7,7 @@
     'allAssignedprojects' => [],
     'newTodoProjects' => [],
     'projectFilter' => '',
+    'hasOwnOrder' => false,
 ])
 
 @php
@@ -59,58 +60,33 @@
         <x-global::actions.dropdown variant="filter" menu-class="pull-right" class="left" :ariaLabel="__('text.group_by')">
             <x-slot:trigger class="btn-link btn-round-icon f-right" data-tippy-content="{{ __('text.group_by') }}"><span class="fa-solid fa-diagram-project" aria-hidden="true"></span></x-slot:trigger>
             <li class="nav-header">{!! __("text.group_by") !!}</li>
-            <li>
-                <span class="radio">
-                    <input type="radio" name="groupBy"
-                           @if($groupBy == "time") checked='checked' @endif
-                           value="time" id="groupByDate"
-                           hx-get="{{BASE_URL}}/widgets/myToDos/get"
-                           hx-trigger="click"
-                           hx-target="#yourToDoContainer"
-                           hx-sync="#yourToDoContainer:replace"
-                           hx-swap="outerHTML"
-                           hx-indicator="#todoWidgetLoader"
-                           style="margin-top:4px;"
-                           hx-vals='{"projectFilter": "{{ $projectFilter }}", "groupBy": "time" }'
-                    />
-                    <label for="groupByDate">{!! __("label.dates") !!}</label>
-                </span>
-            </li>
-            <li>
-                <span class="radio">
-                    <input type="radio"
-                           name="groupBy"
-                           @if($groupBy == "project") checked='checked' @endif
-                           value="project" id="groupByProject"
-                           hx-get="{{BASE_URL}}/widgets/myToDos/get"
-                           hx-trigger="click"
-                           hx-target="#yourToDoContainer"
-                           hx-sync="#yourToDoContainer:replace"
-                           hx-swap="outerHTML"
-                           hx-indicator="#todoWidgetLoader"
-                           style="margin-top:4px;"
-                           hx-vals='{"projectFilter": "{{ $projectFilter }}", "groupBy": "project" }'
-                    />
-                    <label for="groupByProject">{!! __("label.project") !!}</label>
-                </span>
-            </li>
-            <li>
-                <span class="radio">
-                    <input type="radio"
-                           name="groupBy"
-                           @if($groupBy == "priority") checked='checked' @endif
-                           value="priority" id="groupByPriority"
-                           hx-get="{{BASE_URL}}/widgets/myToDos/get"
-                           hx-trigger="click"
-                           hx-target="#yourToDoContainer"
-                           hx-sync="#yourToDoContainer:replace"
-                           hx-swap="outerHTML"
-                           hx-indicator="#todoWidgetLoader"
-                           style="margin-top:4px;"
-                           hx-vals='{"projectFilter": "{{ $projectFilter }}", "groupBy": "priority" }'
-                    />
-                    <label for="groupByPriority">{!! __("label.priority") !!}</label>
-                </span>
+            @foreach (['time' => ['groupByDate', 'label.dates'], 'project' => ['groupByProject', 'label.project'], 'priority' => ['groupByPriority', 'label.priority']] as $groupKey => [$groupId, $groupLabel])
+                <li>
+                    <x-global::forms.radio name="groupBy" :value="$groupKey" :id="$groupId" :checked="$groupBy == $groupKey"
+                        hx-get="{{ BASE_URL }}/widgets/myToDos/get"
+                        hx-trigger="click"
+                        hx-target="#yourToDoContainer"
+                        hx-sync="#yourToDoContainer:replace"
+                        hx-swap="outerHTML"
+                        hx-indicator="#todoWidgetLoader"
+                        hx-vals="{{ json_encode(['projectFilter' => (string) $projectFilter, 'groupBy' => $groupKey]) }}">{!! __($groupLabel) !!}</x-global::forms.radio>
+                </li>
+            @endforeach
+            {{-- Dragging saves an own order that wins over the dates from then on. This is the way back.
+                 Hidden without one; nestedSortable.js shows it after a drag, which doesn't draw the menu again. --}}
+            <li class="nav-header border" data-own-order @if (! $hasOwnOrder) hidden @endif>{{ __('text.todo_order') }}</li>
+            <li data-own-order @if (! $hasOwnOrder) hidden @endif>
+                <a href="javascript:void(0);" class="todo-clear-order"
+                    hx-post="{{ BASE_URL }}/widgets/myToDos/clearSorting"
+                    hx-trigger="click"
+                    hx-target="#yourToDoContainer"
+                    hx-sync="#yourToDoContainer:replace"
+                    hx-swap="outerHTML"
+                    hx-indicator="#todoWidgetLoader"
+                    hx-vals="{{ json_encode(['projectFilter' => (string) $projectFilter ?: 'all', 'groupBy' => $groupBy, 'limit' => (int) ($limit ?? 0)]) }}">
+                    {{ __($groupBy === 'priority' ? 'links.sort_by_priority' : 'links.sort_by_due_date') }}
+                    <small class="lt-menu-hint">{{ __('text.clears_dragged_order') }}</small>
+                </a>
             </li>
 
         </x-global::actions.dropdown>

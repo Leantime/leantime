@@ -14,7 +14,7 @@ use Unit\TestCase;
 /**
  * addStatus, editStatus and renameStatus pass what they're given to the service and report its refusals.
  */
-class ProjectStatusToolsTest extends TestCase
+final class ProjectStatusToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

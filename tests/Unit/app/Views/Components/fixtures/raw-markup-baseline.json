@@ -8,25 +8,8 @@
     "app/Domain/Auth/Templates/partials/loginInfo.blade.php": {
         "elements.avatar": 1
     },
-    "app/Domain/Auth/Templates/userInvite.blade.php": {
-        "forms.text-input": 3
-    },
-    "app/Domain/Blueprints/Templates/showCanvasBottom.blade.php": {
-        "forms.button": 1
-    },
-    "app/Domain/Calendar/Templates/addEvent.blade.php": {
-        "forms.text-input": 4
-    },
-    "app/Domain/Calendar/Templates/calendarSettings.blade.php": {
-        "forms.button": 1,
-        "forms.checkbox": 1,
-        "forms.field": 1
-    },
     "app/Domain/Calendar/Templates/connectCalendar.blade.php": {
         "forms.text-input": 1
-    },
-    "app/Domain/Calendar/Templates/editEvent.blade.php": {
-        "forms.text-input": 4
     },
     "app/Domain/Calendar/Templates/editExternalCalendar.blade.php": {
         "forms.text-input": 1
@@ -34,17 +17,8 @@
     "app/Domain/Calendar/Templates/importGCal.blade.php": {
         "forms.text-input": 1
     },
-    "app/Domain/Calendar/Templates/showMyCalendar.blade.php": {
-        "forms.button": 3
-    },
     "app/Domain/Canvas/Templates/canvasComment.blade.php": {
         "elements.section-header": 1
-    },
-    "app/Domain/Canvas/Templates/showCanvasBottom.blade.php": {
-        "forms.button": 1
-    },
-    "app/Domain/Canvas/Templates/showCanvasTop.blade.php": {
-        "layout.content-box": 1
     },
     "app/Domain/Clients/Templates/showClient.blade.php": {
         "forms.button": 1
@@ -52,48 +26,20 @@
     "app/Domain/Comments/Templates/partials/reactions.blade.php": {
         "forms.button": 2
     },
-    "app/Domain/Comments/Templates/showAll.blade.php": {
-        "elements.avatar": 2,
-        "forms.button": 1
-    },
     "app/Domain/Comments/Templates/submodules/generalComment.blade.php": {
-        "elements.avatar": 5,
-        "forms.button": 1
+        "elements.avatar": 5
     },
     "app/Domain/Dashboard/Templates/show.blade.php": {
-        "forms.button": 2,
         "forms.text-input": 1
     },
-    "app/Domain/Files/Templates/browse.blade.php": {
-        "forms.button": 1
-    },
     "app/Domain/Files/Templates/showAll.blade.php": {
-        "forms.button": 2
-    },
-    "app/Domain/Files/Templates/submodules/showAll.blade.php": {
         "forms.button": 1
     },
     "app/Domain/Goalcanvas/Templates/canvasComment.blade.php": {
         "elements.section-header": 1
     },
-    "app/Domain/Goalcanvas/Templates/canvasDialog.blade.php": {
-        "forms.text-input": 2
-    },
-    "app/Domain/Goalcanvas/Templates/dashboard.blade.php": {
-        "forms.button": 1
-    },
-    "app/Domain/Goalcanvas/Templates/partials/milestonesSection.blade.php": {
-        "forms.button": 3
-    },
-    "app/Domain/Goalcanvas/Templates/partials/progressReadout.blade.php": {
-        "forms.text-input": 2
-    },
     "app/Domain/Help/Templates/partials/helpGuide.blade.php": {
         "forms.button": 5
-    },
-    "app/Domain/Logicmodelcanvas/Templates/canvasDialog.blade.php": {
-        "forms.button": 1,
-        "forms.textarea": 2
     },
     "app/Domain/Menu/Templates/headMenu.blade.php": {
         "elements.avatar": 2
@@ -101,26 +47,14 @@
     "app/Domain/Menu/Templates/partials/projectSelector.blade.php": {
         "actions.dropdown": 1
     },
-    "app/Domain/Notifications/Templates/partials/summarySettings.blade.php": {
-        "forms.field": 4,
-        "forms.text-input": 2
-    },
-    "app/Domain/Notifications/Templates/partials/taskReminderMenu.blade.php": {
-        "forms.button": 1
-    },
     "app/Domain/Plugins/Templates/partials/manage/installedRow.blade.php": {
         "forms.button": 1
     },
     "app/Domain/Plugins/Templates/plugindetails.blade.php": {
         "forms.button": 7
     },
-    "app/Domain/Projects/Templates/duplicateProject.blade.php": {
-        "forms.text-input": 1
-    },
     "app/Domain/Projects/Templates/partials/checklist.blade.php": {
-        "feedback.progress": 1,
-        "forms.checkbox": 1,
-        "forms.field": 1
+        "feedback.progress": 1
     },
     "app/Domain/Projects/Templates/partials/projectCardProgressBar.blade.php": {
         "elements.avatar": 1
@@ -140,10 +74,6 @@
     "app/Domain/Reports/Templates/partials/milestoneList.blade.php": {
         "feedback.progress": 1
     },
-    "app/Domain/Reports/Templates/partials/outcome.blade.php": {
-        "forms.button": 2,
-        "forms.textarea": 1
-    },
     "app/Domain/Reports/Templates/partials/stakeholder/deck.blade.php": {
         "forms.button": 6
     },
@@ -160,20 +90,8 @@
         "actions.dropdown": 1,
         "forms.text-input": 1
     },
-    "app/Domain/Search/Templates/partials/resultsPanel.blade.php": {
-        "forms.button": 1
-    },
-    "app/Domain/Search/Templates/show.blade.php": {
-        "forms.button": 1,
-        "forms.checkbox": 1,
-        "forms.field": 4,
-        "forms.text-input": 3
-    },
     "app/Domain/Setting/Templates/editCompanySettings.blade.php": {
         "forms.button": 2
-    },
-    "app/Domain/Sprints/Templates/sprintdialog.blade.php": {
-        "forms.text-input": 2
     },
     "app/Domain/Tickets/Templates/calendar.blade.php": {
         "forms.button": 3
@@ -183,14 +101,6 @@
         "forms.textarea": 1
     },
     "app/Domain/Tickets/Templates/partials/kanbanCards.blade.php": {
-        "forms.button": 1,
-        "forms.text-input": 1
-    },
-    "app/Domain/Tickets/Templates/partials/kanbanViewMenu.blade.php": {
-        "forms.radio": 1
-    },
-    "app/Domain/Tickets/Templates/partials/quickadd-form.blade.php": {
-        "forms.field": 1,
         "forms.text-input": 1
     },
     "app/Domain/Tickets/Templates/partials/subtasks.blade.php": {
@@ -220,30 +130,8 @@
     "app/Domain/Tickets/Templates/submodules/subTasks.blade.php": {
         "forms.text-input": 3
     },
-    "app/Domain/Tickets/Templates/submodules/ticketDetails.blade.php": {
-        "forms.text-input": 6
-    },
-    "app/Domain/Tickets/Templates/submodules/ticketFilter.blade.php": {
-        "forms.radio": 1
-    },
-    "app/Domain/Tickets/Templates/submodules/timesheet.blade.php": {
-        "forms.text-input": 1
-    },
-    "app/Domain/Timesheets/Templates/addTime.blade.php": {
-        "forms.text-input": 4
-    },
-    "app/Domain/Timesheets/Templates/editTime.blade.php": {
-        "forms.text-input": 4
-    },
-    "app/Domain/Timesheets/Templates/showAll.blade.php": {
-        "forms.checkbox": 3,
-        "forms.text-input": 2
-    },
     "app/Domain/Timesheets/Templates/showMy.blade.php": {
         "forms.text-input": 4
-    },
-    "app/Domain/Timesheets/Templates/showMyList.blade.php": {
-        "forms.text-input": 2
     },
     "app/Domain/Users/Templates/editOwn.blade.php": {
         "elements.avatar": 1,
@@ -254,10 +142,6 @@
     "app/Domain/Users/Templates/editUser.blade.php": {
         "forms.checkbox": 1
     },
-    "app/Domain/Users/Templates/importLdapDialog.blade.php": {
-        "forms.checkbox": 1,
-        "forms.field": 2
-    },
     "app/Domain/Users/Templates/newUser.blade.php": {
         "forms.checkbox": 1
     },
@@ -265,16 +149,6 @@
         "forms.button": 2,
         "forms.field": 2,
         "forms.text-input": 1
-    },
-    "app/Domain/Widgets/Templates/partials/calendar.blade.php": {
-        "forms.button": 1
-    },
-    "app/Domain/Widgets/Templates/partials/myProjects.blade.php": {
-        "forms.button": 1
-    },
-    "app/Domain/Widgets/Templates/partials/myToDos.blade.php": {
-        "forms.field": 3,
-        "forms.radio": 3
     },
     "app/Domain/Widgets/Templates/partials/todoItem.blade.php": {
         "forms.button": 1,
@@ -287,8 +161,5 @@
     "app/Domain/Wiki/Templates/show.blade.php": {
         "actions.dropdown": 1,
         "forms.button": 2
-    },
-    "app/Views/Templates/sections/appUrlWarning.blade.php": {
-        "forms.button": 1
     }
 }

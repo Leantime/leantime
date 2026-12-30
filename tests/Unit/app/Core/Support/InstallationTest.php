@@ -9,7 +9,7 @@ use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
  * Console runs never pass through the Installed middleware, so the installed check must not
  * depend on the session flag there; it asks the settings repository instead.
  */
-class InstallationTest extends \Unit\TestCase
+final class InstallationTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

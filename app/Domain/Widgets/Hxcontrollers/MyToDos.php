@@ -96,6 +96,23 @@ class MyToDos extends HtmxController
     }
 
     /**
+     * Clear the user's own order and show the same list again, sorted by due date (or priority).
+     *
+     * @return Response|null 405 for any other method than POST; null renders the widget view
+     */
+    public function clearSorting(): ?Response
+    {
+        if (! $this->incomingRequest->isMethod('POST')) {
+            return $this->tpl->emptyResponse(405);
+        }
+
+        $this->dashboardService->clearTodoSorting();
+        $this->assignWidgetPage($this->incomingRequest->request->all());
+
+        return null;
+    }
+
+    /**
      * Toggle the collapse state of a task.
      *
      * @param  array  $params  Request parameters containing the taskId.

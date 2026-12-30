@@ -23,7 +23,7 @@ use Unit\TestCase;
  * must follow the item's own project: notifying the session's project sent B's comment text to
  * A's members and dropped B's.
  */
-class EditCanvasCommentNotificationTest extends TestCase
+final class EditCanvasCommentNotificationTest extends TestCase
 {
     private const SESSION_PROJECT = 3;
 

@@ -18,7 +18,7 @@ use Unit\TestCase;
  * access scope as getAllBySearchCriteria() and the summary filters. Compiled with a real query
  * builder against a faked connection — no DB.
  */
-class StatusSummaryQueryTest extends TestCase
+final class StatusSummaryQueryTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

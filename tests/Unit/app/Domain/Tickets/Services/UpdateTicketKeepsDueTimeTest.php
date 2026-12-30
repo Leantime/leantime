@@ -28,7 +28,7 @@ use Unit\TestCase;
  * the due date used to turn a stored 22:59:59 into 22:59:00, which counted as a due date change
  * and sent a "changed the due date" notification.
  */
-class UpdateTicketKeepsDueTimeTest extends TestCase
+final class UpdateTicketKeepsDueTimeTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -184,5 +184,18 @@ class UpdateTicketKeepsDueTimeTest extends TestCase
         $this->service()->updateTicket($this->windowPost(['dateToFinish' => '20261222T225930Z', 'timeToFinish' => '']));
 
         $this->assertSame('2026-12-22 22:59:30', $this->written['dateToFinish']);
+    }
+
+    /**
+     * A date the server couldn't read used to come back empty, and saving any other field of the
+     * to-do then erased the due date.
+     */
+    public function test_a_date_that_cannot_be_read_keeps_the_stored_one(): void
+    {
+        $this->service()->updateTicket($this->windowPost(['dateToFinish' => 'someday', 'editFrom' => '?, 20-?-26']));
+
+        $this->assertSame('Finalize dishes (renamed)', $this->written['headline']);
+        $this->assertSame('2026-12-22 22:59:59', $this->written['dateToFinish']);
+        $this->assertSame('2026-12-20 08:00:00', $this->written['editFrom']);
     }
 }

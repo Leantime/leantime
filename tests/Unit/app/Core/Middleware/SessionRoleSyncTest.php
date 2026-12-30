@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
  * #4090: a role an admin changes takes effect on the user's next request, not after their next
  * login. Covers the global role (user management) and the role inside a project.
  */
-class SessionRoleSyncTest extends \Unit\TestCase
+final class SessionRoleSyncTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

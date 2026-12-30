@@ -14,7 +14,7 @@ use Unit\TestCase;
  * The installer says what is wrong with the database connection before it shows the form. The page
  * is public, so it only names the kind of problem.
  */
-class DatabaseCheckTest extends TestCase
+final class DatabaseCheckTest extends TestCase
 {
     /** A connection error the way Laravel throws it: the driver's PDOException, wrapped. */
     private static function connectionError(string $message, int $code): QueryException

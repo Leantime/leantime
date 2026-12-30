@@ -11,7 +11,7 @@ use Unit\TestCase;
  * The Localization middleware sets PHP's default timezone to the USER's, so date() produced
  * local time, which the bell then rendered as if it were UTC.
  */
-class NotifyProjectUsersTest extends TestCase
+final class NotifyProjectUsersTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

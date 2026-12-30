@@ -499,86 +499,17 @@ leantime.ticketsController = (function () {
 
     };
 
+    // Picking a first day moves the last day to two weeks later (forms.date-picker does the rest).
     var initSprintDates = function () {
+        jQuery("#sprintStart").on("change", function () {
+            var firstDay = leantime.dateController.getDate(this);
 
-        jQuery.datepicker.setDefaults(
-            { beforeShow: function (i) {
-                if (jQuery(i).attr('readonly')) {
-                    return false; } } }
-        );
-
-        var dateFormat = leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-
-            from = jQuery("#sprintStart")
-                .datepicker(
-                    {
-                        numberOfMonths: 1,
-                        dateFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-                        dayNames: leantime.i18n.__("language.dayNames").split(","),
-                        dayNamesMin:  leantime.i18n.__("language.dayNamesMin").split(","),
-                        dayNamesShort: leantime.i18n.__("language.dayNamesShort").split(","),
-                        monthNames: leantime.i18n.__("language.monthNames").split(","),
-                        currentText: leantime.i18n.__("language.currentText"),
-                        closeText: leantime.i18n.__("language.closeText"),
-                        buttonText: leantime.i18n.__("language.buttonText"),
-                        isRTL: leantime.i18n.__("language.isRTL") === "true" ? 1 : 0,
-                        nextText: leantime.i18n.__("language.nextText"),
-                        prevText: leantime.i18n.__("language.prevText"),
-                        weekHeader: leantime.i18n.__("language.weekHeader"),
-                        firstDay: leantime.i18n.__("language.firstDayOfWeek"),
-                    }
-                )
-                .on(
-                    "change",
-                    function () {
-                        to.datepicker("option", "minDate", getDate(this));
-
-                        // Empty or not a date: the last day stays as it is.
-                        var newEndDate = getDate(this);
-                        if (newEndDate) {
-                            to.datepicker('setDate', newEndDate.addDays(13));
-                        }
-                    }
-                ),
-
-            to = jQuery("#sprintEnd").datepicker(
-                {
-                    defaultDate: "+1w",
-                    numberOfMonths: 1,
-                    dateFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-                    dayNames: leantime.i18n.__("language.dayNames").split(","),
-                    dayNamesMin:  leantime.i18n.__("language.dayNamesMin").split(","),
-                    dayNamesShort: leantime.i18n.__("language.dayNamesShort").split(","),
-                    monthNames: leantime.i18n.__("language.monthNames").split(","),
-                    currentText: leantime.i18n.__("language.currentText"),
-                    closeText: leantime.i18n.__("language.closeText"),
-                    buttonText: leantime.i18n.__("language.buttonText"),
-                    isRTL: leantime.i18n.__("language.isRTL") === "true" ? 1 : 0,
-                    nextText: leantime.i18n.__("language.nextText"),
-                    prevText: leantime.i18n.__("language.prevText"),
-                    weekHeader: leantime.i18n.__("language.weekHeader"),
-                    firstDay: leantime.i18n.__("language.firstDayOfWeek"),
-                }
-            )
-            .on(
-                "change",
-                function () {
-                    from.datepicker("option", "maxDate", getDate(this));
-                }
-            );
-
-        function getDate( element )
-        {
-            var date;
-            try {
-                date = jQuery.datepicker.parseDate(dateFormat, element.value);
-            } catch ( error ) {
-                date = null;
-                console.log(error);
+            // Empty or not a date: the last day stays as it is.
+            if (firstDay) {
+                // Without the limit of a later first day picked before, which would hold it back.
+                jQuery("#sprintEnd").datepicker('option', 'minDate', null).datepicker('setDate', firstDay.addDays(13));
             }
-
-            return date;
-        }
+        });
     };
 
     var _initMilestoneDates = function () {
@@ -1058,20 +989,25 @@ leantime.ticketsController = (function () {
         }
 
         var ctx = canvas.getContext('2d');
+        // The shared chart palette, so this chart follows the theme like the others.
+        var palette = leantime.dashboardController.chartColors;
+        var halfAlpha = function (rgb) {
+            return rgb.replace('rgb(', 'rgba(').replace(')', ', 0.5)');
+        };
         var stackedLine = new Chart(ctx, {
             type: 'line',
             data: {
                 labels: labels,
                 datasets:[{
                     label: leantime.i18n.__("label.booked_hours"),
-                    backgroundColor: 'rgba(201,48,44, 0.5)',
-                    borderColor: 'rgb(201,48,44)',
+                    backgroundColor: halfAlpha(palette.red),
+                    borderColor: palette.red,
                     data:d2
                 },
                     {
                         label:leantime.i18n.__("label.planned_hours"),
-                        backgroundColor: 'rgba(54, 162, 235, 0.5)',
-                        borderColor:'rgb(54, 162, 235)',
+                        backgroundColor: halfAlpha(palette.blue),
+                        borderColor: palette.blue,
                         data:d3
                 }]
             },
@@ -1436,6 +1372,9 @@ leantime.ticketsController = (function () {
                                 }
 
                                 // The milestone's color is on its chip option.
+                                if ($card.length) {
+                                    leantime.chipController.fillMenusIn($card[0]);
+                                }
                                 var $milestoneMenuItem = $card.find('.milestoneDropdown .dropdown-menu a[data-value="' + newGroupValue + '"]');
                                 var milestoneColor = $milestoneMenuItem.attr('data-color');
                                 // A fill with no picked text color (not a hex color) keeps the chip's CSS text color.

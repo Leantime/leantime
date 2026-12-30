@@ -20,8 +20,8 @@ class IdeasProvider implements SearchProvider
     private const CANVAS_TYPES = ['idea'];
 
     public function __construct(
-        private SearchRepository $searchRepository,
-        private PermissionService $permissions,
+        private readonly SearchRepository $searchRepository,
+        private readonly PermissionService $permissions,
     ) {}
 
     public function key(): string

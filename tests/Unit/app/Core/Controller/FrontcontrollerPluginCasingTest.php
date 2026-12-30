@@ -35,7 +35,7 @@ use Unit\TestCase;
  * root cause, same fix; this guards the resolution logic without needing the
  * private submodule on disk.
  */
-class FrontcontrollerPluginCasingTest extends TestCase
+final class FrontcontrollerPluginCasingTest extends TestCase
 {
     /** Folder name with an inner capital — the shape that used to fail. */
     private const CASED_FOLDER = 'FixtureCasedPlugin';

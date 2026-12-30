@@ -16,7 +16,7 @@ use Unit\TestCase;
  * use. Names are quoted the way each database needs, and an update has no LIMIT, which PostgreSQL
  * doesn't know. SQLite runs the statements and takes the same quotes as PostgreSQL.
  */
-class RepositoryWritesTest extends TestCase
+final class RepositoryWritesTest extends TestCase
 {
     use Stub;
 

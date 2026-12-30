@@ -8,7 +8,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Modules\ProjectModules;
+use Leantime\Core\Support\Format;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas as GoalcanvasService;
+use Leantime\Domain\Goalcanvas\Support\GoalMath;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Reports\Models\ReportPeriod;
 use Leantime\Domain\Reports\Permissions\ReportsPermissions;
@@ -31,10 +33,10 @@ class ReportEngine extends BaseService
     private const STALE_AFTER_DAYS = 30;
 
     public function __construct(
-        private ReportEngineRepository $reportEngineRepository,
+        private readonly ReportEngineRepository $reportEngineRepository,
         private TicketRepository $ticketRepository,
         private ProjectService $projectService,
-        private GoalcanvasService $goalService,
+        private readonly GoalcanvasService $goalService,
         private ProjectModules $projectModules,
     ) {}
 
@@ -54,7 +56,7 @@ class ReportEngine extends BaseService
 
         $summaries = $this->getProjectSummaries($projectIds);
         $milestoneReport = $this->getMilestoneReportForProjects($projectIds, $period);
-        $goalReport = $this->getGoalReportForProjects($projectIds);
+        $goalReport = $this->getGoalReportForProjects($projectIds, $period);
         $statusUpdates = $this->getStatusUpdatesForProjects($projectIds, $period);
         $effort = $this->getEffortForProjects($projectIds, $period);
 
@@ -75,7 +77,7 @@ class ReportEngine extends BaseService
             'priorPeriodLabel' => $priorPeriod->label(),
         ];
 
-        $needsAttention = $this->buildNeedsAttention($summaries, $milestoneReport, $goalReport);
+        $needsAttention = $this->buildNeedsAttention($this->asOfPeriodEnd($summaries, $period), $milestoneReport, $goalReport);
 
         return [
             'period' => $period,
@@ -218,12 +220,15 @@ class ReportEngine extends BaseService
      * Goals of the given projects with metric progress and roll-up values resolved. Projects with
      * the Goals module switched off are left out.
      *
+     * With a period that has ended, each goal has the value it had on the last day (see
+     * {@see readAtPeriodEnd()}); otherwise today's.
+     *
      * @param  int[]  $projectIds
      * @return array{goals: array<int, object>, byProject: array<int, array<int, object>>, counts: array<string, int>}
      *
      * @api
      */
-    public function getGoalReportForProjects(array $projectIds): array
+    public function getGoalReportForProjects(array $projectIds, ?ReportPeriod $period = null): array
     {
         $projectIds = $this->filterAuthorizedProjects($projectIds);
         [$userId, $clientId] = $this->requestContext();
@@ -251,7 +256,10 @@ class ReportEngine extends BaseService
             if ($goal->setting === 'linkAndReport') {
                 $goal->currentValue = $this->goalService->getChildGoalsForReporting((int) $goal->id);
             }
+        }
+        $this->readAtPeriodEnd($goals, $period);
 
+        foreach ($goals as $goal) {
             $goal->goalProgress = $this->calculateGoalProgress($goal);
 
             $goalMilestones = $milestonesByGoal[(int) $goal->id] ?? [];
@@ -334,15 +342,59 @@ class ReportEngine extends BaseService
                 fn () => $this->projectService->getProjectProgress($projectId)
             );
 
-            $latest = $latestUpdates[$projectId] ?? null;
-            $project->latestStatus = $latest?->status ?: null;
-            $project->latestStatusDate = $latest !== null ? $this->parseDbDateOrNull($latest->date) : null;
-            $project->latestStatusText = $latest !== null ? $this->excerpt((string) $latest->text) : null;
-            $project->isStale = $project->latestStatusDate === null
-                || $project->latestStatusDate->lessThan($now->subDays(self::STALE_AFTER_DAYS));
+            $this->setLatestStatus($project, $latestUpdates[$projectId] ?? null, $now);
         }
 
         return $meta;
+    }
+
+    /**
+     * The project's latest status update, and whether it is silent on the given day: no update in
+     * the 30 days before it. A project without any update needs to be that old itself.
+     */
+    private function setLatestStatus(object $project, ?object $latest, CarbonImmutable $on): void
+    {
+        $project->latestStatus = $latest?->status ?: null;
+        $project->latestStatusDate = $latest !== null ? $this->parseDbDateOrNull($latest->date) : null;
+        $project->latestStatusText = $latest !== null ? $this->excerpt((string) $latest->text) : null;
+        $lastSign = $project->latestStatusDate ?? $this->startedOn($project);
+        $project->isStale = $lastSign === null || $lastSign->lessThan($on->subDays(self::STALE_AFTER_DAYS));
+    }
+
+    /**
+     * The project's start date, or else the day it was created.
+     */
+    private function startedOn(object $project): ?CarbonImmutable
+    {
+        return $this->parseDbDateOrNull($project->start ?? null) ?? $this->parseDbDateOrNull($project->created ?? null);
+    }
+
+    /**
+     * Copies of the summaries with the status and silence of the period's last day, for a period
+     * that has ended. Projects that started after it are left out.
+     *
+     * @param  array<int, object>  $summaries  Keyed by project id
+     * @return array<int, object>
+     */
+    private function asOfPeriodEnd(array $summaries, ReportPeriod $period): array
+    {
+        if ($period->to->greaterThanOrEqualTo(CarbonImmutable::now('UTC'))) {
+            return $summaries;
+        }
+
+        $updates = $this->reportEngineRepository->getLatestStatusUpdateForProjects(array_keys($summaries), $period->toDbString());
+        $then = [];
+        foreach ($summaries as $projectId => $summary) {
+            if ($this->startedOn($summary)?->greaterThan($period->to)) {
+                continue;
+            }
+
+            $then[$projectId] = clone $summary;
+            $this->setLatestStatus($then[$projectId], $updates[$projectId] ?? null, $period->to);
+            $then[$projectId]->hasLaterUpdate = $summary->latestStatusDate !== null && $then[$projectId]->latestStatusDate === null;
+        }
+
+        return $then;
     }
 
     /**
@@ -608,19 +660,42 @@ class ReportEngine extends BaseService
     }
 
     /**
-     * Metric progress percent, mirroring the goal dashboard math in
-     * {@see \Leantime\Domain\Goalcanvas\Services\Goalcanvas::getCanvasItemsById}.
+     * Gives each goal its value for the report and says where it is from (valueSource: recorded,
+     * today, start or none). A period that has ended uses the last value recorded by its last day.
+     * Without a record that value is unknown, so it is today's, as for any other period; the start
+     * value is only for goals without one. The status stays the one people set.
+     *
+     * @param  array<int, object>  $goals  Changed in place
+     */
+    private function readAtPeriodEnd(array $goals, ?ReportPeriod $period): void
+    {
+        $recorded = $period !== null && $period->to->lessThan(CarbonImmutable::now('UTC'))
+            ? $this->goalService->getGoalValuesAsOf(array_map(fn (object $goal): array => (array) $goal, $goals), $period->to)
+            : [];
+
+        foreach ($goals as $goal) {
+            if (isset($recorded[(int) $goal->id])) {
+                $goal->currentValue = $recorded[(int) $goal->id];
+                $goal->valueSource = 'recorded';
+            } elseif (is_numeric($goal->currentValue)) {
+                $goal->valueSource = 'today';
+            } else {
+                $goal->currentValue = is_numeric($goal->startValue) ? (float) $goal->startValue : null;
+                $goal->valueSource = $goal->currentValue !== null ? 'start' : 'none';
+            }
+        }
+    }
+
+    /**
+     * Progress in percent, counted as on the goal board; 0 when there is nothing to measure.
      */
     private function calculateGoalProgress(object $goal): float
     {
-        $total = (float) $goal->endValue - (float) $goal->startValue;
-        if ($total == 0.0) {
-            return 0.0;
-        }
-
-        $progress = (float) $goal->currentValue - (float) $goal->startValue;
-
-        return min(100, max(0, round($progress / $total, 2) * 100));
+        return GoalMath::percent(
+            (float) $goal->startValue,
+            is_numeric($goal->currentValue) ? (float) $goal->currentValue : null,
+            is_numeric($goal->endValue) ? (float) $goal->endValue : null
+        ) ?? 0.0;
     }
 
     /**
@@ -738,7 +813,7 @@ class ReportEngine extends BaseService
      */
     private function excerpt(string $html, int $length = 140): string
     {
-        $text = trim((string) preg_replace('/\s+/', ' ', strip_tags($html)));
+        $text = Format::plainText($html);
 
         if (mb_strlen($text) <= $length) {
             return $text;

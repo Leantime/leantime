@@ -10,7 +10,7 @@ use Unit\TestCase;
  * label-resolution rules (omitted/"default"/null fall back to base defaults,
  * an explicit empty array means "no labels", an explicit array is used as-is).
  */
-class CanvasTemplateTest extends TestCase
+final class CanvasTemplateTest extends TestCase
 {
     public function test_derives_database_type_comment_module_and_session_key(): void
     {

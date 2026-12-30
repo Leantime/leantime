@@ -21,7 +21,7 @@ use Leantime\Domain\Status\Controllers\Index;
  * whether the SSO button appears) AND the security tier: the unauthenticated
  * response must NEVER leak a plugin/version inventory.
  */
-class IndexTest extends \Unit\TestCase
+final class IndexTest extends \Unit\TestCase
 {
     protected function setUp(): void
     {

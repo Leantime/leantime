@@ -13,7 +13,7 @@ use Unit\TestCase;
  * depends on the Leantime version. A manifest written by another version must be rebuilt, or a
  * plugin that becomes compatible after an update stays without its views or composer data.
  */
-class PathManifestRepositoryTest extends TestCase
+final class PathManifestRepositoryTest extends TestCase
 {
     private string $manifestDirectory;
 

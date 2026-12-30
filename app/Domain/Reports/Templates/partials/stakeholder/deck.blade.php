@@ -96,6 +96,8 @@
                  breadcrumb says Report, the period picker below owns the
                  period context — so the under-text keeps only freshness. --}}
             <h1 class="h"><span class="crumb-type">{{ __('stakeholder.header.crumb_report') }}</span> <span class="crumb-sep" aria-hidden="true">/</span> {{ $subject }}</h1>
+            {{-- The period picker stays on screen, so the paper says which dates it covers. --}}
+            <div class="visible-print prov">{{ $period->from->setToUserTimezone()->formatDateForUser() }} – {{ $period->to->setToUserTimezone()->formatDateForUser() }}</div>
         </div>
         {{-- RIGHT = what about it: verdict with freshness stacked under it,
              centered as one group against the title row, then ⋮. --}}

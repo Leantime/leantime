@@ -24,7 +24,7 @@ use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 class UnlinkGoalFromMilestoneTool extends Tool
 {
     public function __construct(
-        private Goalcanvas $goalcanvasService,
+        private readonly Goalcanvas $goalcanvasService,
     ) {}
 
     /**

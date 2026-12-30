@@ -10,7 +10,7 @@ use Unit\TestCase;
  * optional `startContent:` field that references a ContentTemplates key.
  * This locks in the field's parse rules.
  */
-class CanvasTemplateStartContentTest extends TestCase
+final class CanvasTemplateStartContentTest extends TestCase
 {
     public function test_start_content_is_null_when_absent(): void
     {

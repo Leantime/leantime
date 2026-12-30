@@ -492,6 +492,22 @@
    background:var(--col-title-bg);
 }
 
+/* Room for the Type field: the day columns give up some of theirs. */
+.timesheetTable .kind-select {
+    min-width: 9.5rem;
+}
+
+.timesheetTable thead th:nth-child(n+4):not(:last-child),
+.timesheetTable td[class*="rowday"] {
+    padding-left: 4px;
+    padding-right: 4px;
+}
+
+.timesheetTable input.hourCell {
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
 .maincontentinner .timesheetTable td input {
     margin-bottom:5px;
 }

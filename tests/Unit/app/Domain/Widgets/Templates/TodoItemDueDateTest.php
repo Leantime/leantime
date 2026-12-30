@@ -13,7 +13,7 @@ use Unit\TestCase;
  * overdue to-do keeps a compact marker on phones too, so its due-date block says when it is
  * overdue (is-overdue), and mobile.css only hides the due date below 576px.
  */
-class TodoItemDueDateTest extends TestCase
+final class TodoItemDueDateTest extends TestCase
 {
     protected function setUp(): void
     {

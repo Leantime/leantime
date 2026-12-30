@@ -20,7 +20,7 @@ use Unit\TestCase;
  * check on SQLite. The queue is synchronous here, so each run's summaries are sent before it
  * returns. 2026-11-23 is a Monday.
  */
-class WeeklySummaryDispatcherTest extends TestCase
+final class WeeklySummaryDispatcherTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use ReminderDatabase;

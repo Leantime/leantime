@@ -12,7 +12,7 @@ use Unit\TestCase;
  * inviteUser first tells the person what inviting means (another user counts against paid
  * plugins' per-user licences) and invites nobody; only a repeat call with confirm: true invites.
  */
-class InviteUserToolTest extends TestCase
+final class InviteUserToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

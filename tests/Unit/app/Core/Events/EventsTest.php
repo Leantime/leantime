@@ -5,7 +5,7 @@ namespace Unit\app\Core\Events;
 use Codeception\Test\Unit;
 use Leantime\Core\Events\EventDispatcher;
 
-class EventsTest extends Unit
+final class EventsTest extends Unit
 {
     /**
      * This test will check the dispatch_event method of the EventDispatcher class.

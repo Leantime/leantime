@@ -28,13 +28,13 @@ class ImportSteps
     private const PROJECT_ENTITIES = ['tickets', 'milestones'];
 
     public function __construct(
-        private Integrations $integrationService,
-        private Connector $connectorService,
+        private readonly Integrations $integrationService,
+        private readonly Connector $connectorService,
         private Projects $projectService,
-        private ReviewFixes $reviewFixes,
-        private Presets $presets,
-        private ImportReview $importReview,
-        private ImportPreview $importPreview,
+        private readonly ReviewFixes $reviewFixes,
+        private readonly Presets $presets,
+        private readonly ImportReview $importReview,
+        private readonly ImportPreview $importPreview,
     ) {}
 
     /** The order the check step asks its questions in, by kind of value. */

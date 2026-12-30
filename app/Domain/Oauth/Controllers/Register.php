@@ -19,9 +19,9 @@ use Symfony\Component\HttpFoundation\Response;
 class Register
 {
     public function __construct(
-        private OAuthServer $oauthServer,
-        private RateLimiter $rateLimiter,
-        private Environment $config,
+        private readonly OAuthServer $oauthServer,
+        private readonly RateLimiter $rateLimiter,
+        private readonly Environment $config,
     ) {}
 
     public function post(IncomingRequest $request): Response

@@ -78,7 +78,18 @@ leantime.dateController = (function () {
                        }
                    );
 
-        var to = jQuery(toElement).datepicker(getBaseDatePickerConfig())
+        var toConfig = getBaseDatePickerConfig();
+        // The limit is read when the calendar opens. Setting it as an option on render would rewrite
+        // the field: move a stored date, or empty one that can't be read as a date.
+        toConfig.beforeShow = function (input) {
+            var fromInput = jQuery(fromElement)[0];
+            if (jQuery(input).attr('readonly')) {
+                return false;
+            }
+            return { minDate: fromInput ? getDate(fromInput) : null };
+        };
+
+        var to = jQuery(toElement).datepicker(toConfig)
                  .on(
                      "change",
                         function () {
@@ -119,13 +130,6 @@ leantime.dateController = (function () {
             var pair = ranges[group];
             if (pair.from && pair.to) {
                 initDateRangePicker(pair.from, pair.to);
-                // The limits otherwise only apply after the first change; seed them from rendered values.
-                if (pair.from.value !== '') {
-                    jQuery(pair.to).datepicker('option', 'minDate', getDate(pair.from));
-                }
-                if (pair.to.value !== '') {
-                    jQuery(pair.from).datepicker('option', 'maxDate', getDate(pair.to));
-                }
                 return;
             }
             // Half a pair in this swap: still a working date field.
@@ -150,6 +154,8 @@ leantime.dateController = (function () {
         initDateRangePicker:initDateRangePicker,
         initDatePicker:initDatePicker,
         initComponents:initComponents,
+        // The date typed in an input, in the user's format; null when it is empty or not a date.
+        getDate:getDate,
         // The translated labels (day and month names, RTL, …) for a picker set up elsewhere,
         // e.g. the period picker's inline calendar.
         getBaseDatePickerConfig:getBaseDatePickerConfig,

@@ -273,64 +273,10 @@
     padding: 6px 0;
 }
 
-.searchPage__typeMenu li label {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    margin: 0;
-    padding: 6px 14px;
-    font-weight: normal;
-    cursor: pointer;
-}
-
-.searchPage__typeMenu li label:hover {
-    background: var(--dropdown-link-hover-bg);
-    color: var(--dropdown-link-hover-color);
-}
-
-.searchPage__typeMenu input[type="checkbox"] {
-    margin: 0;
-}
-
-.searchPage__typeMenu li label > span {
-    width: 16px;
-    text-align: center;
-}
-
 .searchPage__bar .filterWrapper .searchPage__filterPanel {
     width: 280px;
     padding: 12px 14px;
     text-align: left;
-}
-
-.searchPage__filter {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    margin: 0 0 10px;
-    font-size: var(--font-size-s);
-}
-
-.searchPage__filter select,
-.searchPage__filter input[type="date"] {
-    width: 100%;
-    margin: 0;
-    box-sizing: border-box;
-}
-
-.searchPage__filter--check {
-    flex-direction: row;
-    gap: 8px;
-    align-items: center;
-}
-
-.searchPage__filter--check input {
-    margin: 0;
-}
-
-.searchPage__filterLabel {
-    color: var(--secondary-font-color);
-    font-size: var(--font-size-s);
 }
 
 .searchPage__reset {

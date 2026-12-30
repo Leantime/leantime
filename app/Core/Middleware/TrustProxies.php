@@ -35,7 +35,7 @@ class TrustProxies
     /**
      * Whether the admin configured an explicit proxy list (which also acts as an access allowlist).
      */
-    private bool $restrictToTrustedProxies;
+    private readonly bool $restrictToTrustedProxies;
 
     /**
      * Constructor for the class.

@@ -17,7 +17,7 @@ use Unit\TestCase;
  * The scripts run in a separate PHP with OPcache on, set up like the Docker image, because the
  * test process itself usually runs without it.
  */
-class CompiledPhpTest extends TestCase
+final class CompiledPhpTest extends TestCase
 {
     private string $folder;
 

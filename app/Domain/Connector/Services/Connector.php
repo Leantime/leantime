@@ -79,7 +79,7 @@ class Connector
     /** The key of the row (a milestone in the same file) a to-do goes into. */
     public const MILESTONE_KEY = '__milestoneKey';
 
-    /** The id of a milestone an earlier import made, which a to-do goes into. */
+    /** The id of a milestone in Leantime a to-do goes into: an earlier import made it, or the row names it. */
     public const MILESTONE_ID = '__milestoneId';
 
     /**
@@ -239,12 +239,12 @@ class Connector
     private array $userIdsByEmail = [];
 
     public function __construct(
-        private Users $userService,
+        private readonly Users $userService,
         private Projects $projectService,
-        private Tickets $ticketService,
+        private readonly Tickets $ticketService,
         private \Leantime\Domain\Tickets\Repositories\Tickets $ticketRepository,
-        private Goalcanvas $goalCanvasRepo,
-        private Ideas $ideaRepo,
+        private readonly Goalcanvas $goalCanvasRepo,
+        private readonly Ideas $ideaRepo,
         private Language $language,
         private ?ReviewedRows $reviewedRows = null,
         private ?ImportedItems $importedItems = null,
@@ -292,6 +292,17 @@ class Connector
     public function newProjects(): array
     {
         return array_values($this->newProjects);
+    }
+
+    /**
+     * The milestone names of the reviewed rows that aren't linked: the row's project has no
+     * milestone with the name, or more than one. With how many rows name each.
+     *
+     * @return array<int, array{name: string, project: string, rows: int}>
+     */
+    public function unlinkedMilestones(): array
+    {
+        return array_values($this->unlinkedMilestones);
     }
 
     /**
@@ -430,6 +441,7 @@ class Connector
                 [['editTo'], true, 'text.import_guide_dates'],
                 [['projectName'], true, 'text.import_guide_project', null, true],
                 [['editorId'], false, 'text.import_guide_assignee'],
+                [['status'], false, 'text.import_guide_status'],
             ],
             'projects' => [
                 [['name'], true, 'text.import_guide_project_name'],
@@ -562,6 +574,9 @@ class Connector
         'notification.import_row_invalid_effort',
     ];
 
+    /** @var array<string, array{name: string, project: string, rows: int}> Milestone names no milestone matches (see unlinkedMilestones()). */
+    private array $unlinkedMilestones = [];
+
     /** @var array<int|string, array<string, mixed>> The rows as the last review read them (ids resolved, values normalised). */
     private array $reviewedValues = [];
 
@@ -589,6 +604,7 @@ class Connector
         $this->cellMessages = [];
         $this->fixableCells = [];
         $this->reviewedValues = [];
+        $this->unlinkedMilestones = [];
         $this->setDefaultProject($defaultProjectId);
         $this->rememberSheetRows($values);
         $values = $this->withSkippedCellsEmpty($fields, $values);
@@ -755,38 +771,8 @@ class Connector
         // The row's own projectId stays unset, so the to-do isn't moved.
         $this->addStoredProjects($values, $matchingIdField);
 
-        // Status Field Mapping
-        $matchingStatusField = '';
-        foreach ($fields as $item) {
-            if ($item['leantimeField'] === 'status') {
-                $matchingStatusField = $item['sourceField'];
-                break;
-            }
-        }
-
-        if ($matchingStatusField !== '') {
-            foreach ($values as $index => &$row) {
-                $cell = trim((string) ($row[$matchingStatusField] ?? ''));
-                $statusProject = $row['projectId'] ?? $row[self::STORED_PROJECT] ?? null;
-                $archived = ! empty($row[self::ARCHIVED]);
-                $statusId = $archived
-                    ? $this->archivedStatusId($statusProject !== null ? (int) $statusProject : null)
-                    : $this->statusIdFor($cell, $statusProject !== null ? (int) $statusProject : null);
-                unset($row[self::NEW_STATUS_CHOSEN]);
-                if (self::newStatus($cell) !== null) {
-                    $row[self::NEW_STATUS_CHOSEN] = $cell;
-                }
-                // An unresolved status stays null: a new ticket then gets its project's NEW status
-                // and an existing ticket keeps its stored status (instead of being forced to 3,
-                // which may not exist in a project with a custom status set). It isn't a problem,
-                // but the check step offers to choose what it means.
-                $row['status'] = $statusId;
-                if ($statusId === null && ! $archived && $cell !== '' && ! str_starts_with($cell, 'kind:') && self::newStatus($cell) === null) {
-                    $this->fixableCells[$matchingStatusField][self::UNKNOWN_STATUS][$cell][] = $this->rowNumber($index);
-                }
-            }
-            unset($row);
-        }
+        $this->resolveStatuses($fields, $values);
+        $this->linkMilestonesByName($fields, $values);
 
         // Every mapped date column is checked, not only the first one.
         array_push($flags, ...$this->dateFlags($fields, $values));
@@ -1270,7 +1256,121 @@ class Connector
     }
 
     /**
-     * Reviews milestone rows: required columns, people, projects and dates.
+     * Reads the Status column: each row gets the id of the status its cell means in its project.
+     *
+     * An unresolved status stays null: a new to-do or milestone then gets its project's NEW status
+     * and an existing one keeps its stored status (instead of being forced to 3, which may not
+     * exist in a project with a custom status set). It isn't a problem, but the check step asks
+     * what it means.
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @param  array<int, array<string, mixed>>  $values  Rows; "status" is set on them.
+     * @param  bool  $milestones  The rows are a milestone file's: a status id counts too (see milestoneStatusId()).
+     */
+    private function resolveStatuses(array $fields, array &$values, bool $milestones = false): void
+    {
+        $column = $this->columnFor($fields, 'status');
+        if ($column === '') {
+            return;
+        }
+
+        foreach ($values as $index => &$row) {
+            $cell = trim((string) ($row[$column] ?? ''));
+            $projectId = $this->projectOf($row) ?: null;
+            $archived = ! empty($row[self::ARCHIVED]);
+            $statusId = match (true) {
+                $archived => $this->archivedStatusId($projectId),
+                $milestones => $this->milestoneStatusId($cell, $projectId),
+                default => $this->statusIdFor($cell, $projectId),
+            };
+            unset($row[self::NEW_STATUS_CHOSEN]);
+            if (self::newStatus($cell) !== null) {
+                $row[self::NEW_STATUS_CHOSEN] = $cell;
+            }
+            $row['status'] = $statusId;
+            if ($statusId === null && ! $archived && $cell !== '' && ! str_starts_with($cell, 'kind:') && self::newStatus($cell) === null) {
+                $this->fixableCells[$column][self::UNKNOWN_STATUS][$cell][] = $this->rowNumber($index);
+            }
+        }
+        unset($row);
+    }
+
+    /**
+     * The status a milestone file's cell means. The ticket service reads it (an id, a name or a
+     * type, in any spelling), so a file that names its statuses by id keeps working. What the
+     * check step chose ("kind:done", a new status) is read like a to-do's.
+     *
+     * @param  string  $cell  The cell value.
+     * @param  int|null  $projectId  The row's project.
+     */
+    private function milestoneStatusId(string $cell, ?int $projectId): ?int
+    {
+        if ($cell === '' || $projectId === null) {
+            return null;
+        }
+
+        // What was chosen on the check step comes first: a status may be named like a choice.
+        if (str_starts_with($cell, 'kind:') || self::newStatus($cell) !== null) {
+            return $this->statusIdFor($cell, $projectId);
+        }
+
+        $statusId = $this->ticketService->findStatusId($cell, $projectId);
+
+        // A number is a status id only, never the name of another status.
+        return $statusId !== null || is_numeric($cell) ? $statusId : $this->statusIdFor($cell, $projectId);
+    }
+
+    /**
+     * Links rows whose Milestone cell is a name to the milestone with that name in the row's own
+     * project. The Milestone field takes an id, so a name no milestone there has, or more than
+     * one, stays unlinked and is noted for the check step (see unlinkedMilestones()).
+     *
+     * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
+     * @param  array<int, array<string, mixed>>  $values  Rows; MILESTONE_ID is set on the linked ones.
+     */
+    private function linkMilestonesByName(array $fields, array &$values): void
+    {
+        $column = $this->columnFor($fields, 'milestoneid');
+        $projectOfRow = [];
+        foreach ($column !== '' ? $values : [] as $index => $row) {
+            $cell = trim((string) ($row[$column] ?? ''));
+            // Not a row the file's own structure places (an epic, or a to-do under one).
+            if ($cell !== '' && ! ctype_digit($cell) && $this->projectOf($row) !== 0
+                && ($row[self::ROW_KIND] ?? '') !== 'milestone' && ! isset($row[self::MILESTONE_KEY]) && ! isset($row[self::MILESTONE_ID])) {
+                $projectOfRow[$index] = $this->projectOf($row);
+            }
+        }
+        // A project the import creates (below 0) has no milestones yet, and nothing is read from
+        // a project the person can't open.
+        $userId = (int) session('userdata.id');
+        $projectIds = array_values(array_filter(array_unique($projectOfRow), fn (int $projectId) => $projectId > 0 && $this->projectService->isUserAssignedToProject($userId, $projectId)));
+        $idsByName = [];
+        foreach ($projectIds === [] ? [] : $this->ticketRepository->getMilestoneNames($projectIds) as $projectId => $names) {
+            foreach ($names as $id => $name) {
+                $idsByName[$projectId][self::statusName($name)][] = $id;
+            }
+        }
+
+        foreach ($projectOfRow as $index => $projectId) {
+            $name = trim((string) $values[$index][$column]);
+            $ids = $idsByName[$projectId][self::statusName($name)] ?? [];
+            if (count($ids) === 1) {
+                $values[$index][self::MILESTONE_ID] = $ids[0];
+
+                continue;
+            }
+            $key = $projectId."\0".self::statusName($name);
+            $this->unlinkedMilestones[$key] ??= [
+                'name' => $name,
+                'project' => $values[$index][self::NEW_PROJECT_NAME] ?? ($this->projectNames[$projectId] ??= (string) ($this->projectService->getProjectName($projectId) ?: $projectId)),
+                'rows' => 0,
+            ];
+            $this->unlinkedMilestones[$key]['rows']++;
+        }
+    }
+
+    /**
+     * Reviews milestone rows: required columns, people, projects, statuses and dates.
      *
      * @param  array<int, array{sourceField: string, leantimeField: string}>  $fields  Column mappings.
      * @param  array<int, array<string, mixed>>  $values  Rows from the file.
@@ -1286,6 +1386,7 @@ class Connector
         array_push($flags, ...$this->assigneeFlags($fields, $values, $matchingIdField));
         array_push($flags, ...$this->projectFlags($fields, $values, $matchingIdField));
         $this->addStoredProjects($values, $matchingIdField);
+        $this->resolveStatuses($fields, $values, milestones: true);
 
         array_push($flags, ...$this->dateFlags($fields, $values));
 
@@ -1451,7 +1552,7 @@ class Connector
                 }
             }
 
-            $ticket = $this->withSkippedLeftOut($ticket, $skippedFields);
+            $ticket = $this->withSkippedLeftOut($ticket, $skippedFields, tagged: $kind !== 'milestone');
 
             $ticket = $this->withoutEmptyUpdateDates($ticket);
 
@@ -1476,8 +1577,8 @@ class Connector
                 }
             }
 
-            // The Milestone field takes a milestone's Id. A name there ("Release 1") can't be saved; the
-            // row is imported without a milestone instead of being refused by the ticket service.
+            // The Milestone field takes a milestone's Id. A name there ("Release 1") can't be saved: the
+            // review links it by MILESTONE_ID (see linkMilestonesByName()), or says it isn't linked.
             if (isset($ticket['milestoneid']) && ! ctype_digit((string) $ticket['milestoneid'])) {
                 unset($ticket['milestoneid']);
             }
@@ -2049,6 +2150,7 @@ class Connector
         $items = [];
         $finalValues = $this->createNewProjects($finalValues, $result);
         $this->addChosenPeopleToTeams($finalValues);
+        $finalValues = $this->createNewStatuses($finalValues, $result);
 
         foreach ($finalValues as $index => $row) {
             $skippedFields = $this->skippedFields($finalMappings, $row);
@@ -2060,11 +2162,15 @@ class Connector
                     $ticket[$key] = $row[$key];
                 }
             }
-            $ticket = $this->withSkippedLeftOut($ticket, $skippedFields);
+            // Only a status the review resolved: without one, a new milestone gets the project's NEW
+            // status and an existing one keeps its stored status.
+            unset($ticket['status']);
+            if (isset($row['status']) && $row['status'] !== '') {
+                $ticket['status'] = $row['status'];
+            }
+            $ticket = $this->withSkippedLeftOut($ticket, $skippedFields, tagged: false);
             $ticket = $this->withoutEmptyUpdateDates($ticket);
             $ticket = $this->withoutEmptyUpdateTitle($ticket);
-            // No status column: leave it out so a new milestone gets the project's NEW status and an
-            // existing one keeps its stored status.
             $ticket['type'] = 'milestone';
             // Read like a to-do's, so a time the check step accepted (2026-11-25T09:00:00.000Z) is saved.
             $ticket = $this->withWorkDates($ticket);
@@ -2376,9 +2482,10 @@ class Connector
      *
      * @param  array<string, mixed>  $ticket  What will be saved.
      * @param  array<string, string>  $skippedFields  From skippedFields().
+     * @param  bool  $tagged  Whether it gets the tags: not a milestone, whose "tags" is its colour.
      * @return array<string, mixed>
      */
-    private function withSkippedLeftOut(array $ticket, array $skippedFields): array
+    private function withSkippedLeftOut(array $ticket, array $skippedFields, bool $tagged): array
     {
         if ($skippedFields === []) {
             return $ticket;
@@ -2389,7 +2496,7 @@ class Connector
             }
         }
 
-        return $this->withSkippedTags($ticket, array_values($skippedFields));
+        return $tagged ? $this->withSkippedTags($ticket, array_values($skippedFields)) : $ticket;
     }
 
     /**

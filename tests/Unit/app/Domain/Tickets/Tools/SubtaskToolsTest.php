@@ -12,7 +12,7 @@ use Unit\TestCase;
  * addSubtask and createSubtasksForTask wrap Tickets::addSubtask(): the parent decides the
  * project, effort becomes storypoints, and nothing is made up for fields left out.
  */
-class SubtaskToolsTest extends TestCase
+final class SubtaskToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

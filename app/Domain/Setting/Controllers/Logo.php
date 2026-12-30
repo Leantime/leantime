@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class Logo
 {
-    public function __construct(private SettingService $settingService) {}
+    public function __construct(private readonly SettingService $settingService) {}
 
     /**
      * POST — store an uploaded company logo (multipart field "file").

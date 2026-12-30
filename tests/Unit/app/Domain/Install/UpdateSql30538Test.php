@@ -10,7 +10,7 @@ use Unit\TestCase;
  * closed to-dos rule's "to-dos whose status this person changed in the period" lookup. The other
  * history indexes start with ticketId.
  */
-class UpdateSql30538Test extends TestCase
+final class UpdateSql30538Test extends TestCase
 {
     private const INDEX = 'idx_tickethistory_userId_changeType_dateModified';
 

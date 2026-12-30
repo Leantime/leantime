@@ -15,7 +15,7 @@ use Unit\TestCase;
  * plugin:remove deletes the plugin's files. It says so, asks first, and a script has to ask for it with
  * --force. Like the page, it leaves a plugin alone that is on, or a plugin folder that is read-only.
  */
-class RemovePluginCommandTest extends TestCase
+final class RemovePluginCommandTest extends TestCase
 {
     use Stub;
 

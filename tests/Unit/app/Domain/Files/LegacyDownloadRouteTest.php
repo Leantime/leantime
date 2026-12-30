@@ -12,7 +12,7 @@ use Unit\TestCase;
  * (LEAN_APP_URL = https://example.com/leantime) lost its /leantime prefix. The target
  * is now built from BASE_URL, the configured application URL.
  */
-class LegacyDownloadRouteTest extends TestCase
+final class LegacyDownloadRouteTest extends TestCase
 {
     /**
      * Run the real /download.php route from Files/routes.php for $uri and return the response.

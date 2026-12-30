@@ -21,7 +21,7 @@ use Unit\TestCase;
  * inbox's read state, sends nothing when nothing is new, and waits at least as long between two
  * digests as the person chose, with the company value as the floor rather than an override.
  */
-class EmailWorkerTest extends TestCase
+final class EmailWorkerTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -351,6 +351,8 @@ class EmailWorkerTest extends TestCase
             'only the company: stands in' => ['own' => null, 'company' => '3600', 'expected' => 3600],
             'person longer than company: theirs (quieter)' => ['own' => '86400', 'company' => '3600', 'expected' => 86400],
             'person shorter than company: the company floor' => ['own' => '300', 'company' => '3600', 'expected' => 3600],
+            '6 hours stored with the old number, by the person' => ['own' => '36000', 'company' => null, 'expected' => 21600],
+            '6 hours stored with the old number, by the company' => ['own' => null, 'company' => '36000', 'expected' => 21600],
             'junk values read as unset' => ['own' => 'soon', 'company' => '', 'expected' => 900],
         ];
     }

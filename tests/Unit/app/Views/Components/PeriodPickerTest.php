@@ -15,7 +15,7 @@ use Unit\TestCase;
  * The period picker's variants: the reports' dropdown, a stepper (‹ Dec 7 – 13 ›) whose missing
  * links are limits, and a calendar whose window comes from min / max.
  */
-class PeriodPickerTest extends TestCase
+final class PeriodPickerTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string

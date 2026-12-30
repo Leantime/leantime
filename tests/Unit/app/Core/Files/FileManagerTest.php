@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
 
-class FileManagerTest extends TestCase
+final class FileManagerTest extends TestCase
 {
     private $filesystemManager;
 

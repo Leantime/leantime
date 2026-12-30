@@ -11,7 +11,29 @@
 <meta name="color-scheme" content="{{ $themeColorMode }}">
 @if ($themeColorMode === 'dark')
 {{-- The editor, Docs and the reverse wizard keep their dark styles under [data-theme="dark"]. --}}
-<script>document.documentElement.setAttribute('data-theme', 'dark');</script>
+{{-- Paper is always light, so the dark markers come off while the page is printed. --}}
+<script>
+    document.documentElement.setAttribute('data-theme', 'dark');
+    (function () {
+        var pageTheme = null, darkParts = [];
+        window.addEventListener('beforeprint', function () {
+            pageTheme = document.documentElement.getAttribute('data-theme');
+            document.documentElement.removeAttribute('data-theme');
+            ['rd-dark', 'ra-dark'].forEach(function (name) {
+                document.querySelectorAll('.' + name).forEach(function (el) {
+                    el.classList.remove(name);
+                    darkParts.push([el, name]);
+                });
+            });
+        });
+        window.addEventListener('afterprint', function () {
+            if (pageTheme) {
+                document.documentElement.setAttribute('data-theme', pageTheme);
+            }
+            darkParts.splice(0).forEach(function (part) { part[0].classList.add(part[1]); });
+        });
+    })();
+</script>
 @endif
 <meta name="theme" content="{{ $theme }}">
 <meta name="identifier-URL" content="{!! BASE_URL !!}">
@@ -90,7 +112,7 @@
 
 @foreach ($themeStyles as $style)
     @if(! empty($style['url']))
-        <link rel="stylesheet" @isset($style['id']) id="{{{ $style['id'] }}}" @endisset href="{!! $style['url'] !!}"/>
+        <link rel="stylesheet" @isset($style['id']) id="{{{ $style['id'] }}}" @endisset @isset($style['media']) media="{{ $style['media'] }}" @endisset href="{!! $style['url'] !!}"/>
     @endif
 @endforeach
 
@@ -141,6 +163,14 @@
         }
     }
 
+    // The band on top of a window fades from the first accent to the second under one label color. It stays
+    // one color when that label is dark, or when the second accent is too light even with the nav's scrim.
+    $bandIsOneColor = $mainActionLabelColor !== null;
+    if (! $bandIsOneColor && is_string($accents[1] ?? null) && $accentLuminance($accents[1]) !== null) {
+        $scrimmed = array_map(static fn ($value) => (int) round($value * 0.78), sscanf(ltrim($accents[1], '#'), '%02x%02x%02x'));
+        $bandIsOneColor = 1.05 / ($accentLuminance(sprintf('#%02x%02x%02x', ...$scrimmed)) + 0.05) < 4.5;
+    }
+
     // Both stops of the accent gradient (the tour header, and the nav in the default theme's light
     // mode) need to work with the same label color.
     $secondaryLum = $accentLuminance($accents[1] ?? null);
@@ -165,6 +195,9 @@
     @if($mainActionLabelColor)
         :root { --main-action-label-color: {{ $mainActionLabelColor }}; }
     @endif
+    @if($bandIsOneColor)
+        :root { --modal-band-background: var(--header-bg-color); }
+    @endif
     @if($tourHeaderCanUseDarkLabel)
         :root { --tour-header-color: #1a1a1a; --accent-gradient-label-color: #1a1a1a; }
     @elseif($tourHeaderNeedsContrast)
@@ -180,6 +213,14 @@
             }
         @endif
     @endforeach
+    @if($themeColorMode === 'dark')
+        @media print {
+            :root { color-scheme: light; }
+            @if(! empty($printAccents))
+                :root { --accent1: {{{ $printAccents[0] }}}; --accent2: {{{ $printAccents[1] }}}; }
+            @endif
+        }
+    @endif
 </style>
 
 <style id="fontStyleSetter">

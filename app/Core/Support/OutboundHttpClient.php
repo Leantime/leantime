@@ -58,7 +58,7 @@ class OutboundHttpClient
 
     private const NOT_ALLOWED_MESSAGE = 'Outbound request refused: URL failed SSRF safety check';
 
-    private Client $httpClient;
+    private readonly Client $httpClient;
 
     /**
      * @param  CurlHandler  $curlHandler  The only handler requests go through — no stream fallback.

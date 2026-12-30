@@ -22,7 +22,7 @@ use Unit\TestCase;
 /**
  * Regression coverage for #4168 using a real in-memory SQLite ticket query.
  */
-class MilestoneProgressTest extends TestCase
+final class MilestoneProgressTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

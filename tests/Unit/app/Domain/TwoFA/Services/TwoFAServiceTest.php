@@ -10,7 +10,7 @@ use Unit\TestCase;
 /**
  * Unit tests for the TwoFA service extracted from the TwoFA/Edit controller.
  */
-class TwoFAServiceTest extends TestCase
+final class TwoFAServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

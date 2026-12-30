@@ -12,7 +12,7 @@ use Unit\TestCase;
  * createClient wraps Clients::createClient(). The name rules and the permission are the
  * service's job.
  */
-class CreateClientToolTest extends TestCase
+final class CreateClientToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

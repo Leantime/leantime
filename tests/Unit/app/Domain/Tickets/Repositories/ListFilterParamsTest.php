@@ -30,7 +30,7 @@ use Unit\TestCase;
  * To-do filters such as users, status or type can arrive as a comma separated string
  * (users=2,3) or as an array (users[]=2&users[]=3). Both must filter the same way.
  */
-class ListFilterParamsTest extends TestCase
+final class ListFilterParamsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use MockeryPHPUnitIntegration;

@@ -45,7 +45,7 @@ use Unit\TestCase;
  * and SettingCache (its shared tier on the array cache store) are the real classes. The other
  * request writes through its own repository instances, as a separate PHP process would.
  */
-class WebhookRevocationTest extends TestCase
+final class WebhookRevocationTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

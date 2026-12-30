@@ -32,11 +32,11 @@ class ImportReview extends BaseService
     public const MAX_ROWS = 5000;
 
     public function __construct(
-        private Connector $connector,
-        private Presets $presets,
-        private ReviewFixes $reviewFixes,
-        private ReviewTable $reviewTable,
-        private Integrations $integrations,
+        private readonly Connector $connector,
+        private readonly Presets $presets,
+        private readonly ReviewFixes $reviewFixes,
+        private readonly ReviewTable $reviewTable,
+        private readonly Integrations $integrations,
         private Language $language,
     ) {}
 
@@ -103,7 +103,7 @@ class ImportReview extends BaseService
      *     undecided: bool,
      *     listsAsk: string|null,
      *     reviewedValues: array<int|string, array<string, mixed>>,
-     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, leavingLists: int, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, sprintChoice: string, completed: int, completedChoice: string, archived: int, unusedStatuses: array<int, string>, clearsParents: bool}
+     *     structure: array{epics: int, epicChoice: string, inMilestones: int, subtasks: int, withoutParent: int, epicTypes: array<int, string>, subtaskTypes: array<int, string>, lists: array<int, string>, listsKnown: bool, listChoice: string, inLists: int, leavingLists: int, newSprints: array<int, array<string, mixed>>, newProjects: array<int, array{name: string, rows: int}>, unlinkedMilestones: array<int, array{name: string, project: string, rows: int}>, sprintChoice: string, completed: int, completedChoice: string, archived: int, unusedStatuses: array<int, string>, clearsParents: bool}
      * }
      */
     public function review(array $values, array $fields, string $entity, ?int $projectId, array $fixes, string $beforeChoice, array $choices = [], bool $keepForImport = false): array
@@ -241,6 +241,7 @@ class ImportReview extends BaseService
         }
         $structure['newSprints'] = $this->connector->newSprints();
         $structure['newProjects'] = $this->connector->newProjects();
+        $structure['unlinkedMilestones'] = $this->connector->unlinkedMilestones();
         $structure['sprintChoice'] = $sprintChoice;
         $structure['completed'] = $completed;
         $structure['completedChoice'] = $completedChoice;

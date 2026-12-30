@@ -10,7 +10,7 @@ use Unit\TestCase;
  * Error messages ask for a help link by problem. A problem without a page gets nothing, so a
  * message never carries a dead link.
  */
-class HelpLinksTest extends TestCase
+final class HelpLinksTest extends TestCase
 {
     public function test_a_page_gets_a_link_and_the_command_line_an_address(): void
     {

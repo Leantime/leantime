@@ -11,7 +11,7 @@ use Leantime\Domain\Menu\Events\CompanyPagesFilter;
  * The header's Company link opens the first company page the user may open; plugins add their
  * company pages through CompanyPagesFilter.
  */
-class HeadMenuCompanyLinkTest extends \Unit\TestCase
+final class HeadMenuCompanyLinkTest extends \Unit\TestCase
 {
     private const DISPATCHER_STATE = ['filterRegistry', 'filterRegistryVersion', 'patternMatchCache', 'compiledPatternCache', 'available_hooks'];
 

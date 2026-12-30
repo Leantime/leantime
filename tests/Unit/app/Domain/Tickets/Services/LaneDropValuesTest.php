@@ -22,7 +22,7 @@ use Unit\TestCase;
  * field takes. The lane id is only its key and, for effort and priority, its sort order ("000097"
  * for M), so it must never be what gets saved.
  */
-class LaneDropValuesTest extends TestCase
+final class LaneDropValuesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

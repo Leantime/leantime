@@ -15,7 +15,7 @@ use Unit\TestCase;
  * logTime passes missing arguments on to the service, which names what's missing, and returns
  * the service's own message instead of a generic "try again".
  */
-class LogTimeToolTest extends TestCase
+final class LogTimeToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

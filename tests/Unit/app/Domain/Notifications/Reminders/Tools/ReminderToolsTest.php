@@ -18,7 +18,7 @@ use Unit\TestCase;
  * signed-in person only and checks to-dos itself; the tools pass its refusals back as errors the AI
  * can read, and never act for anyone else.
  */
-class ReminderToolsTest extends TestCase
+final class ReminderToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -12,7 +12,7 @@ use Unit\TestCase;
  * getNextWork passes its filters to Tickets::getNextWork() and lists the result in order.
  * The order itself is the service's (TicketsApiContractTest).
  */
-class GetNextWorkToolTest extends TestCase
+final class GetNextWorkToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

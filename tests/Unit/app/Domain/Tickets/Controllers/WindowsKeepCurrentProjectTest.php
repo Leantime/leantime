@@ -34,7 +34,7 @@ use Unit\TestCase;
  * item's project. Everything the window shows about its project (statuses, milestones, sprints,
  * possible parents, people) comes from the item's own project, never from the session.
  */
-class WindowsKeepCurrentProjectTest extends TestCase
+final class WindowsKeepCurrentProjectTest extends TestCase
 {
     private const SESSION_PROJECT = 5;
 

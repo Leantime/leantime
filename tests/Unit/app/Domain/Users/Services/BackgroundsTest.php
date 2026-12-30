@@ -16,7 +16,7 @@ use Unit\TestCase;
  * The background service: Unsplash only works with a configured access key, photos are resolved
  * on the server by id, and the background type is validated.
  */
-class BackgroundsTest extends TestCase
+final class BackgroundsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

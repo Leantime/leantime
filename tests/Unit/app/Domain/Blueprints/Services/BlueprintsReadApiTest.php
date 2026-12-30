@@ -21,7 +21,7 @@ use Unit\TestCase;
  * the caller can view with Blueprints switched on, and the same answer for a board that doesn't
  * exist as for one the caller may not see.
  */
-class BlueprintsReadApiTest extends TestCase
+final class BlueprintsReadApiTest extends TestCase
 {
     use Stub;
 

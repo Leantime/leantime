@@ -59,6 +59,7 @@
                     }
                 @endphp
                 @foreach($week as $day)
+                    {{-- raw-html: a day in the week strip, two lines in a square; used only here --}}
                     <button class="day-button tw-rounded-md tw-w-12 tw-h-12 tw-flex tw-flex-col tw-items-center tw-justify-center tw-text-sm {{ $day->format('Y-m-d') === $today->format('Y-m-d') ? 'today active' : '' }}" data-date="{{ $day->format('Y-m-d') }}">
                         <span class="tw-text-xs">{{ $day->format('D') }}</span>
                         <span class="tw-font-medium">{{ $day->format('d') }}</span>
@@ -93,6 +94,7 @@
                     allDay: false,
                 @endif
                 enitityId: {{ $event['id'] }},
+                dateContext: '{{ $event['dateContext'] ?? '' }}',
                 @if (isset($event['eventType']) && $event['eventType'] == 'calendar')
                     url: '#/calendar/editEvent/{{ $event['id'] }}',
                     backgroundColor: '{{ $event['backgroundColor'] ?? "var(--accent2)" }}',
@@ -126,7 +128,10 @@
         <?php } ?>
 
         var initialView =   '{{ $tpl->getToggleState("dashboardCalendarView") ? $tpl->getToggleState("dashboardCalendarView") : "timeGridDay" }}';
-        leantime.calendarController.initWidgetCalendar(".minCalendarWrapper", initialView)
+        // ready: My Work loads this widget early, maybe before the calendar's own script is there.
+        jQuery(document).ready(function () {
+            leantime.calendarController.initWidgetCalendar(".minCalendarWrapper", initialView);
+        });
 
 
 

@@ -18,7 +18,7 @@ use Unit\TestCase;
  * readStart() reads at most the bytes asked for, from a stream, and reports the file's full size:
  * a large file (or one on S3) is never loaded or transferred whole.
  */
-class FileManagerReadStartTest extends TestCase
+final class FileManagerReadStartTest extends TestCase
 {
     private function manager(?string $content): FileManager
     {
