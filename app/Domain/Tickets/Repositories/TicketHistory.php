@@ -4,6 +4,7 @@ namespace Leantime\Domain\Tickets\Repositories;
 
 use Illuminate\Database\ConnectionInterface;
 use Leantime\Core\Db\Db as DbCore;
+use Leantime\Core\Support\EntityRelationshipEnum;
 
 class TicketHistory
 {
@@ -15,6 +16,36 @@ class TicketHistory
     public function __construct(DbCore $db)
     {
         $this->db = $db->getConnection();
+    }
+
+    /**
+     * The to-dos of a person (assigned to them or collaborating) whose status changed since a day.
+     *
+     * @param  \DateTime  $startingFrom  The day, counted from its start.
+     * @return array<int, int> To-do ids.
+     */
+    public function getIdsWithRecentStatusChange(\DateTime $startingFrom, int $userId): array
+    {
+        return $this->db->table('zp_tickethistory')
+            ->join('zp_tickets', 'zp_tickets.id', '=', 'zp_tickethistory.ticketId')
+            ->where('zp_tickethistory.dateModified', '>=', $startingFrom->format('Y-m-d'))
+            ->where('zp_tickethistory.changeType', 'status')
+            ->where(function ($person) use ($userId): void {
+                $person->where('zp_tickets.editorId', (string) $userId)
+                    ->orWhereExists(function ($collaborator) use ($userId): void {
+                        $collaborator->selectRaw('1')
+                            ->from('zp_entity_relationship')
+                            ->whereColumn('zp_entity_relationship.entityA', 'zp_tickets.id')
+                            ->where('zp_entity_relationship.entityAType', 'Ticket')
+                            ->where('zp_entity_relationship.entityBType', 'User')
+                            ->where('zp_entity_relationship.relationship', EntityRelationshipEnum::Collaborator->value)
+                            ->where('zp_entity_relationship.entityB', $userId);
+                    });
+            })
+            ->distinct()
+            ->pluck('zp_tickethistory.ticketId')
+            ->map(fn ($ticketId): int => (int) $ticketId)
+            ->all();
     }
 
     /**

@@ -96,6 +96,8 @@
     --header-action-hover-color:var(--neutral);
     --header-bg-color:var(--accent1);
     --header-gradient:#f9fafb;
+    /* The colored band on top of a window (actions.modal-header band): the scheme's color, not the pale header. */
+    --modal-band-background: var(--header-bg-color);
     --element-gradient:linear-gradient(135deg, var(--accent1) 20%,var(--accent2) 100%);
 
     --primary-font-family: 'Roboto', 'Helvetica Neue', Helvetica, sans-serif;

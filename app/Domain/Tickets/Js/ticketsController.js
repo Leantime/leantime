@@ -988,20 +988,25 @@ leantime.ticketsController = (function () {
         }
 
         var ctx = canvas.getContext('2d');
+        // The shared chart palette, so this chart follows the theme like the others.
+        var palette = leantime.dashboardController.chartColors;
+        var halfAlpha = function (rgb) {
+            return rgb.replace('rgb(', 'rgba(').replace(')', ', 0.5)');
+        };
         var stackedLine = new Chart(ctx, {
             type: 'line',
             data: {
                 labels: labels,
                 datasets:[{
                     label: leantime.i18n.__("label.booked_hours"),
-                    backgroundColor: 'rgba(201,48,44, 0.5)',
-                    borderColor: 'rgb(201,48,44)',
+                    backgroundColor: halfAlpha(palette.red),
+                    borderColor: palette.red,
                     data:d2
                 },
                     {
                         label:leantime.i18n.__("label.planned_hours"),
-                        backgroundColor: 'rgba(54, 162, 235, 0.5)',
-                        borderColor:'rgb(54, 162, 235)',
+                        backgroundColor: halfAlpha(palette.blue),
+                        borderColor: palette.blue,
                         data:d3
                 }]
             },
@@ -1366,6 +1371,9 @@ leantime.ticketsController = (function () {
                                 }
 
                                 // The milestone's color is on its chip option.
+                                if ($card.length) {
+                                    leantime.chipController.fillMenusIn($card[0]);
+                                }
                                 var $milestoneMenuItem = $card.find('.milestoneDropdown .dropdown-menu a[data-value="' + newGroupValue + '"]');
                                 var milestoneColor = $milestoneMenuItem.attr('data-color');
                                 // A fill with no picked text color (not a hex color) keeps the chip's CSS text color.

@@ -9,7 +9,6 @@ namespace Leantime\Domain\Calendar\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
-use Leantime\Core\Support\FromFormat;
 use Leantime\Domain\Calendar\Permissions\CalendarPermissions;
 use Leantime\Domain\Calendar\Services\Calendar;
 use Symfony\Component\HttpFoundation\Response;
@@ -45,9 +44,6 @@ class AddEvent extends Controller
     public function post(array $params): Response
     {
 
-        // Time comes in as 24:00 time from html5 element. Make it user date format
-        $params['timeFrom'] = format(value: $params['timeFrom'], fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
-        $params['timeTo'] = format(value: $params['timeTo'], fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
         $result = $this->calendarService->addEvent($params);
 
         if (is_numeric($result)) {
