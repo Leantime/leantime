@@ -229,12 +229,6 @@
     margin-bottom: 10px;
 }
 
-/* The file field itself is hidden, so its button shows the focus. */
-.fileUploadDrop input[type="file"]:focus-visible + .btn {
-    outline: 2px solid var(--accent1);
-    outline-offset: 2px;
-}
-
 .lt-move-route {
     display: flex;
     align-items: center;

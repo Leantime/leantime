@@ -23,6 +23,9 @@ leantime.fullImport = (function () {
             form.submit();
         }
 
+        form.querySelector('[data-full-import-choose]').addEventListener('click', function () {
+            input.click();
+        });
         input.addEventListener('change', sendFile);
         drop.addEventListener('dragover', function (event) {
             event.preventDefault();
