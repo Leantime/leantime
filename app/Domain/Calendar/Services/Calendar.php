@@ -153,26 +153,40 @@ class Calendar extends BaseService
     }
 
     /**
-     * Adds a new event to the user's calendar
+     * Adds a new event to the user's calendar.
      *
+     * @param  array  $values  description (the event's title; `title` is accepted for it), dateFrom,
+     *                         dateTo, optional timeFrom, timeTo and allDay.
+     * @return int|false The new event's id, or false when the title is empty (a blank form field
+     *                   arrives as null) or the save fails
      *
-     * @params array $values array of event values
-     *
-     * @return int|false returns the id on success, false on failure
+     * @throws MissingParameterException When the title, dateFrom or dateTo is left out.
      *
      * @api
      */
     #[RequiresPermission(CalendarPermissions::CREATE)]
     public function addEvent(array $values): int|false
     {
+        // The event's title is stored as its description; API callers often send it as "title".
+        if (! array_key_exists('description', $values) && array_key_exists('title', $values)) {
+            $values['description'] = $values['title'];
+        }
+
+        // Only a field that was left out is refused here. A blank form field arrives as null
+        // (ConvertEmptyStringsToNull) and keeps the web form's own messages.
+        foreach (['description' => 'title (description)', 'dateFrom' => 'dateFrom', 'dateTo' => 'dateTo'] as $field => $name) {
+            if (! array_key_exists($field, $values)) {
+                throw new MissingParameterException("The event's {$name} is a required field.");
+            }
+        }
+
         $values['allDay'] = $values['allDay'] ?? false;
 
         if (isset($values['dateFrom'])) {
             try {
-                $timeFrom = $values['timeFrom'] ?? null;
                 $values['dateFrom'] = dtHelper()->parseUserDateTime(
                     $values['dateFrom'],
-                    $timeFrom
+                    $values['timeFrom'] ?? null
                 )->formatDateTimeForDb();
             } catch (\Exception) {
                 // Silent exception handling
@@ -181,17 +195,16 @@ class Calendar extends BaseService
 
         if (isset($values['dateTo'])) {
             try {
-                $timeTo = $values['timeTo'] ?? null;
                 $values['dateTo'] = dtHelper()->parseUserDateTime(
                     $values['dateTo'],
-                    $timeTo
+                    $values['timeTo'] ?? null
                 )->formatDateTimeForDb();
             } catch (\Exception) {
                 // Silent exception handling
             }
         }
 
-        if ($values['description'] !== '') {
+        if ((string) $values['description'] !== '') {
             $result = $this->calendarRepo->addEvent($values);
 
             if ($result !== false && (int) $result > 0) {

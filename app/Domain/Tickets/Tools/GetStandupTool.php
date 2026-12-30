@@ -50,7 +50,7 @@ class GetStandupTool extends Tool
     {
         return 'Everything for a project standup or weekly summary in one call. Returns JSON with: '
             .'done (to-dos moved to a Done status in the period, from the status history, with who closed them); '
-            .'open (to-dos in in-progress statuses such as Blocked, In Progress and Waiting for Approval, grouped by status name, with assignee, hours logged and the latest comment, which usually says why something is blocked); '
+            .'open (to-dos in in-progress statuses such as Blocked, In Progress and Waiting for Approval, grouped by status name, with assignee, hours logged and the latest comment with who wrote it and when; the comment may not say why something is blocked, so quote it and say no reason is recorded unless it gives one); '
             .'comingUp (open to-dos due in the 7 days after the period) and overdue; '
             .'milestones (not done, with progress and end date); '
             .'projectUpdates (posted in the period); '
