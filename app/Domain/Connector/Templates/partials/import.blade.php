@@ -33,7 +33,7 @@
         </x-slot:picture>
         <p>{!! $provider->description !!}</p>
         <x-slot:action>
-            @if (isset($provider->button))
+            @if (! empty($provider->button['url']))
                 <x-global::forms.button tag="a" link="{{ $provider->button['url'] }}" contentRole="primary">{{ $provider->button['text'] }}</x-global::forms.button>
             @else
                 <x-global::forms.button tag="a" link="{{ BASE_URL }}/connector/integration?provider={{ $provider->id }}" contentRole="primary">{{ __('buttons.create_new_integration') }}</x-global::forms.button>
