@@ -39,7 +39,7 @@ final class FullExportTest extends TestCase
             $export->method('asksForPassword')->willReturn($asks);
             $tpl = $this->createMock(Template::class);
             $tpl->expects($this->once())->method('assign')->with('exportAsksForPassword', $asks);
-            $tpl->expects($this->once())->method('displayPartial')->with('connector.partials.fullExportWindow')->willReturn(new Response);
+            $tpl->expects($this->once())->method('displayPartial')->with('connector::partials.fullExportWindow')->willReturn(new Response);
 
             $this->controller($export, $tpl)->get();
         }
