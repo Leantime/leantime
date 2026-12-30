@@ -638,15 +638,24 @@ class Timesheets extends Repository
      */
     private function whereShownAs(Builder $query, string $kind): void
     {
-        if ($kind !== WorkType::DEFAULT) {
-            $query->whereIn('zp_timesheets.kind', array_filter([$kind, $this->kind[$kind] ?? null]));
+        $type = WorkType::find($kind, $this->kind);
+        if ($type === null) {
+            $query->where('zp_timesheets.kind', $kind);
 
             return;
         }
 
-        $others = array_diff_key($this->kind, [$kind => '']);
+        // Lower case on both sides: MySQL ignores case here, PostgreSQL doesn't.
+        $stored = $this->db->raw('LOWER(zp_timesheets.kind)');
+        if ($type !== WorkType::DEFAULT) {
+            $query->whereIn($stored, [strtolower($type), strtolower($this->kind[$type])]);
+
+            return;
+        }
+
+        $others = array_diff_key($this->kind, [$type => '']);
         $query->where(fn (Builder $query) => $query
-            ->whereNotIn('zp_timesheets.kind', [...array_keys($others), ...array_values($others)])
+            ->whereNotIn($stored, array_map(strtolower(...), [...array_keys($others), ...array_values($others)]))
             ->orWhereNull('zp_timesheets.kind'));
     }
 
