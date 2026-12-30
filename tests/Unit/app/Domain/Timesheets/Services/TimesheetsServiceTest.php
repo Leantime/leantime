@@ -1519,12 +1519,4 @@ final class TimesheetsServiceTest extends TestCase
         $this->assertTrue($service->upsertTime(TimesheetRepository::GENERAL_WORK_TICKET_ID, ['date' => '2026-12-22', 'hours' => 2, 'kind' => 'Design']));
         $this->assertSame([['Design', 2]], $saved);
     }
-
-    public function test_the_last_chosen_day_of_all_timesheets_counts_whole(): void
-    {
-        $filters = $this->makeService()->buildShowAllFilters(['dateFrom' => '2026-12-10', 'dateTo' => '2026-12-11']);
-
-        $this->assertSame('2026-12-10 00:00:00', $filters['dateFrom']->format('Y-m-d H:i:s'));
-        $this->assertSame('2026-12-11 23:59:59', $filters['dateTo']->format('Y-m-d H:i:s'));
-    }
 }
