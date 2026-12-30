@@ -1320,6 +1320,46 @@ final class TimesheetsServiceTest extends TestCase
     }
 
     /**
+     * The edit window refuses hours or a date that are missing or can't be used, instead of keeping
+     * the old ones and reporting success. Nothing is written, and what else was typed stays.
+     */
+    public function test_the_edit_form_refuses_missing_hours_or_date(): void
+    {
+        $saved = [];
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => [
+                'id' => 50, 'userId' => 1, 'ticketId' => -1, 'projectId' => 2, 'workDate' => '2026-12-22 00:00:00', 'kind' => 'TESTING',
+                'hours' => 1, 'description' => 'Stored text', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+                'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+            ],
+            'updateTime' => function (array $values) use (&$saved): void {
+                $saved[] = [(string) $values['date'], $values['hours']];
+            },
+        ]));
+        $save = fn (array $post): array => $service->validateAndUpdateTime(
+            50,
+            $service->applyEditTimePostUpdates($post + ['description' => 'Typed text'], $service->getTimesheetForEdit(50)),
+        );
+
+        $refused = [
+            'time_logged_error_no_hours' => [['hours' => ''], ['hours' => null], ['hours' => '0'], ['hours' => '-1'], ['hours' => 'abc']],
+            'time_logged_error_no_date' => [['date' => ''], ['date' => null], ['date' => 'abc'], ['date' => '2026-02-30']],
+        ];
+        foreach ($refused as $message => $posts) {
+            foreach ($posts as $post) {
+                $result = $save($post);
+                $this->assertSame(['message' => 'notifications.'.$message, 'type' => 'error'], $result['notification'], json_encode($post));
+                $this->assertSame('Typed text', $result['values']['description']);
+            }
+        }
+        $this->assertSame([], $saved, 'nothing is written');
+
+        $this->assertSame('success', $save([])['notification']['type'], 'fields that are not sent keep the stored values');
+        $save(['hours' => '1.5', 'date' => '2026-12-23']);
+        $this->assertSame([['2026-12-22 00:00:00', 1], ['2026-12-23 00:00:00', 1.5]], $saved);
+    }
+
+    /**
      * A day is the user's own day, in their date format: in New York with m/d/Y, Dec 10 is
      * stored as 05:00 UTC that day (local midnight), never as local noon.
      */
