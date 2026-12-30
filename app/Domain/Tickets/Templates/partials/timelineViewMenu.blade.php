@@ -1,6 +1,7 @@
 {{-- Timeline settings behind the gear in the page header, as on the To-Do board (kanbanViewMenu). Each
-     change saves at once and the page loads again, because the chart is drawn from the page's data. The timeframe only redraws the chart: ticketsController binds #ganttTimeControl,
-     saves it, and keeps its change away from the form around it. --}}
+     change saves at once and the page loads again, because the chart is drawn from the page's data. The
+     timeframe only redraws the chart: ticketsController binds #ganttTimeControl, saves it, and keeps its
+     change away from the form around it. --}}
 @php
     $timeframes = ['Day' => __('buttons.day'), 'Week' => __('buttons.week'), 'Month' => __('buttons.month')];
 @endphp

@@ -126,6 +126,8 @@
         leantime.ticketsController.initGanttChart(tasks, '{{ $roadmapView }}', true);
         @endcan
 
+    @php } else { @endphp
+        jQuery(document).ready(function () { leantime.ticketsController.bindTimeframeSetting(null); });
     @php } @endphp
 
 

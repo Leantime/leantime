@@ -52,6 +52,24 @@ class TimelineView extends HtmxController
             return $this->tpl->emptyResponse();
         }
 
-        return new Response('', Response::HTTP_OK, ['HX-Refresh' => 'true']);
+        return new Response('', Response::HTTP_OK, $this->reloadHeaders());
+    }
+
+    /**
+     * Loads the page again. An old link with showTasks shows everything whatever is chosen, so the page
+     * then opens without it.
+     *
+     * @return array<string, string>
+     */
+    private function reloadHeaders(): array
+    {
+        parse_str((string) parse_url((string) $this->incomingRequest->headers->get('HX-Current-URL'), PHP_URL_QUERY), $query);
+        if (! isset($query['showTasks'])) {
+            return ['HX-Refresh' => 'true'];
+        }
+
+        unset($query['showTasks']);
+
+        return ['HX-Redirect' => BASE_URL.'/tickets/roadmap'.($query === [] ? '' : '?'.http_build_query($query))];
     }
 }

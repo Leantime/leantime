@@ -38,31 +38,38 @@ class Roadmap extends Controller
         // Links saved before there were settings: they show everything, for this visit.
         if (isset($params['showTasks'])) {
             $timelineView = ['show' => TimelineViewSettings::SUBTASKS, 'chosen' => true] + $timelineView;
+            unset($params['showTasks']);
         }
 
         // A type picked in the filter decides which rows there are. "milestone" is this view's own
         // default, so it counts as nothing picked and the settings decide.
         $typePicked = ! in_array($params['type'] ?? '', ['', 'milestone'], true);
-        if (! $typePicked && $timelineView['show'] !== TimelineViewSettings::MILESTONES) {
-            $params['type'] = '';
+        if (! $typePicked) {
+            unset($params['type']);
         }
-        $params = $this->ticketService->normalizeRoadmapParams($params);
 
+        // type=milestone stays in here whatever the settings show: the Calendar tab's link needs it.
         $template_assignments = $this->ticketService->getTicketTemplateAssignments(
-            $params,
+            $this->ticketService->normalizeRoadmapParams($params),
             filterDefaults: $this->ticketService->normalizeRoadmapParams([]),
         );
-
         array_map([$this->tpl, 'assign'], array_keys($template_assignments), array_values($template_assignments));
+
         // Milestone pages list milestones, so their Type filter keeps "milestone".
         $this->tpl->assign('types', $this->ticketService->getTypeFilterOptions(milestoneView: true));
 
         // Without a milestone the page would be empty, although the project has to-dos. They show until
         // the person chooses; saved, so they don't disappear with the first milestone.
-        $startWithTodos = ! $timelineView['chosen'] && ! $typePicked && empty($template_assignments['milestones']);
+        $startWithTodos = ! $timelineView['chosen'] && ! $typePicked
+            && $timelineView['show'] === TimelineViewSettings::MILESTONES
+            && empty($template_assignments['milestones']);
         if ($startWithTodos) {
             $timelineView['show'] = TimelineViewSettings::TODOS;
+        }
+
+        if (! $typePicked && $timelineView['show'] !== TimelineViewSettings::MILESTONES) {
             $template_assignments['searchCriteria']['type'] = '';
+            $this->tpl->assign('searchCriteria', $template_assignments['searchCriteria']);
         }
 
         $timelineTasks = $this->ticketService->getAllMilestones($template_assignments['searchCriteria'], 'standard');
