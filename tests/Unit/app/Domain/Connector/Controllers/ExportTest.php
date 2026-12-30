@@ -13,6 +13,7 @@ use Leantime\Domain\Connector\Services\DataExport;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
 
 /**
@@ -52,9 +53,39 @@ final class ExportTest extends TestCase
         $this->assertSame('attachment; filename=leantime-export-2026-12-27.zip', $response->headers->get('Content-Disposition'));
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
 
-        ob_start();
+        $this->assertSame("ID\n11\n", $this->sent($response));
+    }
+
+    public function test_a_large_file_is_sent_in_parts(): void
+    {
+        $file = tmpfile();
+        $content = random_bytes(3 * 1024 * 1024 + 7);
+        fwrite($file, $content);
+        rewind($file);
+        $export = $this->createMock(DataExport::class);
+        $export->method('create')->willReturn(['name' => 'export.csv', 'type' => 'text/csv', 'file' => $file]);
+
+        $largest = 0;
+        $sent = $this->sent($this->controller($export)->post(['contents' => ['todos']]), $largest);
+
+        $this->assertSame(md5($content), md5($sent));
+        $this->assertLessThanOrEqual(1024 * 1024, $largest, 'The whole file would have to fit into the memory.');
+    }
+
+    /** What a response sends, and the size of the largest part. */
+    private function sent(Response $response, int &$largest = 0): string
+    {
+        $sent = '';
+        ob_start(function (string $part) use (&$sent, &$largest): string {
+            $sent .= $part;
+            $largest = max($largest, strlen($part));
+
+            return '';
+        });
         $response->sendContent();
-        $this->assertSame("ID\n11\n", ob_get_clean());
+        ob_end_flush();
+
+        return $sent;
     }
 
     /**
