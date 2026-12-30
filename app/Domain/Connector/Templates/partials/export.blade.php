@@ -1,16 +1,10 @@
-{{-- "Export your data": tick what to download. Sent to Controllers/Export.php. --}}
-<x-global::layout.content-box>
-    <x-global::elements.section-header as="h5">{{ __('headlines.export_data') }}</x-global::elements.section-header>
-    <p>{{ __('text.export_intro') }}</p>
-
-    <form method="post" action="{{ BASE_URL }}/connector/export">
-        <div class="tw-mb-m" role="group" aria-label="{{ __('headlines.export_data') }}">
-            @foreach (\Leantime\Domain\Connector\Services\DataExport::CONTENTS as $content => $fileName)
-                <p>
-                    <x-global::forms.checkbox name="contents[]" :value="$content" :checked="$content === 'todos'" :description="__('text.export_'.$content)">{{ __('label.export_'.$content) }}</x-global::forms.checkbox>
-                </p>
-            @endforeach
-        </div>
-        <x-global::forms.button inputType="submit" contentRole="primary">{{ __('links.export') }}</x-global::forms.button>
-    </form>
-</x-global::layout.content-box>
+{{-- The Export tab: one card for each way to take data out. This one is sent to Controllers/Export.php. --}}
+<x-connector::way :title="__('headlines.export_todos')" image="undraw_spreadsheets_re_alt0.svg" :best="__('text.export_todos_best')">
+    <p>{{ __('text.export_todos') }}</p>
+    <x-slot:action>
+        <form method="post" action="{{ BASE_URL }}/connector/export">
+            <p><x-global::forms.checkbox name="comments" value="1">{{ __('label.export_with_comments') }}</x-global::forms.checkbox></p>
+            <x-global::forms.button inputType="submit" contentRole="primary">{{ __('buttons.export_todos') }}</x-global::forms.button>
+        </form>
+    </x-slot:action>
+</x-connector::way>
