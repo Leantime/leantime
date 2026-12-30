@@ -886,7 +886,7 @@ fixture with every piece: `tests/Unit/app/Views/Components/fixtures/settings-lay
 - **Switch**: workspace setting `companysettings.ui.newSettingsLayout`, off by default, with a toggle in Company
   settings. Pages read it only through `Setting::usesNewSettingsLayout()`, one check per page. Turning it off restores
   today's look at once. Temporary: it goes once every settings page has moved. Moved so far: project settings
-  (`projects::settings.page`, `modulemanager::partials.projectModulesSection`). `NewSettingsLayoutSwitchTest` lists
+  (`projects::partials.settings.page`, `modulemanager::partials.projectModulesSection`). `NewSettingsLayoutSwitchTest` lists
   every file that reads it.
 - Not built yet: a row drag handle (Statuses keeps the mouse sortable and the Order field); the board column headers
   still own the `title-border-label-*` map.

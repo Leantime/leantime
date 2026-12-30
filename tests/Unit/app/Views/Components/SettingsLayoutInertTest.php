@@ -29,7 +29,7 @@ final class SettingsLayoutInertTest extends TestCase
     private const FIXTURES = __DIR__.'/fixtures/settings-layout-inert';
 
     /** Pages on the new layout. Each is only shown while Setting::usesNewSettingsLayout() is on. */
-    private const MENU_LAYOUT_PAGES = ['app/Domain/Projects/Templates/settings/page.blade.php'];
+    private const MENU_LAYOUT_PAGES = ['app/Domain/Projects/Templates/partials/settings/page.blade.php'];
 
     /**
      * Isolated Blade stack (see SectionTabsTest): the app's view factory needs a database.

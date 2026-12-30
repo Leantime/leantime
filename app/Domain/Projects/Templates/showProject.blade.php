@@ -8,7 +8,7 @@
 
 {{-- "New settings layout" in Company settings (off by default): the same settings in separate boxes. --}}
 @if (app(\Leantime\Domain\Setting\Services\Setting::class)->usesNewSettingsLayout())
-    @include('projects::settings.page')
+    @include('projects::partials.settings.page')
 @else
 
 <x-global::layout.page-header icon="fa fa-suitcase" :eyebrow="__('label.administration')">

@@ -32,13 +32,13 @@
                 @dispatchEvent('projectTabsList')
             </x-slot:tabs>
 
-            <div id="projectdetails">@include('projects::settings.details')</div>
-            <div id="team">@include('projects::settings.team')</div>
-            <div id="todosettings">@include('projects::settings.statuses')</div>
+            <div id="projectdetails">@include('projects::partials.settings.details')</div>
+            <div id="team">@include('projects::partials.settings.team')</div>
+            <div id="todosettings">@include('projects::partials.settings.statuses')</div>
             <div id="modules">
                 <x-global::hx endpoint="modulemanager/projectModules/get/{{ $project['id'] }}" trigger="load" loaderCount="4" />
             </div>
-            <div id="integrations">@include('projects::settings.integrations')</div>
+            <div id="integrations">@include('projects::partials.settings.integrations')</div>
             @dispatchEvent('projectTabsContent')
         </x-global::navigation.section-tabs>
     </x-global::layout.content-box>
@@ -46,5 +46,5 @@
 
 {{-- projectsController.addToDoStatus copies this for each new status. --}}
 <template class="newStatusTpl">
-    @include('projects::settings.statusRow', ['key' => 'XXNEWKEYXX', 'status' => ['name' => '', 'class' => 'label-blue', 'statusType' => 'NEW', 'kanbanCol' => false, 'sortKey' => '']])
+    @include('projects::partials.settings.statusRow', ['key' => 'XXNEWKEYXX', 'status' => ['name' => '', 'class' => 'label-blue', 'statusType' => 'NEW', 'kanbanCol' => false, 'sortKey' => '']])
 </template>

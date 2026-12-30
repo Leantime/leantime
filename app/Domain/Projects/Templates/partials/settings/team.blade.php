@@ -13,7 +13,7 @@
     <x-global::settings.section :title="__('headlines.on_this_project')" :count="count($project['assignedUsers'])" :description="__('text.project_role_help')" :list="false">
         <ul class="lt-list lt-settings-section-list" data-lt-team-list>
             @foreach ($project['assignedUsers'] as $person)
-                @include('projects::settings.teamRow', ['person' => $person])
+                @include('projects::partials.settings.teamRow', ['person' => $person])
             @endforeach
         </ul>
         <div class="lt-settings-add">
@@ -29,7 +29,7 @@
         </div>
     </x-global::settings.section>
     @foreach ($others as $person)
-        <template data-lt-team-template="{{ $person['id'] }}">@include('projects::settings.teamRow', ['person' => ['projectRole' => ''] + $person])</template>
+        <template data-lt-team-template="{{ $person['id'] }}">@include('projects::partials.settings.teamRow', ['person' => ['projectRole' => ''] + $person])</template>
     @endforeach
     <div class="lt-card-ft">
         <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="saveUsers" />

@@ -96,7 +96,10 @@ final class NewSettingsLayoutFormsTest extends TestCase
 
     public function test_the_new_templates_have_no_inline_handlers(): void
     {
-        foreach (glob(APP_ROOT.'/app/Domain/Projects/Templates/settings/*.blade.php') as $file) {
+        $files = glob(APP_ROOT.'/app/Domain/Projects/Templates/partials/settings/*.blade.php');
+        $this->assertContains('details.blade.php', array_map(basename(...), $files), 'the folder is where this test looks');
+
+        foreach ($files as $file) {
             $this->assertDoesNotMatchRegularExpression('/\son[a-z]+\s*=\s*["\']/i', (string) file_get_contents($file), basename($file));
         }
     }

@@ -13,7 +13,7 @@
             </div>
             <ul class="lt-list lt-settings-statuses" id="todoStatusList">
                 @foreach ($todoStatus as $key => $ticketStatus)
-                    <li>@include('projects::settings.statusRow', ['key' => $key, 'status' => $ticketStatus])</li>
+                    <li>@include('projects::partials.settings.statusRow', ['key' => $key, 'status' => $ticketStatus])</li>
                 @endforeach
             </ul>
         </div>
