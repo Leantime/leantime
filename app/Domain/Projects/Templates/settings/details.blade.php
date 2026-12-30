@@ -33,20 +33,20 @@
 
         <x-global::elements.card :title="__('label.project_picture')">
             <div class="lt-settings-picture">
-                {{-- projectsController.readURL / saveCroppie / clearCroppie need these ids and classes. --}}
+                {{-- projectsController needs these ids and classes. Its listeners find the controls by data-lt-picture-*. --}}
                 <img src="{{ BASE_URL }}/api/projects?projectAvatar={{ $project['id'] }}&v={{ format($project['modified'])->timestamp() }}" class="lt-avatar lt-avatar--lg profileImg" alt="{{ __('headlines.profile_picture') }}" id="previousImage" />
                 <div id="projectAvatar"></div>
                 <div class="fileupload fileupload-new" data-provides="fileupload">
                     <span class="btn btn-default btn-file">
                         <span class="fileupload-new">{!! __('buttons.select_file') !!}</span>
                         <span class="fileupload-exists">{!! __('buttons.change') !!}</span>
-                        <input type="file" name="file" onchange="leantime.projectsController.readURL(this)" accept=".jpg,.png,.gif,.webp" aria-label="{{ __('label.project_picture') }}" />
+                        <input type="file" name="file" data-lt-picture-input accept=".jpg,.png,.gif,.webp" aria-label="{{ __('label.project_picture') }}" />
                     </span>
-                    <x-global::forms.button tag="a" link="#" contentRole="default" class="fileupload-exists" data-dismiss="fileupload" onclick="leantime.projectsController.clearCroppie()">{!! __('buttons.remove') !!}</x-global::forms.button>
-                    <span id="save-picture" class="btn btn-primary fileupload-exists ld-ext-right">
-                        <span onclick="leantime.projectsController.saveCroppie()">{!! __('buttons.save') !!}</span>
-                        <span class="ld ld-ring ld-spin"></span>
-                    </span>
+                    <x-global::forms.button tag="a" link="#" contentRole="default" class="fileupload-exists" data-dismiss="fileupload" data-lt-picture-remove="">{!! __('buttons.remove') !!}</x-global::forms.button>
+                    <x-global::forms.button inputType="button" contentRole="primary" id="save-picture" class="fileupload-exists ld-ext-right" data-lt-picture-save="">
+                        {!! __('buttons.save') !!}
+                        <span class="ld ld-ring ld-spin" aria-hidden="true"></span>
+                    </x-global::forms.button>
                 </div>
                 <small>{{ __('text.project_picture_help') }}</small>
             </div>

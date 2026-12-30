@@ -318,6 +318,30 @@ leantime.projectsController = (function () {
     };
 
 
+    // Project settings in the new layout: the project picture and the statuses. On the document,
+    // because a new status is added to the page later. The old layout calls the functions itself.
+    document.addEventListener('change', function (event) {
+        if (event.target.matches && event.target.matches('[data-lt-picture-input]')) {
+            readURL(event.target);
+        }
+    });
+
+    document.addEventListener('click', function (event) {
+        if (!event.target.closest) {
+            return;
+        }
+        var removeButton = event.target.closest('[data-lt-status-remove]');
+        if (removeButton) {
+            removeStatus(removeButton.getAttribute('data-lt-status-remove'));
+        } else if (event.target.closest('[data-lt-status-add]')) {
+            addToDoStatus();
+        } else if (event.target.closest('[data-lt-picture-remove]')) {
+            clearCroppie();
+        } else if (event.target.closest('[data-lt-picture-save]')) {
+            saveCroppie();
+        }
+    });
+
     var initGanttChart = function (projects, viewMode, readonly) {
 
         function htmlEntities(str)

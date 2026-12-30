@@ -44,7 +44,7 @@
                 @if ($isArchive)
                     <i class="fa fa-lock" role="img" aria-label="{{ ltrim(__('text.archive_status_protected'), '* ') }}" data-tippy-content="{{ ltrim(__('text.archive_status_protected'), '* ') }}"></i>
                 @else
-                    <a href="javascript:void(0);" onclick="leantime.projectsController.removeStatus('{{ $key }}')" class="delete" aria-label="{{ __('buttons.remove') }}"><span class="fa fa-trash" aria-hidden="true"></span></a>
+                    <a href="javascript:void(0);" data-lt-status-remove="{{ $key }}" class="delete" aria-label="{{ __('buttons.remove') }}"><span class="fa fa-trash" aria-hidden="true"></span></a>
                 @endif
             </div>
         </div>

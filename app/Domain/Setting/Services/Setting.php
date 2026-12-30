@@ -40,8 +40,8 @@ class Setting extends BaseService
 
     /**
      * Temporary switch while the settings pages move to the new layout. Off unless stored as '1'. Company
-     * settings shows it once the first page uses it. Read it through usesNewSettingsLayout(); it goes
-     * away once every settings page has moved.
+     * settings has the toggle. Read it through usesNewSettingsLayout(); it goes away once every
+     * settings page has moved.
      */
     public const SETTING_NEW_SETTINGS_LAYOUT = 'companysettings.ui.newSettingsLayout';
 

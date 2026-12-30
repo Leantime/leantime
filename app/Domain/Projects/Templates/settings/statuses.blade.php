@@ -17,7 +17,7 @@
                 @endforeach
             </ul>
         </div>
-        <a href="javascript:void(0);" onclick="leantime.projectsController.addToDoStatus();" class="quickAddLink">{!! __('links.add_status') !!}</a>
+        <a href="javascript:void(0);" data-lt-status-add class="quickAddLink">{!! __('links.add_status') !!}</a>
         <x-slot:footer>
             <x-global::forms.button tag="input" inputType="submit" :labelText="__('buttons.save')" name="submitSettings" contentRole="primary" />
         </x-slot:footer>
