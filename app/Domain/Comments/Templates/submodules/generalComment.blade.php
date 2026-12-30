@@ -242,7 +242,9 @@
             var initialContent = editComment ? jQuery(`#comment-text-to-hide-${isReply ? 'reply-' : ''}${formHash}-${commentId || id}`).html() : '';
             var commentForm = document.getElementById(`commentForm-${formHash}`);
             var formAttribute = commentForm && !commentForm.contains(document.getElementById(`comment-${formHash}-${id}`)) ? ` form="commentForm-${formHash}"` : '';
-            jQuery(`#comment-${formHash}-${id} .commentReply`).prepend(`<textarea rows="5" cols="75" name="text" id="editor_${formHash}-${id}" class="tiptapSimple"${formAttribute}>${initialContent}</textarea>`);
+            jQuery(`#comment-${formHash}-${id} .commentReply`).prepend(`<textarea rows="5" cols="75" name="text" id="editor_${formHash}-${id}" class="tiptapSimple"${formAttribute}></textarea>`);
+            // Set as a value: put between the tags, a typed "<name@example.org>" would become a tag and be lost.
+            jQuery(`#editor_${formHash}-${id}`).val(initialContent);
 
             // Initialize Tiptap editor
             if (window.leantime && window.leantime.tiptapController) {

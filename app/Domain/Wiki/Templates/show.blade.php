@@ -195,7 +195,7 @@
                         <div class="wiki-document-wrapper" id="wikiDocumentWrapper" data-article-id="{{ $currentArticle->id }}">
                             @can('wiki.edit')
                                 <!-- Hidden textarea for Tiptap -->
-                                <textarea id="wikiArticleContent" class="wiki-editor-textarea" style="display:none;">{!! $tpl->escapeMinimal($currentArticle->description) !!}</textarea>
+                                <textarea id="wikiArticleContent" class="wiki-editor-textarea" style="display:none;">{!! $tpl->escapeForEditor($currentArticle->description) !!}</textarea>
                                 <!-- Tiptap editor will be initialized here -->
                                 <div id="wikiTiptapEditor" class="wiki-document"></div>
                             @else
