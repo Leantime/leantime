@@ -4,18 +4,18 @@
 
 # Leantime&reg; 
 
-⭐ If you find Leantime useful, please star us on GitHub! ⭐
-
 Leantime is an open source project management system for non-project managers.<br />
 We combine strategy, planning and execution while making it easy for everyone on the team to use.<br />
 Built with ADHD, dyslexia and autism in mind. 🧠<br />
 
 💪 As simple as Trello but as feature-rich as Jira<br />
 🔄 A perfect alternative to ClickUp, Monday, or Asana<br />
-🌐 [https://leantime.io](https://leantime.io)<br />
 
-<a href="https://trendshift.io/repositories/2264" target="_blank"><img src="https://trendshift.io/api/badge/repositories/2264" alt="A screenshot of Leantime's my work dashboard showing a few boxes with large metrics represnting todos complete, goals contributing to, scheduled todos. Also shows a day calendar with one task on it and a list of tasks grouped by Overdue, Due this week and Due Later" style="width: 250px; height: 55px;" width="250" height="55"/></a>
+**[Website](https://leantime.io)** · **[Docs](https://docs.leantime.io)** · **[Get started](#-get-started)** · **[Discord](https://discord.gg/4zMzJtAq9z)**
 
+<a href="https://trendshift.io/repositories/2264" target="_blank"><img src="https://trendshift.io/api/badge/repositories/2264" alt="Leantime on Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
+
+[![Latest release](https://img.shields.io/github/v/release/leantime/leantime?style=flat-square)](https://github.com/Leantime/leantime/releases/latest)
 [![License Badge](https://img.shields.io/github/license/leantime/leantime?style=flat-square)](https://www.gnu.org/licenses/agpl-3.0.en.html)
 [![Docker Hub Badge](https://img.shields.io/docker/pulls/leantime/leantime?style=flat-square)](https://hub.docker.com/r/leantime/leantime)
 ![Github Downloads](https://img.shields.io/github/downloads/leantime/leantime/total)
@@ -23,44 +23,187 @@ Built with ADHD, dyslexia and autism in mind. 🧠<br />
 ![GitHub Sponsors](https://img.shields.io/github/sponsors/leantime)
 <br />
 
-  ![alt text](public/assets/images/Screenshots/mywork-v3.5.png "Home Screen")
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/assets/images/Screenshots/mywork-dark.png">
+  <img alt="The My Work page in Leantime: four counters, to-dos grouped by due date and milestone, and a day calendar with planned time" src="public/assets/images/Screenshots/mywork.png">
+</picture>
+
+⭐ If you find Leantime useful, please star us on GitHub! ⭐
 
 </div>
-<br /><br />
 
-## 🚀 Features* ##
-| Task Management                                                      | Project Planning                             | Information/Knowledge Management        | Administration                                  |
-| -------------------------------------------------------------------- | -------------------------------------------- | --------------------------------------- |-------------------------------------------------|
-| Task management via<br>kanban boards, gantt, table, list and calendar views | Project Dashboards, reports & status updates | Wikis / Docs                     | Easy installation                               |
-| Unlimited subtasks and dependencies                                  | Goal & metrics tracking                      | Idea Boards                             | Multiple user roles and per project permissions |
-| Milestone management                                                 | Lean & Business Model Canvas                 | Retrospectives                          | Two factor authentication                       |
-| Sprint Management                                                    | SWOT Analysis canvas                         | File Storage via S3 or local filesystem | LDAP, OIDC integration                          |
-| Timetracking & timesheets                                            | Risk Analysis                                | Screen & webcam recording               | Extendable via plugins and API                  |
-|                                                                      | ... and more                                 | Comments/discussions on everything      | Integrates with Slack, Mattermost, Discord      |
-|                                                                      | ... and more                                 |     | Available in over 40 languages                  |     
-*yes, all of these features are included in the OSS version
-<br /><br />
-### 📸 Screenshots ###
+## 🚀 Features
 
-<table width="100%">
+Everything in this list is part of the free, open source version.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### ✅ Plan and do the work
+
+* Kanban boards, timeline (Gantt), table, list and calendar views
+* Subtasks and dependencies
+* Milestones and sprints
+* Time tracking and timesheets
+* Plan your day on the calendar
+* [Reminders](https://docs.leantime.io/using-leantime/reminders/) and a morning summary
+
+</td>
+<td width="50%" valign="top">
+
+### 🎯 Set the direction
+
+* Goals and metrics
+* Project dashboards, reports and status updates
+* Lean Canvas and Business Model Canvas
+* SWOT and risk analysis
+* Retrospectives, and more blueprints
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 📚 Keep knowledge together
+
+* Docs and wikis
+* Idea boards
+* Comments on everything
+* Files, stored on your server or in S3
+* Screen and webcam recording
+* Search across your work
+
+</td>
+<td width="50%" valign="top">
+
+### ⚙️ Run it your way
+
+* [Import](https://docs.leantime.io/using-leantime/import-csv/) from Trello, Jira, Asana, ClickUp, monday.com, Microsoft Planner, CSV and Excel
+* User roles and permissions for each project
+* Two factor authentication, LDAP and OIDC
+* Turn features on or off for each project
+* Slack, Mattermost, Discord and Zulip
+* Plugins and an API
+* More than 40 languages
+
+</td>
+</tr>
+</table>
+
+**With a plugin**, you can also [connect your own AI assistant](https://docs.leantime.io/ai/guides/), like Claude or ChatGPT, and use the [phone app](https://docs.leantime.io/using-leantime/mobile-app/) with your own server.
+
+## ⚡ Get started
+
+**Try it without installing.** [Start a free trial of Leantime Cloud](https://accounts.leantime.io/accounts/register/). It lasts 14 days, and you don't need a card.
+
+**Run it on your own server.** With [Docker](https://docs.docker.com/get-docker/), it takes about 10 minutes:
+
+1. Download the files and make your settings file:
+
+   ```sh
+   git clone https://github.com/Leantime/docker-leantime.git
+   cd docker-leantime
+   cp sample.env .env
+   ```
+
+2. Open `.env` and change the sample passwords. `MYSQL_PASSWORD` and `LEAN_DB_PASSWORD` need the same value.
+
+3. Start Leantime:
+
+   ```sh
+   docker compose up -d
+   ```
+
+4. Open `http://localhost:8080` and create your account. The first start can take a few minutes.
+
+More ways to install: [Docker guide](https://docs.leantime.io/installation/docker/) · [Without Docker](https://docs.leantime.io/installation/package-installation/) · [One-click installs](https://docs.leantime.io/installation/one-click-installs/) · [Synology](https://docs.leantime.io/installation/synology/) · [Unraid](https://docs.leantime.io/installation/unraid/) · [Kubernetes](https://docs.leantime.io/installation/kubernetes/)
+
+Coming from another tool? See [Move from Trello](https://docs.leantime.io/using-leantime/move-from-trello/), [Move from Jira](https://docs.leantime.io/using-leantime/move-from-jira/) or [import a file](https://docs.leantime.io/using-leantime/import-csv/).
+
+## 📸 Screenshots
+
+<table>
     <tr>
-        <td width="33%"><img alt="Screenshot of Leantime's my work dashboard but with a dark color scheme. All colors are darkened or reverted" src="public/assets/images/Screenshots/dark.png" title="My Work" /></td>
-        <td width="33%"><img alt="Screenshot of Leantime's project dashboard showing a project checklist that has the first box checked, the latest tasks (1 right now), a progress donut chart at 0%" src="public/assets/images/Screenshots/projectDashboard.png" title="Project Dashboard" /></td>
-        <td width="33%"><img alt="Screenshot of Leantime's todo screen in table format. Tasks are grouped by status where each Status has a different color" src="public/assets/images/Screenshots/table.png" title="Grouped To-Dos" /></td>
+        <td width="50%"><img alt="A Kanban board with five columns, from New to Done. The cards show the due date, milestone, priority and person" src="public/assets/images/Screenshots/kanban.png" /><br /><b>Kanban board</b></td>
+        <td width="50%"><img alt="The same Kanban board in dark mode, with light text on dark blue cards" src="public/assets/images/Screenshots/kanban-dark.png" /><br /><b>The same board in dark mode</b></td>
     </tr>
     <tr>
-        <td><img alt="alt text" src="public/assets/images/Screenshots/kanban.png" title="Kanban Board"/></td>
-        <td><img alt="Screenshot of Leantime's timeline or gantt feature showing a timeline with various milestone boxes different in length representing how long these take. Each milestone has a different color and they are connected with an arrow" src="public/assets/images/Screenshots/timeline.png" title="Tasks on timeline" /></td>
-        <td><img alt="Screenshot of Leantime's personal calendar screen showing a month overview with a few tasks" src="public/assets/images/Screenshots/calendar.png" title="Project Calendar" /></td>
+        <td width="50%"><img alt="A project dashboard with the latest to-dos, two status updates from the team and a progress chart at 33% done" src="public/assets/images/Screenshots/projectDashboard.png" /><br /><b>Project dashboard</b></td>
+        <td width="50%"><img alt="A goal dashboard with six goals. Each one shows its metric, its progress and if it is on track or at risk" src="public/assets/images/Screenshots/goals.png" /><br /><b>Goals</b></td>
     </tr>
     <tr>
-        <td><img alt="alt text" src="public/assets/images/Screenshots/goals.png" title="Goals" /></td>
-        <td><img alt="Screenshot of Leantime's wiki page showing one template article of a product requirements document formatted with lists and tables" src="public/assets/images/Screenshots/docs.png" title="Documents &amp; Wikis" /></td>
-        <td><img alt="Screenshot of Leantime's timesheet feature with a table a one week overview and input boxes for each day. Tasks are organized in rows" src="public/assets/images/Screenshots/timesheet.png" title="Timesheets" /></td>
+        <td width="50%"><img alt="A timeline (Gantt chart) with seven milestones in different colors. Arrows show which one depends on another" src="public/assets/images/Screenshots/timeline.png" /><br /><b>Milestones on a timeline</b></td>
+        <td width="50%"><img alt="A week in the calendar, with events in blue and planned time for to-dos in green" src="public/assets/images/Screenshots/calendar.png" /><br /><b>Calendar</b></td>
+    </tr>
+    <tr>
+        <td width="50%"><img alt="To-dos in a table, grouped by milestone, with status, effort, priority, person and due date" src="public/assets/images/Screenshots/table.png" /><br /><b>To-dos in a table</b></td>
+        <td width="50%"><img alt="A page in Docs with opening hours in a table and lists, next to a menu with the other pages" src="public/assets/images/Screenshots/docs.png" /><br /><b>Docs and wikis</b></td>
+    </tr>
+    <tr>
+        <td width="50%"><img alt="A timesheet for one week, with a row for each to-do and the hours for each day" src="public/assets/images/Screenshots/timesheet.png" /><br /><b>Timesheets</b></td>
+        <td width="50%"><img alt="A SWOT board with cards for strengths, weaknesses, opportunities and threats" src="public/assets/images/Screenshots/swot.png" /><br /><b>SWOT analysis</b></td>
     </tr>
 </table>
 
-<br /><br />
+## ❓ Questions people ask
+
+<details>
+<summary><b>Is it really free?</b></summary>
+
+Yes. The open source version is free under the AGPL-3.0 license, with no limit on people, projects or to-dos. Plugins are optional, and most of them are paid. See [what is included in each version](https://docs.leantime.io/getting-started/compare-open-source-and-cloud/).
+
+</details>
+
+<details>
+<summary><b>Does it work offline?</b></summary>
+
+Yes, on your own server. Once it's installed, your team can use Leantime on a network without internet. Each device still needs to reach your server. Phone notifications, and installing or updating plugins, need a connection. See [Run Leantime on a private network](https://docs.leantime.io/installation/private-network/).
+
+</details>
+
+<details>
+<summary><b>Does it use AI?</b></summary>
+
+Only if you want it to. The open source version has no built-in AI, and everything works without it. With the MCP Server plugin, you can connect an assistant you already use, like Claude or ChatGPT. Leantime Cloud also has AI features built in. See the [AI guides](https://docs.leantime.io/ai/guides/).
+
+</details>
+
+<details>
+<summary><b>What data leaves my server?</b></summary>
+
+Your projects stay on your server. By default, Leantime sends a small anonymous summary once a day, with counts and versions. Turn it off with `LEAN_ALLOW_TELEMETRY = false`. See [everything Leantime can send](https://docs.leantime.io/installation/security-checklist/#what-does-leantime-send-to-the-internet).
+
+</details>
+
+<details>
+<summary><b>Is there a phone app?</b></summary>
+
+Yes, for iPhone and Android. To use it with your own server, you need the Advanced Authentication plugin. See the [phone app](https://docs.leantime.io/using-leantime/mobile-app/).
+
+</details>
+
+<details>
+<summary><b>Can we sign in with our company login?</b></summary>
+
+Yes. OIDC and LDAP are included. SAML and sign-in with Google, Microsoft and others need the Advanced Authentication plugin. See [sign-in providers](https://docs.leantime.io/installation/sign-in-providers/).
+
+</details>
+
+<details>
+<summary><b>How does it help with ADHD, dyslexia and autism?</b></summary>
+
+My Work shows what is due now, and you can plan your day on the calendar. You can turn off features a project doesn't need, pick a font that is easier to read and use dark mode. See [Accessibility](https://docs.leantime.io/using-leantime/accessibility/).
+
+</details>
+
+<details>
+<summary><b>How do I update, back up or get my data out?</b></summary>
+
+See the [upgrade guide](https://docs.leantime.io/installation/upgrade-guide/), [backup and restore](https://docs.leantime.io/installation/backup-restore/) and [export your data](https://docs.leantime.io/using-leantime/export-data/).
+
+</details>
+
 ### ❗System Requirements ###
 
 * PHP 8.2+
@@ -270,6 +413,10 @@ We're excited you are interested in contributing to Leantime. We want to make su
 ### 🪲 Bugs
 
 Find an issue on Github (or create a new one) add your name to it or comment that you will be working on it. Once fixed, create a  Pull Request.
+
+### 🔒 Security
+
+Found a security problem? Please don't post it in public. Email security@leantime.io, or read our [security policy](SECURITY.md) first.
 
 ### New Features in Core
 
