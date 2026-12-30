@@ -697,6 +697,46 @@ final class TimesheetsServiceTest extends TestCase
         $this->assertSame(['success', 'success'], array_column($service->saveWeeklyTimesheetEntries([$cell('12', 0) => '1.5', $cell('12', 1) => '1.19209E-8']), 'type'));
     }
 
+    /**
+     * A cell whose save fails is named in the last message too, once, with its error as plain text.
+     * The other cells are saved. An emptied cell arrives as null and isn't written.
+     */
+    public function test_weekly_save_names_failed_cells_next_to_unreadable_ones(): void
+    {
+        $written = [];
+        $service = $this->makeService(
+            timesheetsRepo: $this->make(TimesheetRepository::class, ['upsertTimesheetEntry' => function (array $values) use (&$written): bool {
+                if ($values['ticket'] === 13) {
+                    throw new \RuntimeException('<b>No</b>');
+                }
+                $written[] = [$values['ticket'], $values['hours']];
+
+                return true;
+            }]),
+            userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]),
+            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]),
+        );
+        app()->instance(LanguageCore::class, $this->make(LanguageCore::class, ['__' => fn (string $key): string => match ($key) {
+            'notifications.hours_not_saved' => 'Not saved: %s.',
+            'notifications.error_logging_time' => 'Error: %s.',
+            default => $key,
+        }]));
+        $save = function (array $cells) use ($service): array {
+            $messages = $service->saveWeeklyTimesheetEntries($cells);
+
+            return end($messages);
+        };
+
+        $this->assertSame(
+            ['type' => 'error', 'message' => 'Error: &lt;b&gt;No&lt;/b&gt;. Not saved: abc (2026-01-05).'],
+            $save(['13|TESTING|x|1767571200' => '1', '13|TESTING|x|1767657600' => '1', '12|TESTING|x|1767571200' => 'abc', '12|TESTING|x|1767657600' => '2']),
+        );
+        $this->assertSame([[12, 2.0]], $written);
+
+        $this->assertSame('error', $save(['12|TESTING|x|1767571200' => null, '12|TESTING|x|1767657600' => '3'])['type']);
+        $this->assertSame([[12, 2.0], [12, 3.0]], $written, 'an emptied cell keeps the stored value');
+    }
+
     public function test_time_writes_reject_a_missing_or_malformed_ticket(): void
     {
         $ticketRepo = $this->make(TicketRepository::class, [

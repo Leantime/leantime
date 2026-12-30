@@ -747,8 +747,13 @@ class Timesheets extends BaseService
             $kind = $tempData[1];
             $date = $tempData[2];
             $timestamp = $tempData[3];
-            // Any number stays as it is: a stored remainder can print as "1.19209E-8".
-            $hours = is_numeric($dateEntry) ? (float) $dateEntry : self::typedHours($dateEntry);
+            // An emptied cell (null) goes on as it is. So does any number: a stored remainder can
+            // print as "1.19209E-8".
+            $hours = match (true) {
+                blank($dateEntry) => $dateEntry,
+                is_numeric($dateEntry) => (float) $dateEntry,
+                default => self::typedHours($dateEntry),
+            };
 
             if ($hours === '' && ! blank($dateEntry)) {
                 $day = CarbonImmutable::createFromTimestamp((int) $timestamp, 'UTC')->formatDateForUser();
@@ -807,7 +812,7 @@ class Timesheets extends BaseService
                 $this->upsertTime((int) $ticketId, $values);
                 $notifications[] = ['type' => 'success', 'message' => __('notifications.timesheet_saved_successfully')];
             } catch (\Exception $e) {
-                $notifications[] = ['type' => 'error', 'message' => sprintf(__('notifications.error_logging_time'), $e->getMessage())];
+                $problems[] = e(sprintf(__('notifications.error_logging_time'), $e->getMessage()));
                 report($e);
             }
         }
@@ -817,7 +822,7 @@ class Timesheets extends BaseService
         }
 
         if ($problems !== []) {
-            $notifications[] = ['type' => 'error', 'message' => implode(' ', $problems)];
+            $notifications[] = ['type' => 'error', 'message' => implode(' ', array_unique($problems))];
         }
 
         return $notifications;
