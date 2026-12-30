@@ -36,7 +36,7 @@ class FullExport extends Controller
     {
         $this->tpl->assign('exportAsksForPassword', $this->export->asksForPassword());
 
-        return $this->tpl->displayPartial('connector.partials.fullExportWindow');
+        return $this->tpl->displayPartial('connector::partials.fullExportWindow');
     }
 
     /** @param  array<string, mixed>  $params  The form: the person's password. */
