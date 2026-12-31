@@ -32,6 +32,9 @@ final class InstallWithKeyTest extends TestCase
     /** @var array<int, array{0: string, 1: string, 2: string}> [identifier, version, license] of each install. */
     private array $installs = [];
 
+    /** Runs while a plugin is being installed. */
+    private ?\Closure $duringInstall = null;
+
     /** @var array<string, mixed> */
     private array $settings = [];
 
@@ -81,6 +84,7 @@ final class InstallWithKeyTest extends TestCase
             'pharSignature' => ['hash' => 'x', 'hash_type' => 'SHA-256'],
             'clearCache' => null,
             'installMarketplacePlugin' => function (MarketplacePlugin $plugin, string $version) use (&$service): void {
+                ($this->duringInstall ?? static fn () => null)();
                 $this->installs[] = [$plugin->identifier, $version, $plugin->license];
                 (new \ReflectionProperty(Plugins::class, 'installedPluginId'))->setValue($service, 7);
             },
@@ -481,5 +485,44 @@ final class InstallWithKeyTest extends TestCase
                 $this->assertStringNotContainsString(self::KEY, (string) $error);
             }
         }
+    }
+
+    public function test_a_slow_install_gets_more_time_but_never_less_than_there_was(): void
+    {
+        $before = ini_get('max_execution_time');
+
+        try {
+            foreach (['30' => '300', '0' => '0', '600' => '600'] as $limit => $expected) {
+                $this->offer(['1.0.0']);
+                ini_set('max_execution_time', (string) $limit);
+                $this->service()->installWithKey('acme_notes', self::KEY);
+
+                $this->assertSame($expected, ini_get('max_execution_time'));
+            }
+        } finally {
+            ini_set('max_execution_time', $before);
+        }
+    }
+
+    public function test_only_one_request_installs_a_plugin_and_others_can_see_that_it_is_at_it(): void
+    {
+        $this->offer(['1.0.0']);
+        $service = $this->service();
+        $seen = [];
+        $second = '';
+        $this->duringInstall = function () use ($service, &$seen, &$second): void {
+            $this->duringInstall = null;
+            // However the identifier is spelled.
+            $seen = [$service->isBeingInstalled('Acme-Notes'), $service->isBeingInstalled('acme_other')];
+            $second = $this->messageOf(fn () => $service->installWithKey('acme_notes', self::KEY));
+        };
+
+        $this->assertFalse($service->isBeingInstalled('acme_notes'));
+        $service->installWithKey('acme_notes', self::KEY);
+
+        $this->assertSame([true, false], $seen);
+        $this->assertSame(__('notification.plugin_update_busy'), $second);
+        $this->assertCount(1, $this->installs);
+        $this->assertFalse($service->isBeingInstalled('acme_notes'));
     }
 }

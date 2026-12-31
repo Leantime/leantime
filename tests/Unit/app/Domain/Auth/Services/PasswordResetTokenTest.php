@@ -58,7 +58,7 @@ final class PasswordResetTokenTest extends TestCase
     {
         $storedHashes = [];
         $authRepo = $this->make(AuthRepository::class, [
-            'setPWResetLink' => function (string $username, string $resetLink) use (&$storedHashes) {
+            'setPWResetLink' => function (int $userId, string $resetLink) use (&$storedHashes) {
                 $storedHashes[] = $resetLink;
 
                 return true;
@@ -90,6 +90,37 @@ final class PasswordResetTokenTest extends TestCase
             $this->assertSame(hash('sha256', $token), $storedHashes[$i], 'the database only ever sees the hash');
             $this->assertNotSame($token, $storedHashes[$i]);
         }
+    }
+
+    public function test_the_reset_uses_the_id_and_address_of_the_account(): void
+    {
+        $reset = $sentTo = null;
+        app()->instance(MailerCore::class, $this->make(MailerCore::class, [
+            'setContext' => fn () => null,
+            'setSubject' => fn () => null,
+            'setHtml' => fn () => null,
+            'sendMail' => function (array $to) use (&$sentTo): bool {
+                $sentTo = $to;
+
+                return true;
+            },
+        ]));
+        $this->trustAppUrl('https://pm.example.com');
+
+        $authRepo = $this->make(AuthRepository::class, [
+            'setPWResetLink' => function (int $userId) use (&$reset): bool {
+                $reset = $userId;
+
+                return true;
+            },
+        ]);
+        $userRepo = $this->make(UserRepository::class, [
+            'getUserByEmail' => fn () => ['id' => 3, 'username' => 'jane@example.com', 'pwResetCount' => 0],
+        ]);
+
+        $this->assertTrue($this->makeService($authRepo, $userRepo)->generateLinkAndSendEmail('Jane@Example.com'));
+        $this->assertSame(['jane@example.com'], $sentTo);
+        $this->assertSame(3, $reset);
     }
 
     public function test_reset_link_uses_the_trusted_url_even_when_the_request_host_differs(): void

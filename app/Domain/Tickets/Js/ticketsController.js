@@ -274,6 +274,12 @@ leantime.ticketsController = (function () {
         });
     };
 
+    // A bar without an end time runs until midnight after its last day (frappe-gantt.js), so that moment
+    // already belongs to the next day.
+    var lastDayOfBar = function (task) {
+        return new Date(new Date(task._end).getTime() - 1000);
+    };
+
     var updateRemainingHours = function (element, id) {
         var value = jQuery(element).val();
         leantime.ticketsRepository.updateRemainingHours(
@@ -298,6 +304,19 @@ leantime.ticketsController = (function () {
 
     };
 
+
+    // The timeframe in the Timeline's settings, without the save and reload of the form around it. The
+    // chart saves it when it redraws; an empty Timeline has no chart.
+    var bindTimeframeSetting = function (chart) {
+        jQuery("#ganttTimeControl").on("change", "input[name='timeframe']", function (event) {
+            event.stopPropagation();
+            if (chart) {
+                chart.change_view_mode(this.value);
+            } else {
+                leantime.usersRepository.updateUserViewSettings("roadmap", this.value);
+            }
+        });
+    };
 
     var initGanttChart = function (tasks, viewMode, readonly) {
 
@@ -350,9 +369,7 @@ leantime.ticketsController = (function () {
 
                                 // the task object will contain the updated
                                 // dates and progress value
-                                var end_date = task._end;
-                                var dateObject = new Date(end_date);
-                                var dateTime = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),  new Date(end_date));
+                                var dateTime = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"), lastDayOfBar(task));
 
                                 var popUpHTML = '<div class="details-container" style="min-width:600px;"> ';
 
@@ -428,9 +445,7 @@ leantime.ticketsController = (function () {
                             custom_popup_html: function (task) {
 
 
-                                var end_date = task._end;
-                                var dateObject = new Date(end_date);
-                                var dateTime = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),  new Date(end_date));
+                                var dateTime = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"), lastDayOfBar(task));
 
                                 var popUpHTML = '<div class="details-container" style="min-width:600px;"> ';
 
@@ -489,6 +504,8 @@ leantime.ticketsController = (function () {
                         jQuery(".viewText").text(label);
                     }
                 );
+
+                bindTimeframeSetting(gantt_chart);
 
                 // Constructor already built the chart at the saved viewMode; construction is done,
                 // so from here on real user-driven view changes are allowed to persist.
@@ -988,20 +1005,25 @@ leantime.ticketsController = (function () {
         }
 
         var ctx = canvas.getContext('2d');
+        // The shared chart palette, so this chart follows the theme like the others.
+        var palette = leantime.dashboardController.chartColors;
+        var halfAlpha = function (rgb) {
+            return rgb.replace('rgb(', 'rgba(').replace(')', ', 0.5)');
+        };
         var stackedLine = new Chart(ctx, {
             type: 'line',
             data: {
                 labels: labels,
                 datasets:[{
                     label: leantime.i18n.__("label.booked_hours"),
-                    backgroundColor: 'rgba(201,48,44, 0.5)',
-                    borderColor: 'rgb(201,48,44)',
+                    backgroundColor: halfAlpha(palette.red),
+                    borderColor: palette.red,
                     data:d2
                 },
                     {
                         label:leantime.i18n.__("label.planned_hours"),
-                        backgroundColor: 'rgba(54, 162, 235, 0.5)',
-                        borderColor:'rgb(54, 162, 235)',
+                        backgroundColor: halfAlpha(palette.blue),
+                        borderColor: palette.blue,
                         data:d3
                 }]
             },
@@ -2424,6 +2446,7 @@ leantime.ticketsController = (function () {
     return {
 
         initGanttChart:initGanttChart,
+        bindTimeframeSetting: bindTimeframeSetting,
         updateRemainingHours:updateRemainingHours,
         updatePlannedHours:updatePlannedHours,
         initTimeSheetChart:initTimeSheetChart,

@@ -132,8 +132,10 @@ class Tickets
      */
     public function getStateLabels($projectId = null, bool $fresh = false): array
     {
-        if (! $fresh && Cache::has('projectsettings.'.$projectId.'.ticketlabels')) {
-            return self::withSafeLabelClasses((array) Cache::get('projectsettings.'.$projectId.'.ticketlabels'));
+        // Read once: asking has() first reads the whole entry a second time, on every call.
+        $cached = $fresh ? null : Cache::get('projectsettings.'.$projectId.'.ticketlabels');
+        if ($cached !== null) {
+            return self::withSafeLabelClasses((array) $cached);
         }
 
         if ($projectId == null) {
@@ -1128,14 +1130,40 @@ class Tickets
      *                                 a user id when there is no session (the scheduler); their own
      *                                 client is used for client-shared projects.
      * @param  array<int, int>|null  $ticketIds  Only these tickets (instead of narrowing by person).
+     * @param  array<int, array<int, int>>|null  $statusesByProject  Only these statuses, by project id.
+     *                                                               Projects that aren't in it are left out.
+     *                                                               Key '' is for tickets without a project.
      */
-    public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false, ?int $requestorId = null, ?array $ticketIds = null): array|false
+    public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false, ?int $requestorId = null, ?array $ticketIds = null, ?array $statusesByProject = null): array|false
     {
-        if ($ticketIds === []) {
+        // A project without statuses has nothing to find.
+        $statusesByProject = $statusesByProject === null ? null : array_filter($statusesByProject);
+        if ($ticketIds === [] || $statusesByProject === []) {
             return [];
         }
 
         $results = $this->simpleTicketsBase($userId, $projectId, $types, $excludeClosedProjects, $requestorId, $ticketIds)
+            ->when($statusesByProject !== null, fn ($query) => $query->where(function ($anyProject) use ($statusesByProject): void {
+                // Most projects have the same open statuses: those share one condition.
+                $projectsByStatuses = [];
+                foreach ($statusesByProject as $id => $statuses) {
+                    sort($statuses);
+                    $projectsByStatuses[implode(',', $statuses)][] = $id;
+                }
+
+                foreach ($projectsByStatuses as $statuses => $projectIds) {
+                    $anyProject->orWhere(function ($project) use ($statuses, $projectIds): void {
+                        $project->whereIntegerInRaw('zp_tickets.status', explode(',', (string) $statuses))
+                            ->where(function ($q) use ($projectIds): void {
+                                $q->whereIntegerInRaw('zp_tickets.projectId', array_filter($projectIds, is_int(...)));
+                                // To-dos without a project: PHP turns their null key into ''.
+                                if (in_array('', $projectIds, true)) {
+                                    $q->orWhereNull('zp_tickets.projectId');
+                                }
+                            });
+                    });
+                }
+            }))
             ->orderByDesc('zp_tickets.dateToFinish')
             ->orderBy('zp_tickets.sortindex', 'ASC')
             ->orderByDesc('zp_tickets.id')
@@ -1236,18 +1264,19 @@ class Tickets
         }
 
         if (isset($userId) && $userId > 0) {
-            $query->where(function ($q) use ($userId): void {
-                $q->where('zp_tickets.editorId', (string) $userId)
-                    ->orWhereExists(function ($subquery) use ($userId): void {
-                        $subquery->selectRaw('1')
-                            ->from('zp_entity_relationship')
-                            ->whereColumn('zp_entity_relationship.entityA', 'zp_tickets.id')
-                            ->where('zp_entity_relationship.entityAType', 'Ticket')
-                            ->where('zp_entity_relationship.entityBType', 'User')
-                            ->where('zp_entity_relationship.relationship', EntityRelationshipEnum::Collaborator->value)
-                            ->where('zp_entity_relationship.entityB', $userId);
-                    });
-            });
+            // As a list of ids, so the database looks them up by person. "Assigned to them or they
+            // collaborate on it" as one condition makes it read every to-do in the workspace.
+            $assigned = $this->connection->table('zp_tickets')
+                ->select('id')
+                ->where('editorId', (string) $userId)
+                ->when($projectId > 0, fn ($query) => $query->where('projectId', $projectId));
+            $collaborating = $this->connection->table('zp_entity_relationship')
+                ->select('entityA')
+                ->where('entityAType', 'Ticket')
+                ->where('entityBType', 'User')
+                ->where('relationship', EntityRelationshipEnum::Collaborator->value)
+                ->where('entityB', $userId);
+            $query->whereIn('zp_tickets.id', fn ($ids) => $ids->select('id')->fromSub($assigned->union($collaborating), 'theirs'));
         }
 
         if ($ticketIds !== null) {
@@ -2868,6 +2897,25 @@ class Tickets
         }
 
         return $tickets;
+    }
+
+    /**
+     * The milestones of the given projects, archived ones included, by project. No access check:
+     * the caller passes projects the person can open.
+     *
+     * @param  array<int, int>  $projectIds
+     * @return array<int, array<int, string>> Project id => milestone id => its title; projects without milestones are left out.
+     */
+    public function getMilestoneNames(array $projectIds): array
+    {
+        $names = [];
+        foreach (array_chunk($projectIds, 1000) as $chunk) {
+            foreach ($this->connection->table('zp_tickets')->whereIn('projectId', $chunk)->where('type', 'milestone')->get(['id', 'headline', 'projectId']) as $row) {
+                $names[(int) $row->projectId][(int) $row->id] = (string) $row->headline;
+            }
+        }
+
+        return $names;
     }
 
     /**
