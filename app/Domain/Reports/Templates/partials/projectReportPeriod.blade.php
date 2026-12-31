@@ -7,8 +7,10 @@
              period that is shown.
 
     Same control as the strategy/program report decks: one pill with the resolved range.
+    hx-sync: a second pick stops the first one, so the button and the report can't end up on
+    different periods.
 --}}
-<div class="lt-tabs-actions" id="reportPeriod" @if (! empty($oob)) hx-swap-oob="true" @endif>
+<div class="lt-tabs-actions" id="reportPeriod" hx-sync="this:replace" @if (! empty($oob)) hx-swap-oob="true" @endif>
     <x-global::periodpicker
         :period="$period"
         :url="BASE_URL.'/reports/project'"

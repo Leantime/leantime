@@ -27,9 +27,10 @@ final class ProjectReportPeriodRenderTest extends TestCase
     public function test_the_answer_has_the_report_and_the_button_with_the_new_period(): void
     {
         $view = (new \ReflectionProperty(ProjectReport::class, 'view'))->getValue();
+        $period = ReportPeriod::fromRequest(['preset' => ReportPeriod::PRESET_LAST_QUARTER]);
         $html = view($view, [
             'projectId' => 4,
-            'period' => ReportPeriod::fromRequest(['preset' => ReportPeriod::PRESET_LAST_QUARTER]),
+            'period' => $period,
             'report' => [
                 'summaries' => [],
                 'stats' => ['completed' => 0, 'inFlight' => 0, 'overdue' => 0, 'upcoming' => 0, 'goalsOnTrack' => 0, 'goalsTotal' => 0, 'hoursLogged' => 0],
@@ -43,7 +44,8 @@ final class ProjectReportPeriodRenderTest extends TestCase
         ])->render();
 
         $this->assertSame(1, substr_count($html, 'id="reportBody"'));
-        $this->assertMatchesRegularExpression('/id="reportPeriod"\s+hx-swap-oob="true"/', $html);
+        $this->assertMatchesRegularExpression('/id="reportPeriod" hx-sync="this:replace"\s+hx-swap-oob="true"/', $html);
+        $this->assertMatchesRegularExpression('/lt-periodpicker-range">· '.$period->from->setToUserTimezone()->format('M j').' /u', $html);
         $this->assertSame(1, substr_count($html, 'aria-current="true"'));
         $this->assertMatchesRegularExpression('/<a href="[^"]*\?preset=lastQuarter"[^>]*aria-current="true"/', $html);
     }
