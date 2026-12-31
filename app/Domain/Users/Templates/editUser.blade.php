@@ -199,7 +199,7 @@
             <div class="col-md-7">
                 <x-global::layout.content-box>
                     <div id="connectedApps">
-                        <x-global::hx endpoint="oauth/userConnectedApps/get" :id="$id" trigger="load" />
+                        <x-global::hx :endpoint="'oauth/userConnectedApps/get/'.$id" trigger="load" />
                     </div>
                 </x-global::layout.content-box>
             </div>

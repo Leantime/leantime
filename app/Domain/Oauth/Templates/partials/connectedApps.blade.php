@@ -2,7 +2,7 @@
 @php
     $appsOfUserId ??= null;
 @endphp
-<div class="row tw-mt-6">
+<div class="row {{ $appsOfUserId ? '' : 'tw-mt-6' }}">
     <div class="col-md-12">
         <x-global::elements.section-header as="h5">{{ __('oauth.headline.connected_apps') }}</x-global::elements.section-header>
         <p>{{ $appsOfUserId ? __('oauth.text.user_connected_apps_intro') : __('oauth.text.connected_apps_intro') }}</p>
