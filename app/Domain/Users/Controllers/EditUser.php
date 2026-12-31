@@ -2,7 +2,9 @@
 
 namespace Leantime\Domain\Users\Controllers;
 
+use Leantime\Core\Auth\OAuth\OAuthServiceProvider;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
+use Leantime\Core\Auth\RoleCeiling;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\AuthorizationException;
@@ -72,7 +74,7 @@ class EditUser extends Controller
         $this->tpl->assign('values', $values);
         $this->tpl->assign('relations', $projectrelation);
         $this->tpl->assign('id', $id);
-        $this->assignTemplateVars();
+        $this->assignTemplateVars($row);
 
         return $this->tpl->display('users.editUser');
     }
@@ -128,7 +130,7 @@ class EditUser extends Controller
         $this->tpl->assign('values', $values);
         $this->tpl->assign('relations', $projectrelation);
         $this->tpl->assign('id', $id);
-        $this->assignTemplateVars();
+        $this->assignTemplateVars($row);
 
         return $this->tpl->display('users.editUser');
     }
@@ -245,9 +247,13 @@ class EditUser extends Controller
 
     /**
      * Assigns common template variables.
+     *
+     * @param  array<string, mixed>  $row  The user being edited.
      */
-    private function assignTemplateVars(): void
+    private function assignTemplateVars(array $row): void
     {
+        // The list itself checks this again (ConnectedApps::getConnectedAppsOfUser).
+        $this->tpl->assign('showConnectedApps', OAuthServiceProvider::enabled() && app(RoleCeiling::class)->canAssign($row['role'] ?? ''));
         $this->tpl->assign('allProjects', $this->projectService->getAll(true));
         $this->tpl->assign('roles', $this->userService->getAssignableRoles());
         $this->tpl->assign('clients', $this->clientService->getAll());
