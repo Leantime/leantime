@@ -677,10 +677,12 @@ writing code in an area, not only before review.
   `AppSettings::$dbVersion`. `Install::sqlPrep()` is dead code; don't edit it.
 - **Claim the migration number.** Put `Migration: NNNNN` in the PR description and check no open
   PR holds it: `gh pr list --search "\"Migration: NNNNN\" in:body"`.
-- **Description.** Start every PR that changes something people see with these parts. If nothing
-  changes on screen, say that in one line instead.
+- **Description.** Start every PR with what happened to the person, in one or two sentences: "After you
+  install Leantime, the first setup page showed 'The installation was successful' above the form. The
+  page already says where you are, so the message is gone." If it changes something people see, these
+  parts come next. If nothing changes on screen, say that in one line instead.
   - **See it:** screenshots in the order it happens, one plain sentence above each. Before and after
-    for a fix. Use made-up names.
+    for a fix. For whoever makes the screenshots: use made-up names. Never write that in the PR.
   - **Where:** the page or window where people see it.
   - **Who:** who can use it, and who can't.
   - **How does it work?** The steps in plain words, one line each.

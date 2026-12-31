@@ -1,6 +1,10 @@
+*What happened to the person, in one or two sentences. The picture comes after that.*
+
 ### See it
 
-*Screenshots in the order it happens, one plain sentence above each. Before and after for a fix. Use made-up names. If nothing changes on screen, say that in one line instead.*
+<!-- For whoever makes the screenshots: use made-up names, and don't mention it here. -->
+
+*Screenshots in the order it happens, one plain sentence above each. Before and after for a fix. If nothing changes on screen, say that in one line instead.*
 
 **Where:** *the page or window where people see it*
 
