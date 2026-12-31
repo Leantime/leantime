@@ -6,11 +6,14 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Ideas\Permissions\IdeasPermissions;
 use Leantime\Domain\Ideas\Services\Ideas as IdeaService;
 
 class IdeaDialog extends Controller
 {
+    use SavesCommentEdits;
+
     private IdeaService $ideaService;
 
     /**
@@ -75,6 +78,10 @@ class IdeaDialog extends Controller
             }
 
             return Frontcontroller::redirect(BASE_URL.'/ideas/ideaDialog/'.(int) $params['id']);
+        }
+
+        if ($this->saveCommentEdit($params)) {
+            return Frontcontroller::redirect(BASE_URL.'/ideas/ideaDialog/'.(int) $_GET['id']);
         }
 
         if (isset($params['comment'])) {
