@@ -72,10 +72,6 @@
                 @can('goals.edit')
                     <li><a href="javascript:void(0)" class="mergeCanvasLink ">{!! __('links.icon.merge') !!}</a></li>
                 @endcan
-                @can('blueprints.create')
-                    <li><a href="javascript:void(0)" class="importCanvasLink ">{!! __('links.icon.import') !!}</a>
-                    </li>
-                @endcan
                 <li><a
                         href="{{ BASE_URL }}/goalcanvas/export/{{ $currentCanvas }}">{!! __('links.icon.export') !!}</a>
                 </li>
@@ -180,8 +176,7 @@
                                             ($filterStatus == 'all' || $filterStatus == $row['status']) &&
                                             ($filterRelates == 'all' || $filterRelates == $row['relates']))
                                         @php
-                                            $comments = app()->make(\Leantime\Domain\Comments\Repositories\Comments::class);
-                                            $nbcomments = $comments->countComments(moduleId: $row['id']);
+                                            $nbcomments = (int) ($row['commentCount'] ?? 0);
                                         @endphp
                                         <div class="col-md-4">
                                             <x-global::elements.card compact class="ticketBox" id="item_{{ $row['id'] }}">

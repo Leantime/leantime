@@ -112,7 +112,7 @@
                             {{ sprintf(__('text.full_name'), e($row['firstname']), e($row['lastname'])) }}
                         </td>
                         <td>
-                            {!! __($kind[$row['kind']]) !!}
+                            {!! __(\Leantime\Domain\Timesheets\Support\WorkType::label($row['kind'], $kind)) !!}
                         </td>
                         <td>
                             {{ $row['description'] }}

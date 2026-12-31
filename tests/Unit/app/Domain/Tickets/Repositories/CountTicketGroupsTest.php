@@ -105,4 +105,37 @@ final class CountTicketGroupsTest extends TestCase
             $this->assertSame($listed, $this->counted(...$arguments));
         }
     }
+
+    public function test_the_list_can_be_narrowed_to_each_projects_open_statuses(): void
+    {
+        $rows = fn (?array $statusesByProject): array => array_count_values(array_map(
+            fn (array $ticket) => "{$ticket['projectId']} {$ticket['status']}",
+            $this->repository->simpleTicketQuery(7, null, statusesByProject: $statusesByProject)
+        ));
+
+        $all = $rows(null);
+        ksort($all);
+        $this->assertSame(['4 0' => 2, '4 3' => 8, '6 3' => 2, '9 3' => 3], $all);
+        // Status 0 is open in project 4 only, project 9 isn't asked for, 5 isn't theirs to see.
+        $narrowed = $rows([4 => [0], 5 => [3], 6 => [3, 0]]);
+        ksort($narrowed);
+        $this->assertSame(['4 0' => 2, '6 3' => 2], $narrowed);
+        $this->assertSame([], $rows([]));
+        $this->assertSame([], $rows([4 => []]), 'a project without open statuses, not status 0');
+    }
+
+    /** Old to-dos can be without a project. People who see every project see those too. */
+    public function test_narrowing_by_status_keeps_todos_without_a_project(): void
+    {
+        $connection = (new \ReflectionProperty(Tickets::class, 'connection'))->getValue($this->repository);
+        $connection->table('zp_user')->insert(['id' => 1, 'role' => '50', 'clientId' => 0]);
+        $connection->table('zp_tickets')->insert([
+            ['id' => 90, 'projectId' => null, 'status' => 3, 'editorId' => '1'],
+            ['id' => 91, 'projectId' => null, 'status' => 0, 'editorId' => '1'],
+        ]);
+        session(['userdata' => ['id' => 1, 'role' => 'owner', 'clientId' => 0]]);
+
+        $this->assertSame([90], array_column($this->repository->simpleTicketQuery(1, null, statusesByProject: ['' => [3], 4 => [3]]), 'id'));
+        $this->assertEqualsCanonicalizing([90, 91], array_column($this->repository->simpleTicketQuery(1, null, statusesByProject: ['' => [3, 0]]), 'id'));
+    }
 }
