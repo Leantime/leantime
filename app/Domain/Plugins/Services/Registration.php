@@ -214,7 +214,7 @@ class Registration
     }
 
     /**
-     * Add an app to the rail on the right edge of the screen. Its body is the htmx fragment at
+     * Add an app to the rail on the right edge of the screen, which only shows with LEAN_SIDE_APPS on. Its body is the htmx fragment at
      * `endpoint` and opens in the panel next to the page content.
      *
      * `id` defaults to the plugin id; `title` may be a language key. See {@see SideApp} for what

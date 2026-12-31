@@ -42,7 +42,13 @@
 
 
 
-        <div class="overlay" style="position: relative">
+        {{-- data-side-apps: keeps the place of the side apps free until they arrive, after the page
+             content (side-apps.css), so the content doesn't get narrower while the page loads. --}}
+        <div
+            class="overlay"
+            style="position: relative; --lt-sideapp-w: {{ $sideAppWidth }}px"
+            @if (! empty($sideApps)) data-side-apps="{{ empty($openSideApp) ? 'closed' : 'open' }}" @endif
+        >
             <div class="leftpanel">
                 <div class="leftmenu">
                     @include('menu::menu')

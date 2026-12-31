@@ -2,6 +2,7 @@
 
 namespace Leantime\Domain\Widgets\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\ValidationException;
@@ -23,6 +24,11 @@ use Leantime\Domain\Users\Services\Users as UserService;
  */
 class Dashboard extends BaseService
 {
+    /** Set for a while after a failed request. In the site's own cache, so sites on one server don't affect each other. */
+    private const TELEMETRY_PAUSE_KEY = 'widgets.telemetryPaused';
+
+    private const TELEMETRY_PAUSE_HOURS = 6;
+
     /**
      * Constructs the dashboard service.
      *
@@ -46,12 +52,17 @@ class Dashboard extends BaseService
      * Fires the anonymous telemetry collection and waits for it to complete.
      *
      * Failures are logged and swallowed so the dashboard render path is never
-     * blocked or broken by telemetry issues.
+     * blocked or broken by telemetry issues. After a failed request the widget skips it for some
+     * hours, so an offline server doesn't wait for it on every load. The daily job is not affected.
      *
      * Not @api: only the dashboard's welcome widget sends it.
      */
     public function sendAnonymousTelemetry(): void
     {
+        if (Cache::has(self::TELEMETRY_PAUSE_KEY)) {
+            return;
+        }
+
         try {
             $promise = $this->reportService->sendAnonymousTelemetry();
             if ($promise !== false) {
@@ -59,6 +70,7 @@ class Dashboard extends BaseService
             }
         } catch (\Exception $e) {
             Log::error($e);
+            Cache::put(self::TELEMETRY_PAUSE_KEY, true, now()->addHours(self::TELEMETRY_PAUSE_HOURS));
         }
     }
 
@@ -160,6 +172,7 @@ class Dashboard extends BaseService
         $tplVars['sorting'] = collect($this->getUserSorting($userId));
         // Load more and refresh continue from the rows shown: a large item can pass the limit.
         $tplVars['limit'] = max((int) $params['limit'], (int) ($tplVars['shownRows'] ?? 0));
+        $tplVars['hasOwnOrder'] = $tplVars['sorting']->isNotEmpty();
 
         return $tplVars;
     }
@@ -187,6 +200,7 @@ class Dashboard extends BaseService
         $tplVars['nextOffset'] = $params['offset'] + $params['limit'];
         $tplVars['isLoadMore'] = true;
         $tplVars['limit'] = max($params['limit'], (int) ($tplVars['shownRows'] ?? 0));
+        $tplVars['hasOwnOrder'] = $this->getUserSorting($userId) !== [];
 
         return $tplVars;
     }
@@ -289,6 +303,20 @@ class Dashboard extends BaseService
             'successCount' => $successCount,
             'errorCount' => $errorCount,
         ];
+    }
+
+    /**
+     * Removes the signed-in person's saved to-do order, so the widget sorts by due date again
+     * (or by priority when grouped by priority). The to-dos themselves don't change, and the next
+     * drag saves a new order.
+     *
+     * Self-service: takes no user id, so it can only ever clear the caller's own order.
+     *
+     * Not @api: only the My To-Dos menu sends it.
+     */
+    public function clearTodoSorting(): void
+    {
+        $this->settingsService->deleteSetting($this->sortingKey((int) session('userdata.id')));
     }
 
     /**
