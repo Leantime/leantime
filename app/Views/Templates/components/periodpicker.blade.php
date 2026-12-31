@@ -33,7 +33,9 @@
     Props:
       period  ReportPeriod  REQUIRED. The active period.
       url     string        REQUIRED. Page URL — preset links, the custom-range
-                            form action, and the pushed browser URL.
+                            form action, and the pushed browser URL. It may carry
+                            its own query (`?id=5&view=changes`): the picker keeps it
+                            and replaces only preset, from and to. hxUrl works the same.
       hxUrl   string|null   Optional HTMX endpoint rendering the report body.
                             When given, presets swap the body in place and fall
                             back to a full page load without JS. When null the
@@ -144,6 +146,25 @@
 
     // Unique id per instance so two pickers on one page can't toggle each other.
     $pickerId = 'ltPeriodPicker'.substr(md5($url.$period->preset), 0, 8);
+
+    // A URL's own query is kept, without the period's fields, so those are never sent twice. As
+    // name => value pairs, because a GET form drops its action's query and needs hidden fields.
+    $splitUrl = function (?string $target): array {
+        [$path, $queryString] = explode('?', (string) $target, 2) + [1 => ''];
+        parse_str($queryString, $query);
+        unset($query['preset'], $query['from'], $query['to']);
+
+        $pairs = [];
+        foreach (array_filter(explode('&', http_build_query($query))) as $pair) {
+            [$name, $value] = explode('=', $pair, 2);
+            $pairs[urldecode($name)] = urldecode($value);
+        }
+
+        return [$path, $pairs];
+    };
+    [$pagePath, $pageQuery] = $splitUrl($url);
+    [$hxPath, $hxQuery] = $splitUrl($hxUrl);
+    $presetUrl = fn (string $path, array $query, string $preset): string => $path.'?'.http_build_query($query + ['preset' => $preset]);
 @endphp
 
 <div {{ $attributes->merge(['class' => 'lt-periodpicker']) }} id="{{ $pickerId }}" data-lt-periodpicker>
@@ -156,12 +177,12 @@
 
     <div class="lt-periodpicker-menu" hidden>
         @foreach ($presets as $presetKey => $presetLabel)
-            <a href="{{ $url }}?preset={{ $presetKey }}"
+            <a href="{{ $presetUrl($pagePath, $pageQuery, $presetKey) }}"
                @if ($hxUrl)
-                   hx-get="{{ $hxUrl }}?preset={{ $presetKey }}"
+                   hx-get="{{ $presetUrl($hxPath, $hxQuery, $presetKey) }}"
                    hx-target="{{ $target }}"
                    hx-swap="outerHTML"
-                   hx-push-url="{{ $url }}?preset={{ $presetKey }}"
+                   hx-push-url="{{ $presetUrl($pagePath, $pageQuery, $presetKey) }}"
                @endif
                @if ($period->preset === $presetKey) aria-current="true" @endif
                class="lt-periodpicker-opt @if ($period->preset === $presetKey) on @endif">
@@ -176,7 +197,10 @@
 
         {{-- Custom range always submits a plain GET: the two dates need to travel
              together, so there is nothing to swap until Apply is pressed. --}}
-        <form method="GET" action="{{ $url }}" class="lt-periodpicker-custom">
+        <form method="GET" action="{{ $pagePath }}" class="lt-periodpicker-custom">
+            @foreach ($pageQuery as $queryName => $queryValue)
+                <input type="hidden" name="{{ $queryName }}" value="{{ $queryValue }}" />
+            @endforeach
             <input type="hidden" name="preset" value="{{ ReportPeriod::PRESET_CUSTOM }}" />
             <div class="lt-periodpicker-cl" id="{{ $pickerId }}Custom">{{ __('label.period_custom') }}</div>
             <div class="lt-periodpicker-crow" role="group" aria-labelledby="{{ $pickerId }}Custom">
