@@ -28,18 +28,17 @@ class RoadmapAll extends Controller
      */
     public function get($params)
     {
-        $clientId = 0;
-        $currentClientName = '';
-        if (isset($_GET['client']) && $_GET['client'] != '') {
-            $clientId = (int) $_GET['client'];
-            $currentClientName = $this->ticketService->getClientNameById($clientId);
+        $allClients = $this->clientService->getUserClients(session('userdata.id'));
+
+        // Only a client of the person's own projects can be picked. Any other number shows all clients.
+        $clientId = (int) ($_GET['client'] ?? 0);
+        if (! isset($allClients[$clientId])) {
+            $clientId = 0;
         }
 
         $allProjectMilestones = $this->ticketService->getAllMilestonesOverview(false, 'date', false, $clientId);
 
-        $allClients = $this->clientService->getUserClients(session('userdata.id'));
-
-        $this->tpl->assign('currentClientName', $currentClientName);
+        $this->tpl->assign('currentClientName', $allClients[$clientId]['name'] ?? '');
         $this->tpl->assign('currentClient', $clientId);
 
         $this->tpl->assign('milestones', $allProjectMilestones);

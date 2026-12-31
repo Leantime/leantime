@@ -1,6 +1,6 @@
 {{--
     tickets::portfolio-tabs — the My Projects views (Card / Timeline / Table) with optional page actions
-    on the right (the timeline's Client and Timeframe filters).
+    on the right (Card's Client filter, the timeline's Client and Timeframe filters).
 --}}
 @php
     $currentRoute = \Leantime\Core\Controller\Frontcontroller::getCurrentRoute();

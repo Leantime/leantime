@@ -30,6 +30,11 @@ class ShowMy extends Controller
 
         $hubData = $this->projectService->getProjectHubData(session('userdata.id'), $clientId);
 
+        // An old link to a client the person has no open project for anymore: show all clients.
+        if ($clientId !== null && ! isset($hubData['clients'][$clientId])) {
+            $hubData = $this->projectService->getProjectHubData(session('userdata.id'));
+        }
+
         $this->tpl->assign('projectTypeAvatars', $this->menuService->getProjectTypeAvatars());
         $this->tpl->assign('currentClientName', $hubData['currentClientName']);
         $this->tpl->assign('currentClient', $hubData['currentClient']);
