@@ -875,6 +875,12 @@ fixture with every piece: `tests/Unit/app/Views/Components/fixtures/settings-lay
   `help` is the meta line with id `{for}-help` (or `helpId`) for the control's `aria-describedby`; `icon` + `tone` →
   tile; `statusClass` → status edge; `stack` puts a wide control (editor, several fields) under the label; the default
   slot is the control. On phones a trailing toggle keeps its size.
+- **`layout.title-area`** (`tone` = quiet | gradient; slots `eyebrow`, default, `below`): the top of a screen that shows one
+  thing. Quiet on pages, gradient in windows (`actions.modal-header band` uses it and adds the ⋮ and the close X).
+- **`forms.title-field`** (`value`, `multiline`): `forms.text-input variant="headline"` in a white box with a pencil.
+- **detail-view.css**: `lt-detail-body` (text left, `lt-detail-side` right, lines instead of boxes), rows with an icon tile
+  in the side, `lt-editor-box` around a tiptap textarea (its toolbar shows at the bottom while someone writes, so nothing
+  moves). Opt-in: nothing uses them yet. Project settings and the to-do window are next, each behind its switch.
 - **Switch**: workspace setting `companysettings.ui.newSettingsLayout`, off by default. Company settings gets a
   toggle for it together with the first page that uses the layout. Pages read it only through
   `Setting::usesNewSettingsLayout()`, one check per page, e.g.

@@ -69,27 +69,31 @@ $bootstrapper = get_class(new class
         $pass = getenv('LEAN_DB_PASSWORD');
         $db = getenv('LEAN_DB_DATABASE');
 
-        $this->createStep('Dropping Test Database');
-        $result = $this->executeCommand([
-            'mysql',
-            "--host=$host",
-            "--user=$user",
-            "--password=$pass",
-            '--skip-ssl',
-            '-e',
-            "DROP DATABASE IF EXISTS $db;",
-        ], ['cwd' => DEV_ROOT]);
+        if (getenv('LEAN_DB_DEFAULT_CONNECTION') === 'pgsql') {
+            $this->emptyPostgresDatabase((string) $host, (string) $user, (string) $pass, (string) $db);
+        } else {
+            $this->createStep('Dropping Test Database');
+            $result = $this->executeCommand([
+                'mysql',
+                "--host=$host",
+                "--user=$user",
+                "--password=$pass",
+                '--skip-ssl',
+                '-e',
+                "DROP DATABASE IF EXISTS $db;",
+            ], ['cwd' => DEV_ROOT]);
 
-        $this->createStep('Creating Test Database');
-        $this->executeCommand([
-            'mysql',
-            "--host=$host",
-            "--user=$user",
-            "--password=$pass",
-            '--skip-ssl',
-            '-e',
-            'CREATE DATABASE IF NOT EXISTS leantime_test;',
-        ], ['cwd' => DEV_ROOT]);
+            $this->createStep('Creating Test Database');
+            $this->executeCommand([
+                'mysql',
+                "--host=$host",
+                "--user=$user",
+                "--password=$pass",
+                '--skip-ssl',
+                '-e',
+                'CREATE DATABASE IF NOT EXISTS leantime_test;',
+            ], ['cwd' => DEV_ROOT]);
+        }
 
         $this->createStep('Clearing Application Cache');
         $this->executeCommand(
@@ -103,6 +107,18 @@ $bootstrapper = get_class(new class
         // Restart Apache to clear OPcache and any in-memory state
         $this->executeCommand('apache2ctl graceful', ['cwd' => PROJECT_ROOT], false);
         sleep(2);
+    }
+
+    /**
+     * The same on PostgreSQL. The tests are already connected to this database, so it is emptied
+     * instead of dropped: dropping it would close their connection.
+     */
+    protected function emptyPostgresDatabase(string $host, string $user, string $pass, string $db): void
+    {
+        $this->createStep('Emptying Test Database');
+        $server = new PDO("pgsql:host=$host;port=".getenv('LEAN_DB_PORT').";dbname=$db", $user, $pass);
+        $server->exec('DROP SCHEMA IF EXISTS public CASCADE');
+        $server->exec('CREATE SCHEMA public');
     }
 
     protected function setFolderPermissions(): void

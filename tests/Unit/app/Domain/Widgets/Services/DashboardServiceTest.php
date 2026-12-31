@@ -2,6 +2,8 @@
 
 namespace Unit\app\Domain\Widgets\Services;
 
+use GuzzleHttp\Promise\Create;
+use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Reports\Services\Reports as ReportService;
@@ -31,6 +33,16 @@ final class DashboardServiceTest extends TestCase
         session(['usersettings.language' => 'en-US']);
         session(['usersettings.date_format' => 'Y-m-d']);
         session(['usersettings.time_format' => 'H:i']);
+    }
+
+    private ?string $cacheStoreBefore = null;
+
+    protected function tearDown(): void
+    {
+        if ($this->cacheStoreBefore !== null) {
+            Cache::setDefaultDriver($this->cacheStoreBefore);
+        }
+        parent::tearDown();
     }
 
     /**
@@ -588,5 +600,60 @@ final class DashboardServiceTest extends TestCase
         $this->assertSame([], $data['allProjects']);
         $this->assertSame(0, $data['projectCount']);
         $this->assertFalse($data['showSettingsIndicator']);
+    }
+
+    /**
+     * An offline server waited for this request on every load of the welcome widget.
+     */
+    public function test_a_failed_request_is_skipped_for_some_hours(): void
+    {
+        $this->useCacheOfSite('site-a');
+        $tries = 0;
+        $answer = Create::rejectionFor(new \RuntimeException('no connection'));
+        $service = $this->serviceCountingRequests($tries, $answer);
+
+        $service->sendAnonymousTelemetry();
+        $service->sendAnonymousTelemetry();
+        $this->assertSame(1, $tries, 'the second load does not wait again');
+
+        $answer = Create::promiseFor(null);
+        $this->travel(7)->hours();
+        $service->sendAnonymousTelemetry();
+        $service->sendAnonymousTelemetry();
+        $this->assertSame(3, $tries, 'tried again later, and an answer does not pause it');
+        $this->travelBack();
+    }
+
+    public function test_a_failed_request_on_one_site_does_not_affect_another_site_on_the_server(): void
+    {
+        $tries = 0;
+        $answer = Create::rejectionFor(new \RuntimeException('an error of site a'));
+        $service = $this->serviceCountingRequests($tries, $answer);
+
+        $this->useCacheOfSite('site-a');
+        $service->sendAnonymousTelemetry();
+        $this->useCacheOfSite('site-b');
+        $service->sendAnonymousTelemetry();
+
+        $this->assertSame(2, $tries);
+    }
+
+    /** Each site has a cache store of its own and it is the default one (CacheServiceProvider). */
+    private function useCacheOfSite(string $site): void
+    {
+        $this->cacheStoreBefore ??= Cache::getDefaultDriver();
+        config(['cache.stores.'.$site => ['driver' => 'array', 'serialize' => false]]);
+        Cache::setDefaultDriver($site);
+    }
+
+    private function serviceCountingRequests(int &$tries, mixed &$answer): Dashboard
+    {
+        return $this->makeService(['reports' => $this->make(ReportService::class, [
+            'sendAnonymousTelemetry' => function () use (&$tries, &$answer) {
+                $tries++;
+
+                return $answer;
+            },
+        ])]);
     }
 }
