@@ -590,7 +590,7 @@ final class ConnectorTicketImportTest extends TestCase
 
         $connector->importValues($fields, $connector->reviewedValues(), 'tickets');
 
-        $this->assertSame([40, 43, null, null, null, null, null, '40', 40], array_map(fn (array $call) => $call[1]['milestoneid'] ?? null, $calls));
+        $this->assertSame([40, 43, null, null, null, null, null, 40, 40], array_map(fn (array $call) => $call[1]['milestoneid'] ?? null, $calls));
     }
 
     public function test_a_new_row_without_a_title_is_named_on_the_check_step(): void
@@ -2460,12 +2460,12 @@ final class ConnectorTicketImportTest extends TestCase
         ];
         $connector->importValues($fields, [
             ['Title' => 'By name', 'Milestone' => 'Release 1', 'projectId' => 9],
-            ['Title' => 'By Id', 'Milestone' => '12', 'projectId' => 9],
+            ['Title' => 'By Id', 'Milestone' => '012', 'projectId' => 9],
         ], 'tickets');
 
         $this->assertSame(['By name', 'By Id'], array_column(array_column($calls, 1), 'headline'));
         $this->assertArrayNotHasKey('milestoneid', $calls[0][1]);
-        $this->assertSame('12', (string) $calls[1][1]['milestoneid']);
+        $this->assertSame(12, $calls[1][1]['milestoneid'], 'the Id as a number, also with zeros in front');
     }
 
     public function test_an_import_remembers_where_each_to_do_came_from_and_finds_them_again(): void

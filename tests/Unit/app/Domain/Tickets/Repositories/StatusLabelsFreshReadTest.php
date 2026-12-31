@@ -2,6 +2,8 @@
 
 namespace Unit\app\Domain\Tickets\Repositories;
 
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Database\SQLiteConnection;
 use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Db\Db as DbCore;
@@ -41,6 +43,37 @@ final class StatusLabelsFreshReadTest extends TestCase
         $this->assertArrayHasKey(-1, $fresh, 'Archived is always there');
 
         Cache::forget('projectsettings.12.ticketlabels');
+    }
+
+    /**
+     * My To-Dos asks for the statuses of every project of the person, more than once. Each read is
+     * a file or a trip to Redis.
+     */
+    public function test_a_cached_list_is_read_once_per_call(): void
+    {
+        $cache = new class(new ArrayStore) extends CacheRepository
+        {
+            public int $reads = 0;
+
+            public function get($key, $default = null): mixed
+            {
+                $this->reads++;
+
+                return parent::get($key, $default);
+            }
+        };
+        $cache->put('projectsettings.12.ticketlabels', [3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 1]], 60);
+
+        $original = Cache::getFacadeRoot();
+        Cache::swap($cache);
+        try {
+            $labels = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor()->getStateLabels(12);
+        } finally {
+            Cache::swap($original);
+        }
+
+        $this->assertSame('New', $labels[3]['name']);
+        $this->assertSame(1, $cache->reads);
     }
 
     /**
