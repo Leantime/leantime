@@ -641,6 +641,9 @@ writing code in an area, not only before review.
   - No new tables unless there is no other way. First look for an existing table that already holds
     this kind of thing. If you still think you need one, say what you tried and why it doesn't fit,
     and ask before writing code.
+  - A new view, tab, filter, column, grouping or total on a page that already works is a product
+    decision too. Ask Gloria first. My Projects (Card, Timeline, Table) stays simple: it's where a
+    person finds and opens their own projects.
 - **Look for related work.** Search open PRs and PRs merged in the last 30 days that touch the same
   files or feature (`gh pr list --state all --search "<feature words>"`), and say in the
   description how this PR relates. Don't build a second version of something already in review.
@@ -652,6 +655,8 @@ writing code in an area, not only before review.
   swap those for our components in the same PR. Only in the part you're changing. Lower the number in
   the raw markup baseline (`tests/Unit/app/Views/Components/fixtures/raw-markup-baseline.json`), or say
   why it has to stay.
+- **Two ways to do the same thing** follow the same steps. This keeps things that exist working the
+  same. It's never a reason to add something to a place that doesn't have it.
 - **UTC first.** Save and calculate in UTC. Turn it into the person's time zone only when showing it,
   and back to UTC right when they enter it.
 
