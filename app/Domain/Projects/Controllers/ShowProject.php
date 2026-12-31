@@ -195,7 +195,8 @@ class ShowProject extends Controller
                 'dollarBudget' => $_POST['dollarBudget'],
                 'psettings' => $_POST['globalProjectUserAccess'],
                 'type' => $_POST['type'] ?? $project['type'],
-                'parent' => $_POST['parent'] ?? '',
+                // An empty choice arrives as null. Without the field on the page, the project stays where it is.
+                'parent' => array_key_exists('parent', $_POST) ? (string) $_POST['parent'] : ($project['parent'] ?? ''),
                 'start' => isset($_POST['start']) && dtHelper()->isValidDateString($_POST['start']) ? dtHelper()->parseUserDateTime($_POST['start'])->formatDateTimeForDb() : '',
                 'end' => isset($_POST['end']) && dtHelper()->isValidDateString($_POST['end']) ? dtHelper()->parseUserDateTime($_POST['end'])->formatDateTimeForDb() : '',
             ];
