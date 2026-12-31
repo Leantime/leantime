@@ -84,11 +84,11 @@ final class PluginHooksRenderTest extends TestCase
         ])->render();
     }
 
-    private function renderReadout(object $tpl, int|string $id): string
+    private function renderReadout(object $tpl, int|string $id, ?int $projectId = 4): string
     {
         return view('goalcanvas::partials.progressReadout', [
             'tpl' => $tpl,
-            'canvasItem' => ['id' => $id, 'projectId' => 4, 'metricType' => 'number', 'startValue' => 0, 'currentValue' => 3, 'endValue' => 10, 'setting' => '', 'description' => 'Workshops held'],
+            'canvasItem' => ['id' => $id, 'projectId' => $projectId, 'metricType' => 'number', 'startValue' => 0, 'currentValue' => 3, 'endValue' => 10, 'setting' => '', 'description' => 'Workshops held'],
         ])->render();
     }
 
@@ -121,6 +121,15 @@ final class PluginHooksRenderTest extends TestCase
         $this->assertSame(12, $tpl->hooks['afterGoalReadout'][0]['goal']['id']);
         $this->assertStringStartsWith('<div class="gv-metric-bar" id="gvReadout">', $html);
         $this->assertMatchesRegularExpression('/\[hook:afterGoalReadout\]\s*<\/div>$/', $html);
+    }
+
+    /** GoalProgress answers for a goal the person may not see with the posted id and no project. */
+    public function test_a_goal_the_person_may_not_see_has_no_hook(): void
+    {
+        $tpl = $this->tpl();
+        $this->renderReadout($tpl, 12, null);
+
+        $this->assertArrayNotHasKey('afterGoalReadout', $tpl->hooks);
     }
 
     public function test_a_new_goal_has_no_hook(): void
