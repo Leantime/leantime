@@ -52,6 +52,25 @@ final class NewUserTest extends TestCase
         parent::tearDown();
     }
 
+    /** Someone you invite usually has work to do, so the window starts on Editor. */
+    public function test_a_new_person_starts_as_editor(): void
+    {
+        app()->instance(UserService::class, $this->createMock(UserService::class));
+        app()->instance(ProjectService::class, $this->createMock(ProjectService::class));
+        app()->instance(ClientService::class, $this->createMock(ClientService::class));
+
+        $assigned = [];
+        $tpl = $this->createMock(Template::class);
+        $tpl->method('assign')->willReturnCallback(function (string $name, mixed $value) use (&$assigned): void {
+            $assigned[$name] = $value;
+        });
+        $tpl->method('displayPartial')->willReturn(new Response(''));
+
+        (new NewUser($this->createMock(IncomingRequest::class), $tpl, $this->createMock(Language::class)))->get([]);
+
+        $this->assertSame(20, $assigned['values']['role']);
+    }
+
     public function test_each_status_shows_its_own_message(): void
     {
         foreach (['invite_project_not_found', 'user_exists', 'role_not_allowed'] as $status) {

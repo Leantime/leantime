@@ -4,6 +4,7 @@ namespace Leantime\Domain\Users\Controllers;
 
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
+use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
@@ -119,7 +120,7 @@ class NewUser extends Controller
             'lastname' => '',
             'user' => '',
             'phone' => '',
-            'role' => '',
+            'role' => Roles::getRoleKey(Roles::$editor),
             'password' => '',
             'clientId' => '',
             'jobTitle' => '',

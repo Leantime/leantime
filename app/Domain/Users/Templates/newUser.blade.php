@@ -23,8 +23,9 @@
                     <x-global::forms.text-input name="lastname" id="lastname" value="{{ $values['lastname'] }}" />
                 </x-global::forms.field>
 
-                <x-global::forms.field layout="inline" for="role" :label="__('label.role')">
-                    <x-global::forms.select name="role" id="role">
+                <x-global::forms.field layout="inline" for="role" :label="__('label.role')"
+                    :help="sprintf(__('text.invite_role_help'), \Leantime\Domain\Auth\Models\Roles::label(20), \Leantime\Domain\Auth\Models\Roles::label(5))">
+                    <x-global::forms.select name="role" id="role" aria-describedby="role-help">
                         @foreach ($roles as $key => $role)
                             <option value="{{ $key }}"
                             @if ($key == $values['role']) selected="selected" @endif>
