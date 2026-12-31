@@ -644,6 +644,8 @@ writing code in an area, not only before review.
   - A new view, tab, filter, column, grouping or total on a page that already works is a product
     decision too. Ask Gloria first. My Projects (Card, Timeline, Table) stays simple: it's where a
     person finds and opens their own projects.
+  - A page that nothing links to may be hidden on purpose. Ask Gloria before linking to it, fixing it
+    or adding to it.
 - **Look for related work.** Search open PRs and PRs merged in the last 30 days that touch the same
   files or feature (`gh pr list --state all --search "<feature words>"`), and say in the
   description how this PR relates. Don't build a second version of something already in review.
