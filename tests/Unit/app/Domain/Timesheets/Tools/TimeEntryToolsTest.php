@@ -109,7 +109,7 @@ final class TimeEntryToolsTest extends TestCase
         $tool = new MarkTimeInvoicedTool($this->make(Timesheets::class, ['markInvoiced' => function (array $ids, bool $paid = false) use (&$calls) {
             $calls[] = [$ids, $paid];
 
-            return ['invoiced' => 1, 'paid' => $paid ? 2 : 0, 'alreadyInvoiced' => 1, 'unknown' => [99]];
+            return ['invoiced' => 1, 'paid' => $paid ? 2 : 0, 'alreadyInvoiced' => 1, 'unknown' => [99], 'withoutTodo' => []];
         }]));
 
         $this->assertSame('Marked 1 time entry as invoiced. 1 were already invoiced and keep their invoice date. No time entry with ID 99.', (string) $tool->handle(new Request(['entryIds' => [7, 8, 99]]))->content());
@@ -120,6 +120,17 @@ final class TimeEntryToolsTest extends TestCase
             $this->assertTrue($tool->handle(new Request($bad))->isError(), json_encode($bad));
         }
         $this->assertCount(2, $calls);
+    }
+
+    /** The entry exists, so "No time entry with ID" would send people looking for a mistake. */
+    public function test_mark_invoiced_says_where_to_mark_time_that_is_not_on_a_to_do(): void
+    {
+        $answer = fn (array $withoutTodo, array $unknown = []): string => (string) (new MarkTimeInvoicedTool($this->make(Timesheets::class, [
+            'markInvoiced' => fn (): array => ['invoiced' => 0, 'paid' => 0, 'alreadyInvoiced' => 0, 'unknown' => $unknown, 'withoutTodo' => $withoutTodo],
+        ])))->handle(new Request(['entryIds' => [1]]))->content();
+
+        $this->assertSame('Marked 0 time entries as invoiced. Not marked, because it isn\'t on a to-do: time entry 9. It can be marked in All Timesheets.', $answer([9]));
+        $this->assertSame('Marked 0 time entries as invoiced. Not marked, because they aren\'t on a to-do: time entries 9, 10. They can be marked in All Timesheets. No time entry with ID 99.', $answer([9, 10], [99]));
     }
 
     /**
