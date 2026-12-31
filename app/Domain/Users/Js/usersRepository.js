@@ -27,8 +27,12 @@ leantime.usersRepository = (function () {
 
     var updateUserViewSettings = function (module, value) {
 
-        leantime.rpc('Users.Users.updateUserSettings', { category: 'views', setting: module, value: value })
-            .catch(function (e) { console.error('Could not save view setting', e); });
+        // Not leantime.rpc: API requests don't change the session, and the page reads the choice from there.
+        window.htmx.ajax('POST', leantime.appUrl + '/hx/users/viewSettings/save', {
+            target: 'body',
+            swap: 'none',
+            values: { view: module, value: value }
+        });
 
     };
 
