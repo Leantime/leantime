@@ -239,7 +239,7 @@ jQuery(document).ready(function(){
                                     <a href="#/tickets/showTicket/{{ $timeRow['ticketId'] }}">{{ $timeRow['headline'] }}</a>
                                 </td>
                                 <td width="10%">
-                                {!! __($kind[$timeRow['kind'] ?? 'GENERAL_BILLABLE'] ?? $kind['GENERAL_BILLABLE']) !!}
+                                {!! __(\Leantime\Domain\Timesheets\Support\WorkType::label($timeRow['kind'] ?? null, $kind)) !!}
                             @if ($timeRow['hasTimesheetOffset'])
                                     <i class="fa-solid fa-clock-rotate-left pull-right label-blue"
                                        data-tippy-content="{{ __('text.timesheet_other_timezone') }}">
@@ -269,7 +269,7 @@ jQuery(document).ready(function(){
                                             />
 
                                             @if (! empty($timeRow[$dayKey]['description']))
-                                                <i class="fa fa-circle-info" data-tippy-content="{{ $tpl->escape($timeRow[$dayKey]['description']) }}"></i>
+                                                <i class="fa fa-circle-info" data-tippy-content="{{ $timeRow[$dayKey]['description'] }}"></i>
                                             @endif
                                         </td>
                                 @endif
