@@ -29,12 +29,17 @@ class CopyBoard extends Controller
      *
      * @param  array<string, mixed>  $params  Request parameters, `id` is the board
      */
-    #[RequiresPermission(GoalcanvasPermissions::CREATE)]
+    #[RequiresPermission(GoalcanvasPermissions::CREATE, entityScoped: true)]
     public function get(array $params): Response
     {
         $board = $this->goalService->getSingleCanvas((int) ($params['id'] ?? 0));
         if ($board === false) {
             return $this->tpl->displayPartial('errors.error404', responseCode: 404);
+        }
+
+        // The board's own project: another tab may have switched the session to a different one.
+        if (! can(GoalcanvasPermissions::CREATE, (int) $board['projectId'])) {
+            return $this->tpl->displayPartial('errors.error403', responseCode: 403);
         }
 
         $this->tpl->assign('board', $board);

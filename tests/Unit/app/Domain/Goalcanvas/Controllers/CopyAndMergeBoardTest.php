@@ -2,10 +2,13 @@
 
 namespace Unit\app\Domain\Goalcanvas\Controllers;
 
+use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Language;
 use Leantime\Core\UI\Template;
 use Leantime\Domain\Goalcanvas\Controllers\CopyBoard;
 use Leantime\Domain\Goalcanvas\Controllers\MergeBoard;
+use Leantime\Domain\Goalcanvas\Permissions\GoalcanvasPermissions;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas as GoalcanvasService;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\HttpFoundation\Response;
@@ -125,6 +128,27 @@ class CopyAndMergeBoardTest extends TestCase
         foreach ([CopyBoard::class, MergeBoard::class] as $controller) {
             $this->assertSame(404, $this->controller($controller)->get(['id' => '40'])->getStatusCode());
             $this->assertSame(404, $this->controller($controller)->post(['id' => '40'])->getStatusCode());
+        }
+    }
+
+    /**
+     * The session holds project 99, for example because another tab switched to it. The board is in project 3.
+     */
+    public function test_the_dialogs_ask_for_the_right_in_the_boards_own_project(): void
+    {
+        foreach ([CopyBoard::class => GoalcanvasPermissions::CREATE, MergeBoard::class => GoalcanvasPermissions::EDIT] as $controller => $right) {
+            $attribute = (new \ReflectionMethod($controller, 'get'))->getAttributes(RequiresPermission::class)[0]->newInstance();
+            $this->assertTrue($attribute->entityScoped, 'The check before the method would use the session\'s project.');
+
+            foreach ([3 => 200, 99 => 403] as $allowedIn => $status) {
+                $permissions = $this->createMock(PermissionService::class);
+                $permissions->method('currentUserCan')->willReturnCallback(
+                    fn (string $asked, ?int $projectId = null): bool => $asked === $right && $projectId === $allowedIn
+                );
+                app()->instance(PermissionService::class, $permissions);
+
+                $this->assertSame($status, $this->controller($controller)->get(['id' => '7'])->getStatusCode());
+            }
         }
     }
 
