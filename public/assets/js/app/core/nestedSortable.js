@@ -689,6 +689,11 @@
                     target: '#htmx-indicator',
                     swap: 'none',
                     values: requestData
+                }).then(function () {
+                    // There is an own order now: offer the way back to the due dates.
+                    document.querySelectorAll('#yourToDoContainer [data-own-order]').forEach(function (item) {
+                        item.hidden = false;
+                    });
                 });
             }
         }

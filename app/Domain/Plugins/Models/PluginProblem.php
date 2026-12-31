@@ -118,6 +118,14 @@ final class PluginProblem
     }
 
     /**
+     * Installing it got no answer, and it isn't there.
+     */
+    public static function notInstalled(string $name): self
+    {
+        return new self('not_installed', sprintf(__('text.plugin_not_installed'), $name), '');
+    }
+
+    /**
      * A problem that already has its words, from an exception meant for the administrator.
      */
     public static function because(string $message): self

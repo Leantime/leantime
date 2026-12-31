@@ -50,4 +50,18 @@ final class ImportReadyRenderTest extends TestCase
         $this->assertStringContainsString($notice, $this->ready(['clearsParents' => true]));
         $this->assertStringNotContainsString($notice, $this->ready(['clearsParents' => false]));
     }
+
+    public function test_it_names_the_milestones_that_arent_linked(): void
+    {
+        $html = $this->ready(['unlinkedMilestones' => [
+            ['name' => 'Go <live>', 'project' => 'Shop', 'rows' => 1],
+            ['name' => 'Next year', 'project' => 'Website', 'rows' => 1200],
+        ]]);
+
+        $this->assertStringContainsString(e(sprintf(__('label.import_ready_milestones_unlinked'), '2')), $html);
+        $this->assertStringContainsString(e('Go <live>'), $html);
+        $this->assertStringContainsString('Website · 1,200 to-dos', $html);
+        $this->assertStringContainsString(e(__('text.import_ready_milestones_unlinked')), $html);
+        $this->assertStringNotContainsString(e(__('text.import_ready_milestones_unlinked')), $this->ready([]));
+    }
 }

@@ -873,7 +873,8 @@ class Users extends BaseService
         // 2FA verification breaks for the user after a profile edit (#3556).
         $user = $this->userRepo->getUser($id);
 
-        $this->authService->setUserSession($user);
+        // Same session, new profile data: whoever got past the second factor stays past it.
+        $this->authService->setUserSession($user, secondFactorSatisfied: (bool) session('userdata.twoFAVerified'));
 
         self::dispatch_event('editUser', ['id' => $id, 'values' => $values]);
     }
@@ -1920,6 +1921,8 @@ class Users extends BaseService
      *
      * @param  array<int, array<string, mixed>>  $stagedUsers  The full staged member list.
      * @param  array<int, string>  $selectedUsernames  The `user` values (emails) the admin selected for import.
+     * @return list<string> The email addresses that weren't imported, because the database already has them,
+     *                      for example spelled with other accents.
      *
      * @throws AuthorizationException When a selected user's role, or the role of the existing
      *                                account it would update, is above the caller's role.
@@ -1927,7 +1930,7 @@ class Users extends BaseService
      * @api
      */
     #[RequiresPermission(UsersPermissions::IMPORT, global: true)]
-    public function importSelectedLdapUsers(array $stagedUsers, array $selectedUsernames): void
+    public function importSelectedLdapUsers(array $stagedUsers, array $selectedUsernames): array
     {
         $users = [];
         foreach ($stagedUsers as $user) {
@@ -1951,7 +1954,7 @@ class Users extends BaseService
             }
         }
 
-        app()->make(LdapService::class)->upsertUsers($users);
+        return app()->make(LdapService::class)->upsertUsers($users);
     }
 
     /**
