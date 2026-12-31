@@ -16,7 +16,7 @@ use Unit\TestCase;
  * These pin both halves of the contract: non-ASCII survives, and the escaping is still as
  * strong as it was for the call sites that render through {!! !!}.
  */
-class TemplateEscapeTest extends TestCase
+final class TemplateEscapeTest extends TestCase
 {
     private function escape(?string $value): string
     {

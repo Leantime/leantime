@@ -8,6 +8,7 @@ use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Language;
 use Leantime\Core\Support\CarbonMacros;
+use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Core\Support\UserLocales;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Symfony\Component\HttpFoundation\Response;
@@ -34,6 +35,21 @@ class Localization
      */
     public function handle(IncomingRequest $request, Closure $next): Response
     {
+        $this->loadFormats();
+
+        // dtHelper() is shared for the whole request and reads the timezone and formats when it is
+        // made. Signing in with a token (the API) already used it, before these settings were
+        // loaded, so that one still has the instance's defaults: the next call makes a new one.
+        app()->forgetInstance(DateTimeHelper::class);
+
+        return $next($request);
+    }
+
+    /**
+     * Puts the person's language, timezone and date and time formats in the session and in Carbon.
+     */
+    private function loadFormats(): void
+    {
         // Check if localization settings are already cached in the session.
         // Settings rarely change mid-session, so we only fetch from DB on first load.
         // When users change their settings, the settings save endpoint refreshes the session.
@@ -46,7 +62,7 @@ class Localization
                 session('usersettings.time_format') ?: $this->language->__('language.timeformat')
             ));
 
-            return $next($request);
+            return;
         }
 
         // First request in session: the language and timezone fallbacks are UserLocales' (the same
@@ -66,7 +82,7 @@ class Localization
 
             session()->put('localization.cached', true);
 
-            return $next($request);
+            return;
         }
 
         $locale = $this->locales->forUser($userId);
@@ -91,7 +107,5 @@ class Localization
         ));
 
         session()->put('localization.cached', true);
-
-        return $next($request);
     }
 }

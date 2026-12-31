@@ -12,7 +12,7 @@ use Unit\TestCase;
 /**
  * A Trello board export (JSON) read as rows: lists, cards, their checklist items, and what is left out.
  */
-class TrelloBoardTest extends TestCase
+final class TrelloBoardTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -12,7 +12,7 @@ use Unit\TestCase;
  * on a multi-tenant host every tenant not visited since a release ran its jobs against an old
  * schema every minute (e.g. RecurringTasks selecting the new outcomeImpact column).
  */
-class InstallationDatabaseBehindCodeTest extends TestCase
+final class InstallationDatabaseBehindCodeTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

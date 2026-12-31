@@ -14,7 +14,7 @@ use Unit\TestCase;
  * board type, the legacy fallback still finds the class by name. It must answer "not found"
  * rather than fail on the missing method.
  */
-class FrontcontrollerRouteOnlyControllerTest extends TestCase
+final class FrontcontrollerRouteOnlyControllerTest extends TestCase
 {
     protected function setUp(): void
     {

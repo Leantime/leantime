@@ -14,7 +14,7 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  * PKCE (RFC 7636, S256) on the web login (#3971). Providers that require it, like Authelia with
  * `require_pkce: true`, refuse the authorization request without a code_challenge.
  */
-class OidcPkceTest extends \Unit\TestCase
+final class OidcPkceTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

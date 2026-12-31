@@ -14,7 +14,7 @@ use Unit\TestCase;
  * thin-controller refactor (buildMarketplacePluginFromRequest, isBundle,
  * parseMarketplaceError, performPluginAction).
  */
-class PluginsServiceTest extends TestCase
+final class PluginsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

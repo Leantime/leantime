@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
  * The actual service integration (filterUsersByProjectRelevance etc.)
  * is tested via acceptance tests that exercise the full notification flow.
  */
-class NotificationFilteringTest extends TestCase
+final class NotificationFilteringTest extends TestCase
 {
     /**
      * Helper: determines if a user is involved in a notification entity (same logic as the private method).

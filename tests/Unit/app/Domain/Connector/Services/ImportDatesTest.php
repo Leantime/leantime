@@ -9,7 +9,7 @@ use Unit\TestCase;
 /**
  * The check step and the import read a file's dates the same way.
  */
-class ImportDatesTest extends TestCase
+final class ImportDatesTest extends TestCase
 {
     public function test_a_time_that_names_its_timezone_is_read_in_that_timezone(): void
     {

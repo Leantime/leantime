@@ -218,4 +218,25 @@ class Clients extends Repository
             ->where('zp_projects.clientId', $id)
             ->exists();
     }
+
+    /**
+     * The client's projects that have to-dos or milestones: the ones {@see hasTickets()} is about.
+     *
+     * @return array<int, array{id: int, name: string}>
+     */
+    public function getProjectsWithTickets(int $id): array
+    {
+        return $this->db->table('zp_projects')
+            ->select('zp_projects.id', 'zp_projects.name')
+            ->where('zp_projects.clientId', $id)
+            ->whereExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('zp_tickets')
+                    ->whereColumn('zp_tickets.projectId', 'zp_projects.id');
+            })
+            ->orderBy('zp_projects.name')
+            ->get()
+            ->map(fn (object $project): array => ['id' => (int) $project->id, 'name' => (string) $project->name])
+            ->all();
+    }
 }

@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Notifications\Services;
 
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Domain\Notifications\Jobs\DeliverPersonalWebhooks;
 use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 use Leantime\Domain\Queue\Workers\Workers;
@@ -36,8 +37,8 @@ class WebhookQueue
     public const MAX_ROWS_PER_RUN = 10;
 
     public function __construct(
-        private QueueRepository $queueRepo,
-        private DeliverPersonalWebhooks $deliverJob,
+        private readonly QueueRepository $queueRepo,
+        private readonly DeliverPersonalWebhooks $deliverJob,
     ) {}
 
     /**
@@ -79,6 +80,10 @@ class WebhookQueue
 
             return;
         }
+
+        // Each delivery checks the recipient's access with the grants as they are now, not as an
+        // earlier delivery in this run read them (queued jobs get the same from JobProcessing).
+        PermissionService::projectAccessChanged();
 
         try {
             $this->deliverJob->handle(safe_unserialize((string) $row['message']));

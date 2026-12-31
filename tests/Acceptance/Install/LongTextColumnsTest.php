@@ -17,7 +17,7 @@ use Unit\TestCase;
  * has a server. Each builds a throwaway database next to the one the browser tests use. The rules
  * that need no server are in tests/Unit/app/Domain/Install/UpdateSql30543Test.php.
  */
-class LongTextColumnsTest extends TestCase
+final class LongTextColumnsTest extends TestCase
 {
     /** Columns every install upgraded from before 3.7.0 already has as MEDIUMTEXT. */
     private const WIDE_SINCE_2_4_6 = [
@@ -42,6 +42,15 @@ class LongTextColumnsTest extends TestCase
     private ?Connection $connection = null;
 
     private string $database = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (getenv('LEAN_DB_DEFAULT_CONNECTION') === 'pgsql') {
+            $this->markTestSkipped('PostgreSQL has one text type, without a size.');
+        }
+    }
 
     protected function tearDown(): void
     {

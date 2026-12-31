@@ -19,7 +19,7 @@ use Unit\TestCase;
  * email on, push when they kept push on. Adding yourself, no signed-in actor, deactivated or
  * invited people and unreadable projects send nothing; a bulk add pushes at most three times.
  */
-class ProjectMemberNotifierTest extends TestCase
+final class ProjectMemberNotifierTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

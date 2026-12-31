@@ -13,7 +13,7 @@ use Unit\TestCase;
  * Unit tests for the integration-wizard orchestration extracted from the
  * Connector\Integration controller into the Integrations service.
  */
-class IntegrationsServiceTest extends TestCase
+final class IntegrationsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

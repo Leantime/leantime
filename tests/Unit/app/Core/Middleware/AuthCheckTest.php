@@ -22,7 +22,7 @@ use Leantime\Domain\Users\Services\Users;
  * This tests the middleware's responsibility — resolve the user id, fetch the canonical row, and
  * hand it to the session builder, idempotently. The builder itself is covered by ApiServiceTest.
  */
-class AuthCheckTest extends \Unit\TestCase
+final class AuthCheckTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -20,8 +20,8 @@ use League\OAuth2\Server\ResourceServer;
 class OAuthBearerAuthenticator
 {
     public function __construct(
-        private ResourceServer $resourceServer,
-        private OAuthTokenStore $tokenStore,
+        private readonly ResourceServer $resourceServer,
+        private readonly OAuthTokenStore $tokenStore,
     ) {}
 
     /**

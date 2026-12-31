@@ -29,7 +29,7 @@ use Unit\TestCase;
  * Tickets::editStatusLabel(): shows, hides or moves one status of one project, under the status
  * lock, and keeps Archived last.
  */
-class EditStatusLabelTest extends TestCase
+final class EditStatusLabelTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

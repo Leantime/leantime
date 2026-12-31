@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The plugin page shows the names people know plugins by, not package names, and gives the
  * "unzip it" tip only when something in the plugin folder can't be read.
  */
-class PluginDisplayNamesTest extends TestCase
+final class PluginDisplayNamesTest extends TestCase
 {
     use Stub;
 
@@ -99,6 +99,7 @@ class PluginDisplayNamesTest extends TestCase
         $this->assertNull($folderOf('leantime_noteTaker'));
 
         $this->composer('NoteTaker', ['extra' => ['marketplace' => ['softwareProductId' => 'acme_noteTaker']]]);
+        $this->assertSame('NoteTaker', $folderOf('acme_noteTaker'), 'also when the marketplace list is not there');
         $this->listing('acme_noteTaker', 'Note Taker Pro');
         $this->assertSame('NoteTaker', $folderOf('acme_noteTaker'));
     }

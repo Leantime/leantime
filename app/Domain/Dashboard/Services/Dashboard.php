@@ -25,9 +25,9 @@ class Dashboard extends BaseService
      * @param  ReactionService  $reactionsService  Reaction business logic
      */
     public function __construct(
-        private CommentService $commentService,
-        private CommentRepository $commentRepository,
-        private ReactionService $reactionsService,
+        private readonly CommentService $commentService,
+        private readonly CommentRepository $commentRepository,
+        private readonly ReactionService $reactionsService,
     ) {}
 
     /**
@@ -53,8 +53,10 @@ class Dashboard extends BaseService
             return [];
         }
 
-        return array_map(function ($comment) {
-            $comment['replies'] = $this->commentRepository->getReplies($comment['id']);
+        $replies = $this->commentRepository->getRepliesOf(array_map('intval', array_column($comments, 'id')));
+
+        return array_map(function ($comment) use ($replies) {
+            $comment['replies'] = $replies[(int) $comment['id']] ?? [];
 
             return $comment;
         }, $comments);

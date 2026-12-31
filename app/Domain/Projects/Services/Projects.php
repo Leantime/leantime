@@ -89,23 +89,23 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     private array $assignedProjectsMemo = [];
 
-    private Client $httpClient;
+    private readonly Client $httpClient;
 
     public function __construct(
         private ProjectRepository $projectRepository,
         private TicketRepository $ticketRepository,
         private SettingRepository $settingsRepo,
         private LanguageCore $language,
-        private Messengers $messengerService,
-        private NotificationService $notificationService,
+        private readonly Messengers $messengerService,
+        private readonly NotificationService $notificationService,
         protected Files $fileService,
         protected Avatarcreator $avatarcreator,
-        private QueueRepository $queueRepo,
+        private readonly QueueRepository $queueRepo,
         private UserRepository $userRepo,
-        private CommentRepository $commentRepo,
-        private ClientRepository $clientRepo,
+        private readonly CommentRepository $commentRepo,
+        private readonly ClientRepository $clientRepo,
         Client $httpClient,
-        private Webhooks $webhookService,
+        private readonly Webhooks $webhookService,
     ) {
         $this->httpClient = $httpClient;
     }
@@ -3824,11 +3824,17 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     public function getNewProjectDefaults(string $parent = ''): array
     {
+        // The client of the program or strategy it is made in, so the form doesn't start on
+        // whichever client is first in the alphabet.
+        $parentProject = ctype_digit($parent) ? $this->getProject((int) $parent) : false;
+        $isContainer = is_array($parentProject) && in_array($parentProject['type'] ?? '', self::CONTAINER_TYPES, true);
+        $clientId = ($isContainer ? (int) ($parentProject['clientId'] ?? 0) : 0) ?: $this->defaultClientId();
+
         return [
             'id' => '',
             'name' => '',
             'details' => '',
-            'clientId' => '',
+            'clientId' => $clientId > 0 ? (string) $clientId : '',
             'hourBudget' => '',
             'assignedUsers' => [session('userdata.id')],
             'dollarBudget' => '',

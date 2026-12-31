@@ -5,6 +5,7 @@ namespace Leantime\Views\Composers;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Controller\Frontcontroller as FrontcontrollerCore;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Http\TrustedAppUrl;
@@ -35,6 +36,8 @@ class App extends Composer
 
     private UiState $uiState;
 
+    private Environment $config;
+
     /** Panel width in px when the user never resized it, and the range a saved width is kept in. */
     private const SIDE_APP_DEFAULT_WIDTH = 360;
 
@@ -49,6 +52,7 @@ class App extends Composer
         SideAppRegistry $sideApps,
         PermissionService $permissions,
         UiState $uiState,
+        Environment $config,
     ): void {
         $this->menuRepo = $menuRepo;
         $this->themeCore = $themeCore;
@@ -56,6 +60,7 @@ class App extends Composer
         $this->sideApps = $sideApps;
         $this->permissions = $permissions;
         $this->uiState = $uiState;
+        $this->config = $config;
     }
 
     /**
@@ -88,13 +93,14 @@ class App extends Composer
     }
 
     /**
-     * The rail apps the signed-in user may see. Empty when signed out (no rail is rendered then).
+     * The rail apps the signed-in user may see. Empty when signed out and while LEAN_SIDE_APPS is off
+     * (no rail is rendered then).
      *
      * @return array<int, SideApp>
      */
     private function visibleSideApps(): array
     {
-        if (! session()->exists('userdata')) {
+        if (! session()->exists('userdata') || ! $this->config->get('sideApps', false)) {
             return [];
         }
 

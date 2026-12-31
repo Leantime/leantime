@@ -6,6 +6,7 @@ use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Language;
 use Leantime\Core\Middleware\Localization;
+use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
@@ -16,7 +17,7 @@ use Unit\TestCase;
  * date()/now() write store local time in UTC columns. The user's timezone lives in the session
  * and is applied explicitly by DateTimeHelper/format().
  */
-class LocalizationTimezoneTest extends TestCase
+final class LocalizationTimezoneTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -84,5 +85,44 @@ class LocalizationTimezoneTest extends TestCase
         $this->middleware()->handle($this->make(IncomingRequest::class), fn () => new Response('ok'));
 
         $this->assertSame('UTC', date_default_timezone_get());
+    }
+
+    /**
+     * An API request signs in with its token first, and that already uses dtHelper(). A plain day
+     * must still end on that day where the person is: it was read in the instance's timezone, so
+     * January 20 picked in Berlin was saved as January 21.
+     */
+    public function test_a_date_helper_made_before_the_settings_were_loaded_is_not_kept(): void
+    {
+        session()->forget(['localization.cached', 'usersettings.timezone', 'usersettings.date_format', 'usersettings.time_format']);
+        session(['userdata' => ['id' => 5]]);
+        app()->forgetInstance(DateTimeHelper::class);
+        dtHelper();
+
+        $zone = '';
+        $this->middleware()->handle($this->make(IncomingRequest::class), function () use (&$zone) {
+            $zone = dtHelper()->userNow()->getTimezone()->getName();
+
+            return new Response('ok');
+        });
+
+        $this->assertSame('America/Chicago', $zone);
+    }
+
+    public function test_a_session_that_already_has_the_settings_drops_an_early_date_helper_too(): void
+    {
+        session(['usersettings.timezone' => 'America/Los_Angeles']);
+        app()->forgetInstance(DateTimeHelper::class);
+        dtHelper();
+        session(['localization.cached' => true, 'usersettings.timezone' => 'Asia/Tokyo']);
+
+        $zone = '';
+        $this->middleware()->handle($this->make(IncomingRequest::class), function () use (&$zone) {
+            $zone = dtHelper()->userNow()->getTimezone()->getName();
+
+            return new Response('ok');
+        });
+
+        $this->assertSame('Asia/Tokyo', $zone);
     }
 }

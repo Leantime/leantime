@@ -12,7 +12,7 @@ use Unit\TestCase;
  * one table and milestoneId on the other, which PostgreSQL tells apart. Checks the statements in
  * pretend mode: nothing runs.
  */
-class DeleteMilestoneTest extends TestCase
+final class DeleteMilestoneTest extends TestCase
 {
     use Stub;
 

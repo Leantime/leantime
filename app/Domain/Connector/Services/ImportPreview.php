@@ -28,9 +28,9 @@ class ImportPreview
     private array $storedStatuses = [];
 
     public function __construct(
-        private Tickets $ticketService,
-        private ReviewTable $reviewTable,
-        private Connector $connector,
+        private readonly Tickets $ticketService,
+        private readonly ReviewTable $reviewTable,
+        private readonly Connector $connector,
         private Language $language,
     ) {}
 

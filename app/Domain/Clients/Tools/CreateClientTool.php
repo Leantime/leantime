@@ -24,7 +24,7 @@ class CreateClientTool extends Tool
     private const FIELDS = ['email' => 'email', 'phone' => 'phone', 'website' => 'internet'];
 
     public function __construct(
-        private Clients $clientsService,
+        private readonly Clients $clientsService,
     ) {}
 
     /**

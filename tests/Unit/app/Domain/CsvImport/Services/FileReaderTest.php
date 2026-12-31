@@ -12,7 +12,7 @@ use Unit\TestCase;
 /**
  * The Read step: files as people export them become the same table.
  */
-class FileReaderTest extends TestCase
+final class FileReaderTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

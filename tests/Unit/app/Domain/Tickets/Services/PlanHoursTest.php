@@ -29,7 +29,7 @@ use Unit\TestCase;
  * Planned hours keep fractions of an hour: 0.25 is 15 minutes. The column is a float, but quick
  * add (used by addTask, createSubtasksForTask, JSON-RPC and the web quick add) used to cast to int.
  */
-class PlanHoursTest extends TestCase
+final class PlanHoursTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

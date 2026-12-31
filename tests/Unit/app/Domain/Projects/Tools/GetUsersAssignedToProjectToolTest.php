@@ -11,7 +11,7 @@ use Unit\TestCase;
  * MCP tools call services directly (no RPC permission gate), so the tool must refuse a project
  * the caller cannot view instead of listing its members, emails and roles.
  */
-class GetUsersAssignedToProjectToolTest extends TestCase
+final class GetUsersAssignedToProjectToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

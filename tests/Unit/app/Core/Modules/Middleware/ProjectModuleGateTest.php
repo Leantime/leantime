@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Uses the core modules as Modulemanager registers them, so the real itemRoutes are covered.
  */
-class ProjectModuleGateTest extends \Unit\TestCase
+final class ProjectModuleGateTest extends \Unit\TestCase
 {
     private const PROJECT_WITHOUT_DOCS = 5;
 

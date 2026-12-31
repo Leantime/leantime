@@ -11,7 +11,7 @@ use Unit\TestCase;
  * "New user invited successfully" / "The invitation was sent successfully". The user still
  * exists (and can be re-invited), so the flow must say the EMAIL failed.
  */
-class InviteEmailFailureTest extends TestCase
+final class InviteEmailFailureTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

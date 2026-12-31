@@ -15,7 +15,7 @@ use Unit\TestCase;
  * thin-controller refactor (validateInstallInput, needsUpdate), and for
  * resuming an owner setup that a lost post-install redirect left unfinished (#3968).
  */
-class InstallServiceTest extends TestCase
+final class InstallServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

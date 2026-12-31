@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Copying a board and merging one board into another, against a real (SQLite) database: every item
  * arrives with its content, and the source board keeps its own.
  */
-class CopyBoardItemsTest extends TestCase
+final class CopyBoardItemsTest extends TestCase
 {
     use Stub;
 

@@ -9,7 +9,7 @@ use Leantime\Domain\Wiki\Models\Article;
 use Leantime\Domain\Wiki\Services\Wiki as WikiService;
 use Unit\TestCase;
 
-class ArticleActivityTest extends TestCase
+final class ArticleActivityTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -16,7 +16,7 @@ use Leantime\Core\Modules\ProjectModules;
  * A module switched off in a project is a blanket switch: no role can use its project-scoped
  * permissions there. Everything else about the decision is unchanged.
  */
-class PermissionServiceModulesTest extends \Unit\TestCase
+final class PermissionServiceModulesTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

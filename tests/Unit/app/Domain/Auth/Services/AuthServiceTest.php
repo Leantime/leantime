@@ -17,7 +17,7 @@ use Unit\TestCase;
  * the thin-controller refactor (resolveSafeRedirect, shouldHideLoginForm,
  * checkPasswordStrength, resetPassword).
  */
-class AuthServiceTest extends TestCase
+final class AuthServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
