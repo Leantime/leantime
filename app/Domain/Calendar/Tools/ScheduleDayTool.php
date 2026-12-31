@@ -22,7 +22,7 @@ class ScheduleDayTool extends Tool
 {
     public function __construct(
         private Calendar $calendarService,
-        private Tickets $ticketService,
+        private readonly Tickets $ticketService,
     ) {}
 
     /**

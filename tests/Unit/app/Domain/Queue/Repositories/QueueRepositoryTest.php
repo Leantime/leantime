@@ -28,7 +28,7 @@ use Unit\TestCase;
  * beside it, and it is logged without its content: the database exception's message is the SQL
  * with the subject and payload filled in.
  */
-class QueueRepositoryTest extends TestCase
+final class QueueRepositoryTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

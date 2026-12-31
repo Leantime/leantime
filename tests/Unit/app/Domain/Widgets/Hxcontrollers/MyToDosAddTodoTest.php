@@ -15,7 +15,7 @@ use Unit\TestCase;
  * Adding a to-do in My To-Dos without the permission says so. It used to redraw the list as if
  * nothing had happened.
  */
-class MyToDosAddTodoTest extends TestCase
+final class MyToDosAddTodoTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

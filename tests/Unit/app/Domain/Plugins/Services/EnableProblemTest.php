@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Plugins\Services;
 use Codeception\Test\Feature\Stub;
 use Illuminate\Support\Facades\Http;
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Plugins\PluginCompatibility;
 use Leantime\Domain\Notifications\Services\Notifications;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
@@ -18,7 +19,7 @@ use Unit\TestCase;
 /**
  * When a plugin can't be turned on, the service knows why, and the administrators are told the same.
  */
-class EnableProblemTest extends TestCase
+final class EnableProblemTest extends TestCase
 {
     use Stub;
 
@@ -68,6 +69,7 @@ class EnableProblemTest extends TestCase
         }]));
 
         return $this->make(Plugins::class, [
+            'config' => $this->make(Environment::class, ['plugins' => '']),
             'marketplaceUrl' => 'https://marketplace.test',
             'pluginDirectory' => $this->pluginDir,
             'appSettings' => $appSettings,

@@ -22,7 +22,7 @@ use Unit\TestCase;
  *
  * Runs the real search query against a faked connection (MySQL grammar), no DB.
  */
-class DoneStatusFilterTest extends TestCase
+final class DoneStatusFilterTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

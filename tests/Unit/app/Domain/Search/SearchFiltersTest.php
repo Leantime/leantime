@@ -8,7 +8,7 @@ use Leantime\Domain\Search\Services\Search;
  * Raw filter input from the results page must validate into the provider vocabulary, with
  * day bounds converted from the user's timezone to UTC.
  */
-class SearchFiltersTest extends \Unit\TestCase
+final class SearchFiltersTest extends \Unit\TestCase
 {
     public function test_empty_input_yields_no_filters(): void
     {

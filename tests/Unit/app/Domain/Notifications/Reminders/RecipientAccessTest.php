@@ -12,7 +12,7 @@ use Unit\TestCase;
  * in the project: manager and above keep their company role, below that an assignable project
  * role wins (as for the "assigned to you" notification).
  */
-class RecipientAccessTest extends TestCase
+final class RecipientAccessTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use ReminderDatabase;

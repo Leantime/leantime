@@ -15,7 +15,7 @@ use Unit\TestCase;
  * actions.modal-header as the to-do dialog uses it (#4008): the headline is part of the title. A
  * headline is user input, so it must come out escaped.
  */
-class ModalHeaderTest extends TestCase
+final class ModalHeaderTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string

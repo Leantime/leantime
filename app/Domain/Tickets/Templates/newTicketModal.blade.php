@@ -35,20 +35,9 @@
         jQuery.nmTop().close();
         @endif
 
-        // Manual openers (?showTicketModal=, openTicketModalManually) skip the dialog lifecycle that sets
-        // section tabs up; setting up twice is a no-op.
-        leantime.sectionTabs.init('.ticketTabs');
-
         @can('tickets.create')
 
             leantime.ticketsController.initDueDateTimePickers();
-
-            leantime.dateController.initDatePicker(".dates");
-            leantime.dateController.initDateRangePicker(".editFrom", ".editTo");
-
-
-
-
         @else
             leantime.authController.makeInputReadonly(".nyroModalCont");
             @can('comments.create')

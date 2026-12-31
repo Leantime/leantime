@@ -17,7 +17,7 @@ use Unit\TestCase;
  * so the contracts are pinned here: icon-only buttons are named and never submit by accident,
  * and stat tiles accept the danger / warning / success tones.
  */
-class ComponentVariantsTest extends TestCase
+final class ComponentVariantsTest extends TestCase
 {
     /**
      * Renders a Blade snippet through an isolated Blade stack (see StatTileEscapingTest for why:

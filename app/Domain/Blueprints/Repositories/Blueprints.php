@@ -42,7 +42,7 @@ class Blueprints extends Repository
 
     protected DatabaseHelper $dbHelper;
 
-    private Tickets $ticketRepo;
+    private readonly Tickets $ticketRepo;
 
     /**
      * @param  DbCore  $db  Database connection
@@ -253,16 +253,21 @@ class Blueprints extends Repository
     }
 
     /**
+     * Updates a board's title, and its description when $values has one: a rename keeps the description.
+     *
      * @param  array<string, mixed>  $values  Canvas values
      */
     public function updateCanvas(array $values): mixed
     {
+        $changes = ['title' => $values['title']];
+        if (array_key_exists('description', $values)) {
+            // An emptied field arrives as null.
+            $changes['description'] = $values['description'] ?? '';
+        }
+
         return $this->connection->table('zp_canvas')
             ->where('id', $values['id'])
-            ->update([
-                'title' => $values['title'],
-                'description' => $values['description'] ?? '',
-            ]);
+            ->update($changes);
     }
 
     /**
@@ -715,6 +720,24 @@ class Blueprints extends Repository
             ->first();
 
         return isset($result->nbCanvas) && $result->nbCanvas > 0;
+    }
+
+    /**
+     * Whether a board other than $canvasId has this title in the project.
+     *
+     * @param  int  $canvasId  The board to leave out
+     * @param  int  $projectId  Project ID
+     * @param  string  $title  Canvas title
+     * @param  string  $canvasType  Database type (e.g., "swotcanvas")
+     */
+    public function otherBoardHasTitle(int $canvasId, int $projectId, string $title, string $canvasType): bool
+    {
+        return $this->connection->table('zp_canvas')
+            ->where('projectId', $projectId)
+            ->where('type', $canvasType)
+            ->where('title', $title)
+            ->where('id', '<>', $canvasId)
+            ->exists();
     }
 
     /**

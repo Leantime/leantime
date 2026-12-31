@@ -3,6 +3,7 @@
 namespace Leantime\Command;
 
 use Illuminate\Console\Command;
+use Leantime\Domain\Plugins\Exceptions\PluginChangeRefusedException;
 use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Services\Plugins;
 use Symfony\Component\Console\Exception\RuntimeException;
@@ -50,6 +51,22 @@ abstract class AbstractPluginCommand extends Command
     public function confirm($question, $default = false): bool
     {
         return $this->io->confirm($question, ! $this->input->isInteractive());
+    }
+
+    /**
+     * Says why a plugin was not installed or deleted.
+     *
+     * @param  string  $hint  What to do about it. Without one, the setting is named when that is the reason.
+     */
+    protected function refused(PluginChangeRefusedException $exception, string $hint = ''): int
+    {
+        if ($hint === '' && $this->plugins->isPluginFolderReadOnly()) {
+            $hint = 'LEAN_PLUGINS_READ_ONLY is on in the configuration of this install.';
+        }
+
+        $this->io->error(array_values(array_filter([$exception->getMessage(), $hint])));
+
+        return Command::FAILURE;
     }
 
     /**

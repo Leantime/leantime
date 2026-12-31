@@ -14,7 +14,7 @@ use Unit\TestCase;
  * safety. Actual DB writes are exercised in integration tests once Phase 2
  * wires real templates; here we lock in the routing contract.
  */
-class AppliersTest extends TestCase
+final class AppliersTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

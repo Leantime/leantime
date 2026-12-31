@@ -57,8 +57,8 @@ class WeeklySummaryBuilder extends SummaryBuilder
         TicketRepository $tickets,
         ProjectRepository $projects,
         TrustedAppUrl $trustedAppUrl,
-        private TicketService $ticketService,
-        private UserRepository $users,
+        private readonly TicketService $ticketService,
+        private readonly UserRepository $users,
     ) {
         parent::__construct($reminders, $tickets, $projects, $trustedAppUrl);
     }

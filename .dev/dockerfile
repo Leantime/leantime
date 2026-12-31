@@ -3,10 +3,9 @@ FROM php:8.4-apache
 COPY ./dev-apache2.conf /etc/apache2/apache2.conf
 COPY ./dev-ports.conf /etc/apache2/ports.conf
 
-# Ensure packages are available.
-RUN apt-get update
-
-RUN DEBIAN_FRONTEND=noninteractive \
+# Ensure packages are available. nodejs runs the unit tests of our JavaScript.
+RUN apt-get update \
+&& DEBIAN_FRONTEND=noninteractive \
     apt install -fqy \
     libonig-dev \
     libcurl4-openssl-dev \
@@ -28,6 +27,7 @@ RUN DEBIAN_FRONTEND=noninteractive \
     openssl \
     default-mysql-client \
     iputils-ping \
+    nodejs \
 && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # xdebug (coverage) + redis (cache) are optional for the test/dev image — the test env runs on

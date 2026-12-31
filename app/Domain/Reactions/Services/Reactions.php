@@ -27,7 +27,7 @@ class Reactions extends BaseService
      */
     private \Leantime\Domain\Reactions\Repositories\Reactions $reactionsRepo;
 
-    private CommentRepository $commentRepo;
+    private readonly CommentRepository $commentRepo;
 
     public function __construct(
         \Leantime\Domain\Reactions\Repositories\Reactions $reactionsRepo,

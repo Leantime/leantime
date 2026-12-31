@@ -14,7 +14,7 @@ use Unit\TestCase;
  * which authorizes VIEW against the board's real project and returns false / [] for a
  * missing/foreign/unauthorized board — so these stub the service, not the repository.
  */
-class BlueprintsExportTest extends TestCase
+final class BlueprintsExportTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

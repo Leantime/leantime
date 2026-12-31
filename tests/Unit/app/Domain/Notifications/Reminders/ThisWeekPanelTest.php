@@ -17,7 +17,7 @@ use Unit\TestCase;
  * planned count under it, then the routine and "still open" lines), Last week (a count and the named to-dos), then plugin sections, and a
  * footer naming the person's day and time.
  */
-class ThisWeekPanelTest extends TestCase
+final class ThisWeekPanelTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

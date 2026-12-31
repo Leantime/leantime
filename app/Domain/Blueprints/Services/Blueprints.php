@@ -47,13 +47,13 @@ class Blueprints extends BaseService
     /** Most items addBlueprintItems() takes in one call. */
     public const MAX_ITEMS_PER_CALL = 50;
 
-    private BlueprintsRepository $blueprintsRepo;
+    private readonly BlueprintsRepository $blueprintsRepo;
 
-    private TemplateRegistry $templateRegistry;
+    private readonly TemplateRegistry $templateRegistry;
 
     private LanguageCore $language;
 
-    private ContentTemplateRegistry $contentTemplates;
+    private readonly ContentTemplateRegistry $contentTemplates;
 
     /**
      * @param  BlueprintsRepository  $blueprintsRepo  Blueprints repository
@@ -422,6 +422,25 @@ class Blueprints extends BaseService
                 $e->getMessage()
             ));
         }
+    }
+
+    /**
+     * Whether a new title for a board is already the title of another board of the same type in its
+     * project. The title the board has now is always free, also when another board shares it.
+     *
+     * @param  int  $canvasId  The board that gets the title
+     * @param  string  $title  New title
+     * @param  string  $canvasType  Board type the board must be of
+     * @return bool False as well when the board is unknown or not visible to the user: renaming it is refused anyway.
+     */
+    public function isTitleOfAnotherBoard(int $canvasId, string $title, string $canvasType): bool
+    {
+        $board = $this->getBoard($canvasId, $canvasType);
+        if ($board === false || $board === [] || $board[0]['title'] === $title) {
+            return false;
+        }
+
+        return $this->blueprintsRepo->otherBoardHasTitle($canvasId, (int) $board[0]['projectId'], $title, $canvasType);
     }
 
     /**

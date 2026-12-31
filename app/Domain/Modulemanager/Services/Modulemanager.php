@@ -28,8 +28,8 @@ class Modulemanager extends BaseService
     use DispatchesEvents;
 
     public function __construct(
-        private Plugins $pluginService,
-        private ModuleRegistry $moduleRegistry,
+        private readonly Plugins $pluginService,
+        private readonly ModuleRegistry $moduleRegistry,
         private ProjectModules $projectModules,
         private LanguageCore $language,
     ) {}

@@ -93,11 +93,11 @@ class Menu
         /** @var LanguageCore */
         private LanguageCore $language,
         /** @var EnvironmentCore */
-        private EnvironmentCore $config,
+        private readonly EnvironmentCore $config,
         /** @var TicketService */
-        private TicketService $ticketsService,
+        private readonly TicketService $ticketsService,
         private ProjectModules $projectModules,
-        private PermissionService $permissions,
+        private readonly PermissionService $permissions,
     ) {}
 
     /**
@@ -280,6 +280,58 @@ class Menu
         // TODO: Add menu filter here!
 
         return $menuStructure;
+    }
+
+    /**
+     * Every item in the My Work, company and project menus that the current user may see, with the
+     * group it is in. Switched-off project modules don't matter here: it is about where an item is,
+     * not about one project's menu.
+     *
+     * @return array<int, array{menu: string, group: string|null, title: string, href: string, module: string}> Titles as plain text.
+     */
+    public function listItems(): array
+    {
+        $items = [];
+        $structures = self::dispatch_filter('menuStructures', $this->menuStructures, ['menuType' => ''], 'getMenuStructure');
+
+        $add = function (string $menu, ?array $group, array $item) use (&$items): void {
+            if (($item['type'] ?? '') !== 'item' || ! $this->mayShow($item)) {
+                return;
+            }
+
+            // Without the icon or emoji in front of the words.
+            $text = fn (string $title): string => (string) preg_replace('/^[^\p{L}\p{N}]+|\s+$/u', '', html_entity_decode(strip_tags($this->language->__($title))));
+            $items[] = [
+                'menu' => $menu,
+                'group' => $group === null ? null : $text((string) ($group['title'] ?? '')),
+                'title' => $text((string) ($item['title'] ?? '')),
+                'href' => (string) ($item['href'] ?? ''),
+                'module' => (string) ($item['module'] ?? ''),
+            ];
+        };
+
+        foreach (['personal', 'company', self::DEFAULT_MENU] as $menu) {
+            $structure = self::dispatch_filter("menuStructures.$menu", $structures[$menu] ?? [], ['menuType' => $menu], 'getMenuStructure');
+
+            foreach ($structure as $element) {
+                if (($element['type'] ?? '') === 'submenu') {
+                    foreach ($this->mayShow($element) ? $element['submenu'] ?? [] : [] as $item) {
+                        // As in the menu: an item without its own permission or role needs its group's.
+                        if (isset($element['itemRole']) && ! isset($item['permission']) && ! isset($item['role'])) {
+                            $item['role'] = $element['itemRole'];
+                        }
+
+                        $add($menu, $element, $item);
+                    }
+
+                    continue;
+                }
+
+                $add($menu, null, $element);
+            }
+        }
+
+        return $items;
     }
 
     /**

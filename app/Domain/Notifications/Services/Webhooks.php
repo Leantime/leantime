@@ -40,11 +40,11 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
 class Webhooks
 {
     public function __construct(
-        private WebhookTransport $transport,
+        private readonly WebhookTransport $transport,
         private SettingRepository $settingsRepo,
         private UserRepository $userRepo,
-        private ProjectRepository $projectRepo,
-        private QueueRepository $queueRepo,
+        private readonly ProjectRepository $projectRepo,
+        private readonly QueueRepository $queueRepo,
     ) {}
 
     /**

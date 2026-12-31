@@ -22,7 +22,7 @@ use Unit\TestCase;
  * "milestone": picking it cancels the default that keeps milestones off and puts them on the
  * board as cards. The milestone views, where milestone is the active type, keep the option.
  */
-class TypeFilterOptionsTest extends TestCase
+final class TypeFilterOptionsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

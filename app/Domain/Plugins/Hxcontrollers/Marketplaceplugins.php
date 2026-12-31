@@ -3,9 +3,11 @@
 namespace Leantime\Domain\Plugins\Hxcontrollers;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\HtmxController;
 use Leantime\Domain\Plugins\Exceptions\MarketplaceUnreachableException;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
+use Leantime\Domain\Plugins\Permissions\PluginsPermissions;
 use Leantime\Domain\Plugins\Services\Plugins as PluginService;
 
 class Marketplaceplugins extends HtmxController
@@ -21,8 +23,11 @@ class Marketplaceplugins extends HtmxController
     }
 
     /**
+     * The Store tab's list.
+     *
      * @throws BindingResolutionException
      */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function getlist(): void
     {
         $categories = $this->pluginService->getMarketplacePlugins(
@@ -31,6 +36,7 @@ class Marketplaceplugins extends HtmxController
         );
 
         $this->tpl->assign('plugins', $this->pluginService->listEachPluginOnce($categories));
+        $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
     }
 
     public function getLatest()
@@ -42,6 +48,7 @@ class Marketplaceplugins extends HtmxController
         );
 
         $this->tpl->assign('plugins', $plugins);
+        $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
 
         return $this->tpl->displayPartial('plugins::partials.latestPlugins');
     }

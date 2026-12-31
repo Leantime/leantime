@@ -33,7 +33,7 @@ class TrustedAppUrl
     public const WARNING_MISMATCH = 'mismatch';
 
     public function __construct(
-        private Environment $config,
+        private readonly Environment $config,
         private SettingRepository $settingsRepo,
     ) {}
 

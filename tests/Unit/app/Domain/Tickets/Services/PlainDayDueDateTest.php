@@ -13,7 +13,7 @@ use Unit\TestCase;
  * is that day in the person's timezone, stored in UTC like every other date. Read back in the
  * person's timezone it is the same day, east and west of UTC and in any date format setting.
  */
-class PlainDayDueDateTest extends TestCase
+final class PlainDayDueDateTest extends TestCase
 {
     protected function tearDown(): void
     {

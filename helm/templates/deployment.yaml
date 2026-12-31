@@ -101,6 +101,10 @@ spec:
           - name: LEAN_TRUSTED_PROXIES
             value: {{ .Values.app.trustedProxies | quote }}
           {{- end }}
+          {{- if .Values.app.pluginsReadOnly }}
+          - name: LEAN_PLUGINS_READ_ONLY
+            value: "true"
+          {{- end }}
           - name: LEAN_SITENAME
             value: {{ .Values.app.sitename }}
           - name: LEAN_LANGUAGE

@@ -82,6 +82,7 @@ To upgrade without the volume, set `persistence.plugins.enabled` to `false`. Swi
 | app.ldap.port | int | `389` | Sets LDAP port |
 | app.ldap.type | string | `""` | Select the correct directory type. Currently Supported: OL - OpenLdap, AD - Active Directory |
 | app.ldap.userDomain | string | `""` | Domain after ldap, example @example.com |
+| app.pluginsReadOnly | bool | `false` | Set to true when several installs share one app/Plugins folder: plugins can then be turned on and off, but not installed, updated or deleted (LEAN_PLUGINS_READ_ONLY) |
 | app.s3.bucket | string | `""` | S3 bucket |
 | app.s3.enabled | bool | `false` | Set to true if you want to use S3 instead of local files |
 | app.s3.endpoint | string | `""` | S3 endpoint |

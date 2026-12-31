@@ -20,7 +20,9 @@
                             <p style="">{!! $pluginCategory['description'] !!}</p> <br />
 
                         </div>
-                        @each('plugins::partials.plugin', $pluginCategory['plugins'], 'plugin')
+                        @foreach ($pluginCategory['plugins'] as $plugin)
+                            @include('plugins::partials.plugin', ['plugin' => $plugin])
+                        @endforeach
                         <div class="col-md-12" style="margin-bottom:20px;">
 
                         </div>

@@ -22,8 +22,18 @@ leantime.modals = (function () {
         return typeof jQuery.nmTop === 'function' && !!jQuery.nmTop();
     };
 
-    var noteWriteWhileModalOpen = function (method) {
-        if (isWriteMethod(method) && isModalOpen()) {
+    // Statistics scripts send reports to their own servers. Those change nothing in Leantime.
+    var isOtherSite = function (url) {
+        try {
+            var origin = new URL(url, window.location.href).origin;
+            return origin !== window.location.origin && origin !== new URL(leantime.appUrl, window.location.href).origin;
+        } catch (error) {
+            return false;
+        }
+    };
+
+    var noteWriteWhileModalOpen = function (method, url) {
+        if (isWriteMethod(method) && isModalOpen() && !isOtherSite(url)) {
             modalChangedData = true;
         }
     };
@@ -31,10 +41,11 @@ leantime.modals = (function () {
     // Every way the app writes data from inside a modal: htmx requests, jQuery ajax (which also
     // carries nyroModal's form posts), fetch (leantime.rpc / JSON-RPC) and plain form submits.
     document.addEventListener('htmx:beforeRequest', function (event) {
-        noteWriteWhileModalOpen(event.detail && event.detail.requestConfig ? event.detail.requestConfig.verb : 'GET');
+        var request = (event.detail && event.detail.requestConfig) || {};
+        noteWriteWhileModalOpen(request.verb, request.path || '');
     });
     jQuery(document).ajaxSend(function (event, xhr, settings) {
-        noteWriteWhileModalOpen(settings && settings.type);
+        noteWriteWhileModalOpen(settings && settings.type, (settings && settings.url) || '');
     });
     if (typeof window.fetch === 'function') {
         var originalFetch = window.fetch;
@@ -42,7 +53,7 @@ leantime.modals = (function () {
             var method = (init && init.method) || (input && typeof input === 'object' && input.method) || 'GET';
             // ltBackground: a POST that changes nothing on the page (the idle timeout's heartbeat).
             if (!(init && init.ltBackground)) {
-                noteWriteWhileModalOpen(method);
+                noteWriteWhileModalOpen(method, (input && input.url) || String(input));
             }
             return originalFetch.apply(this, arguments);
         };
@@ -380,7 +391,7 @@ leantime.modals = (function () {
 
                 removePageScopedListeners();
                 closeUppyInstances('page');
-                htmx.process(newContent);
+                leantime.initLoadedContent(newContent);
 
                 // Keep tracking until jQuery's (asynchronous) ready callbacks of these scripts ran.
                 pageScriptRunDepth++;
@@ -621,9 +632,6 @@ leantime.modals = (function () {
                 afterShowCont: function () {
                     describeDialog(document.querySelector('.nyroModalCont'));
                     jQuery(".formModal, .modal").nyroModal(modalOptions);
-                    // nyroModal content is not an htmx swap, so htmx.onLoad never sees it.
-                    window.leantime.initLoadedContent(document.querySelector('.nyroModalCont'));
-
                     // Initialize Tiptap editors in modal (after small delay for DOM settlement)
                     setTimeout(function() {
                         if(window.leantime?.tiptapController?.initEditors) {
@@ -639,7 +647,6 @@ leantime.modals = (function () {
                     describedDialog = null;
                     returnFocus();
                     closeUppyInstances('modal');
-                    releaseContent(document.querySelector('.nyroModalCont'), false);
                     // The modal content is removed after the close animation.
                     setTimeout(destroyDetachedCharts, 1000);
                     try{
@@ -730,11 +737,34 @@ leantime.modals = (function () {
         }
     }
 
+    // Dialog content is not an htmx swap, so htmx never sets it up or cleans it up. A nyroModal
+    // filter does both for every dialog, also the ones a page opens itself (jQuery.nmManual,
+    // .nyroModal()).
+    jQuery(document).ready(function () {
+        var releaseDialog = function (dialog) {
+            releaseContent(dialog.elts.cont && dialog.elts.cont[0], false);
+        };
+        jQuery.nmFilters({
+            loadedContent: {
+                is: function () {
+                    return true;
+                },
+                // A form saved in the dialog: the answer is here and is about to replace what the dialog holds.
+                filledContent: releaseDialog,
+                afterShowCont: function (dialog) {
+                    leantime.initLoadedContent(dialog.elts.cont[0]);
+                },
+                beforeClose: releaseDialog
+            }
+        });
+    });
+
     return {
         openModal:openModal,
         setCustomModalCallback:setCustomModalCallback,
         closeModal:closeModal,
-        softReload:softReload
+        softReload:softReload,
+        releaseContent:releaseContent
 
     };
 

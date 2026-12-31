@@ -13,7 +13,7 @@ use Unit\TestCase;
  * part carries every word the HTML shows, the full link, and nothing the HTML hides, and the
  * HTML hides nothing but the inbox preview (with display:none only: no tiny or invisible text).
  */
-class LinkEmailPlainTextTest extends TestCase
+final class LinkEmailPlainTextTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

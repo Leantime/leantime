@@ -21,7 +21,7 @@ use Unit\TestCase;
  * The sprint tools wrap the Sprints service's @api methods. Permissions, dates and the sprint's
  * real project are the service's job.
  */
-class SprintToolsTest extends TestCase
+final class SprintToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

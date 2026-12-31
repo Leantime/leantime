@@ -9,11 +9,12 @@
       id           string  Input id; generated when omitted.
       value        mixed   A date already in the user's format, or a DateTimeInterface / Carbon value
                            (formatted with the user's date format).
-      range        string  Pair two fields: 'from' or 'to'. The 'to' field can't be before 'from',
-                           and an empty 'to' takes the 'from' date.
+      range        string  Pair two fields: 'from' or 'to'. The 'to' field can't be before 'from':
+                           picking a later 'from' moves it along, and an empty 'to' takes the 'from' date.
       rangeGroup   string  Name that pairs a 'from' with its 'to' (default 'range'); give each pair
                            on a page its own name.
       width        string  Field width: 'sm' (default) | 'md' | 'lg' | 'full' | 'auto'.
+      placeholder  string  Text while the field is empty (default: the date format, "m/d/Y").
 
     Anything else (form, required, readonly, onchange, hx-*, data-*) passes through to the <input>.
     readonly fields don't open the picker.
@@ -25,6 +26,7 @@
     'range' => null,
     'rangeGroup' => 'range',
     'width' => 'sm',
+    'placeholder' => null,
 ])
 
 @php
@@ -39,7 +41,7 @@
 
 <input type="text" id="{{ $id }}" value="{{ $displayValue }}" autocomplete="off"
     @if ($name !== null) name="{{ $name }}" @endif
-    placeholder="{{ __('language.dateformat') }}"
+    placeholder="{{ $placeholder ?? __('language.dateformat') }}"
     data-lt-datepicker
     @if ($range) data-lt-date-range="{{ $rangeGroup }}" data-lt-date-role="{{ $range }}" @endif
     {{ $attributes->class(['lt-date-input', 'field-width-' . $width]) }} />

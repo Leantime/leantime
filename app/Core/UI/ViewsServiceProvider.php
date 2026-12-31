@@ -47,6 +47,9 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         // without a usable database still render (with default states).
         $this->app->scoped(UiState::class, fn () => new UiState);
 
+        // The apps on the right-hand rail (core domains and plugins register into it).
+        $this->app->singleton(SideApps\SideAppRegistry::class);
+
         $this->app->terminating(static function (): void {
             \Illuminate\View\Component::flushCache();
         });
@@ -431,6 +434,17 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         return $viewPaths;
     }
 
+    /**
+     * The plugin folders, without the files that are there too. A plugin's zip has no templates, and with
+     * open_basedir PHP stops with an error when it is asked for a path inside a file.
+     *
+     * @return array<int, string>
+     */
+    private function pluginFolders(string $directory): array
+    {
+        return glob($directory.'/*', GLOB_ONLYDIR) ?: [];
+    }
+
     private function discoverViewPaths()
     {
         $domainPaths = collect(glob($this->app->basePath().'/app/Domain/*'))
@@ -448,7 +462,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
 
         // Get all plugin paths (both enabled and disabled) since views are discovered at service provider registration
         // For view paths we need to include all plugins, not just enabled ones, to avoid database calls during registration
-        $pluginPaths = collect(glob($this->app->basePath().'/app/Plugins/*'))
+        $pluginPaths = collect($this->pluginFolders($this->app->basePath().'/app/Plugins'))
             ->mapWithKeys(function ($path) {
 
                 $pluginFolder = basename($path);

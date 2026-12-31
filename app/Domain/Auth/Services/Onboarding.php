@@ -37,10 +37,10 @@ class Onboarding
      * init - initializes the service dependencies.
      */
     public function __construct(
-        private AuthService $authService,
-        private UserService $userService,
-        private SettingService $settingService,
-        private Theme $themeCore,
+        private readonly AuthService $authService,
+        private readonly UserService $userService,
+        private readonly SettingService $settingService,
+        private readonly Theme $themeCore,
         private LanguageCore $language
     ) {}
 

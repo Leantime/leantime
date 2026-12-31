@@ -19,7 +19,7 @@ class ImageResponse implements LeantimeResponseInterface
     /**
      * @param  SVG|Response|string  $image  Generated SVG, a pre-built file Response, or a filesystem path
      */
-    public function __construct(private SVG|Response|string $image) {}
+    public function __construct(private readonly SVG|Response|string $image) {}
 
     /**
      * Build the cacheable image response.

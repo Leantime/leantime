@@ -11,7 +11,7 @@ use Unit\TestCase;
  * is. It is overdue once that day is over there, never before and never because UTC has moved
  * on to the next day. A done to-do is never overdue.
  */
-class DueDateTest extends TestCase
+final class DueDateTest extends TestCase
 {
     /**
      * @dataProvider dayBoundaries

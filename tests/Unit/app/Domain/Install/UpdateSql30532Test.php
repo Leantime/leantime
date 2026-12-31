@@ -12,7 +12,7 @@ use Unit\TestCase;
  * `baseRole`, so custom roles can exist. Built-in roles keep the keys users already store (5..50).
  * Custom roles created afterwards get keys from 100 up.
  */
-class UpdateSql30532Test extends TestCase
+final class UpdateSql30532Test extends TestCase
 {
     private function installer(Connection $connection): Install
     {

@@ -12,7 +12,7 @@ use Unit\TestCase;
  * registerMappings() runs on every request (plugins declare their mappings at startup), so it has to
  * be cheap once the mappings are stored, and still add the ones that are missing.
  */
-class StructureRegistryMappingsTest extends TestCase
+final class StructureRegistryMappingsTest extends TestCase
 {
     private const MAPPINGS = [
         ['sourceTypeKey' => 'output', 'targetTypeKey' => 'milestone', 'mappingType' => 'generates'],

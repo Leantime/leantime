@@ -17,7 +17,7 @@ use Unit\TestCase;
  * and /timesheets/showMy). A cached entry must only be trusted if its class and
  * method still exist; otherwise it gets dropped and the route re-resolved.
  */
-class FrontcontrollerRouteCacheTest extends TestCase
+final class FrontcontrollerRouteCacheTest extends TestCase
 {
     protected function setUp(): void
     {

@@ -31,7 +31,7 @@ use Unit\TestCase;
  * that swaps the DB write for a captured payload — same shape as the
  * real query builder, no actual DB touched.
  */
-class UsersRepositoryTest extends TestCase
+final class UsersRepositoryTest extends TestCase
 {
     public function test_weekly_hours_omitted_from_payload_is_not_written(): void
     {

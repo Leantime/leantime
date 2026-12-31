@@ -100,15 +100,15 @@ class Theme
      */
     public const CUSTOM_JS = 'custom';
 
-    private Environment $config;
+    private readonly Environment $config;
 
     private Setting $settingsRepo;
 
     private Language $language;
 
-    private AppSettings $appSettings;
+    private readonly AppSettings $appSettings;
 
-    private FileManager $fileManager;
+    private readonly FileManager $fileManager;
 
     private array|false $iniData;
 
@@ -804,6 +804,16 @@ class Theme
     public function getStyleUrl(): string|false
     {
         return $this->getAssetPath($this->getColorMode(), 'css');
+    }
+
+    /**
+     * The light style file of the theme for a page shown in dark mode, so it prints dark on white.
+     *
+     * @return string|false URL to the light style file, or false when the page is light already or the theme has none
+     */
+    public function getPrintStyleUrl(): string|false
+    {
+        return $this->getColorMode() === 'dark' ? $this->getAssetPath('light', 'css') : false;
     }
 
     /**

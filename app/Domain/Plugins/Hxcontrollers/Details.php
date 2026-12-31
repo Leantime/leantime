@@ -11,7 +11,7 @@ use Leantime\Domain\Plugins\Services\Plugins as PluginService;
 
 class Details extends HtmxController
 {
-    protected static string $view = 'plugins::plugindetails';
+    protected static string $view = 'plugins::partials.installForm';
 
     private PluginService $pluginService;
 

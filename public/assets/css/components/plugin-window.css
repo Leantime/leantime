@@ -1,0 +1,412 @@
+/* The window about one plugin in the Store (plugins/details): picture left, words right; one column
+   on phones. */
+.plugin-window {
+    display: grid;
+    grid-template-columns: minmax(0, 416px) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+    column-gap: 28px;
+    width: min(780px, calc(100vw - 120px));
+    color: var(--primary-font-color);
+}
+
+.plugin-window-pictures {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    min-width: 0;
+}
+
+.plugin-window-head {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding-right: 24px;
+}
+
+.nyroModalCont .plugin-window-head h1 {
+    margin: 0;
+    font-size: var(--font-size-xxl);
+    font-weight: 500;
+    line-height: 26px;
+    overflow-wrap: anywhere;
+}
+
+.plugin-window-head .plugin-picture {
+    flex: none;
+    border-radius: var(--box-radius-small);
+}
+
+.plugin-window-head .plugin-picture--none {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    background: color-mix(in srgb, var(--primary-font-color) 8%, transparent);
+    color: var(--color-text-muted);
+    font-size: 18px;
+}
+
+.plugin-window-text {
+    grid-column: 2;
+    grid-row: 2;
+    margin-bottom: 18px;
+}
+
+.plugin-window-text p {
+    margin: 0 0 6px;
+}
+
+.plugin-window-buy {
+    grid-column: 2;
+    grid-row: 3;
+}
+
+.plugin-window-buy > p {
+    margin: 14px 0 0;
+}
+
+.plugin-window-buy > p:first-child {
+    margin-top: 0;
+}
+
+.plugin-window-more {
+    grid-column: 1 / 3;
+    grid-row: 4;
+    display: grid;
+    grid-template-columns: minmax(0, 416px) minmax(0, 1fr);
+    gap: 0 28px;
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--main-border-color);
+}
+
+.plugin-window-more[hidden],
+.plugin-window-install[hidden] {
+    display: none;
+}
+
+.plugin-window-more p + .lt-section-hd {
+    margin-top: 20px;
+}
+
+.plugin-window-description {
+    overflow-wrap: anywhere;
+}
+
+.plugin-window-description :is(ul, ol) {
+    margin: 0 0 10px;
+    padding-left: 18px;
+}
+
+.plugin-window-description img {
+    max-width: 100%;
+    height: auto;
+}
+
+/* Without pictures the words take the whole window. */
+.plugin-window--no-pictures {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(560px, calc(100vw - 120px));
+}
+
+.plugin-window--no-pictures > * {
+    grid-column: 1;
+}
+
+.plugin-window--no-pictures .plugin-window-more {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.plugin-window-frame {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--main-border-color);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--primary-font-color) 5%, transparent);
+    line-height: 0;
+}
+
+.plugin-window-frame img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: contain;
+}
+
+.plugin-window-frame img[hidden] {
+    display: none;
+}
+
+.plugin-window .plugin-window-frame .plugin-window-enlarge {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    width: 32px;
+    margin: 0;
+    border-radius: 50%;
+}
+
+.plugin-window-dots {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 4px;
+}
+
+.plugin-window-dots button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    cursor: pointer;
+}
+
+.plugin-window-dots button::before {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-text-muted);
+    content: "";
+    opacity: .6;
+}
+
+.plugin-window-dots button[aria-current]::before {
+    background: var(--accent1-text, var(--accent1));
+    opacity: 1;
+}
+
+.plugin-window-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent1-text, var(--accent1));
+    font: inherit;
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.plugin-window-link:hover {
+    background: none;
+    color: var(--accent1-text, var(--accent1));
+    text-decoration-thickness: 2px;
+}
+
+.plugin-window-price {
+    font-size: var(--font-size-l);
+    font-weight: 700;
+    line-height: 22px;
+}
+
+.plugin-window-price:empty {
+    display: none;
+}
+
+.plugin-window-muted {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    line-height: 18px;
+}
+
+.plugin-window .plugin-window-sizes {
+    position: relative;
+    display: inline-block;
+}
+
+.plugin-window-sizes > .dropdown-toggle {
+    color: var(--accent1-text, var(--accent1));
+}
+
+.plugin-window-buy .btn-primary {
+    margin: 18px 0 0;
+}
+
+.plugin-window-have {
+    margin-top: 12px;
+}
+
+.plugin-window-install {
+    margin-top: 10px;
+}
+
+/* mobile.css makes every menu in a window as wide as the window, with !important. */
+.nyroModalCont .plugin-window-sizes .dropdown-menu {
+    width: 276px !important;
+    max-width: calc(100vw - 20px) !important;
+    padding: 10px 8px;
+}
+
+.plugin-window-people {
+    padding: 0 8px 4px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    line-height: 16px;
+}
+
+.plugin-window-size {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 32px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: var(--box-radius-small);
+    background: none;
+    color: var(--primary-font-color);
+    font: inherit;
+    font-size: var(--base-font-size);
+    line-height: 20px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.plugin-window-size small {
+    display: block;
+    font-size: var(--font-size-s);
+    line-height: 14px;
+}
+
+.plugin-window-size:not(:disabled):hover {
+    background: var(--col-hover-bg);
+    color: var(--primary-font-color);
+}
+
+.plugin-window-size[aria-current] {
+    background: color-mix(in srgb, var(--accent1) 10%, transparent);
+    font-weight: 500;
+}
+
+.plugin-window-size:disabled {
+    color: var(--color-text-muted);
+    cursor: default;
+}
+
+/* The big picture, over the window. Dark in every theme, so the picture is what you see. */
+.plugin-lightbox {
+    position: fixed;
+    inset: 0;
+    width: min(1064px, 96vw);
+    max-width: none;
+    height: fit-content;
+    max-height: 96vh;
+    margin: auto;
+    padding: 44px 20px 14px;
+    overflow: auto;
+    border: 0;
+    border-radius: 12px;
+    background: #1c262b;
+    color: #fff;
+}
+
+.plugin-lightbox::backdrop {
+    background: rgba(0, 0, 0, .7);
+}
+
+.plugin-lightbox img {
+    display: block;
+    width: 100%;
+    max-height: calc(96vh - 110px);
+    border-radius: 6px;
+    object-fit: contain;
+}
+
+.plugin-lightbox button {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.plugin-lightbox button:hover {
+    background: rgba(255, 255, 255, .14);
+    color: #fff;
+}
+
+.plugin-lightbox button:focus-visible {
+    outline: 2px solid #fff;
+}
+
+.plugin-lightbox .plugin-lightbox-close {
+    position: absolute;
+    top: 4px;
+    right: 10px;
+}
+
+.plugin-lightbox-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    margin-top: 10px;
+}
+
+.plugin-lightbox-text {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 12px;
+    line-height: 20px;
+    text-align: center;
+}
+
+.plugin-lightbox-position {
+    font-size: var(--font-size-s);
+    opacity: .8;
+}
+
+@media (max-width: 767px) {
+    .plugin-window,
+    .plugin-window--no-pictures {
+        display: block;
+        width: 100%;
+    }
+
+    .plugin-window-head {
+        min-height: 40px;
+        margin-bottom: 14px;
+    }
+
+    .plugin-window-text {
+        margin: 12px 0 16px;
+    }
+
+    .plugin-window-more {
+        display: block;
+        margin: 0 0 18px;
+        padding: 14px 0 6px;
+        border-bottom: 1px solid var(--main-border-color);
+    }
+
+    .plugin-window-more > div + div {
+        margin-top: 18px;
+    }
+
+    .plugin-window-buy .btn-primary {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        text-align: center;
+    }
+
+    .plugin-window-have {
+        text-align: center;
+    }
+}

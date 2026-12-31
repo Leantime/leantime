@@ -15,7 +15,7 @@ use Unit\TestCase;
  * consumed directly by the report tiles, so its edge cases (zero-divide,
  * empty aggregation) need to be locked in.
  */
-class ResourceSummaryTest extends TestCase
+final class ResourceSummaryTest extends TestCase
 {
     public function test_empty_returns_a_summary_with_zero_totals_and_marks_is_empty(): void
     {

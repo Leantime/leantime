@@ -22,7 +22,7 @@ use Unit\TestCase;
  * The person is in Los Angeles (UTC-8 in December). They have no work hours in their profile, so
  * working hours are 09:00 to 18:00 unless a test sets profile hours.
  */
-class PlanInFreeTimeTest extends TestCase
+final class PlanInFreeTimeTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -42,14 +42,14 @@ class ProjectMemberNotifier
     private static array $pushed = [];
 
     public function __construct(
-        private UserRepository $userRepository,
-        private ProjectRepository $projectRepository,
-        private Notifications $notificationService,
-        private QueueRepository $queueRepository,
-        private SettingRepository $settingsRepository,
+        private readonly UserRepository $userRepository,
+        private readonly ProjectRepository $projectRepository,
+        private readonly Notifications $notificationService,
+        private readonly QueueRepository $queueRepository,
+        private readonly SettingRepository $settingsRepository,
         private LanguageCore $language,
-        private Push $push,
-        private TrustedAppUrl $trustedAppUrl,
+        private readonly Push $push,
+        private readonly TrustedAppUrl $trustedAppUrl,
     ) {}
 
     /**

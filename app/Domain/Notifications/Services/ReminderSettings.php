@@ -47,8 +47,8 @@ class ReminderSettings
     public const HEARTBEAT = 'reminders.lastRun';
 
     public function __construct(
-        private SettingRepository $settings,
-        private Environment $config,
+        private readonly SettingRepository $settings,
+        private readonly Environment $config,
     ) {}
 
     public function workspaceEnabled(): bool

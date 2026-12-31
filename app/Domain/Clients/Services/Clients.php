@@ -22,15 +22,15 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Clients extends BaseService
 {
-    private ProjectRepository $projectRepository;
+    private readonly ProjectRepository $projectRepository;
 
-    private ClientRepository $clientRepository;
+    private readonly ClientRepository $clientRepository;
 
-    private CommentService $commentService;
+    private readonly CommentService $commentService;
 
-    private FileService $fileService;
+    private readonly FileService $fileService;
 
-    private UserRepository $userRepository;
+    private readonly UserRepository $userRepository;
 
     private ProjectService $projectService;
 
@@ -265,6 +265,18 @@ class Clients extends BaseService
     public function getProjectsDeletedWithClient(int $clientId): array
     {
         return $this->projectRepository->getAllProjectsOfClient($clientId);
+    }
+
+    /**
+     * The projects that keep a client from being deleted, because they have to-dos or milestones.
+     *
+     * @param  int  $clientId  Client id
+     * @return array<int, array{id: int, name: string}> Empty when the client can be deleted
+     */
+    #[RequiresPermission(ClientsPermissions::VIEW, global: true)]
+    public function getProjectsBlockingDeletion(int $clientId): array
+    {
+        return $this->clientRepository->getProjectsWithTickets($clientId);
     }
 
     /**

@@ -12,7 +12,7 @@ use Leantime\Domain\Oidc\Services\OidcMobileCode;
  * for a second/unknown code). Runs against the array cache store from
  * \Unit\TestCase, which supports the atomic lock consumeCode() takes.
  */
-class OidcMobileCodeTest extends \Unit\TestCase
+final class OidcMobileCodeTest extends \Unit\TestCase
 {
     private OidcMobileCode $codes;
 
@@ -30,8 +30,15 @@ class OidcMobileCodeTest extends \Unit\TestCase
         $first = $this->codes->peekCode($code);
         $second = $this->codes->peekCode($code);
 
-        $this->assertSame(['userId' => 42, 'challenge' => 'challenge-abc', 'secondFactorFailures' => 0], $first);
+        $this->assertSame(['userId' => 42, 'challenge' => 'challenge-abc', 'secondFactorSatisfied' => false, 'secondFactorFailures' => 0], $first);
         $this->assertSame($first, $second, 'peekCode() must not consume the code');
+    }
+
+    public function test_a_single_sign_on_code_remembers_that_the_second_factor_is_satisfied(): void
+    {
+        $code = $this->codes->createCode(42, 'challenge-abc', true);
+
+        $this->assertTrue($this->codes->peekCode($code)['secondFactorSatisfied']);
     }
 
     // ---------------------------------------------------------------------

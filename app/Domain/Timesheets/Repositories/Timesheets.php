@@ -8,6 +8,7 @@ use Carbon\CarbonPeriod;
 use Closure;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Db\DatabaseHelper;
@@ -15,6 +16,7 @@ use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Db\Repository;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
+use Leantime\Domain\Timesheets\Support\WorkType;
 use PDO;
 
 class Timesheets extends Repository
@@ -38,7 +40,7 @@ class Timesheets extends Repository
     /**
      * Get database connection
      */
-    public function __construct(DbCore $db, DatabaseHelper $dbHelper, private TicketRepository $tickets)
+    public function __construct(DbCore $db, DatabaseHelper $dbHelper, private readonly TicketRepository $tickets)
     {
         $this->db = $db->getConnection();
         $this->dbHelper = $dbHelper;
@@ -99,7 +101,7 @@ class Timesheets extends Repository
         }
 
         if ($kind != 'all') {
-            $query->where('zp_timesheets.kind', $kind);
+            $this->whereShownAs($query, (string) $kind);
         }
 
         if ($userId != null) {
@@ -631,6 +633,33 @@ class Timesheets extends Repository
     }
 
     /**
+     * Keeps the entries the lists show as this type of work: the type itself, its label, and for
+     * General, billable also every entry whose type isn't in the list (see WorkType).
+     */
+    private function whereShownAs(Builder $query, string $kind): void
+    {
+        $type = WorkType::find($kind, $this->kind);
+        if ($type === null) {
+            $query->where('zp_timesheets.kind', $kind);
+
+            return;
+        }
+
+        // Lower case on both sides: MySQL ignores case here, PostgreSQL doesn't.
+        $stored = $this->db->raw('LOWER(zp_timesheets.kind)');
+        if ($type !== WorkType::DEFAULT) {
+            $query->whereIn($stored, [strtolower($type), strtolower($this->kind[$type])]);
+
+            return;
+        }
+
+        $others = array_diff_key($this->kind, [$type => '']);
+        $query->where(fn (Builder $query) => $query
+            ->whereNotIn($stored, array_map(strtolower(...), [...array_keys($others), ...array_values($others)]))
+            ->orWhereNull('zp_timesheets.kind'));
+    }
+
+    /**
      * addTime - add user-specific time entry. Hours are added onto the day's existing entry for
      * the same user/ticket/kind when there is one.
      *
@@ -1149,17 +1178,18 @@ class Timesheets extends Repository
     }
 
     /**
-     * The given time entries with their invoiced and paid flags and their to-do's project.
+     * The given time entries with their invoiced and paid flags and their to-do's project. Both ids of
+     * the to-do are null for time that isn't on one, like General work.
      *
      * @param  array<int, int>  $ids
-     * @return array<int, array{id: int, invoicedEmpl: int|null, paid: int|null, projectId: int}>
+     * @return array<int, array{id: int, invoicedEmpl: int|null, paid: int|null, todoId: int|null, projectId: int|null}>
      */
     public function getEntriesForInvoicing(array $ids): array
     {
         return $this->db->table('zp_timesheets')
-            ->join('zp_tickets', 'zp_tickets.id', '=', 'zp_timesheets.ticketId')
+            ->leftJoin('zp_tickets', 'zp_tickets.id', '=', 'zp_timesheets.ticketId')
             ->whereIn('zp_timesheets.id', $ids)
-            ->select('zp_timesheets.id', 'zp_timesheets.invoicedEmpl', 'zp_timesheets.paid', 'zp_tickets.projectId')
+            ->select('zp_timesheets.id', 'zp_timesheets.invoicedEmpl', 'zp_timesheets.paid', 'zp_tickets.id as todoId', 'zp_tickets.projectId')
             ->get()
             ->map(fn ($row): array => (array) $row)
             ->all();

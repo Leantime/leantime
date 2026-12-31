@@ -18,7 +18,7 @@ use Unit\TestCase;
  * A comment on a doc is added to that doc, with the doc itself (and so its own project) handed to
  * the comment service, even when another tab opened a different project.
  */
-class ShowCommentTest extends TestCase
+final class ShowCommentTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

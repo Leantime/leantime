@@ -16,7 +16,7 @@ use Unit\TestCase;
  * lead="tile" / current / edge="status", ButtonGroup with a name (radios), settings.section and settings.row.
  * SettingsLayoutInertTest covers the other side: without these props nothing changes.
  */
-class SettingsLayoutComponentsTest extends TestCase
+final class SettingsLayoutComponentsTest extends TestCase
 {
     /** Isolated Blade stack (see SectionTabsTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string

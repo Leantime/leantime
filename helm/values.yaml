@@ -51,6 +51,8 @@ app:
   language: "en-US"
   # -- Sets the default Timezone
   defaultTimezone: "America/Los_Angeles"
+  # -- Set to true when several installs share one app/Plugins folder: plugins can then be turned on and off, but not installed, updated or deleted (LEAN_PLUGINS_READ_ONLY)
+  pluginsReadOnly: false
   s3:
     # -- Set to true if you want to use S3 instead of local files
     enabled: false

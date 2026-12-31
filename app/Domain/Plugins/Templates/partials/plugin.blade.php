@@ -6,7 +6,7 @@
     <x-global::elements.card compact class="ticketBox fixed" style="overflow: hidden; margin-bottom: 25px;">
         <div class="row">
             <div class="col-md-12 tw-overflow-hidden tw-mb-m">
-                <img src="{{ $plugin->getPluginImageData() }}" width="75" height="75" class="tw-rounded tw-mt-base"/>
+                <div class="tw-mt-base">@include('plugins::partials.picture', ['size' => 75])</div>
 
                 @if($plugin instanceof \Leantime\Domain\Plugins\Models\MarketplacePlugin)
                     <div
@@ -37,7 +37,7 @@
                         <strong>{!! $plugin->getPrice() !!}</strong><br />
                     </div>
                     <div class="tw-border-t tw-border-[var(--main-border-color)] tw-px-base tw-text-right tw-flex-1 tw-justify-items-end">
-                        @include($plugin->getControlsView(), ["plugin" => $plugin])
+                        @include('plugins::partials.marketplace.plugincontrols', ['plugin' => $plugin])
                     </div>
                 </div>
             </div>

@@ -23,7 +23,7 @@ class ImportFiles
     /** Hours an import file is kept. */
     public const KEEP_HOURS = 24;
 
-    private ImportStorage $storage;
+    private readonly ImportStorage $storage;
 
     public function __construct(?ImportStorage $storage = null)
     {

@@ -24,7 +24,7 @@ use Unit\TestCase;
  *
  * Faked connection and an in-memory cache — no DB, no cache store.
  */
-class SettingRepositoryTest extends TestCase
+final class SettingRepositoryTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
@@ -91,7 +91,7 @@ class SettingRepositoryTest extends TestCase
         {
             private string $key = '';
 
-            public function __construct(private object $database) {}
+            public function __construct(private readonly object $database) {}
 
             public function where(string $column, mixed $value): static
             {

@@ -25,13 +25,13 @@ use Leantime\Domain\Tickets\Services\Tickets as TicketService;
  */
 class Ideas extends BaseService
 {
-    private IdeasRepository $ideasRepository;
+    private readonly IdeasRepository $ideasRepository;
 
-    private CommentRepository $commentsRepository;
+    private readonly CommentRepository $commentsRepository;
 
     private ProjectService $projectService;
 
-    private TicketService $ticketService;
+    private readonly TicketService $ticketService;
 
     private LanguageCore $language;
 

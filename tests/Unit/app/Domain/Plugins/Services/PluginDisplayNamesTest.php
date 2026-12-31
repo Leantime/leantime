@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The plugin page shows the names people know plugins by, not package names, and gives the
  * "unzip it" tip only when something in the plugin folder can't be read.
  */
-class PluginDisplayNamesTest extends TestCase
+final class PluginDisplayNamesTest extends TestCase
 {
     use Stub;
 
@@ -85,6 +85,23 @@ class PluginDisplayNamesTest extends TestCase
 
         $this->assertSame('Note Taker Pro', $plugin->name);
         $this->assertSame('About Note Taker Pro', $plugin->description);
+    }
+
+    public function test_an_installed_plugin_is_found_with_and_without_a_listing(): void
+    {
+        $folderOf = fn (string $identifier): ?string => $this->make(Plugins::class, [
+            'pluginDirectory' => $this->pluginFolder,
+            'getAllPlugins' => fn () => [$this->plugin('acme/note-taker', 'NoteTaker')],
+        ])->installedFolder($identifier);
+
+        $this->assertSame('NoteTaker', $folderOf('acme_note-taker'));
+        $this->assertNull($folderOf('acme_noteTaker'));
+        $this->assertNull($folderOf('leantime_noteTaker'));
+
+        $this->composer('NoteTaker', ['extra' => ['marketplace' => ['softwareProductId' => 'acme_noteTaker']]]);
+        $this->assertSame('NoteTaker', $folderOf('acme_noteTaker'), 'also when the marketplace list is not there');
+        $this->listing('acme_noteTaker', 'Note Taker Pro');
+        $this->assertSame('NoteTaker', $folderOf('acme_noteTaker'));
     }
 
     public function test_a_plugin_without_a_listing_gets_a_readable_name(): void

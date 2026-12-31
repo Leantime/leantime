@@ -17,7 +17,7 @@ use Unit\TestCase;
  * Page checklist ticks: project checks read the current project, checks about the person stay
  * ticked once done, and only keys not computed from data tick on a click.
  */
-class PageChecklistTest extends TestCase
+final class PageChecklistTest extends TestCase
 {
     private const USER = 7;
 

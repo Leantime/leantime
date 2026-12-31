@@ -16,7 +16,7 @@ use Unit\TestCase;
  * and both archive replies say the to-do can be brought back and that deleting for good is done
  * in Leantime itself. restoreTask brings it back.
  */
-class ArchiveDeleteTaskToolsTest extends TestCase
+final class ArchiveDeleteTaskToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

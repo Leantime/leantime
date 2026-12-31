@@ -8,7 +8,6 @@ use Illuminate\Support\Str;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Language;
 use Leantime\Domain\Connector\Services\Connector;
-use Leantime\Domain\Connector\Services\ImportDates;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -194,29 +193,9 @@ class Presets
         $isPresets = fn ($heading) => in_array(mb_strtolower(self::baseHeading((string) $heading)), $presetHeadings, true);
         $ordered = array_merge(array_filter($headings, $isPresets), array_filter($headings, fn ($heading) => ! $isPresets($heading)));
 
-        // A tool whose title column is named by its owner (Notion's first column): that column is
-        // the title when no other column is, even when its name ("Summary", "Notes") suggests
-        // another field. Decided first, so that other field can still go to a column of its own.
-        $first = (string) ($headings[array_key_first($headings)] ?? '');
-        $firstIsTitle = ! empty($preset['titleFirstColumn']) && $first !== '' && isset($leantimeFields['headline']);
-        foreach ($firstIsTitle ? $headings : [] as $heading) {
-            $base = mb_strtolower(self::baseHeading((string) $heading));
-            if ((string) $heading !== $first && ! in_array($base, $leftovers, true) && ($byName[$base] ?? null) === 'headline') {
-                $firstIsTitle = false;
-                break;
-            }
-        }
-
         $suggested = [];
         $taken = [];
-        if ($firstIsTitle) {
-            $suggested[$first] = 'headline';
-            $taken['headline'] = true;
-        }
         foreach ($ordered as $heading) {
-            if ($firstIsTitle && (string) $heading === $first) {
-                continue;
-            }
             $base = mb_strtolower(self::baseHeading((string) $heading));
             if (in_array($base, $leftovers, true)) {
                 continue;
@@ -334,233 +313,6 @@ class Presets
     }
 
     /**
-     * A link Notion writes after a linked page's title: a Notion address (notion.so, a workspace's
-     * notion.site, notion.com) or an exported page (.html, or .md in older exports). An exported
-     * page's file name ends in an encoded space and the page's id ("Garden%20a1b2c3.md"), so a title
-     * with a file name in brackets ("Update install docs (README.md)") stays as written.
-     */
-    private const PAGE_LINK = '/(?<!\s)\s*+\((?:https?:\/\/(?:[\w-]+\.)*notion\.(?:so|site|com)\/[^)\s]*|[^()\s]*%20[0-9a-f]{6,}\.(?:html|md))\)/u';
-
-    /**
-     * A date as Notion writes it ("July 30, 2024", "Jul 30, 2024", "July 30, 2024 1:30 PM
-     * (GMT+5:30)", "July 30, 2024 13:30 (EST)", a range "August 12, 2024 10:30 AM → 10:45 AM" or
-     * "August 12, 2024 → August 14, 2024"), as a date Leantime reads: a day "2024-07-30"; a time
-     * with its zone "2024-07-30T13:30:00+05:30"; a time without a zone "2024-07-30 13:30", which is
-     * read in the importing person's time zone like any file's. Null when it isn't one.
-     *
-     * @param  string  $text  The cell.
-     * @param  bool  $end  Whether the range's end is wanted (a due or end date), else its start.
-     */
-    public static function writtenDate(string $text, bool $end): ?string
-    {
-        $zone = null;
-        if (preg_match('/\(((?:GMT|UTC)(?:[+-]\d{1,2}(?::\d{2})?)?|[A-Z]{2,5})\)/', $text, $match)) {
-            $zone = self::zone($match[1]);
-            if ($zone === null) {
-                return null;
-            }
-            $text = trim(str_replace($match[0], '', $text));
-        }
-        $parts = array_map('trim', explode('→', $text, 2));
-        $start = $parts[0];
-        $hasEnd = $end && isset($parts[1]) && $parts[1] !== '';
-        $part = $hasEnd ? $parts[1] : $start;
-        // "→ 10:45 AM" or "→ 14:45": the end is a time on the start's day.
-        $timeOnly = (bool) preg_match('/^\d{1,2}:\d{2}(?:\s*[AP]M)?$/i', $part);
-        if ($timeOnly && preg_match('/^([A-Za-z]+ \d{1,2}, \d{4})/', $start, $day)) {
-            $part = $day[1].' '.$part;
-        }
-
-        $date = self::writtenMoment($part, $zone);
-        if ($date === null) {
-            return null;
-        }
-        [$moment, $hasTime] = $date;
-        // "11:30 PM → 12:15 AM" ends the next day.
-        if ($hasEnd && $timeOnly && $hasTime && ($from = self::writtenMoment($start, $zone)) !== null && $moment < $from[0]) {
-            $moment = $moment->addDay();
-        }
-
-        return ! $hasTime ? $moment->format('Y-m-d') : ($zone !== null ? $moment->format('Y-m-d\TH:i:sP') : $moment->format('Y-m-d H:i'));
-    }
-
-    /**
-     * A day or a moment in Notion's written form, and whether it has a time.
-     *
-     * @return array{0: CarbonImmutable, 1: bool}|null
-     */
-    private static function writtenMoment(string $part, ?string $zone): ?array
-    {
-        $formats = ['F j, Y g:i A' => true, 'F j, Y G:i' => true, 'F j, Y H:i' => true, 'F j, Y' => false,
-            'M j, Y g:i A' => true, 'M j, Y G:i' => true, 'M j, Y H:i' => true, 'M j, Y' => false];
-        foreach ($formats as $format => $hasTime) {
-            try {
-                $date = CarbonImmutable::createFromFormat('!'.$format, $part, $zone ?? 'UTC');
-            } catch (\Exception) {
-                continue;
-            }
-            if ($date !== null && strcasecmp($date->format($format), $part) === 0) {
-                return [$date, $hasTime];
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * A Notion date in a numeric format (Month/Day/Year and the like), which writtenDate() doesn't
-     * read, made ready for the import's own date reading. Null when there's nothing to change.
-     *
-     * - A day ("08/12/2024", "2024/08/12") becomes "2024-08-12". Month/Day/Year and Day/Month/Year
-     *   are read in the person's date format, as the import reads a day alone.
-     * - A day with a time, in 12 or 24 hours ("08/12/2024 10:30 AM", "2024-08-12 22:30"), becomes
-     *   "2024-08-12 10:30", read in the importing person's time zone. A time zone after the time
-     *   ("(GMT+2)") is used instead: "2024-08-12T10:30:00+02:00".
-     * - A range ("08/12/2024 → 08/14/2024") gives its end or its start. An end that's only a time
-     *   ("08/12/2024 10:30 AM → 11:15 AM") is that time on the start's day, or on the next day when
-     *   the range runs past midnight ("2024-08-12 11:15"), as writtenDate() reads a range. It keeps
-     *   its time, so a range in another time zone ends on the right day for the person importing.
-     * - A day or time that isn't real ("2024-02-30", "25:00") is kept as written, without its
-     *   zone, for the check step to flag.
-     *
-     * @param  string  $text  The cell.
-     * @param  bool  $end  Whether the column is a due or end date (a range gives its end).
-     */
-    private static function numericDate(string $text, bool $end): ?string
-    {
-        $zone = null;
-        $parts = array_map(function (string $part) use (&$zone): string {
-            $part = trim($part);
-            if (preg_match('/^(.*\S)\s*\(([^()]+)\)$/', $part, $match) && ($found = self::zone(trim($match[2]))) !== null) {
-                $zone ??= $found;
-
-                return $match[1];
-            }
-
-            return $part;
-        }, explode('→', $text, 2));
-
-        $read = $parts[0];
-        if (count($parts) === 2) {
-            $read = $end && $parts[1] !== '' ? $parts[1] : $parts[0];
-            if ($read === $parts[1] && ($day = self::rangeEndDay($parts[0], $parts[1])) !== null) {
-                $read = $day.' '.self::clock($parts[1]);
-            }
-        }
-        $read = self::dayAndTime($read, $zone) ?? self::day($read) ?? $read;
-
-        return $read === trim($text) ? null : $read;
-    }
-
-    /**
-     * A day with a time ("08/12/2024 10:30 AM", "2024-08-12 22:30") as "2024-08-12 10:30", or in
-     * the given zone as "2024-08-12T10:30:00+02:00". Null when it isn't a real day with a real time.
-     */
-    private static function dayAndTime(string $text, ?string $zone): ?string
-    {
-        if (! preg_match('/^(\S+)\s+(\d{1,2}:\d{2}(?:\s*[AP]M)?)$/i', $text, $match)) {
-            return null;
-        }
-        $day = self::day($match[1]);
-        $time = self::clock($match[2]);
-        if ($day === null || $time === null) {
-            return null;
-        }
-
-        return $zone === null
-            ? $day.' '.$time
-            : CarbonImmutable::createFromFormat('!Y-m-d H:i', $day.' '.$time, $zone)->format('Y-m-d\TH:i:sP');
-    }
-
-    /**
-     * A day in a numeric format as "2024-08-12": Year-Month-Day and Year/Month/Day as written,
-     * Month/Day/Year and Day/Month/Year in the importing person's date format, as the import reads
-     * a day alone. Null when it isn't a real day ("2024-02-30") or can't be read.
-     */
-    private static function day(string $text): ?string
-    {
-        if (preg_match('/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/', $text, $match)) {
-            [, $year, $month, $day] = array_map('intval', $match);
-
-            return checkdate($month, $day, $year) ? sprintf('%04d-%02d-%02d', $year, $month, $day) : null;
-        }
-        if (! preg_match('/^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}$/', $text)) {
-            return null;
-        }
-        try {
-            return (new ImportDates)->parse($text)->format('Y-m-d');
-        } catch (\Exception) {
-            return null;
-        }
-    }
-
-    /**
-     * A clock time as "HH:MM" ("9:05" → "09:05", "11:15 PM" → "23:15"), or null when it isn't a
-     * real one ("24:00", "10:75", "13:00 PM"), which PHP's own parsing would roll over.
-     */
-    private static function clock(string $time): ?string
-    {
-        if (! preg_match('/^(\d{1,2}):(\d{2})(?:\s*([AP]M))?$/i', trim($time), $match)) {
-            return null;
-        }
-        $hour = (int) $match[1];
-        $minute = (int) $match[2];
-        $half = strtoupper($match[3] ?? '');
-        if ($minute > 59 || ($half === '' ? $hour > 23 : $hour < 1 || $hour > 12)) {
-            return null;
-        }
-        if ($half !== '') {
-            $hour = $hour % 12 + ($half === 'PM' ? 12 : 0);
-        }
-
-        return sprintf('%02d:%02d', $hour, $minute);
-    }
-
-    /**
-     * The day a range's time-only end falls on, as "2024-08-12" ("08/12/2024 10:30 AM", "11:15 AM"
-     * → "2024-08-12"; "2024-08-12 23:30", "00:15" → "2024-08-13"). A day that can't be read
-     * ("2024-02-30") is kept as written, for the check step to flag. Null when the end isn't only
-     * a time or the start has no time after its day, or either time isn't a real one ("25:00").
-     */
-    private static function rangeEndDay(string $start, string $end): ?string
-    {
-        $time = '\d{1,2}:\d{2}(?:\s*[AP]M)?';
-        if (! preg_match('/^'.$time.'$/i', $end) || ! preg_match('/^(\S+)\s+('.$time.')$/i', $start, $match)) {
-            return null;
-        }
-        [, $day, $from] = $match;
-        $endsAt = self::clock($end);
-        $startsAt = self::clock($from);
-        if ($endsAt === null || $startsAt === null) {
-            return null;
-        }
-        $read = self::day($day);
-        if ($read === null) {
-            return $day;
-        }
-
-        return $endsAt < $startsAt ? CarbonImmutable::createFromFormat('!Y-m-d', $read)->addDay()->format('Y-m-d') : $read;
-    }
-
-    /**
-     * A time zone Notion writes after a time ("GMT+5:30", "UTC", "EST") as an offset ("+05:30"),
-     * or a zone name PHP knows. Null when it isn't one.
-     */
-    private static function zone(string $name): ?string
-    {
-        if (preg_match('/^(?:GMT|UTC)(?:([+-])(\d{1,2})(?::(\d{2}))?)?$/', $name, $match)) {
-            return isset($match[1]) ? sprintf('%s%02d:%02d', $match[1], (int) $match[2], (int) ($match[3] ?? 0)) : '+00:00';
-        }
-        try {
-            new \DateTimeZone($name);
-
-            return $name;
-        } catch (\Exception) {
-            return null;
-        }
-    }
-
-    /**
      * The rows with a tool's own way of writing values read as plain ones (ClickUp's export):
      * - "empty": cells that say nothing ("null", "NaN") are empty;
      * - "lists": a list in brackets ("[Ada Park, Sam Rivera]", "[]") loses its brackets;
@@ -568,12 +320,6 @@ class Presets
      *   becomes a date. Created On keeps the moment ("2024-12-02T12:40:52Z"); a due, start or end
      *   date is the day it falls on for the person importing ("2024-12-02"), so it stays a whole
      *   day, not a time box. Matched to anything else, it stays (see inHours() for estimates).
-     * - "pageLinks": the links Notion adds after a linked page's title ("Garden (https://www.
-     *   notion.so/…)", "Garden (Garden%20a1b2….html)") are left out of every cell but those of a
-     *   column matched to the description, where a link is part of the text;
-     * - "writtenDates": dates written out with a time zone and as ranges, as Notion writes them
-     *   ("July 30, 2024 1:30 PM (GMT+5:30) → 3:00 PM"), in a column matched to a date field,
-     *   become a date: a due or end date takes the range's end, other dates its start;
      * - "sharedProject": see withSharedProject().
      * Other cells, and rows of files no preset recognises, stay as they are.
      *
@@ -593,23 +339,7 @@ class Presets
                 $milliseconds[$field['sourceField']] = $field['leantimeField'];
             }
         }
-        $pageLinks = ! empty($preset['pageLinks']);
-        // A link in a column matched to the description is part of its text. A column that names
-        // a row's parent page loses it anyway, so the parent is still found by its title.
-        $parentNames = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['structure']['parentName'] ?? []));
-        $description = [];
-        foreach ($pageLinks ? $fields : [] as $field) {
-            if ($field['leantimeField'] === 'description' && ! in_array(mb_strtolower(self::baseHeading($field['sourceField'])), $parentNames, true)) {
-                $description[$field['sourceField']] = true;
-            }
-        }
-        $writtenDates = [];
-        foreach (! empty($preset['writtenDates']) ? $fields : [] as $field) {
-            if (in_array($field['leantimeField'], Connector::DATE_FIELDS, true)) {
-                $writtenDates[$field['sourceField']] = $field['leantimeField'];
-            }
-        }
-        if ($empty === [] && $lists === [] && $milliseconds === [] && ! $pageLinks && $writtenDates === []) {
+        if ($empty === [] && $lists === [] && $milliseconds === []) {
             return $this->withSharedProject($preset, $rows, $fields);
         }
 
@@ -630,14 +360,6 @@ class Presets
                     $cell = $milliseconds[$heading] === 'date'
                         ? $moment->format('Y-m-d\TH:i:s\Z')
                         : $moment->setTimezone(dtHelper()->userNow()->getTimezone())->format('Y-m-d');
-                }
-                if ($pageLinks && ! isset($description[$heading])) {
-                    $cell = trim((string) preg_replace(self::PAGE_LINK, '', $cell));
-                }
-                if (isset($writtenDates[$heading]) && $cell !== '') {
-                    $end = in_array($writtenDates[$heading], ['dateToFinish', 'editTo'], true);
-                    $read = self::writtenDate($cell, $end) ?? self::numericDate($cell, $end);
-                    $cell = $read ?? $cell;
                 }
                 $row[$heading] = $cell === trim($value) ? $value : $cell;
             }

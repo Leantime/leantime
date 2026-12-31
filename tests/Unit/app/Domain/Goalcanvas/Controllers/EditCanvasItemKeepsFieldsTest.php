@@ -20,7 +20,7 @@ use Unit\TestCase;
  * (the reporting setting, parent goal, owner, and the parent KPI when no plugin adds
  * that field) must be left out of the update, so they keep their stored values.
  */
-class EditCanvasItemKeepsFieldsTest extends TestCase
+final class EditCanvasItemKeepsFieldsTest extends TestCase
 {
     /** @var array<string, mixed>|null */
     private ?array $savedItem = null;

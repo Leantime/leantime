@@ -11,7 +11,7 @@ use Unit\TestCase;
  * New to-dos take tags as a comma-separated string or a list (assistants send both). Anything
  * else is a validation error, so bulkAddTasks reports that task instead of stopping the batch.
  */
-class TicketTagListTest extends TestCase
+final class TicketTagListTest extends TestCase
 {
     private function tagList(mixed $tags): string
     {

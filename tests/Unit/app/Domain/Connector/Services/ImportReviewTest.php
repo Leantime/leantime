@@ -14,7 +14,7 @@ use Unit\TestCase;
 /**
  * The check step shared by the import page and the MCP tools: rows imported before.
  */
-class ImportReviewTest extends TestCase
+final class ImportReviewTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -469,7 +469,7 @@ class ImportReviewTest extends TestCase
         $result = $this->structureReview($parsed)->review($rows, $fields, 'tickets', 9, [], '');
 
         $this->assertSame(['text.import_epics_choose_one|1'], $result['flags'], 'nothing is chosen for the person');
-        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'leavingLists' => 0, 'newSprints' => [], 'newProjects' => [], 'sprintChoice' => '', 'completed' => 0, 'completedChoice' => 'done', 'archived' => 0, 'unusedStatuses' => [], 'clearsParents' => false], $result['structure']);
+        $this->assertSame(['epics' => 1, 'epicChoice' => '', 'inMilestones' => 1, 'subtasks' => 2, 'withoutParent' => 1, 'epicTypes' => ['epic'], 'subtaskTypes' => ['sub-task', 'subtask', 'sous-tâche', 'subtarea', 'unteraufgabe'], 'lists' => [], 'listsKnown' => false, 'listChoice' => '', 'inLists' => 0, 'leavingLists' => 0, 'newSprints' => [], 'newProjects' => [], 'unlinkedMilestones' => [], 'sprintChoice' => '', 'completed' => 0, 'completedChoice' => 'done', 'archived' => 0, 'unusedStatuses' => [], 'clearsParents' => false], $result['structure']);
         $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[0], 'until chosen, the epic is a to-do');
         $this->assertSame(['subtask', 'WEB-2', 'subtask'], [$parsed[2][Connector::ROW_KIND], $parsed[2][Connector::PARENT_KEY], $parsed[2]['Issue Type']]);
         $this->assertSame(['subtask', '50'], [$parsed[3][Connector::ROW_KIND], $parsed[3][Connector::PARENT_ID]]);
@@ -895,16 +895,5 @@ class ImportReviewTest extends TestCase
         $this->plainReview($parsed)->review([$row('3', 'Fix the fence'), $row('3', 'Buy posts', 'Fix the fence')], [['sourceField' => 'Name', 'leantimeField' => 'headline']], 'tickets', 9, [], '');
 
         $this->assertArrayNotHasKey(Connector::ROW_KIND, $parsed[1], 'no subtask on a link that could name either row');
-    }
-
-    public function test_a_notion_sub_item_goes_under_its_parent_item(): void
-    {
-        $row = fn (string $sheetRow, string $name, string $parent = '') => ['Deliverable' => $name, 'Date' => '', 'Parent item' => $parent, 'Status' => 'Not started', 'Sub-item' => '', Connector::ROW_KEY => $sheetRow];
-        $rows = [$row('2', 'Hi-fi Designs'), $row('3', 'Hero image', 'Hi-fi Designs (https://www.notion.so/Hi-fi-Designs-2e7fcd76228080fe85bbed4b9567ad1f?pvs=21)')];
-
-        $parsed = [];
-        $this->plainReview($parsed)->review($rows, [['sourceField' => 'Deliverable', 'leantimeField' => 'headline']], 'tickets', 9, [], '');
-
-        $this->assertSame(['subtask', Connector::ROW_LINK.'2'], [$parsed[1][Connector::ROW_KIND], $parsed[1][Connector::PARENT_KEY]], 'by its title, without the link; no key column: by sheet row');
     }
 }

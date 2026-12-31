@@ -1,3 +1,225 @@
+# Version: 3.19.1
+
+Dates that stay on the day you picked, a quicker My Work and To-Do board, and reports that show what was reached. If you use one of the plugins listed at the end of the Upgrade Notes, update it at the same time.
+
+## New Features
+- **Install a bundle in one go** - Paste a bundle's key once under Plugins > Manage and press "Install all". "Turn on all" then turns on the plugins you just installed. It leaves out Advanced Authentication, CalDAV and the MCP Server, which affect your whole team, and says so. An install that gets cut off is tried once more by itself (#4521, #4523)
+- **My To-Dos: back to due date order** - After you drag to-dos into your own order, the Group By menu has "Sort by due date" to clear it (#4573)
+
+## Improvements
+- **Save stays in view on phones** - In the to-do window, Save and Save & Close stay at the bottom of the screen (#4574)
+- **My Work opens faster** - Its boxes no longer wait for the text editor, and its numbers are counted in the database (#4552, #4556)
+- **Less work on every page** - The project list and the list of permissions are read once per page, and project pictures load when you open the project list (#4539, #4531)
+- **Faster long lists** - The To-Do board and table print each menu once, and the project page reads all replies to its updates at once (#4554, #4532, #4542)
+- **Pages stay still while they load** - Boards, the project page and the Project Hub no longer jump (#4547)
+- **Date fields work the same everywhere** - Calendar events, sprints, goals and timesheets use the same date and time fields as to-dos. Lists and tooltips in a window keep working after you save (#4526)
+- **Logic Model: "Suggest from item text" is visible** - The button was white on white in the light theme. Checkboxes are a little bigger, and more buttons look the same everywhere (#4530)
+- **Clearer charts** - A status has the same colour in charts as on the To-Do board, in light and dark mode (#4548)
+- **Redis with your own certificate** - `LEAN_REDIS_SSL_CA` lets Leantime check a Redis server whose certificate comes from your own CA (#4533)
+- **Assistants: change a project** - patchProject takes the same fields as editProject, and names a field it can't change (#4568)
+- **"Program" instead of "Plan"** - A program has one name everywhere, in every language (#4509)
+
+## Bug Fixes
+- **Dates picked in the mobile app** - A due date or plan is saved on the day you picked, also when your timezone isn't the server's. Dates that were already saved a day late don't change (#4571)
+- **Dates in every format** - Saving a to-do keeps its dates in every language, date format and time format. Some formats lost the date or moved it by a day (#4572)
+- **Email addresses with accents** - é and e are different letters in an email address on every database, and a sign-in that can't find the account says so. The LDAP import goes on when someone can't be added, and names them. See the Upgrade Notes (#4575)
+- **Single sign-on without a second code** - Signing in through OIDC, Google, Microsoft, SAML or another provider no longer asks for Leantime's own two-factor code. See the Upgrade Notes (#4576)
+- **Dragging a due date** - On the My Work calendar, dragging a due date moves the due date. Before, it kept the date and set a planned time (#4528)
+- **Hours without a to-do stay in the row** - My Timesheets keeps what you typed and asks you to pick a to-do (#4541)
+- **Due dates on the timeline** - To-dos without planned dates show on their due date (#4510)
+- **Program and strategy clients** - A new project starts with the client of its program or strategy, and stays in the one it was made in (#4550, #4585)
+- **Moving an event later** - Picking a new start date no longer gets blocked by the old end date (#4526)
+- **Editing a time entry** - Clearing the to-do no longer picks the first one in the list (#4526)
+- **New idea boards** - "Create New Board" works in the kanban view of Ideas (#4527)
+- **Importing milestones** - The import asks about statuses the project doesn't have, and to-dos go into the milestone named in the file (#4570)
+- **Favorite projects on PostgreSQL** - The star on a project card works (#4581)
+- **Settings say what they do** - Clearer company, email, client and background settings (#4519, #4518)
+- **Easier to read** - Descriptions on board cards end on a whole line, row titles in the Atkinson and Shantell fonts are no longer too bold, and the sign-in, invite and error pages work in right-to-left languages (#4544, #4529, #4551)
+- **Reports on a phone** - The strategy and program report fits the screen, except the Impact Journey page (#4540)
+- **Language files** - Clearing the cache while a page loads no longer breaks its texts (#4501)
+- **Assistants: timesheet summary** - getTimesheetSummary groups days and weeks in your timezone, Monday to Sunday (#4567)
+- **Reports show what was reached** - The strategy report printed targets as results once one goal had reached its target. Every page shows the recorded numbers now, also in print (#4560)
+- **Reports about the past keep their numbers** - A report about a past period uses the goal values recorded by its last day. If nothing was recorded by then, it shows today's value, as before (#4561)
+- **One way to count progress** - Reports count a goal's progress from its start value, as the goal board does, also for goals that go down (#4560)
+- **The right words for "Watch"** - A part of the Logic Model marked "Watch" no longer gets the sentence meant for "Critical" (#4586)
+- **No goal is left out** - A goal linked to the Logic Model shows in the report when its unit isn't in the item's name (#4560)
+- **Updates from your projects** - The strategy and program report show the status updates of the projects below them, and only call a project silent when it had no update in the 30 days before the end of the period (#4562)
+- **Reports print completely** - Every page of a report prints, without the menu and the background, and always on white (#4517)
+
+## Upgrade Notes
+- **Email addresses with accents (MySQL and MariaDB)** - é and e are now different letters in an email address, as they already were on PostgreSQL. Addresses without accents work as before (#4575)
+  - **Who is affected:** people whose saved address has an accent, and workspaces where LDAP, OIDC or another sign-in provider spells an address differently than Leantime does.
+  - **What to do:** if your saved address has an accent, type it when you sign in or reset your password. If you use a sign-in provider, check that it sends the address with the same accents as in Leantime.
+  - **Why it matters with a sign-in provider:** when the addresses differ, Leantime doesn't find the account and the sign-in fails with a message. No second account is created, and nothing in the existing account changes. This is the same for the built-in LDAP and OIDC sign-in and for the Advanced Authentication plugin. (PostgreSQL, and databases set to tell accents apart, already worked this way and don't change.)
+  - **To check before you update:** `SELECT id, username FROM zp_user WHERE username <> CONVERT(username USING ascii);` lists the addresses with accents. No rows means no address saved in Leantime has an accent. If you use a sign-in provider, also check the addresses there.
+  - **If someone can't sign in:** an admin can change the address under Users so it matches the one the person or the provider uses.
+- **Signing in with a provider and two-factor codes** - Leantime's own two-factor code is no longer asked for when someone signs in through OIDC, Google, Microsoft, SAML or another provider. Password and LDAP sign-ins still ask for it (#4576)
+  - **Who is affected:** workspaces that sign in through a provider and also use Leantime's two-factor code.
+  - **What to do:** if your provider doesn't ask for a second step, turn that on there before you update.
+  - **When it changes:** OpenID Connect (OIDC) changes as soon as you update Leantime. For Google, Microsoft, SAML and the others the change comes with version 1.6.1 of the Advanced Authentication plugin. Older versions of the plugin keep asking for the code.
+- **Plugins** - If you use these, update them at the same time: Strategy 1.8.1, Program 1.8.1, Weekly Planner 1.0.3, Advanced Authentication 1.6.1, Notes 1.6.1, Custom Fields 1.8.1 and Recurring Tasks 1.5.2.
+
+# Version: 3.19.0
+
+## Highlights
+### Move in from the tool you use now
+Drop an export into Leantime and it recognises the tool, matches the columns and tells you which menu to use for the export.
+- **Trello:** the board's JSON or CSV export. The board becomes its project, its lists become statuses or milestones, and archived cards come in archived (#4289, #4312, #4291, #4504).
+- **Asana, ClickUp and monday.com:** with subtasks and completed work. monday.com's groups aren't imported (#4292, #4298, #4299).
+- **Microsoft Planner and To Do:** with tags saved the way Leantime searches them (#4301).
+- **Less to fix by hand:** add a file's statuses to the project or use one status for all, add the file's people to the project's team, and name a new project after the board or plan it came from (#4290, #4507, #4508).
+
+### A help guide on every page
+A button in the bottom-right corner opens a small card: what the page is for, a few steps you can tick off, and "Show me" to point at the right spot. It offers only what you have permission to do, replaces the pop-ups on first login, and is available in every Leantime language. Admins can turn it off for everyone (#4494, #4495, #4496, #4499, #4453, #4454, #4455, #4456).
+
+### Faster on big workspaces
+- **To-Do board:** opens with the first cards of each column and loads the rest as you scroll, or with "Show more" on a board grouped by milestone, priority or person (#4479).
+- **My To-Dos and the My Work header:** load in parts, with far fewer database queries (#4275, #4477).
+- **All Timesheets:** opens quickly for a whole year of time (#4482).
+
+### Easier to read, on every screen
+One set of status and priority colours with readable text on each, clearer dark mode, a week list on phones, windows that fit phones and tablets, and names on every icon button for screen readers (#4346, #4277, #4388, #4372, #4326).
+
+## New Features
+- **Sign-up, one question per screen** - Setting up an account shows a live preview of your choices (#4303)
+- **Work hours in your profile** - Set when your work day starts and ends (#4448)
+- **Sign out when idle** - A company setting signs people out after 10 minutes to 8 hours without activity. Off by default (#4406)
+- **To-Do List view on phones** - Phones show the list in place of the wide table (#4369)
+- **Edit one status** - Rename, recolour, hide or move a single to-do status (#4313)
+- **A calmer weekly summary** - "Your week" is grouped by day, summary settings save as you change them, and the morning and weekly emails are clearer (#4248, #4247, #4250)
+- **Clearer account emails** - Invites and password resets name the workspace, say what happened and how long the link works (#4264)
+- **Projects on the calendar** - To-dos show their project when you hover (#4276, #4317)
+- **Starter project starts empty** - No sample to-dos to clean up first (#4272)
+- **Error messages with help** - Error messages link to the help page for that problem (#4426)
+- **One page for plugins** - Install, turn on, update and delete plugins in one place. Bought a bundle? Paste the key once and use it for the rest (#4452, #4458)
+- **Plugin pages** - Now called "Plugins", with a Store and a Manage tab. Plugins show by name and only once, deleting asks first, and an empty license key gets a quick answer (#4411, #4410, #4409, #4407, #4408)
+- **PostgreSQL behind a pooler** - `LEAN_DB_DISABLE_PREPARES` for connection poolers such as PgBouncer (#4443)
+- **OAuth redirect prefixes** - Plugins can add allowed redirect addresses (#4343)
+
+### For AI assistants (MCP)
+- **Permission to use assistants** - "Use AI assistants (MCP)" is a new permission, on for every role (#4256)
+- **Blueprints** - Read, create and change boards and their items (#4270, #4316, #4321)
+- **Sprints, clients, files and docs** - Plan and read sprints, add clients, read a to-do's or project's files, edit and delete docs (#4251, #4254, #4253, #4249)
+- **Time** - Fix entries and mark them invoiced. The time tools follow custom roles, and take plain dates (#4252, #4255, #4513)
+- **To-dos** - Archive instead of delete, and restore. Archive several at once, find overdue ones or those of a milestone, and set planned hours (#4267, #4502, #4262)
+- **Safer by design** - Text that people wrote reaches assistants in a marked block, and deleteEvent asks for a confirmation (#4258, #4266)
+- **Clearer answers** - Idea tools use the column names the board shows, milestone dates come in your date format, and createGoal and logTime say what is missing (#4515, #4514, #4244)
+- **Line breaks stay** - Plain text keeps its line breaks and lists in project details, docs, ideas and work summaries (#4263)
+- **Which app called** - The `ApiMethodCalled` event can say which app made the call (#4257)
+
+## Bug Fixes
+
+### Saving your work
+- **Long content** - Long docs, notes, boards, descriptions and comments are stored whole instead of being cut off at 64 KB (#4414)
+- **"&" and quotes** - Saving a form no longer damages "&" and quotes in its text (#4497)
+- **Logic Model** - Saving an item keeps its texts, priority, target and current numbers (#4498, #4485)
+- **Goals and milestones** - Saving a goal keeps the fields its window doesn't show, and saving a milestone keeps its created date (#4400, #4401)
+- **To-dos** - Saving keeps the due time when it didn't change (#4404)
+- **Comments** - A comment never saves the to-do or idea it is on, and never loses unsaved edits. Deleting a comment deletes its replies (#4402, #4319)
+- **Docs** - A doc saves to the project it belongs to when another project is open (#4347)
+- **Sprints** - A date Leantime can't read stays in the field, and the message says which one (#4474)
+- **Boards** - Copying and merging boards, and changing a board item, work again (#4445, #4468)
+- **Goal boards** - Save works after pasting a title (#4467)
+
+### To-dos, milestones and projects
+- **Moving between projects** - A to-do takes its subtasks with it (#4367)
+- **Your current project stays** - Opening a to-do or milestone in a window no longer switches projects, quick add saves to the project you're looking at, and doc links open their own project (#4342, #4345, #4357)
+- **Moving a milestone** - Keeps its length and its linked to-dos (#4365, #4363)
+- **New statuses** - A new status goes after its own group, not after Done (#4297)
+- **Board lanes** - Cards save the right value when dropped in a lane, to-dos without a milestone stay on a board grouped by milestone, and subtask lines stay in place after a save (#4354, #4382, #4471)
+- **Filters** - The Filter count shows only what you picked, `users[]=2` works, and Type no longer offers "milestone" (#4351, #4379, #4373, #4353)
+- **Table** - The to-do table fits its box, and picked due dates sort and export (#4358, #4398)
+- **Projects only** - To-dos and milestones live in projects, not in strategies or programs (#4273)
+- **Duplicating a project** - Keeps the gaps between to-do dates (#4308)
+- **Project picture** - Picking another picture replaces the first one (#4476)
+- **Planned date** - "Work Start" is now called the planned date (#4246)
+
+### Dates, calendar and time
+- **Overdue on your own day** - "Overdue" follows the person's timezone, and a plain-day due date lands on that day for everyone (#4397, #4269, #4259)
+- **Project calendar** - Each milestone shows once, over its real dates (#4385)
+- **Time entries** - Logging time twice on one day adds up, and time without a to-do can be logged again. The export shows the date you see (#4438, #4440, #4315)
+- **My To-Dos** - Picking or clearing a due date saves properly (#4395, #4396)
+
+### Import
+- **Re-imports** - An update keeps the to-do's title and creation date, and rows without a title are named on the check step (#4318, #4508)
+- **Steps that match** - Export steps follow each tool's menus, Match uses the to-do form's date names, and a tool's export starts on To-Dos (#4503, #4505, #4300)
+- **Commas in names** - A list with commas inside its names is matched as one value, or split, whichever fits (#4506)
+- **Wording** - Re-import and status messages promise only what the import does (#4241)
+
+### Installing, updating and running
+- **Installer** - Says up front when it can't use the database, carries on after stopping partway, and reads "Set up Leantime" (#4420, #4421, #4412)
+- **PHP 8.6** - The browser setup works (#4461)
+- **Database updates** - An update that stops says at which step (#4423)
+- **Backups** - `db:backup` works with MySQL's and MariaDB's tools, and says why when it fails (#4422)
+- **Phone notifications** - Installs created with 3.9.0 to 3.12.0 get the columns they were missing (#4466)
+- **PostgreSQL** - Search, reports, the calendar, the milestone timeline, deleting milestones, installing plugins and the user count work, and so does `LEAN_DB_SCHEMA` (#4437, #4432, #4446, #4436, #4447, #4268, #4271, #4442)
+- **Background jobs** - Without cron, open pages start the jobs every five minutes instead of on every page, and no job is missed (#4425)
+- **After an update** - Browsers get the new scripts at once (#4464)
+- **`cache:clearAll`** - Works without `exec` and from any folder (#4460)
+- **Helm** - Plugins stay when the pod is replaced and can be installed on a disk that belongs to user 1000 (#4462, #4463)
+- **Colours** - New installs use Leantime's own colours (#4413)
+
+### Plugins
+- **Plugin settings and pages** - The Settings link shows for marketplace plugins, a plugin's page works right after it is turned on, and My Work leaves out the box of a plugin that is off (#4418, #4415, #4459)
+- **Clear reasons** - Says why a plugin can't be turned on, and when the store can't be reached (#4417, #4416)
+- **Details window** - Opens for plugins with tags and in a subfolder (#4419)
+- **Updates** - Work with `open_basedir`, and offer only releases your license key gets (#4457, #4310)
+- **Install ID** - Stays stable, so licenses are released correctly (#4368)
+
+### Sign-in
+- **Password reset** - Says what was tried without waiting for the mail server, says so when a field is empty, and explains an expired link (#4424, #4469)
+- **Password form** - Stays when there is no other way to sign in (#4430)
+- **Smaller screens** - The login form fits tablets and small laptops, and never opens inside a dashboard widget (#4371, #4475)
+
+### Windows, widgets and layout
+- **My Work** - Opening it in a narrow window no longer changes your desktop layout, and the counters are quieter at zero (#4500, #4383)
+- **Dialogs** - Close completely after a save, close with Escape after the first save, and get their scripts again (#4472, #4483, #4484, #4473)
+- **Script errors** - Starting a timer or clicking quickly no longer causes one (#4465)
+- **Settings pages** - Open on the right section and stay still while loading (#4481)
+- **Editor** - The @ list shows people right away. Pie and git diagrams draw again (#4478, #4450)
+- **Reports** - The project report loads for projects with several to-dos (#4441)
+- **Blueprints** - An address without a board type says "not found", and recent boards come from one project (#4339, #4265)
+- **Smaller fixes** - Notification tabs, the 400 page, placeholder pictures, widget switches and Zulip/Telegram settings (#4433, #4439, #4470, #4260)
+
+## Improvements
+- **Phones and tablets** - The menu starts closed and no longer covers the page, the board doesn't scroll sideways, due dates and tabs stay visible, and buttons are bigger to tap (#4359, #4480, #4399, #4387, #4389, #4360, #4370)
+- **Header and tables** - Solid top bar and column headers that stay on scroll, long project names end in "…", search and timer no longer overlap, and the pager sits below the table (#4327, #4394, #4306, #4338, #4361)
+- **Menus and page names** - Every page shows its own left menu and is named in the browser tab (#4340, #4325, #4337)
+- **Dark mode and contrast** - Readable text in the editor, chips, tabs, counters, menus and pickers, in every theme (#4449, #4374, #4381, #4355, #4384, #4344, #4348, #4352, #4390, #4391, #4392, #4393, #4242, #4349, #4350, #4356, #4386)
+- **Screen readers** - Names for links, counts and small components, quiet decorative icons, and emails that state their language (#4328, #4434, #4435)
+- **Plainer words** - On the board, the to-do window, timesheets, empty states and sign-in (#4376, #4377, #4378, #4375)
+- **Help links** - Go straight to docs.leantime.io (#4279)
+- **Loading less** - Smaller fonts, a cached word list and news feed, and lighter loading bars (#4329, #4427, #4428, #4245, #4429)
+- **Under the hood** - New settings layout blocks and accordion option, the current logo on the sign-up page, clean-up of unused styles, and stricter types and tests (#4403, #4431, #4281, #4330, #4322, #4323, #4331, #4332, #4487, #4490, #4491, #4309)
+
+## Security
+- **API methods follow their pages** - Project methods, API keys and messenger settings ask for the same permissions as the pages that use them (#4296, #4293, #4294)
+- **Draft docs** - Reactions on another person's draft stay as private as the draft (#4295)
+- **Deleting to-dos** - A deletion and a time entry at the same moment can't leave stray time behind (#4261)
+
+## Localization
+- Complete Polish translation (#4243)
+
+## Dependency Updates
+- Bundled plugins point to the 2026-12-24 releases: McpServer 2.3.0, StrategyPro 1.8.0, PgmPro 1.8.0, CustomFields 1.8.0, Whiteboardscanvas 1.7.0, Notes 1.6.0, RecurringTasks 1.5.1, Pomodoro 1.3.2, CalDAV 1.1.2, Weekly Planner 1.0.2 and CustomRoles 1.0.1 (#4240, #4278, #4444)
+- es-toolkit updated (#4450)
+
+## Upgrade Notes
+- **Make a backup first, and plan a quiet moment.** The database update (dbVersion 3.5.39 → 3.5.44) copies the tables that hold long texts once, on MySQL and MariaDB. That needs free disk space for the largest of them, and saving to a table waits while it is copied. Open the update screen, or run `php bin/leantime db:migrate`. `system:update` doesn't run database updates (#4414).
+- **Content that was already cut off at 64 KB can't be restored.** From now on it is stored whole (#4414).
+- **`system:update` stops when the database backup fails.** Fix the reason it shows, or make your own backup and add `--skipDbBackup`. On PostgreSQL, back up with `pg_dump` and use that option (#4422).
+- **Helm with plugins installed:** copy the plugin files out before the upgrade and back afterwards. The commands are in the chart's README. After that, plugins stay (#4462).
+- **Status and priority colours changed** in the default theme's light mode. Custom CSS that uses `--priority-*`, `--status-new-color`, `--status-in-progress-color` or `--status-done-color` needs `--red`, `--green`, `--blue` and the like instead (#4346).
+- **API and MCP:** `addStatusLabel` / `addStatus` put a new status after its own group, no longer always at the end (#4297).
+- **To-Do board:** columns load in parts. Custom scripts that read every card from the page see only the ones loaded so far (#4479).
+- **Deleting a plugin now deletes its files too**, and can delete the data it saved. Turn it off first; a plugin that is off keeps both. Scripts that run `plugin:remove` need `--force` (#4452).
+- **Several installs sharing one `app/Plugins` folder:** set `LEAN_PLUGINS_READ_ONLY = true` (Helm: `app.pluginsReadOnly`) before you update. Plugins can then be turned on and off, but not installed, updated or deleted from inside an install (#4452).
+- **Marketplace plugins:** the releases listed above need Leantime 3.19.0. Update Leantime first, then the plugins. Weekly repeats on several days now come up on each of those days (RecurringTasks 1.5.1).
+- **Help guide:** turn it off in Company Settings, or with `LEAN_HELP_GUIDE_ENABLED = false` (#4494).
+- **AI assistants:** every role may use them by default. Remove "Use AI assistants (MCP)" from a role to stop that; this needs the Custom Roles plugin and MCP Server 2.3.0 (#4256).
+
+---
+
 # Version: 3.18.0
 
 ## Highlights
