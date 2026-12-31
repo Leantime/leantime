@@ -696,11 +696,14 @@ writing code in an area, not only before review.
   on the head commit. So push fixes and their tests together in one batch. A review that says
   Copilot could not complete it (billing) or couldn't run its full review (timeout banner) is not
   a round: request it again.
-- **Can a person cause it?** Before fixing something a review found, ask how a person could cause it.
-  If it can't happen by using the app, and it could only affect that person's own data, don't fix it:
-  answer the comment in one sentence and move on. Always fix it if it could show, change or delete
-  someone else's data, get past a permission, or lose data. Don't ask for another review round only
-  because of such a comment.
+- **How could it happen?** Before fixing something a review found, ask how it could happen.
+  - By using the app: fix it.
+  - Only through a wrong API call: don't work around it where the data is read or shown. If it
+    matters, refuse it where it's saved, with a clear message, in its own PR. Otherwise answer the
+    comment in one sentence and move on.
+  - Always fix it if it could show, change or delete someone else's data, get past a permission, or
+    lose data.
+  - Don't ask for another review round only because of such a comment.
 - **Review threads.** Fix, reply on the thread, resolve it (GraphQL `resolveReviewThread`).
   - A finding the code or a passing test contradicts: reply with the evidence and resolve it.
   - A judgment call you decline: reply with the reason, leave it open, and list it under
