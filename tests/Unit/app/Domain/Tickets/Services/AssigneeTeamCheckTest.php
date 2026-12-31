@@ -305,6 +305,28 @@ final class AssigneeTeamCheckTest extends TestCase
         $this->assertSame([], $this->updates, 'nothing was written');
     }
 
+    /** Changing single fields, like assistants do: the column is a number, so a name used to be saved as "no milestone". */
+    public function test_a_single_field_edit_refuses_a_milestone_that_is_not_an_id(): void
+    {
+        $service = $this->buildService();
+
+        foreach (['Release 1', '12.9', -1, [4]] as $bad) {
+            try {
+                $service->patchTicket(5, ['headline' => 'Renamed', 'milestone' => $bad]);
+                $this->fail('refuses '.json_encode($bad));
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('milestone ID', $e->getMessage());
+            }
+        }
+        $this->assertSame([], $this->patches, 'nothing was written');
+
+        foreach ([[12, 12], ['12', 12], [0, 0], ['0', 0], ['', '']] as [$sent, $saved]) {
+            $this->patches = [];
+            $this->assertTrue($service->patchTicket(5, ['milestoneid' => $sent]));
+            $this->assertSame($saved, $this->patches[0]['milestoneid']);
+        }
+    }
+
     /**
      * The list and board quick-add forms copy the milestone filter, which can hold several IDs.
      * They send the first, as quick add always saved it, so the to-do is still added.

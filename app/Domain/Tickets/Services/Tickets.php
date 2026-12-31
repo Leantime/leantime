@@ -5364,7 +5364,7 @@ class Tickets extends BaseService
      * @return bool True on success, false when the ticket is not visible or the write fails.
      *
      * @throws AuthorizationException When the caller may not edit the ticket (or the target project).
-     * @throws ValidationException When the status is unknown, the new parent is missing, hidden or in another project, or the target is a strategy or program (#4015).
+     * @throws ValidationException When the status is unknown, the milestone isn't a whole number, the new parent is missing, hidden or in another project, or the target is a strategy or program (#4015).
      */
     public function patch($id, $params): bool
     {
@@ -5384,6 +5384,11 @@ class Tickets extends BaseService
         // The repository matches field names case-insensitively. Use its canonical names from
         // here on, so every check below sees the fields exactly as they will be written.
         $params = $this->canonicalPatchFields($params);
+
+        // The column is a number: "Release 1" would be written as 0, and the to-do would lose its milestone.
+        if (isset($params['milestoneid']) && $params['milestoneid'] !== '') {
+            $params['milestoneid'] = self::milestoneFromInput($params);
+        }
 
         // Plain text from JSON-RPC or MCP keeps its line breaks; editor HTML passes through.
         // After canonicalPatchFields(), so "Description" or "DESCRIPTION" is converted too.
