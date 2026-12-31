@@ -344,6 +344,16 @@ leantime.ideasController = (function () {
 
     };
 
+    // The dialog says that it just created a board. The page behind it may have another board in its
+    // address, and closing the dialog loads the page from there again: point it to the new board.
+    document.addEventListener('lt:ui:content.loaded', function (event) {
+        var created = event.detail.root.querySelector('[data-lt-new-idea-board]');
+        var page = window.location.pathname.match(/^.*\/ideas\/(?:showBoards|advancedBoards)(?=\/|$)/);
+        if (created && page) {
+            window.history.replaceState(null, document.title, page[0] + '/' + created.getAttribute('data-lt-new-idea-board') + window.location.hash);
+        }
+    });
+
     // Make public what you want to have public, everything else is private
     return {
         setCloseModal:setCloseModal,
