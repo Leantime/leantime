@@ -39,12 +39,6 @@ leantime.canvasController = (function () {
 
         });
 
-        jQuery(".importCanvasLink").click(function () {
-
-            jQuery('#importCanvas').modal('show');
-
-        });
-
     };
 
     var closeModal = false;

@@ -274,6 +274,59 @@ final class AssigneeTeamCheckTest extends TestCase
         $this->assertCount(4, $this->adds, 'nothing more was written');
     }
 
+    /** An edit reads the same names; the other two used to be left out while the answer said saved. */
+    public function test_an_edit_takes_the_milestone_under_each_of_its_names(): void
+    {
+        $service = $this->buildService();
+        $saved = function (array $sent) use ($service): mixed {
+            $this->updates = [];
+            $this->assertTrue($service->updateTicket(['id' => 5] + $sent));
+
+            return $this->updates[0]['milestoneid'];
+        };
+
+        $this->assertSame(12, $saved(['milestoneid' => 12]));
+        $this->assertSame(12, $saved(['milestoneId' => '12']));
+        $this->assertSame(12, $saved(['milestone' => 12]));
+        $this->assertSame(5, $saved(['milestoneid' => 5, 'milestone' => 12]), 'milestoneid wins');
+        $this->assertSame(0, $saved(['milestone' => 0]), '0 takes it out of its milestone');
+        $this->assertSame('', $saved(['milestoneId' => '']), 'so does an empty value');
+        $this->assertSame(4, $saved(['headline' => 'Renamed']), 'an edit without a milestone keeps the stored one');
+
+        $this->updates = [];
+        foreach (['12.9', 'not-a-milestone', -1, [4]] as $bad) {
+            try {
+                $service->updateTicket(['id' => 5, 'milestone' => $bad]);
+                $this->fail('refuses '.json_encode($bad));
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('milestone ID', $e->getMessage());
+            }
+        }
+        $this->assertSame([], $this->updates, 'nothing was written');
+    }
+
+    /** Changing single fields, like assistants do: the column is a number, so a name used to be saved as "no milestone". */
+    public function test_a_single_field_edit_refuses_a_milestone_that_is_not_an_id(): void
+    {
+        $service = $this->buildService();
+
+        foreach (['Release 1', '12.9', -1, [4]] as $bad) {
+            try {
+                $service->patchTicket(5, ['headline' => 'Renamed', 'milestone' => $bad]);
+                $this->fail('refuses '.json_encode($bad));
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('milestone ID', $e->getMessage());
+            }
+        }
+        $this->assertSame([], $this->patches, 'nothing was written');
+
+        foreach ([[12, 12], ['12', 12], [0, 0], ['0', 0], ['', '']] as [$sent, $saved]) {
+            $this->patches = [];
+            $this->assertTrue($service->patchTicket(5, ['milestoneid' => $sent]));
+            $this->assertSame($saved, $this->patches[0]['milestoneid']);
+        }
+    }
+
     /**
      * The list and board quick-add forms copy the milestone filter, which can hold several IDs.
      * They send the first, as quick add always saved it, so the to-do is still added.
@@ -499,6 +552,7 @@ final class AssigneeTeamCheckTest extends TestCase
                 'editorId' => $storedAssignee,
                 'collaborators' => $storedCollaborators,
                 'dependingTicketId' => 0,
+                'milestoneid' => 4,
             ]),
             'patchTicket' => function ($id, $values) {
                 $this->patches[] = $values;
