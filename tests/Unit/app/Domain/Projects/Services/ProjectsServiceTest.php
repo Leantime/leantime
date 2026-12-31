@@ -13,6 +13,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\Avatarcreator;
 use Leantime\Core\Support\CarbonMacros;
+use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Files\Services\Files as FileService;
@@ -2847,6 +2848,61 @@ final class ProjectsServiceTest extends TestCase
         $this->assertStringContainsString('<li>Hire</li>', $saved[2]['details'], 'plain text keeps its list');
         $this->assertSame('<p>From the editor</p>', $saved[3]['details'], 'editor HTML is kept as is');
         $this->assertSame('Two years', $saved[0]['details'], 'details not sent stay as stored');
+    }
+
+    /**
+     * A plain day sent by an assistant or the API is that day where the person is. Saved as sent,
+     * December 31 was midnight in UTC, which Leantime shows as December 30 in Los Angeles.
+     */
+    public function test_a_project_day_is_stored_as_that_day_for_the_person(): void
+    {
+        $saved = [];
+        $service = $this->makeService(projectRepo: $this->make(ProjectRepository::class, [
+            'getProject' => fn () => ['id' => 9, 'name' => 'Grant A', 'start' => '2026-01-01 08:00:00', 'end' => null],
+            'editProject' => function ($values) use (&$saved): void {
+                $saved[] = $values;
+            },
+            'patch' => function ($id, $values) use (&$saved): bool {
+                $saved[] = $values;
+
+                return true;
+            },
+        ]));
+        $service->setPermissionService($this->projectPermissions([9], true));
+
+        session(['usersettings.timezone' => 'America/Los_Angeles', 'usersettings.date_format' => 'm/d/Y']);
+        app()->forgetInstance(DateTimeHelper::class);
+
+        try {
+            $day = ['start' => '2026-12-01', 'end' => '2026-12-31'];
+            $service->patch(9, $day);
+            $service->editProject($day, 9);
+            $service->patch(9, ['end' => '2026-12-31T17:00:00-08:00']);
+            $service->patch(9, ['start' => '2026-12-01 08:00:00', 'end' => '']);
+            $service->patch(9, ['name' => 'Grant B']);
+            $service->editProject(['name' => 'Grant B'], 9);
+
+            foreach (['someday', '2026-02-31'] as $notADay) {
+                try {
+                    $service->patch(9, ['end' => $notADay]);
+                    $this->fail("{$notADay} was saved.");
+                } catch (ValidationException) {
+                }
+            }
+        } finally {
+            session()->forget(['usersettings.timezone', 'usersettings.date_format']);
+            app()->forgetInstance(DateTimeHelper::class);
+        }
+
+        foreach ([0, 1] as $write) {
+            $this->assertSame('2026-12-01 08:00:00', $saved[$write]['start']);
+            $this->assertSame('2027-01-01 07:59:59', $saved[$write]['end'], 'up to the end of December 31 in Los Angeles');
+        }
+        $this->assertSame('2027-01-01 01:00:00', $saved[2]['end'], 'a time with an offset is that moment');
+        $this->assertSame(['start' => '2026-12-01 08:00:00', 'end' => ''], $saved[3], 'a stored date stays, an empty one clears');
+        $this->assertSame(['name' => 'Grant B'], $saved[4], 'dates that are not sent are not touched');
+        $this->assertSame('2026-01-01 08:00:00', $saved[5]['start']);
+        $this->assertCount(6, $saved, 'nothing is saved for a day that does not exist');
     }
 
     /**
