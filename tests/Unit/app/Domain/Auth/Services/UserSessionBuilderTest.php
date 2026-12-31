@@ -16,7 +16,7 @@ use Leantime\Domain\Auth\Services\UserSessionBuilder;
  *  - the two token paths (Sanctum/Bearer via AuthUser, x-api-key via Api) agree on role +
  *    twoFAVerified.
  */
-class UserSessionBuilderTest extends \Unit\TestCase
+final class UserSessionBuilderTest extends \Unit\TestCase
 {
     private function userRow(int $role): array
     {

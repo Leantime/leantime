@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Sets up a tmp library root containing one logicmodel template and one wiki
  * template, then exercises load / forAppliesTo / get / overrides.
  */
-class ContentTemplateRegistryTest extends TestCase
+final class ContentTemplateRegistryTest extends TestCase
 {
     private string $tmpRoot;
 

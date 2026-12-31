@@ -42,7 +42,7 @@ use Unit\TestCase;
  * getProjectHubData, notifyProjectCreated, saveZulipWebhook,
  * getProjectIntegrationSettings and getProjectCardData.
  */
-class ProjectsServiceTest extends TestCase
+final class ProjectsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -2681,6 +2681,33 @@ class ProjectsServiceTest extends TestCase
         $add(4, ['name' => 'Garage']);
 
         $this->assertSame([3, 3, 7, 0, 0], $saved, 'default; default; given; none set; default deleted');
+    }
+
+    /**
+     * The New project form starts with the client of the program or strategy the project is made
+     * in, or else the default client, not with the first one in the alphabet.
+     */
+    public function test_new_project_defaults_take_the_client_of_the_parent(): void
+    {
+        app()->instance(SettingService::class, $this->make(SettingService::class, ['getDefaultClientId' => fn () => 3]));
+        $service = $this->makeService(
+            projectRepo: $this->make(ProjectRepository::class, [
+                'getProject' => fn ($id) => [
+                    8 => ['id' => 8, 'type' => 'program', 'clientId' => 7],
+                    9 => ['id' => 9, 'type' => 'strategy', 'clientId' => null],
+                    10 => ['id' => 10, 'type' => 'project', 'clientId' => 7],
+                ][$id] ?? false,
+            ]),
+            clientRepo: $this->make(ClientRepository::class, ['getClient' => fn ($id) => ['id' => (int) $id]]),
+        );
+        $service->setPermissionService($this->projectPermissions([8, 9, 10], true));
+
+        $this->assertSame(
+            ['7', '3', '3', '3', '3'],
+            array_map(fn (string $parent) => $service->getNewProjectDefaults($parent)['clientId'], ['8', '9', '10', '8.9', '']),
+            'a program with a client; a strategy without one; a project, which can hold none; no id; no parent'
+        );
+        $this->assertSame('8', $service->getNewProjectDefaults('8')['parent']);
     }
 
     /**

@@ -16,7 +16,7 @@ use Unit\TestCase;
  * (CustomFields → To-Do dialog, AdvancedAuth → Company settings, PgmPro/StrategyPro → project tabs).
  * core/sectionTabs.js reads exactly this shape, so the markup is the contract.
  */
-class SectionTabsTest extends TestCase
+final class SectionTabsTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string

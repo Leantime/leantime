@@ -25,7 +25,7 @@ class GetTimeEntriesTool extends Tool
     private const STATUS = ['any', 'yes', 'no'];
 
     public function __construct(
-        private Timesheets $timesheetsService,
+        private readonly Timesheets $timesheetsService,
     ) {}
 
     /**

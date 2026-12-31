@@ -14,7 +14,7 @@ use Unit\TestCase;
  * logDecision, logWorkSummary and getDecisionLog pass their arguments to the Comments service
  * and report the result. The rules are the service's (CommentRecordsTest).
  */
-class CommentRecordToolsTest extends TestCase
+final class CommentRecordToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

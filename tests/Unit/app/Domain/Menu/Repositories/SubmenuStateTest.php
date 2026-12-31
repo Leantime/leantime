@@ -14,7 +14,7 @@ use Unit\TestCase;
  * Menu::setSubmenuState. It must write UiState rows, not the session, so the next page load
  * shows the new state.
  */
-class SubmenuStateTest extends TestCase
+final class SubmenuStateTest extends TestCase
 {
     public function test_a_state_saved_over_rpc_is_read_back_on_the_next_request(): void
     {

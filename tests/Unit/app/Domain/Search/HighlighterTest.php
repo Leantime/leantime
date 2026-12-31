@@ -7,7 +7,7 @@ use Leantime\Domain\Search\Support\Highlighter;
 /**
  * Snippet extraction and <mark> highlighting must escape output and never match inside entities.
  */
-class HighlighterTest extends \Unit\TestCase
+final class HighlighterTest extends \Unit\TestCase
 {
     public function test_mark_wraps_matches_case_insensitively(): void
     {

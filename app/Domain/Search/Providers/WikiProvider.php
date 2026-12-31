@@ -22,8 +22,8 @@ class WikiProvider implements SearchProvider
     private const BOX = 'article';
 
     public function __construct(
-        private SearchRepository $searchRepository,
-        private PermissionService $permissions,
+        private readonly SearchRepository $searchRepository,
+        private readonly PermissionService $permissions,
     ) {}
 
     public function key(): string

@@ -29,7 +29,7 @@ class SearchTool extends Tool
 
     private const MAX_LIMIT = 50;
 
-    public function __construct(private Search $searchService) {}
+    public function __construct(private readonly Search $searchService) {}
 
     public function name(): string
     {

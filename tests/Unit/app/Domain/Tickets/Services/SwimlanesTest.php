@@ -18,7 +18,7 @@ use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
 use Leantime\Domain\Timesheets\Services\Timesheets;
 use Unit\TestCase;
 
-class SwimlanesTest extends TestCase
+final class SwimlanesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

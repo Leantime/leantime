@@ -7,7 +7,7 @@ use Leantime\Domain\Search\Models\SearchQuery;
 /**
  * Term normalization, tokenizing, wildcard escaping and scope flags of SearchQuery.
  */
-class SearchQueryTest extends \Unit\TestCase
+final class SearchQueryTest extends \Unit\TestCase
 {
     public function test_term_is_whitespace_normalized(): void
     {

@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Links in emails must only use a trusted app URL: LEAN_APP_URL, else a URL recorded at install
  * or at the first owner/admin login. The request Host header is never trusted on its own.
  */
-class TrustedAppUrlTest extends TestCase
+final class TrustedAppUrlTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

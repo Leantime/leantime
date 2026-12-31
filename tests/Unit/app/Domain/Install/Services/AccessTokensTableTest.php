@@ -12,7 +12,7 @@ use Unit\TestCase;
  * so the push-notification columns that migration adds must also be part of the create.
  * Without them registerPushToken has nowhere to write and mobile push never arrives.
  */
-class AccessTokensTableTest extends TestCase
+final class AccessTokensTableTest extends TestCase
 {
     private const PUSH_COLUMNS = [
         'push_token',

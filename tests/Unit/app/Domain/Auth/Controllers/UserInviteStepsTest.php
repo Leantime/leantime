@@ -10,7 +10,7 @@ use Unit\TestCase;
  * dark, how much on screen, text, background). Step numbers from older flows (in links and
  * half-finished sign-ups) must still land on a real screen.
  */
-class UserInviteStepsTest extends TestCase
+final class UserInviteStepsTest extends TestCase
 {
     /**
      * @dataProvider stepProvider

@@ -57,10 +57,10 @@ class OAuthServer
     ];
 
     public function __construct(
-        private AuthorizationServer $authorizationServer,
-        private ClientRepository $clients,
-        private Environment $config,
-        private OAuthTokenStore $tokenStore,
+        private readonly AuthorizationServer $authorizationServer,
+        private readonly ClientRepository $clients,
+        private readonly Environment $config,
+        private readonly OAuthTokenStore $tokenStore,
         private CacheRepository $cache,
     ) {}
 

@@ -12,7 +12,7 @@ use Unit\TestCase;
 /**
  * createGoal and editGoal report a date the service can't read as an error that names the field.
  */
-class GoalDateErrorToolsTest extends TestCase
+final class GoalDateErrorToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

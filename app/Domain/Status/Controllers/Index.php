@@ -93,9 +93,9 @@ class Index extends Controller
 
         $payload = [
             'mobileAuthEnabled' => $mobileGate,
-            // This core verifies Leantime's own second factor at the mobile SSO
-            // exchange (Oidc\Controllers\Mobile): a 2FA account gets
-            // two_factor_required and finishes with its code. The AdvancedAuth
+            // This core settles Leantime's own second factor at the mobile SSO
+            // exchange (Oidc\Controllers\Mobile): it asks for the code
+            // (two_factor_required) unless the sign-in doesn't need it. The AdvancedAuth
             // plugin and the app read this to decide whether 2FA accounts may use
             // SSO on the phone.
             'mobileSsoSecondFactor' => true,

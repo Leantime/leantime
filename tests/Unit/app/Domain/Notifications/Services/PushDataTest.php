@@ -10,7 +10,7 @@ use Unit\TestCase;
  * The push data payload is what the mobile app routes a tap with. A comment's own id opens
  * nothing in the app, so comments on a task must carry the task id (parentTicketId).
  */
-class PushDataTest extends TestCase
+final class PushDataTest extends TestCase
 {
     private function notification(string $module, mixed $entity, string $action = '', int $projectId = 7): Notification
     {

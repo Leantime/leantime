@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class CheckPermissions
 {
-    public function __construct(private PermissionEnforcer $enforcer) {}
+    public function __construct(private readonly PermissionEnforcer $enforcer) {}
 
     public function handle(Request $request, Closure $next): Response
     {

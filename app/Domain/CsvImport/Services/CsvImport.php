@@ -62,13 +62,13 @@ class CsvImport extends Provider implements ProviderIntegration
     public const MATCHING_FORM_OTHER_FIELDS = 10;
 
     public function __construct(
-        private Integrations $integrationService,
-        private FileReader $fileReader,
-        private ImportFiles $importFiles,
+        private readonly Integrations $integrationService,
+        private readonly FileReader $fileReader,
+        private readonly ImportFiles $importFiles,
     ) {
 
         $this->id = 'csv_importer';
-        $this->name = 'CSV & Excel Import';
+        $this->name = 'CSV or Excel file';
         $this->image = '/dist/images/svg/csv-icon.svg';
         $this->description = "Import data from a CSV or Excel file. To learn more, see our <a href='".self::DOCS_URL."' target='_blank'>documentation</a>";
 

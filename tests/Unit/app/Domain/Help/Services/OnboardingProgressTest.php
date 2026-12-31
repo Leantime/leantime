@@ -15,7 +15,7 @@ use Unit\TestCase;
  * "Getting started" in the help guide: who sees it, how each step and extra ticks itself, and
  * that a tick never goes away again.
  */
-class OnboardingProgressTest extends TestCase
+final class OnboardingProgressTest extends TestCase
 {
     private const USER = 7;
 

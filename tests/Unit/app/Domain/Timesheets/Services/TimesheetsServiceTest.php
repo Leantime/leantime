@@ -31,7 +31,7 @@ use Unit\TestCase;
  * thin-controller refactor (getUsersTickets, validateAndSaveTime,
  * resolveShowAllTicketFilter, getWeeklyTimesheetsWithTicketIds).
  */
-class TimesheetsServiceTest extends TestCase
+final class TimesheetsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -635,6 +635,29 @@ class TimesheetsServiceTest extends TestCase
         ]);
 
         $this->assertSame([12], $upserted, 'Only the canonical integer key may be logged');
+    }
+
+    public function test_weekly_save_gives_back_hours_typed_without_a_todo(): void
+    {
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'upsertTimesheetEntry' => fn () => $this->fail('Hours without a to-do must not be saved'),
+        ]));
+        $typed = [
+            'new|GENERAL_BILLABLE|2026-01-05|1767571200' => '2',
+            'new|GENERAL_BILLABLE|2026-01-06|1767657600' => '0',
+            'new|GENERAL_BILLABLE|2026-01-07|1767744000' => '1.5',
+            'ticketId' => '',
+            'kindId' => 'DEVELOPMENT',
+        ];
+
+        $this->assertSame(['error'], array_column($service->saveWeeklyTimesheetEntries($typed), 'type'));
+        $this->assertEquals(
+            ['kind' => 'DEVELOPMENT', 'hours' => ['1767571200' => '2', '1767744000' => '1.5']],
+            $service->getUnsavedNewEntryRow($typed)
+        );
+
+        // With a to-do they are saved, so there is nothing to give back.
+        $this->assertSame(['kind' => '', 'hours' => []], $service->getUnsavedNewEntryRow(['ticketId' => '12'] + $typed));
     }
 
     public function test_time_writes_reject_a_missing_or_malformed_ticket(): void
@@ -1297,6 +1320,46 @@ class TimesheetsServiceTest extends TestCase
     }
 
     /**
+     * The edit window refuses hours or a date that are missing or can't be used, instead of keeping
+     * the old ones and reporting success. Nothing is written, and what else was typed stays.
+     */
+    public function test_the_edit_form_refuses_missing_hours_or_date(): void
+    {
+        $saved = [];
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => [
+                'id' => 50, 'userId' => 1, 'ticketId' => -1, 'projectId' => 2, 'workDate' => '2026-12-22 00:00:00', 'kind' => 'TESTING',
+                'hours' => 1, 'description' => 'Stored text', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+                'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+            ],
+            'updateTime' => function (array $values) use (&$saved): void {
+                $saved[] = [(string) $values['date'], $values['hours']];
+            },
+        ]));
+        $save = fn (array $post): array => $service->validateAndUpdateTime(
+            50,
+            $service->applyEditTimePostUpdates($post + ['description' => 'Typed text'], $service->getTimesheetForEdit(50)),
+        );
+
+        $refused = [
+            'time_logged_error_no_hours' => [['hours' => ''], ['hours' => null], ['hours' => '0'], ['hours' => '-1'], ['hours' => 'abc']],
+            'time_logged_error_no_date' => [['date' => ''], ['date' => null], ['date' => 'abc'], ['date' => '2026-02-30']],
+        ];
+        foreach ($refused as $message => $posts) {
+            foreach ($posts as $post) {
+                $result = $save($post);
+                $this->assertSame(['message' => 'notifications.'.$message, 'type' => 'error'], $result['notification'], json_encode($post));
+                $this->assertSame('Typed text', $result['values']['description']);
+            }
+        }
+        $this->assertSame([], $saved, 'nothing is written');
+
+        $this->assertSame('success', $save([])['notification']['type'], 'fields that are not sent keep the stored values');
+        $save(['hours' => '1.5', 'date' => '2026-12-23']);
+        $this->assertSame([['2026-12-22 00:00:00', 1], ['2026-12-23 00:00:00', 1.5]], $saved);
+    }
+
+    /**
      * A day is the user's own day, in their date format: in New York with m/d/Y, Dec 10 is
      * stored as 05:00 UTC that day (local midnight), never as local noon.
      */
@@ -1346,6 +1409,19 @@ class TimesheetsServiceTest extends TestCase
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('date', $e->getErrorData());
         }
+    }
+
+    /** The edit form can empty a description. A form without the field keeps the stored one. */
+    public function test_the_edit_form_takes_the_description_as_it_is_sent(): void
+    {
+        $stored = ['ticket' => 3, 'description' => 'Stored text'];
+        $description = fn (array $post) => $this->makeService()->applyEditTimePostUpdates($post, $stored)['description'];
+
+        $this->assertSame('', $description(['description' => '']), 'emptied');
+        $this->assertSame('', $description(['description' => null]), 'emptied, after the middleware turned it into null');
+        $this->assertSame('0', $description(['description' => '0']));
+        $this->assertSame('New text', $description(['description' => 'New text']));
+        $this->assertSame('Stored text', $description([]), 'not sent');
     }
 
     /**

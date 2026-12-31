@@ -23,19 +23,19 @@ use Symfony\Component\HttpFoundation\Response;
 
 class Oidc
 {
-    private AuthService $authService;
+    private readonly AuthService $authService;
 
     public UserRepository $userRepo;
 
     private bool $configLoaded = false;
 
-    private string $providerUrl;
+    private readonly string $providerUrl;
 
-    private string $autoDiscoverUrl;
+    private readonly string $autoDiscoverUrl;
 
-    private string $clientId;
+    private readonly string $clientId;
 
-    private string $clientSecret;
+    private readonly string $clientSecret;
 
     private string $authUrl;
 
@@ -45,35 +45,35 @@ class Oidc
 
     private string $userInfoUrl;
 
-    private string $certificateString;
+    private readonly string $certificateString;
 
-    private string $certificateFile;
+    private readonly string $certificateFile;
 
-    private string $scopes;
+    private readonly string $scopes;
 
-    private bool $createUser;
+    private readonly bool $createUser;
 
-    private int $defaultRole; // 20 == editor
+    private readonly int $defaultRole; // 20 == editor
 
-    private string $fieldEmail;
+    private readonly string $fieldEmail;
 
-    private string $fieldFirstName;
+    private readonly string $fieldFirstName;
 
-    private string $fieldLastName;
+    private readonly string $fieldLastName;
 
-    private string $fieldPhone;
+    private readonly string $fieldPhone;
 
-    private string $fieldJobtitle;
+    private readonly string $fieldJobtitle;
 
-    private string $fieldJoblevel;
+    private readonly string $fieldJoblevel;
 
-    private string $fieldDepartment;
+    private readonly string $fieldDepartment;
 
     private Language $language;
 
-    private bool $requireVerifiedEmail;
+    private readonly bool $requireVerifiedEmail;
 
-    private bool $skipTlsVerify;
+    private readonly bool $skipTlsVerify;
 
     /**
      * Allowed clock skew in seconds between Leantime and the provider when checking exp/nbf/iat.
@@ -329,7 +329,7 @@ class Oidc
 
                     $user = $this->userRepo->getUserByEmail($userName);
                 } else {
-                    throw new \Exception('OIDC user creation failed.');
+                    $this->displayError('oidc.error.accountNotFound');
                 }
             } else {
                 $this->displayError('oidc.error.user_not_found');
@@ -358,7 +358,8 @@ class Oidc
             $user = $this->userRepo->getUserByEmail($userName);
         }
 
-        $this->authService->setUserSession($user, false);
+        // Single sign-on: the provider's own sign-in stands, so Leantime's two-factor code isn't asked for.
+        $this->authService->setUserSession($user, false, true);
         $this->authService->learnTrustedAppUrl($user);
         if (is_array($user)) {
             $this->authService->dispatchLoginSucceeded($user, 'oidc');
@@ -372,7 +373,7 @@ class Oidc
             session()->forget(['oidc.mobile', 'oidc.mobileRedirect', 'oidc.mobileChallenge']);
 
             $code = app(\Leantime\Domain\Oidc\Services\OidcMobileCode::class)
-                ->createCode((int) $user['id'], $mobileChallenge !== '' ? $mobileChallenge : null);
+                ->createCode((int) $user['id'], $mobileChallenge !== '' ? $mobileChallenge : null, true);
 
             $separator = str_contains($mobileRedirect, '?') ? '&' : '?';
 

@@ -12,7 +12,7 @@ use Unit\TestCase;
  * label.valueCanvas.assumptions/data/conclusion; the Strategy Message dialog showed
  * label.sm.description).
  */
-class DefinitionLabelKeysTest extends TestCase
+final class DefinitionLabelKeysTest extends TestCase
 {
     /**
      * Keys of en-US.ini, parsed the way Leantime's Language class reads it.

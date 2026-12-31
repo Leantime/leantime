@@ -16,7 +16,7 @@ use Unit\TestCase;
  * count by `.widgettitle .count` and the status colour comes from `title-border-{class}`, so those
  * classes are pinned here.
  */
-class BoardColumnHeaderTest extends TestCase
+final class BoardColumnHeaderTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string

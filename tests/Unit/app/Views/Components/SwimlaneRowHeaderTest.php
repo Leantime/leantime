@@ -16,7 +16,7 @@ use Unit\TestCase;
  * ".kanban-swimlane-sidebar:hover .kanban-sidebar-tooltip" (kanban.css), so it has to sit inside
  * the header.
  */
-class SwimlaneRowHeaderTest extends TestCase
+final class SwimlaneRowHeaderTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string

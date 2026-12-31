@@ -17,7 +17,7 @@ use Unit\TestCase;
  * deleted (#3851), escaped, and must not show a confirmation for a user that
  * doesn't exist.
  */
-class DelUserTest extends TestCase
+final class DelUserTest extends TestCase
 {
     /**
      * Template names the controller displayed, with their response codes.

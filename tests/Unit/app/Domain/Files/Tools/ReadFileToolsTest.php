@@ -12,7 +12,7 @@ use Unit\TestCase;
  * getFiles and getFile wrap the Files service's @api methods. Who may see a file is the
  * service's job (getFilesByModule, getFileStart).
  */
-class ReadFileToolsTest extends TestCase
+final class ReadFileToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

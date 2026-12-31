@@ -412,7 +412,7 @@ Leantime uses a dual template system actively migrating from PHP to Blade:
 
 **Shared View Folder** (`app/Views/`):
 - `Templates/layouts/` - Layout skeletons: `app.blade.php` (main), `entry.blade.php` (login), `blank.blade.php`, `error.blade.php`, `registration.blade.php`
-- `Templates/components/` - Shared Blade components: accordion, badge, button, dropdownPill, emojiinput, inlineLinks, inlineSelect, loader, loadingText, pageheader, selectable, tabs, undrawSvg, plus kanban sub-components
+- `Templates/components/` - Shared Blade components: accordion, badge, button, dropdownPill, inlineLinks, inlineSelect, loader, loadingText, pageheader, selectable, tabs, undrawSvg, plus kanban sub-components
 - `Templates/sections/` - header, footer, pageBottom, appAnnouncement
 - `Composers/` - App, Header, Footer, Entry, PageBottom
 

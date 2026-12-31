@@ -13,7 +13,7 @@ use Leantime\Domain\Queue\Workers\Workers;
  */
 class Queue
 {
-    private QueueRepository $queue;
+    private readonly QueueRepository $queue;
 
     public $availableWorkers = ['email', 'httprequest'];
 

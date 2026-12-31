@@ -21,7 +21,7 @@ use Unit\TestCase;
  * The milestone views start with their own filters (type=milestone on Milestones and Timeline,
  * status=not_done on the overview). The Filter button counts only what the person picked.
  */
-class FilterCountDefaultsTest extends TestCase
+final class FilterCountDefaultsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

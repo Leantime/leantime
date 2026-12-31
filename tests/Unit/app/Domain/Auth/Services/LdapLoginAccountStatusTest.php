@@ -19,7 +19,7 @@ use Unit\TestCase;
  * The lookup only found active accounts, so a deactivated user looked new: the login tried to
  * create the account again and failed on the unique username with a database error.
  */
-class LdapLoginAccountStatusTest extends TestCase
+final class LdapLoginAccountStatusTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -132,6 +132,17 @@ class LdapLoginAccountStatusTest extends TestCase
 
         $this->assertFalse($auth->login('ada', 'directory-password'));
         $this->assertSame([], $writes, 'The account must be neither created again nor updated');
+        $this->assertNull(session('userdata.id'));
+    }
+
+    public function test_ldap_login_fails_when_no_account_can_be_added(): void
+    {
+        $auth = $this->authService($this->make(UserRepository::class, [
+            'getUserByEmail' => fn () => false,
+            'addUser' => fn () => false,
+        ]));
+
+        $this->assertFalse($auth->login('ada', 'directory-password'));
         $this->assertNull(session('userdata.id'));
     }
 

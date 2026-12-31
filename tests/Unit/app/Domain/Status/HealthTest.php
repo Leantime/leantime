@@ -13,7 +13,7 @@ use Leantime\Domain\Status\Controllers\Health;
  * doesn't, and never anything else in the body. HttpKernel::isHealthCheck() decides which
  * requests skip the middleware pipeline.
  */
-class HealthTest extends \Unit\TestCase
+final class HealthTest extends \Unit\TestCase
 {
     private function healthWithDb(?\Throwable $failure): Health
     {

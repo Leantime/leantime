@@ -63,10 +63,10 @@ class FileReader
      *                                 its cells' text and the stored table may take (lower in tests).
      */
     public function __construct(
-        private TableBuilder $tableBuilder,
+        private readonly TableBuilder $tableBuilder,
         private Language $language,
-        private int $maxCells = self::MAX_CELLS,
-        private int $maxUnpackedBytes = self::MAX_UNPACKED_BYTES,
+        private readonly int $maxCells = self::MAX_CELLS,
+        private readonly int $maxUnpackedBytes = self::MAX_UNPACKED_BYTES,
     ) {}
 
     /**

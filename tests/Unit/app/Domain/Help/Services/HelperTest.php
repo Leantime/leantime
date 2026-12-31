@@ -13,7 +13,7 @@ use Unit\TestCase;
  * Unit tests for the onboarding / modal orchestration extracted from the
  * Help FirstLogin and ShowOnboardingDialog controllers into the Helper service.
  */
-class HelperTest extends TestCase
+final class HelperTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

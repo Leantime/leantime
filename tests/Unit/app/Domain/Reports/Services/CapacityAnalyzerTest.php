@@ -15,7 +15,7 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketsRepo;
 use PHPUnit\Framework\MockObject\MockObject;
 use Unit\TestCase;
 
-class CapacityAnalyzerTest extends TestCase
+final class CapacityAnalyzerTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -10,7 +10,7 @@ use Unit\TestCase;
  * The shared definition of Planned and Time-boxed, read from a to-do's Work Start. Work Starts
  * are stored in UTC, so every case is checked in timezones far from UTC as well.
  */
-class WorkStartTest extends TestCase
+final class WorkStartTest extends TestCase
 {
     private const LA = 'America/Los_Angeles';      // UTC-8 in November
 

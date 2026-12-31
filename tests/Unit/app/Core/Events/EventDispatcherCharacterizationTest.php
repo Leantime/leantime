@@ -50,7 +50,7 @@ class CharacterizationSecondSibling extends CharacterizationBaseEmitter {}
  * class-based event bridge is added. These tests document the string-event contract
  * that existing plugins rely on; they must keep passing unchanged.
  */
-class EventDispatcherCharacterizationTest extends TestCase
+final class EventDispatcherCharacterizationTest extends TestCase
 {
     private array $staticSnapshot = [];
 

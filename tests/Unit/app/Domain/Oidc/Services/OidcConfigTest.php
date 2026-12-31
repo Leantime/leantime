@@ -12,7 +12,7 @@ use Leantime\Domain\Oidc\Services\OidcConfig;
  * (AdvancedAuth applies the settings an admin entered in the UI). Turning off TLS verification
  * or reading a certificate file from disk stays with the server operator.
  */
-class OidcConfigTest extends \Unit\TestCase
+final class OidcConfigTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

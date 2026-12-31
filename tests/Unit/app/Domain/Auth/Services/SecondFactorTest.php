@@ -10,7 +10,7 @@ use RobThree\Auth\TwoFactorAuth;
  * Session-free TOTP verification: the code the library would produce for a
  * secret at a given time verifies at that time; anything else doesn't.
  */
-class SecondFactorTest extends TestCase
+final class SecondFactorTest extends TestCase
 {
     private const SECRET = 'JBSWY3DPEHPK3PXP';
 

@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The image route is also called without a user ("false" or empty). Those values get the
  * placeholder picture and never reach the query: its id column only takes numbers on PostgreSQL.
  */
-class ProfilePictureIdTest extends TestCase
+final class ProfilePictureIdTest extends TestCase
 {
     private function service(UserRepository $repository, Avatarcreator $avatars): Users
     {

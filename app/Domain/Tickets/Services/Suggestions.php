@@ -48,7 +48,7 @@ class Suggestions extends BaseService
     public const IMPORTANT_PRIORITY = 2;
 
     public function __construct(
-        private Tickets $tickets,
+        private readonly Tickets $tickets,
     ) {}
 
     /**

@@ -14,7 +14,7 @@ use Leantime\Core\Auth\OAuth\OAuthTokenStore;
  */
 class AuthCodeRepository extends PassportAuthCodeRepository
 {
-    public function __construct(private OAuthTokenStore $tokenStore) {}
+    public function __construct(private readonly OAuthTokenStore $tokenStore) {}
 
     /**
      * Persist the code, then stamp it with the user's current password fingerprint.
