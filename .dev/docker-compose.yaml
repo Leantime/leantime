@@ -60,7 +60,9 @@ services:
     volumes:
       - leantime-mysql:/var/lib/mysql:rw
     healthcheck:
-      test: "mysql -u$$MYSQL_USER -p$$MYSQL_PASSWORD -e 'SELECT 1'"
+      # Over the network (127.0.0.1), not the socket: while MySQL sets itself up for the first time, a
+      # temporary server answers on the socket only, so it must not count as ready.
+      test: "mysql -h127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD -e 'SELECT 1'"
       interval: 5s
       timeout: 5s
       retries: 20

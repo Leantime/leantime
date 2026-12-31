@@ -38,6 +38,48 @@ final class LogTimeToolTest extends TestCase
         $this->assertSame('2026-12-10', $sent['date']);
     }
 
+    /**
+     * Hours that aren't a number above 0 and at most 24 are refused before anything is saved, so
+     * "1:30" isn't stored as 1. Numbers, also sent as text, are logged as numbers.
+     */
+    public function test_hours_must_be_a_number_above_0_and_at_most_24(): void
+    {
+        $sent = [];
+        $timesheets = $this->make(Timesheets::class, [
+            'logTime' => function (int $ticketId, array $params) use (&$sent): bool {
+                $sent[] = $params['hours'];
+
+                return true;
+            },
+        ]);
+        $tool = new LogTimeTool($timesheets);
+        $log = fn (mixed $hours) => $tool->handle(new Request(['ticketId' => 7, 'hours' => $hours, 'date' => '2026-12-10', 'kind' => 'GENERAL_BILLABLE']));
+
+        foreach (['1:30', '1,5', '1h 30m', 0, -1, 24.5, '', true, [1], 'INF', 'NAN'] as $hours) {
+            $result = $log($hours);
+            $this->assertTrue($result->isError(), var_export($hours, true).' is refused');
+            $this->assertStringContainsString('a number above 0 and at most 24', (string) $result->content());
+        }
+        $this->assertSame([], $sent, 'nothing refused reaches the service');
+
+        $this->assertStringContainsString('logged: 1.5 hours on ticket #7', (string) $log('1.5')->content());
+        $this->assertStringContainsString('logged: 24 hours', (string) $log(24)->content());
+        $this->assertSame([1.5, 24.0], $sent);
+    }
+
+    public function test_missing_hours_reach_the_service_and_its_message_comes_back(): void
+    {
+        $timesheets = $this->make(Timesheets::class, [
+            'logTime' => function (): void {
+                throw new MissingParameterException('Hours is a required field');
+            },
+        ]);
+
+        $result = (new LogTimeTool($timesheets))->handle(new Request(['ticketId' => 7, 'date' => '2026-12-10', 'kind' => 'GENERAL_BILLABLE']));
+
+        $this->assertStringContainsString('Hours is a required field', (string) $result->content());
+    }
+
     public function test_a_refused_permission_says_so(): void
     {
         $timesheets = $this->make(Timesheets::class, [
