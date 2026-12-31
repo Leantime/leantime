@@ -1579,8 +1579,12 @@ class Connector
 
             // The Milestone field takes a milestone's Id. A name there ("Release 1") can't be saved: the
             // review links it by MILESTONE_ID (see linkMilestonesByName()), or says it isn't linked.
-            if (isset($ticket['milestoneid']) && ! ctype_digit((string) $ticket['milestoneid'])) {
-                unset($ticket['milestoneid']);
+            if (isset($ticket['milestoneid'])) {
+                if (ctype_digit((string) $ticket['milestoneid'])) {
+                    $ticket['milestoneid'] = (int) $ticket['milestoneid'];
+                } else {
+                    unset($ticket['milestoneid']);
+                }
             }
 
             // Where it belongs: the milestone of its epic, the to-do a subtask is part of, its sprint.

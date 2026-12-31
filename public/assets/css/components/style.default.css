@@ -2930,11 +2930,11 @@ h4 .helperTooltip,
 /*}*/
 
 body div .fancyLink {
-    background-color: var(--accent1);
+    background-color: var(--accent1-text);
     font-weight: bold;
 
-    /* Create the gradient. */
-    background-image: var(--element-gradient);
+    /* The gradient in the text versions of the accents: the accents themselves can be too dark (or too light) to read. */
+    background-image: linear-gradient(135deg, var(--accent1-text) 20%, var(--accent2-text) 100%);
 
     /* Set the background size and repeat properties. */
     background-size: 100%;
@@ -2954,11 +2954,11 @@ body a.btn.btn-fancy {
 }
 
 body a.btn-link.btn-fancy {
-    background-color: var(--accent1);
+    background-color: var(--accent1-text);
     font-weight: bold;
 
-    /* Create the gradient. */
-    background-image: var(--element-gradient);
+    /* The gradient in the text versions of the accents: the accents themselves can be too dark (or too light) to read. */
+    background-image: linear-gradient(135deg, var(--accent1-text) 20%, var(--accent2-text) 100%);
 
     /* Set the background size and repeat properties. */
     background-size: 100%;

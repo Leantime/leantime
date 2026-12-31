@@ -527,6 +527,7 @@ class Search
                 'zp_tickets.description',
                 'zp_tickets.projectId',
                 'zp_tickets.type',
+                'zp_tickets.status',
                 'zp_tickets.modified',
                 'zp_projects.name as projectName',
             ])

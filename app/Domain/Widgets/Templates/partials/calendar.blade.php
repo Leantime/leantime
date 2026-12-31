@@ -29,6 +29,7 @@
         <a href="javascript:void(0);"
            hx-post="{{ BASE_URL }}/widgets/calendar/toggleDone"
            hx-target="#calendar"
+           hx-sync="#calendar:replace"
            hx-swap="innerHTML">
             @if ($hideDoneTickets ?? false)
                 <i class="fa-regular fa-eye"></i> {{ __('text.show_done_todos') }}
