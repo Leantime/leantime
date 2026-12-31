@@ -4,11 +4,11 @@ namespace Leantime\Domain\Users\Controllers;
 
 use Leantime\Core\Auth\OAuth\OAuthServiceProvider;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
-use Leantime\Core\Auth\RoleCeiling;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
+use Leantime\Domain\Oauth\Services\ConnectedApps;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
@@ -25,6 +25,8 @@ class EditUser extends Controller
 
     private UserRepository $userRepo;
 
+    private ConnectedApps $connectedApps;
+
     /**
      * Initializes dependencies.
      */
@@ -32,12 +34,14 @@ class EditUser extends Controller
         ProjectService $projectService,
         ClientService $clientService,
         Users $userService,
-        UserRepository $userRepo
+        UserRepository $userRepo,
+        ConnectedApps $connectedApps
     ): void {
         $this->projectService = $projectService;
         $this->clientService = $clientService;
         $this->userService = $userService;
         $this->userRepo = $userRepo;
+        $this->connectedApps = $connectedApps;
     }
 
     /**
@@ -74,7 +78,7 @@ class EditUser extends Controller
         $this->tpl->assign('values', $values);
         $this->tpl->assign('relations', $projectrelation);
         $this->tpl->assign('id', $id);
-        $this->assignTemplateVars($row);
+        $this->assignTemplateVars($id);
 
         return $this->tpl->display('users.editUser');
     }
@@ -130,7 +134,7 @@ class EditUser extends Controller
         $this->tpl->assign('values', $values);
         $this->tpl->assign('relations', $projectrelation);
         $this->tpl->assign('id', $id);
-        $this->assignTemplateVars($row);
+        $this->assignTemplateVars($id);
 
         return $this->tpl->display('users.editUser');
     }
@@ -248,12 +252,11 @@ class EditUser extends Controller
     /**
      * Assigns common template variables.
      *
-     * @param  array<string, mixed>  $row  The user being edited.
+     * @param  int  $id  The user being edited.
      */
-    private function assignTemplateVars(array $row): void
+    private function assignTemplateVars(int $id): void
     {
-        // The list itself checks this again (ConnectedApps::getConnectedAppsOfUser).
-        $this->tpl->assign('showConnectedApps', OAuthServiceProvider::enabled() && app(RoleCeiling::class)->canAssign($row['role'] ?? ''));
+        $this->tpl->assign('showConnectedApps', OAuthServiceProvider::enabled() && $this->connectedApps->canManageAppsOfUser($id));
         $this->tpl->assign('allProjects', $this->projectService->getAll(true));
         $this->tpl->assign('roles', $this->userService->getAssignableRoles());
         $this->tpl->assign('clients', $this->clientService->getAll());

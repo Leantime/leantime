@@ -68,8 +68,6 @@ class ConnectedApps extends BaseService
      * @return array<int, array{clientId: string, name: string, redirectHost: string, lastActiveAt: string}>
      *
      * @throws AuthorizationException When the caller may not edit users, or not this one.
-     *
-     * @api
      */
     #[RequiresPermission(UsersPermissions::EDIT, global: true)]
     public function getConnectedAppsOfUser(int $userId): array
@@ -88,8 +86,6 @@ class ConnectedApps extends BaseService
      * @return bool True when the app held tokens for the person and they were revoked.
      *
      * @throws AuthorizationException When the caller may not edit users, or not this one.
-     *
-     * @api
      */
     #[RequiresPermission(UsersPermissions::EDIT, global: true)]
     public function disconnectAppOfUser(int $userId, string $clientId): bool
@@ -100,17 +96,26 @@ class ConnectedApps extends BaseService
     }
 
     /**
-     * The same rule as editing the account: users.edit, and no account with a higher role.
-     *
-     * @throws AuthorizationException
+     * Whether the caller may see and disconnect the apps of this account. The same rule as editing
+     * it: users.edit, and no account with a higher role.
      */
-    private function authorizeForUser(int $userId): void
+    public function canManageAppsOfUser(int $userId): bool
     {
-        $this->authorize(UsersPermissions::EDIT, forceGlobal: true);
+        if (! $this->can(UsersPermissions::EDIT, forceGlobal: true)) {
+            return false;
+        }
 
         $user = $this->userRepository->getUser($userId);
 
-        if (! is_array($user) || ! $this->roleCeiling->canAssign($user['role'] ?? '')) {
+        return is_array($user) && $this->roleCeiling->canAssign($user['role'] ?? '');
+    }
+
+    /**
+     * @throws AuthorizationException When the caller may not manage this account's apps.
+     */
+    private function authorizeForUser(int $userId): void
+    {
+        if (! $this->canManageAppsOfUser($userId)) {
             throw new AuthorizationException('You cannot manage the connected apps of this user.');
         }
     }

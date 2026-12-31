@@ -69,11 +69,7 @@ final class ConnectedAppsOfUserTest extends TestCase
             new RoleCeiling,
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => function (string $permission) use ($mayEditUsers): void {
-                if (! $mayEditUsers || $permission !== UsersPermissions::EDIT) {
-                    throw new AuthorizationException;
-                }
-            },
+            'currentUserCan' => fn (string $permission): bool => $mayEditUsers && $permission === UsersPermissions::EDIT,
         ]));
 
         return $service;
@@ -81,6 +77,7 @@ final class ConnectedAppsOfUserTest extends TestCase
 
     public function test_an_admin_sees_the_apps_of_the_person_and_only_those(): void
     {
+        $this->assertTrue($this->service()->canManageAppsOfUser(2));
         $this->assertSame(['ChatGPT', 'Claude'], array_column($this->service()->getConnectedAppsOfUser(2), 'name'));
         $this->assertSame(['Claude'], array_column($this->service()->getConnectedAppsOfUser(3), 'name'));
     }
@@ -116,6 +113,7 @@ final class ConnectedAppsOfUserTest extends TestCase
     public function test_nothing_is_shown_or_disconnected(bool $mayEditUsers, int $userId): void
     {
         $service = $this->service($mayEditUsers);
+        $this->assertFalse($service->canManageAppsOfUser($userId), 'the edit user page leaves the box out');
 
         foreach ([fn () => $service->getConnectedAppsOfUser($userId), fn () => $service->disconnectAppOfUser($userId, self::CLAUDE)] as $call) {
             try {
