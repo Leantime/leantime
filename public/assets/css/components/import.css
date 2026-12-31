@@ -52,9 +52,9 @@
     margin-bottom: 24px;
 }
 
-/* Help under the upload area. */
-.lt-import-help {
-    margin-top: 12px;
+/* File step: the steps for a tool start under its name, not under the arrow. */
+.lt-import-tools .lt-accordion-body {
+    padding-left: 24px;
 }
 
 /* Check step table: people with their avatar. */
