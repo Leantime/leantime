@@ -75,10 +75,13 @@ class GetProjectTool extends Tool
         $project['team'] = $this->projectService->getUsersAssignedToProject($project['id']);
 
         if ($lastUpdate !== null) {
-            $lastUpdate['date'] = format($lastUpdate['date'])->isoDateTimeWithOffset();
-            // The same moment again, as stored.
-            unset($lastUpdate['rawDate']);
-            $project['lastUpdate'] = $lastUpdate;
+            $project['lastUpdate'] = [
+                'id' => $lastUpdate['id'],
+                'date' => format($lastUpdate['date'])->isoDateTimeWithOffset(),
+                'status' => $lastUpdate['status'],
+                'message' => PeopleText::wrap($lastUpdate['text']),
+                'author' => Str::sanitizeForLLM($lastUpdate['firstname'].' '.$lastUpdate['lastname'], true),
+            ];
             $project['status'] = $lastUpdate['status'];
         } else {
             $project['lastUpdate'] = false;

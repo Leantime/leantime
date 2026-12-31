@@ -20,6 +20,8 @@ use Leantime\Domain\Search\Models\SearchResult;
 use Leantime\Domain\Search\Providers\CommentsProvider;
 use Leantime\Domain\Search\Services\Search;
 use Leantime\Domain\Search\Tools\SearchTool;
+use Leantime\Domain\Tickets\Services\Tickets;
+use Leantime\Domain\Tickets\Tools\GetTaskStatusSummaryTool;
 use Leantime\Domain\Wiki\Models\Article;
 use Leantime\Domain\Wiki\Services\Wiki;
 use Leantime\Domain\Wiki\Tools\GetDocTool;
@@ -50,6 +52,7 @@ final class ToolDatesInPersonTimezoneTest extends TestCase
     protected function tearDown(): void
     {
         app()->forgetInstance(DateTimeHelper::class);
+        CarbonImmutable::mixin(new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'));
 
         parent::tearDown();
     }
@@ -130,6 +133,25 @@ final class ToolDatesInPersonTimezoneTest extends TestCase
         $this->assertNamesThePersonsDay(new GetAllProjectsTool($projects, $this->comments()), []);
     }
 
+    public function test_status_summary_of_to_dos(): void
+    {
+        $task = ['id' => 5, 'headline' => 'Call the printer', 'type' => 'task', 'projectName' => 'Website'];
+        $tickets = $this->make(Tickets::class, ['getStatusSummary' => fn () => [
+            'countsByStatus' => [],
+            'active' => [
+                $task + ['dateToFinish' => self::STORED, 'modified' => self::STORED],
+                $task + ['dateToFinish' => null, 'modified' => '0000-00-00 00:00:00'],
+            ],
+        ]]);
+        $tool = new GetTaskStatusSummaryTool($tickets);
+
+        $this->assertNamesThePersonsDay($tool, []);
+
+        [$dated, $undated] = json_decode((string) $tool->handle(new Request([]))->content(), true)['active'];
+        $this->assertSame([self::SHOWN, self::SHOWN], [$dated['dateToFinish'], $dated['modified']]);
+        $this->assertSame([null, null], [$undated['dateToFinish'], $undated['modified']]);
+    }
+
     public function test_a_missing_date_stays_empty(): void
     {
         $this->assertSame('', format(null)->isoDateTimeWithOffset());
@@ -161,6 +183,7 @@ final class ToolDatesInPersonTimezoneTest extends TestCase
             'id' => 7, 'module' => 'project', 'moduleId' => 5, 'projectId' => 5, 'commentParent' => 0,
             'text' => 'We use the other printer.', 'date' => self::STORED, 'rawDate' => self::STORED,
             'userId' => 1, 'firstname' => 'Ana', 'lastname' => 'B', 'status' => 'green',
+            'userModified' => self::STORED,
         ];
     }
 }
