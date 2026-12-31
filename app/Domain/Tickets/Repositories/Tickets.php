@@ -132,8 +132,10 @@ class Tickets
      */
     public function getStateLabels($projectId = null, bool $fresh = false): array
     {
-        if (! $fresh && Cache::has('projectsettings.'.$projectId.'.ticketlabels')) {
-            return self::withSafeLabelClasses((array) Cache::get('projectsettings.'.$projectId.'.ticketlabels'));
+        // Read once: asking has() first reads the whole entry a second time, on every call.
+        $cached = $fresh ? null : Cache::get('projectsettings.'.$projectId.'.ticketlabels');
+        if ($cached !== null) {
+            return self::withSafeLabelClasses((array) $cached);
         }
 
         if ($projectId == null) {
@@ -2868,6 +2870,25 @@ class Tickets
         }
 
         return $tickets;
+    }
+
+    /**
+     * The milestones of the given projects, archived ones included, by project. No access check:
+     * the caller passes projects the person can open.
+     *
+     * @param  array<int, int>  $projectIds
+     * @return array<int, array<int, string>> Project id => milestone id => its title; projects without milestones are left out.
+     */
+    public function getMilestoneNames(array $projectIds): array
+    {
+        $names = [];
+        foreach (array_chunk($projectIds, 1000) as $chunk) {
+            foreach ($this->connection->table('zp_tickets')->whereIn('projectId', $chunk)->where('type', 'milestone')->get(['id', 'headline', 'projectId']) as $row) {
+                $names[(int) $row->projectId][(int) $row->id] = (string) $row->headline;
+            }
+        }
+
+        return $names;
     }
 
     /**

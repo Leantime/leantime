@@ -4104,6 +4104,22 @@ class Tickets extends BaseService
     }
 
     /**
+     * The status id a submitted status means in a project, read as addTicket() and updateTicket()
+     * read it, or null when it names none. Not exposed over JSON-RPC.
+     *
+     * @param  string  $status  A status id, name or type.
+     * @param  int  $projectId  The project whose statuses apply.
+     */
+    public function findStatusId(string $status, int $projectId): ?int
+    {
+        try {
+            return $this->resolveStatusInput($status, $projectId);
+        } catch (ValidationException) {
+            return null;
+        }
+    }
+
+    /**
      * Reject a status that is not defined for the project, listing the valid ones.
      *
      * @param  string  $status  The submitted status (for the message).
@@ -7743,10 +7759,7 @@ class Tickets extends BaseService
         // Then apply grouping based on groupBy parameter
         $tickets = $this->applyGroupingToTickets($allTickets, $groupBy, session('userdata.id'));
 
-        $sortingArray = false;
-        if ($userSorting) {
-            $sortingArray = json_decode($userSorting, true);
-        }
+        $savedOrder = $userSorting ? $this->savedOrderById(json_decode($userSorting, true)) : null;
 
         // Each shown to-do's milestone joins its group once; all of them load in one query.
         $milestoneRows = $this->widgetMilestoneRows($allTickets);
@@ -7775,7 +7788,7 @@ class Tickets extends BaseService
         // Process tickets to build hierarchical structure
         foreach ($tickets as $groupKey => &$ticketGroup) {
             if (isset($ticketGroup['tickets']) && is_array($ticketGroup['tickets'])) {
-                $ticketGroup['tickets'] = $this->buildTicketHierarchy($ticketGroup['tickets'], $sortingArray);
+                $ticketGroup['tickets'] = $this->buildTicketHierarchy($ticketGroup['tickets'], $savedOrder);
             }
         }
         unset($ticketGroup);
@@ -8100,13 +8113,37 @@ class Tickets extends BaseService
     }
 
     /**
+     * The place of each to-do in a saved My To-Dos order, by to-do id. An id that was saved twice
+     * keeps its first place, and entries without a usable id are left out.
+     *
+     * @param  mixed  $savedEntries  The decoded setting: entries with 'id' and 'order'.
+     * @return array<int, mixed>|null Null when nothing is saved, so the to-dos stay as they come.
+     */
+    private function savedOrderById(mixed $savedEntries): ?array
+    {
+        if (! is_array($savedEntries) || $savedEntries === []) {
+            return null;
+        }
+
+        $order = [];
+        foreach ($savedEntries as $entry) {
+            $id = is_array($entry) ? ($entry['id'] ?? null) : null;
+            if (is_numeric($id) && (int) $id == $id) {
+                $order += [(int) $id => $entry['order'] ?? null];
+            }
+        }
+
+        return $order;
+    }
+
+    /**
      * Build a hierarchical structure of tickets based on dependencies and milestones
      *
      * @param  array  $tickets  Flat array of tickets
-     * @param  array  $sortingArray  array of ticket ids and custom sorting index
+     * @param  array<int, mixed>|null  $savedOrder  The saved place by to-do id (savedOrderById), null for none
      * @return array Hierarchical array of tickets
      */
-    private function buildTicketHierarchy($tickets, array|bool $sortingArray = false)
+    private function buildTicketHierarchy($tickets, ?array $savedOrder = null)
     {
         $ticketMap = [];
         $rootTickets = [];
@@ -8120,9 +8157,8 @@ class Tickets extends BaseService
 
             $ticket['children'] = [];
 
-            if ($sortingArray) {
-                $sortIndex = collect($sortingArray)->firstWhere('id', $ticket['id']);
-                $ticket['sortIndex'] = $sortIndex['order'] ?? $ticket['sortindex'] ?? 10;
+            if ($savedOrder !== null) {
+                $ticket['sortIndex'] = $savedOrder[(int) $ticket['id']] ?? $ticket['sortindex'] ?? 10;
             }
 
             $ticketMap[$ticket['id']] = $ticket;

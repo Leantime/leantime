@@ -16,8 +16,24 @@
                 <x-global::feedback.alert class="tw-mb-m">{{ __('text.plugins_read_only') }}</x-global::feedback.alert>
             @endif
 
-            @if ($installedPlugins !== [])
-                <x-global::elements.section-header as="h2">{{ __('text.installed_plugins') }}</x-global::elements.section-header>
+            @if (! $pluginsReadOnly)
+                @include('plugins::partials.manage.bundle')
+            @endif
+
+            {{-- Without plugins it is there but hidden: pluginsController.js moves the first one in. --}}
+            <div class="plugin-installed-section" data-plugin-installed-section @if ($installedPlugins === []) hidden @endif>
+                <x-global::elements.section-header as="h2">
+                    {{ __('text.installed_plugins') }}
+                    @if (! $pluginsReadOnly)
+                        {{-- Shown when two or more plugins were installed and never turned on. --}}
+                        <x-slot:actions>
+                            <x-global::forms.button contentRole="default" inputType="button" hidden data-plugin-turn-on-all
+                                :data-label="__('buttons.turn_on_all')" :data-running="__('text.plugin_turning_on')">{{ __('buttons.turn_on_all') }}</x-global::forms.button>
+                        </x-slot:actions>
+                    @endif
+                </x-global::elements.section-header>
+                {{-- How "Turn on all" went. --}}
+                <div class="plugin-turn-on-done" role="status" tabindex="-1" data-plugin-turn-on-done data-text="{{ __('text.plugins_turned_on_of') }}" data-still-off="{{ __('text.plugins_still_off') }}" data-not-turned-on="{{ __('text.plugins_not_turned_on') }}" data-broke="{{ __('text.plugin_broke_page') }}" data-failed="{{ __('text.plugin_no_answer') }}"></div>
                 <ul class="lt-list plugin-list" data-plugin-queue>
                     @foreach ($installedPlugins as $plugin)
                         @include('plugins::partials.manage.installedRow', [
@@ -26,7 +42,7 @@
                         ])
                     @endforeach
                 </ul>
-            @endif
+            </div>
 
             {{-- Asks the marketplace, so it loads after the page. --}}
             @if (! $pluginsReadOnly)

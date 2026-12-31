@@ -89,8 +89,6 @@ class Index extends Controller
                     Log::error($e);
                 }
 
-                $this->tpl->setNotification(sprintf($this->language->__('notifications.installation_success_setup_account'), BASE_URL), 'success');
-
                 if (session()->has('pwReset')) {
                     return FrontcontrollerCore::redirect(BASE_URL.'/auth/userInvite/'.session('pwReset'));
                 }

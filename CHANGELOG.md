@@ -1,3 +1,64 @@
+# Version: 3.19.1
+
+Dates that stay on the day you picked, a quicker My Work and To-Do board, and reports that show what was reached. If you use one of the plugins listed at the end of the Upgrade Notes, update it at the same time.
+
+## New Features
+- **Install a bundle in one go** - Paste a bundle's key once under Plugins > Manage and press "Install all". "Turn on all" then turns on the plugins you just installed. It leaves out Advanced Authentication, CalDAV and the MCP Server, which affect your whole team, and says so. An install that gets cut off is tried once more by itself (#4521, #4523)
+- **My To-Dos: back to due date order** - After you drag to-dos into your own order, the Group By menu has "Sort by due date" to clear it (#4573)
+
+## Improvements
+- **Save stays in view on phones** - In the to-do window, Save and Save & Close stay at the bottom of the screen (#4574)
+- **My Work opens faster** - Its boxes no longer wait for the text editor, and its numbers are counted in the database (#4552, #4556)
+- **Less work on every page** - The project list and the list of permissions are read once per page, and project pictures load when you open the project list (#4539, #4531)
+- **Faster long lists** - The To-Do board and table print each menu once, and the project page reads all replies to its updates at once (#4554, #4532, #4542)
+- **Pages stay still while they load** - Boards, the project page and the Project Hub no longer jump (#4547)
+- **Date fields work the same everywhere** - Calendar events, sprints, goals and timesheets use the same date and time fields as to-dos. Lists and tooltips in a window keep working after you save (#4526)
+- **Logic Model: "Suggest from item text" is visible** - The button was white on white in the light theme. Checkboxes are a little bigger, and more buttons look the same everywhere (#4530)
+- **Clearer charts** - A status has the same colour in charts as on the To-Do board, in light and dark mode (#4548)
+- **Redis with your own certificate** - `LEAN_REDIS_SSL_CA` lets Leantime check a Redis server whose certificate comes from your own CA (#4533)
+- **Assistants: change a project** - patchProject takes the same fields as editProject, and names a field it can't change (#4568)
+- **"Program" instead of "Plan"** - A program has one name everywhere, in every language (#4509)
+
+## Bug Fixes
+- **Dates picked in the mobile app** - A due date or plan is saved on the day you picked, also when your timezone isn't the server's. Dates that were already saved a day late don't change (#4571)
+- **Dates in every format** - Saving a to-do keeps its dates in every language, date format and time format. Some formats lost the date or moved it by a day (#4572)
+- **Email addresses with accents** - é and e are different letters in an email address on every database, and a sign-in that can't find the account says so. The LDAP import goes on when someone can't be added, and names them. See the Upgrade Notes (#4575)
+- **Single sign-on without a second code** - Signing in through OIDC, Google, Microsoft, SAML or another provider no longer asks for Leantime's own two-factor code. See the Upgrade Notes (#4576)
+- **Dragging a due date** - On the My Work calendar, dragging a due date moves the due date. Before, it kept the date and set a planned time (#4528)
+- **Hours without a to-do stay in the row** - My Timesheets keeps what you typed and asks you to pick a to-do (#4541)
+- **Due dates on the timeline** - To-dos without planned dates show on their due date (#4510)
+- **Program and strategy clients** - A new project starts with the client of its program or strategy, and stays in the one it was made in (#4550, #4585)
+- **Moving an event later** - Picking a new start date no longer gets blocked by the old end date (#4526)
+- **Editing a time entry** - Clearing the to-do no longer picks the first one in the list (#4526)
+- **New idea boards** - "Create New Board" works in the kanban view of Ideas (#4527)
+- **Importing milestones** - The import asks about statuses the project doesn't have, and to-dos go into the milestone named in the file (#4570)
+- **Favorite projects on PostgreSQL** - The star on a project card works (#4581)
+- **Settings say what they do** - Clearer company, email, client and background settings (#4519, #4518)
+- **Easier to read** - Descriptions on board cards end on a whole line, row titles in the Atkinson and Shantell fonts are no longer too bold, and the sign-in, invite and error pages work in right-to-left languages (#4544, #4529, #4551)
+- **Reports on a phone** - The strategy and program report fits the screen, except the Impact Journey page (#4540)
+- **Language files** - Clearing the cache while a page loads no longer breaks its texts (#4501)
+- **Assistants: timesheet summary** - getTimesheetSummary groups days and weeks in your timezone, Monday to Sunday (#4567)
+- **Reports show what was reached** - The strategy report printed targets as results once one goal had reached its target. Every page shows the recorded numbers now, also in print (#4560)
+- **Reports about the past keep their numbers** - A report about a past period uses the goal values recorded by its last day. If nothing was recorded by then, it shows today's value, as before (#4561)
+- **One way to count progress** - Reports count a goal's progress from its start value, as the goal board does, also for goals that go down (#4560)
+- **The right words for "Watch"** - A part of the Logic Model marked "Watch" no longer gets the sentence meant for "Critical" (#4586)
+- **No goal is left out** - A goal linked to the Logic Model shows in the report when its unit isn't in the item's name (#4560)
+- **Updates from your projects** - The strategy and program report show the status updates of the projects below them, and only call a project silent when it had no update in the 30 days before the end of the period (#4562)
+- **Reports print completely** - Every page of a report prints, without the menu and the background, and always on white (#4517)
+
+## Upgrade Notes
+- **Email addresses with accents (MySQL and MariaDB)** - é and e are now different letters in an email address, as they already were on PostgreSQL. Addresses without accents work as before (#4575)
+  - **Who is affected:** people whose saved address has an accent, and workspaces where LDAP, OIDC or another sign-in provider spells an address differently than Leantime does.
+  - **What to do:** if your saved address has an accent, type it when you sign in or reset your password. If you use a sign-in provider, check that it sends the address with the same accents as in Leantime.
+  - **Why it matters with a sign-in provider:** when the addresses differ, Leantime doesn't find the account and the sign-in fails with a message. No second account is created, and nothing in the existing account changes. This is the same for the built-in LDAP and OIDC sign-in and for the Advanced Authentication plugin. (PostgreSQL, and databases set to tell accents apart, already worked this way and don't change.)
+  - **To check before you update:** `SELECT id, username FROM zp_user WHERE username <> CONVERT(username USING ascii);` lists the addresses with accents. No rows means no address saved in Leantime has an accent. If you use a sign-in provider, also check the addresses there.
+  - **If someone can't sign in:** an admin can change the address under Users so it matches the one the person or the provider uses.
+- **Signing in with a provider and two-factor codes** - Leantime's own two-factor code is no longer asked for when someone signs in through OIDC, Google, Microsoft, SAML or another provider. Password and LDAP sign-ins still ask for it (#4576)
+  - **Who is affected:** workspaces that sign in through a provider and also use Leantime's two-factor code.
+  - **What to do:** if your provider doesn't ask for a second step, turn that on there before you update.
+  - **When it changes:** OpenID Connect (OIDC) changes as soon as you update Leantime. For Google, Microsoft, SAML and the others the change comes with version 1.6.1 of the Advanced Authentication plugin. Older versions of the plugin keep asking for the code.
+- **Plugins** - If you use these, update them at the same time: Strategy 1.8.1, Program 1.8.1, Weekly Planner 1.0.3, Advanced Authentication 1.6.1, Notes 1.6.1, Custom Fields 1.8.1 and Recurring Tasks 1.5.2.
+
 # Version: 3.19.0
 
 ## Highlights

@@ -163,6 +163,14 @@
         }
     }
 
+    // The band on top of a window fades from the first accent to the second under one label color. It stays
+    // one color when that label is dark, or when the second accent is too light even with the nav's scrim.
+    $bandIsOneColor = $mainActionLabelColor !== null;
+    if (! $bandIsOneColor && is_string($accents[1] ?? null) && $accentLuminance($accents[1]) !== null) {
+        $scrimmed = array_map(static fn ($value) => (int) round($value * 0.78), sscanf(ltrim($accents[1], '#'), '%02x%02x%02x'));
+        $bandIsOneColor = 1.05 / ($accentLuminance(sprintf('#%02x%02x%02x', ...$scrimmed)) + 0.05) < 4.5;
+    }
+
     // Both stops of the accent gradient (the tour header, and the nav in the default theme's light
     // mode) need to work with the same label color.
     $secondaryLum = $accentLuminance($accents[1] ?? null);
@@ -186,6 +194,9 @@
     :root { --nav-scrim: {{ $navNeedsScrim ? '0.22' : '0' }}; }
     @if($mainActionLabelColor)
         :root { --main-action-label-color: {{ $mainActionLabelColor }}; }
+    @endif
+    @if($bandIsOneColor)
+        :root { --modal-band-background: var(--header-bg-color); }
     @endif
     @if($tourHeaderCanUseDarkLabel)
         :root { --tour-header-color: #1a1a1a; --accent-gradient-label-color: #1a1a1a; }
