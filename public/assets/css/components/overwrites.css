@@ -177,6 +177,13 @@ span.btn-white:hover{
     width:90%;
 }
 
+/* As wide as the searchable select that takes its place. Narrower, and the columns would change
+   their width when that happens, and with them the height of every row. */
+.timesheetTable select[data-lt-select] {
+    width: var(--field-width-sm);
+    max-width: none;
+}
+
 
 .ui-weekpicker td a.ui-state-hover{
     background:#eee;
