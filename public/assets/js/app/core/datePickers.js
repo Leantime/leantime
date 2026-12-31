@@ -33,6 +33,8 @@ leantime.dateController = (function () {
                 if (jQuery(input).attr('readonly')) {
                     return false;
                 }
+                // The day the calendar opens on when the picker can't read the field.
+                return { defaultDate: getDate(input) };
             },
             onSelect: callback
 
@@ -45,8 +47,16 @@ leantime.dateController = (function () {
         var dateFormat =  leantime.dateHelper.getFormatFromSettings("dateformat", "jquery");
         var date;
 
+        // Pages can print a month in a way the picker can't read ("16 декабря 2026", it writes
+        // "Декабрь"). Until the field changes, data-lt-date says which day that is.
+        var printedDay = element.getAttribute ? element.getAttribute('data-lt-date') : null;
+        if (printedDay && element.value === element.defaultValue) {
+            return jQuery.datepicker.parseDate('yy-mm-dd', printedDay);
+        }
+
         try {
-            date = jQuery.datepicker.parseDate(dateFormat, element.value);
+            // With the names the picker writes; without them it knows only the English ones.
+            date = jQuery.datepicker.parseDate(dateFormat, element.value, getBaseDatePickerConfig());
         } catch ( error ) {
             date = null;
             console.log(error);
@@ -66,36 +76,37 @@ leantime.dateController = (function () {
             }
         });
 
-        var from = jQuery(fromElement).datepicker(getBaseDatePickerConfig())
-                   .on(
-                       "change",
-                       function (date) {
-                           to.datepicker("option", "minDate", getDate(this));
+        var fromInput = jQuery(fromElement)[0];
+        var toInput = jQuery(toElement)[0];
 
-                           if (jQuery(toElement).val() == '') {
-                               jQuery(toElement).val(jQuery(fromElement).val());
-                           }
-                       }
-                   );
+        // Never through the pickers' minDate and maxDate options: setting one rewrites the field, and
+        // empties it when jQuery UI can't read the date in it.
+        jQuery(fromElement).datepicker(getBaseDatePickerConfig()).on("change", function () {
+            if (!toInput) {
+                return;
+            }
+            var first = getDate(fromInput);
+            var last = getDate(toInput);
+            if (toInput.value === '' || (first && last && last < first)) {
+                toInput.value = fromInput.value;
+            }
+        });
 
         var toConfig = getBaseDatePickerConfig();
-        // The limit is read when the calendar opens. Setting it as an option on render would rewrite
-        // the field: move a stored date, or empty one that can't be read as a date.
+        var openingTo = toConfig.beforeShow;
+        // The limit is read when the calendar opens.
         toConfig.beforeShow = function (input) {
-            var fromInput = jQuery(fromElement)[0];
-            if (jQuery(input).attr('readonly')) {
-                return false;
-            }
-            return { minDate: fromInput ? getDate(fromInput) : null };
+            var settings = openingTo(input);
+            return settings && Object.assign(settings, { minDate: fromInput ? getDate(fromInput) : null });
         };
 
-        var to = jQuery(toElement).datepicker(toConfig)
-                 .on(
-                     "change",
-                        function () {
-                            from.datepicker("option", "maxDate", getDate(this));
-                        }
-                 );
+        jQuery(toElement).datepicker(toConfig).on("change", function () {
+            var first = fromInput ? getDate(fromInput) : null;
+            var last = getDate(toInput);
+            if (first && last && last < first) {
+                fromInput.value = toInput.value;
+            }
+        });
     };
 
     var initDatePicker = function (element, callback) {
