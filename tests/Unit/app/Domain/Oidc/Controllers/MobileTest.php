@@ -259,16 +259,31 @@ final class MobileTest extends \Unit\TestCase
     private const VERIFIER = 'testverifier';
 
     /** Wires a PKCE-valid code 'good' for user 7 with 2FA on (secret 'SEED'). */
-    private function twoFactorUser(int $failuresSoFar = 0): void
+    private function twoFactorUser(int $failuresSoFar = 0, bool $secondFactorSatisfied = false): void
     {
         $challenge = rtrim(strtr(base64_encode(hash('sha256', self::VERIFIER, true)), '+/', '-_'), '=');
         $this->codes->method('peekCode')->with('good')->willReturn([
-            'userId' => 7, 'challenge' => $challenge, 'secondFactorFailures' => $failuresSoFar,
+            'userId' => 7, 'challenge' => $challenge,
+            'secondFactorSatisfied' => $secondFactorSatisfied, 'secondFactorFailures' => $failuresSoFar,
         ]);
         $this->userRepo->method('getUser')->with(7)->willReturn([
             'id' => 7, 'firstname' => 'A', 'lastname' => 'B', 'username' => 'a@b',
             'twoFAEnabled' => 1, 'twoFASecret' => 'SEED',
         ]);
+    }
+
+    public function test_a_single_sign_on_code_of_a_two_factor_account_is_exchanged_right_away(): void
+    {
+        $this->twoFactorUser(secondFactorSatisfied: true);
+        $this->secondFactor->expects($this->never())->method('verify');
+        $this->codes->expects($this->never())->method('extendForSecondFactor');
+        $this->codes->expects($this->once())->method('consumeCode')->with('good')->willReturn(true);
+        $this->tokens->expects($this->once())->method('createToken')->willReturn(['token' => 'the-token']);
+
+        $response = $this->makeController('POST', ['code' => 'good', 'code_verifier' => self::VERIFIER])->exchange([]);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('the-token', $this->bodyOf($response)['token']);
     }
 
     public function test_two_factor_account_without_a_code_is_asked_for_one_and_keeps_its_code(): void
