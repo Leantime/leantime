@@ -742,7 +742,8 @@ class Timesheets extends BaseService
      *
      * Parses pipe-delimited form keys (ticketId|kind|date|timestamp) and upserts
      * each time entry. Returns an array of notification messages. Hours that can't be read aren't
-     * saved; the last message lists them, because the page shows only that one.
+     * saved; the last message lists them, because the page shows only that one. An emptied cell keeps
+     * its hours, and the last message then says how to remove them.
      *
      * @param  array  $postData  The raw POST data from the weekly timesheet form
      * @return array{type: string, message: string}[] Notification messages
@@ -754,6 +755,7 @@ class Timesheets extends BaseService
         $notifications = [];
         $problems = [];
         $notSaved = [];
+        $emptiedHours = false;
 
         foreach ($postData as $key => $dateEntry) {
             $tempData = explode('|', $key);
@@ -766,7 +768,7 @@ class Timesheets extends BaseService
             $kind = $tempData[1];
             $date = $tempData[2];
             $timestamp = $tempData[3];
-            // An emptied cell (null) goes on as it is. So does any number: a stored remainder can
+            // An emptied cell (null) stays empty. Any number is taken as it is: a stored remainder can
             // print as "1.19209E-8".
             $hours = match (true) {
                 blank($dateEntry) => $dateEntry,
@@ -789,9 +791,7 @@ class Timesheets extends BaseService
             // The weekly grid includes an "add new task" placeholder row whose
             // day cells are submitted empty. There's nothing to log for that row
             // when no hours were entered, so skip it instead of pushing empty
-            // values through upsertTime. Existing-ticket cells are intentionally
-            // left alone here so clearing a previously logged value still works
-            // (an emptied cell falls through and is cleaned up downstream). (#3210)
+            // values through upsertTime. (#3210)
             if ($isNewEntryRow && ! is_numeric($hours)) {
                 continue;
             }
@@ -827,6 +827,17 @@ class Timesheets extends BaseService
                 continue;
             }
 
+            if (blank($hours)) {
+                $emptiedHours = $emptiedHours || $this->timesheetsRepo->hasHours(
+                    (int) $values['userId'],
+                    (int) $ticketId,
+                    CarbonImmutable::createFromTimestamp((int) $timestamp, 'UTC')->format('Y-m-d H:i:s'),
+                    $kind,
+                );
+
+                continue;
+            }
+
             try {
                 $this->upsertTime((int) $ticketId, $values);
                 $notifications[] = ['type' => 'success', 'message' => __('notifications.timesheet_saved_successfully')];
@@ -840,7 +851,14 @@ class Timesheets extends BaseService
             $problems[] = sprintf(__('notifications.hours_not_saved'), implode(', ', $notSaved));
         }
 
+        if ($emptiedHours) {
+            $notifications[] = ['type' => 'info', 'message' => __('notifications.enter_zero_to_remove_hours')];
+        }
+
         if ($problems !== []) {
+            if ($emptiedHours) {
+                $problems[] = __('notifications.enter_zero_to_remove_hours');
+            }
             $notifications[] = ['type' => 'error', 'message' => implode(' ', array_unique($problems))];
         }
 

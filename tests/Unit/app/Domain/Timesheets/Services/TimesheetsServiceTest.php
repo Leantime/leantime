@@ -701,7 +701,7 @@ final class TimesheetsServiceTest extends TestCase
 
     /**
      * A cell whose save fails is named in the last message too, once, with its error as plain text.
-     * The other cells are saved. An emptied cell arrives as null and isn't written.
+     * The other cells are saved.
      */
     public function test_weekly_save_names_failed_cells_next_to_unreadable_ones(): void
     {
@@ -735,8 +735,40 @@ final class TimesheetsServiceTest extends TestCase
         );
         $this->assertSame([[12, 2.0]], $written);
 
-        $this->assertSame('error', $save(['12|TESTING|x|1767571200' => null, '12|TESTING|x|1767657600' => '3'])['type']);
-        $this->assertSame([[12, 2.0], [12, 3.0]], $written, 'an emptied cell keeps the stored value');
+    }
+
+    /**
+     * An emptied cell arrives as null and keeps its hours. Only then a short hint says how to remove
+     * them, after any other problem. An emptied cell without hours says nothing.
+     */
+    public function test_weekly_save_says_how_to_remove_the_hours_of_an_emptied_cell(): void
+    {
+        app()->instance(LanguageCore::class, $this->make(LanguageCore::class, ['__' => fn (string $key): string => $key]));
+        $written = [];
+        $service = $this->makeService(
+            timesheetsRepo: $this->make(TimesheetRepository::class, [
+                'hasHours' => fn (int $userId, int $ticketId, string $workDate, string $kind): bool => [$ticketId, $workDate, $kind] === [12, '2026-01-05 00:00:00', 'TESTING'],
+                'upsertTimesheetEntry' => function (array $values) use (&$written): bool {
+                    $written[] = $values['hours'];
+
+                    return true;
+                },
+            ]),
+            userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]),
+            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]),
+        );
+        $save = function (mixed $monday, mixed $tuesday) use ($service): array {
+            $messages = $service->saveWeeklyTimesheetEntries(['12|TESTING|x|1767571200' => $monday, '12|TESTING|x|1767657600' => $tuesday]);
+
+            return end($messages);
+        };
+        $hint = 'notifications.enter_zero_to_remove_hours';
+
+        $this->assertSame(['type' => 'info', 'message' => $hint], $save(null, '3'));
+        $this->assertSame(['type' => 'error', 'message' => 'notifications.hours_not_saved '.$hint], $save(null, 'abc'));
+        $this->assertSame('success', $save('2', null)['type'], 'nothing was stored on Tuesday');
+        $this->assertSame('success', $save('0', '3')['type'], 'a 0 removes the hours');
+        $this->assertSame([3.0, 2.0, 0.0, 3.0], $written);
     }
 
     public function test_time_writes_reject_a_missing_or_malformed_ticket(): void
