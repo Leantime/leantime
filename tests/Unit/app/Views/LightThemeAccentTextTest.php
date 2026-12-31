@@ -54,6 +54,19 @@ final class LightThemeAccentTextTest extends TestCase
         }
     }
 
+    /** Words painted with a gradient use the readable text versions too, in light and dark. */
+    public function test_gradient_text_uses_the_text_versions_of_the_accents(): void
+    {
+        $css = (string) file_get_contents(APP_ROOT.'/public/assets/css/components/style.default.css');
+        $count = preg_match_all('/\{([^{}]*background-clip:\s*text[^{}]*)\}/', $css, $rules);
+
+        $this->assertGreaterThan(0, $count, 'style.default.css still has gradient text');
+        foreach ($rules[1] as $rule) {
+            $this->assertStringNotContainsString('--element-gradient', $rule);
+            $this->assertDoesNotMatchRegularExpression('/var\(--accent[12]\)/', $rule);
+        }
+    }
+
     /**
      * @dataProvider themes
      */
