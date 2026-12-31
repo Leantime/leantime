@@ -642,8 +642,8 @@ writing code in an area, not only before review.
     this kind of thing. If you still think you need one, say what you tried and why it doesn't fit,
     and ask before writing code.
   - A new view, tab, filter, column, grouping or total on a page that already works is a product
-    decision too. Ask Gloria first. My Projects (Card, Timeline, Table) stays simple: it's where a
-    person finds and opens their own projects.
+    decision too. Ask Gloria first. The Project Hub stays simple: it's where a person finds and
+    opens their own projects.
   - A page that nothing links to may be hidden on purpose. Ask Gloria before linking to it, fixing it
     or adding to it.
 - **Look for related work.** Search open PRs and PRs merged in the last 30 days that touch the same
@@ -685,6 +685,26 @@ writing code in an area, not only before review.
   - **Who:** who can use it, and who can't.
   - **How does it work?** The steps in plain words, one line each.
   - **How it's built:** which way you chose, what you decided against, and what to watch out for.
+- **Words people see.** In a PR, a to-do, a comment or a message, use the word from the screen, never
+  the code name. If the code name is needed, put it in brackets after it.
+  - Before writing a page's name, open the page and read its title. As a page title, "My Projects" is
+    only on two pages that nothing links to. Everyone else sees "Project Hub".
+  - Say where a thing is the way a person gets there: "Timesheets, List View, click an entry".
+
+  | On the screen | In the code |
+  |---|---|
+  | to-do | ticket |
+  | Effort, on a to-do | `storypoints` |
+  | Due, on a to-do | `dateToFinish` |
+  | Assigned to, on a to-do | `editorId` |
+  | Type, on a time entry | `kind` |
+  | Logged Hours | `bookedHours` |
+  | Project Hub | `projects/showMy`, `projectHub` |
+  | program | a project with type `program` |
+  | board | canvas |
+  | Docs | `wiki` |
+  | Retrospectives | `retroscanvas` |
+  | Integrations | `connector` |
 - **Docs.** A change people see (a label, what a role may do, a `LEAN_*` variable, an install or
   upgrade step, an `@api` method) names the docs.leantime.io page to update, or says "No docs
   change".
