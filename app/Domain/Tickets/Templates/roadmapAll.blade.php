@@ -5,7 +5,18 @@
 @php
     $milestones = $milestones ?? [];
     $clients = $clients ?? [];
-    $currentClient = (int) ($currentClient ?? 0);
+
+    $clientNameSelected = __('headline.all_clients');
+    $htmlDropdownClients = '';
+    foreach ($clients as $client) {
+        $href = BASE_URL.'/tickets/roadmapAll?clientId='.$client['id'];
+        $labelActive = '';
+        if (isset($_GET['clientId']) && $_GET['clientId'] == $client['id']) {
+            $labelActive = ' class="active"';
+            $clientNameSelected = $client['name'];
+        }
+        $htmlDropdownClients .= "<li><a href='$href' $labelActive> {$client['name']} </a></li>";
+    }
 
     $roadmapView = session('usersettings.views.roadmap', 'Month');
 @endphp
@@ -16,13 +27,10 @@
     <x-tickets::portfolio-tabs>
         <x-slot:actions>
             <x-global::actions.dropdown variant="filter">
-                <x-slot:trigger class="btn-link">{!! __('label.roles.client') !!}: <span class="viewText">{{ $currentClient > 0 && $currentClientName != '' ? $currentClientName : __('headline.all_clients') }}</span><span class="caret"></span></x-slot:trigger>
-                <li><a href="{{ BASE_URL }}/tickets/roadmapAll" @class(['active' => $currentClient === 0])>{{ __('headline.all_clients') }}</a></li>
-                @foreach ($clients as $client)
-                    {{-- Projects without a client --}}
-                    @continue(empty($client['id']))
-                    <li><a href="{{ BASE_URL }}/tickets/roadmapAll?client={{ $client['id'] }}" @class(['active' => $currentClient === (int) $client['id']])>{{ $client['name'] }}</a></li>
-                @endforeach
+                <x-slot:trigger class="btn-link">{!! __('label.roles.client') !!}: <span class="viewText">{{ $clientNameSelected }}</span><span class="caret"></span></x-slot:trigger>
+                <li><a href={{ BASE_URL.'/tickets/roadmapAll' }} {{ empty($labelActive) ? "class='active'" : '' }} > {!! __('headline.all_clients') !!} </a></li>
+                {!! $htmlDropdownClients !!}
+
             </x-global::actions.dropdown>
 
             @include('tickets::partials.ganttTimeframe')

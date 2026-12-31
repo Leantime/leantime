@@ -353,7 +353,7 @@ item **means**. Decide by meaning; the variant follows from the trigger shape an
 Tells: `data-value` on items + a `label-*`/color on the toggle → chip. `nav-header` + edit/delete links →
 menu. `btn-group.viewDropDown` → filter. `header-title-dropdown` → subject. Gray areas: the ticketHeader
 sprint switcher navigates *and* writes `#sprintSelect` → stays `subjectSwitcher` (the hidden-input write is
-the item's own `onclick`). `projectHub`'s client menu is a **filter** → `filter`, in the view bar.
+the item's own `onclick`). `projectHub` uses `header-title-dropdown` but is a client **filter** → `filter`.
 
 ### HTMX contract (`forms.select`, `forms.chip`)
 1. **`hx-*` lands on the `<select>` itself** — `$attributes` merge onto the control, no wrapper in between,
@@ -676,7 +676,7 @@ one HTMX select end-to-end. Codeception `-g timesheet`, `-g api`, `-g ticket`, `
   the to-do/calendar widget and roadmap timeframe filters (same right-alignment they already had). Empty wrappers
   around a guarded menu (non-editors on canvas/idea cards, canvas filters with no boards) are no longer rendered,
   and the `&nbsp;` spacer inside idea/blueprint card ⋮ menus is gone (aligns them with every other card).
-  `subjectSwitcher` composes `variant="subject"`; projectHub's client filter is `variant="filter"` in the view bar.
+  `subjectSwitcher` composes `variant="subject"`; projectHub's client filter uses the same shape (`as="div"`).
   Dashboard: the widget shell is one partial (`widgets::partials.widgetShell`) rendered by the dashboard and by
   `Hxcontrollers\WidgetShell` when the widget manager turns a widget on — the JS string copy in
   `Widgetcontroller.js` is gone (it also printed the untranslated, unescaped widget name), and the ⋮ handlers are
@@ -743,7 +743,7 @@ The To-Do board structure is the standard: **page header** (title / subject swit
   Used by the To-Do Table, whose page also sends phones to the List.
 
 Applied: Ideas wall/kanban (Wall | Kanban tabs + Add Idea), Goals board, Blueprints + old Canvas boards, Logic
-Model, Project Hub (Client), My Timesheets (Week | List tabs + week range / Filters), All Timesheets (Filter panel), portfolio timeline
+Model, My Timesheets (Week | List tabs + week range / Filters), All Timesheets (Filter panel), portfolio timeline
 (Client + Timeframe) and portfolio table (New / Filter / Group By; the nested `#ticketSearch` forms are gone), To-Do
 roadmap (Timeframe — shared `tickets::partials.ganttTimeframe`). Not touched: Calendar (FullCalendar's own toolbar),
 Goal dashboard (section-level "Create New Goal"), Wiki/Docs (no view or filter controls in the box).

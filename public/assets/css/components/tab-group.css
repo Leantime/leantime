@@ -463,22 +463,6 @@ body .tab-primary.ui-tabs .ui-tabs-nav > li.ui-state-active > a {
     height: auto;
     align-self: center;
 }
-/* A long value (a client's name) is cut with dots on a narrow screen, so the button stays on it. */
-.lt-tabs-actions .viewDropDown,
-.lt-tabs-actions .viewDropDown > .btn {
-    max-width: 100%;
-}
-.lt-tabs-actions .btn .viewText {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-@media (max-width: 767px) {
-    .lt-tabs-actions .viewDropDown .dropdown-menu > li > a {
-        white-space: normal;
-        overflow-wrap: anywhere;
-    }
-}
 /* Filter / Group By match the report period-picker: white pill, dark text
    (design call 2026-08-03 — one filter style everywhere). Three classes so
    this outranks forms.css `body .btn.btn-link` (0-2-1), which otherwise
