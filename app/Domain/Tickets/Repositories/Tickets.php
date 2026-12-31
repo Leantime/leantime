@@ -1052,12 +1052,13 @@ class Tickets
         if (isset($searchCriteria['term']) && $searchCriteria['term'] != '') {
             $term = $searchCriteria['term'];
             $termWild = '%'.$term.'%';
-            $findInSetSql = $this->dbHelper->findInSet('?', 'zp_tickets.tags');
-            $query->where(function ($q) use ($term, $termWild, $findInSetSql): void {
+            $like = $this->dbHelper->likeOperator();
+            $findInSetSql = $this->dbHelper->findInSet('LOWER(?)', 'LOWER(zp_tickets.tags)');
+            $query->where(function ($q) use ($term, $termWild, $like, $findInSetSql): void {
                 $q->whereRaw($findInSetSql, [$term])
-                    ->orWhere('zp_tickets.headline', 'LIKE', $termWild)
-                    ->orWhere('zp_tickets.description', 'LIKE', $termWild)
-                    ->orWhere('zp_tickets.id', 'LIKE', $termWild);
+                    ->orWhere('zp_tickets.headline', $like, $termWild)
+                    ->orWhere('zp_tickets.description', $like, $termWild)
+                    ->orWhere('zp_tickets.id', $like, $termWild);
             });
         }
 
@@ -1953,12 +1954,13 @@ class Tickets
         if (isset($searchCriteria['term']) && $searchCriteria['term'] != '') {
             $term = $searchCriteria['term'];
             $termWild = '%'.$term.'%';
-            $findInSetSql = $this->dbHelper->findInSet('?', 'zp_tickets.tags');
-            $query->where(function ($q) use ($term, $termWild, $findInSetSql): void {
+            $like = $this->dbHelper->likeOperator();
+            $findInSetSql = $this->dbHelper->findInSet('LOWER(?)', 'LOWER(zp_tickets.tags)');
+            $query->where(function ($q) use ($term, $termWild, $like, $findInSetSql): void {
                 $q->whereRaw($findInSetSql, [$term])
-                    ->orWhere('zp_tickets.headline', 'LIKE', $termWild)
-                    ->orWhere('zp_tickets.description', 'LIKE', $termWild)
-                    ->orWhere('zp_tickets.id', 'LIKE', $termWild);
+                    ->orWhere('zp_tickets.headline', $like, $termWild)
+                    ->orWhere('zp_tickets.description', $like, $termWild)
+                    ->orWhere('zp_tickets.id', $like, $termWild);
             });
         }
 
