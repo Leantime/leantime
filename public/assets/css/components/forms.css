@@ -2307,6 +2307,11 @@ body .lt-btn-group--segmented > .btn[aria-pressed="true"] {
     margin-inline-start: auto;
 }
 
+/* Only a way back: it stays at the start, where Cancel always is. */
+.lt-form-actions--start > :only-child {
+    margin-inline-start: 0;
+}
+
 /* A drop zone that is the main thing on the page (the import upload). */
 .fileUploadDrop--large {
     padding: 40px 24px;
