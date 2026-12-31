@@ -7128,6 +7128,29 @@ class Tickets extends BaseService
     }
 
     /**
+     * On a view that shows one milestone, "New > Add To-Do" opens with that milestone picked, as quick add
+     * already does. Otherwise the new to-do wouldn't show in the view it was added from.
+     *
+     * @param  array<int, array<string, string>>  $newField  The options of the New menu.
+     * @param  mixed  $filter  The view's milestone filter.
+     * @return array<int, array<string, string>>
+     */
+    private static function withMilestoneFilter(array $newField, mixed $filter): array
+    {
+        $milestoneId = (int) self::milestoneFromQuickAddFilter($filter);
+
+        if ($milestoneId > 0) {
+            foreach ($newField as $key => $option) {
+                if ($option['url'] === '#/tickets/newTicket') {
+                    $newField[$key]['url'] .= '?milestone='.$milestoneId;
+                }
+            }
+        }
+
+        return $newField;
+    }
+
+    /**
      * Compute at-a-glance board metrics (total, unassigned, due-this-week, last
      * updated) from an already-fetched grouped ticket set. Working off the rows
      * the board just rendered means the counts reflect the current filters and
@@ -7245,7 +7268,7 @@ class Tickets extends BaseService
         ]);
 
         $groupByOptions = $this->getGroupByFieldOptions();
-        $newField = $this->getNewFieldOptions();
+        $newField = self::withMilestoneFilter($this->getNewFieldOptions(), $searchCriteria['milestone'] ?? '');
         $sortOptions = $this->getSortByFieldOptions();
 
         // The tab links carry every active filter, the view's defaults included: the Calendar tab
