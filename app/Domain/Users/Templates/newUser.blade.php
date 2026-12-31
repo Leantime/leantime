@@ -7,7 +7,11 @@
 
 <x-global::actions.modal-header>
     <x-slot:title><i class="fa fa-people-group"></i> {!! __('headlines.new_user') !!}</x-slot:title>
-</x-global::actions.modal-header>{!! $tpl->displayNotification() !!}
+</x-global::actions.modal-header>
+{{-- Once the invite is sent this window closes: the page behind it reloads and shows the message. --}}
+@unless ($invited ?? false)
+    {!! $tpl->displayNotification() !!}
+@endunless
 
 <form action="{{ BASE_URL }}/users/newUser" method="post" class="stdform userEditModal formModal">
     <div class="row" style="width:800px;">
