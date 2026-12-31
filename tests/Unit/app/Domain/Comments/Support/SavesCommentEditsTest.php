@@ -80,9 +80,45 @@ final class SavesCommentEditsTest extends TestCase
 
     public function test_an_edit_without_text_keeps_the_comment(): void
     {
-        $this->assertTrue($this->save(['comment' => '1', 'text' => '', 'edit-comment-helper' => '14']));
-        $this->assertSame([], $this->edits);
-        $this->assertSame([['notifications.comment_edit_error', 'error']], $this->notifications);
+        // What the editor sends when everything in it is deleted.
+        foreach (['', '<p></p>', '<p class="x"><br></p><p>&nbsp;</p>', "<p>\u{00A0} </p>"] as $blank) {
+            $this->assertTrue($this->save(['comment' => '1', 'text' => $blank, 'edit-comment-helper' => '14']));
+            $this->assertSame([], $this->edits, $blank);
+            $this->assertSame([['notifications.comment_edit_error', 'error']], $this->notifications);
+        }
+    }
+
+    public function test_an_edit_with_only_a_picture_is_saved(): void
+    {
+        $this->assertTrue($this->save(['comment' => '1', 'text' => '<p><img src="/files/get?x=1"></p>', 'edit-comment-helper' => '14']));
+        $this->assertCount(1, $this->edits);
+    }
+
+    /**
+     * A page that shows the comment form without this step adds an edited comment as a new reply.
+     */
+    public function test_every_page_with_the_comment_form_saves_edits(): void
+    {
+        $domains = dirname(__DIR__, 6).'/app/Domain/';
+        $pages = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($domains, \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if (! str_ends_with($file->getFilename(), '.blade.php')) {
+                continue;
+            }
+            preg_match_all("/submodules\\.generalComment', \\['formUrl' => ([^\\]]+?), /", (string) file_get_contents($file->getPathname()), $found);
+            foreach ($found[1] as $formUrl) {
+                $pages[$formUrl] = $file->getPathname();
+            }
+        }
+        $this->assertGreaterThanOrEqual(10, count($pages));
+
+        foreach ($pages as $formUrl => $template) {
+            // '/blueprints/' . $canvasSlug . '/editCanvasItem/' . $id => blueprints/editCanvasItem
+            preg_match_all('#/([a-zA-Z]+)#', str_replace(["' . \$canvasName . 'canvas", 'BASE_URL'], ['Canvas', ''], $formUrl), $parts);
+            $controller = 'Leantime\\Domain\\'.ucfirst($parts[1][0]).'\\Controllers\\'.ucfirst(end($parts[1]));
+            $this->assertTrue(class_exists($controller), $controller.' for '.$template);
+            $this->assertContains(SavesCommentEdits::class, class_uses_recursive($controller), $controller);
+        }
     }
 
     /**

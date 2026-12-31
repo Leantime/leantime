@@ -35,8 +35,10 @@ trait SavesCommentEdits
         }
 
         // The service checks that the comment is theirs, or that they may moderate its project.
+        // An emptied editor sends "<p></p>"; a picture on its own is still a comment.
         $text = (string) ($post['text'] ?? '');
-        if ($text !== '' && app()->make(CommentService::class)->editComment(['text' => $text], $commentId)) {
+        $isBlank = preg_replace('/<\/?(p|br)\b[^>]*>|&nbsp;|\s|\x{00A0}/u', '', $text) === '';
+        if (! $isBlank && app()->make(CommentService::class)->editComment(['text' => $text], $commentId)) {
             $this->tpl->setNotification($this->language->__('notifications.comment_edited_success'), 'success');
         } else {
             $this->tpl->setNotification($this->language->__('notifications.comment_edit_error'), 'error');
