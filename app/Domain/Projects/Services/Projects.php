@@ -2563,10 +2563,15 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * Recommended for API usage to avoid accidentally overwriting fields.
      *
+     * A plain day for start or end (2026-12-31) is that day in the caller's timezone, from its start
+     * or up to its end. An ISO 8601 date and time is that moment, in the caller's timezone unless it
+     * has an offset. YYYY-MM-DD HH:MM:SS, the format a project is read in, is UTC.
+     *
      * @param  int  $id  The ID of the project.
-     * @param  array  $params  Fields to update (only these fields will be changed). A plain day for start
-     *                         or end is that day in the caller's timezone.
+     * @param  array  $params  Fields to update (only these fields will be changed).
      * @return bool Returns true if the project was successfully updated, false otherwise.
+     *
+     * @throws ValidationException When start or end is not a real day.
      *
      * @api
      */
@@ -3300,11 +3305,15 @@ class Projects extends BaseService implements ChecksProjectAccess
      * sent empty is saved empty. So the web form (which sends every field) can clear a field,
      * and a partial edit (MCP, JSON-RPC, imports) changes only what it sends.
      *
+     * A plain day for start or end (2026-12-31) is that day in the caller's timezone, from its start
+     * or up to its end. An ISO 8601 date and time is that moment, in the caller's timezone unless it
+     * has an offset. YYYY-MM-DD HH:MM:SS, the format a project is read in, is UTC.
+     *
      * @param  mixed  $values  The values to be updated in the project.
      * @param  int  $id  The ID of the project to be edited.
      * @return void
      *
-     * @throws ValidationException When clientId names no client.
+     * @throws ValidationException When clientId names no client, or start or end is not a real day.
      *
      *  @api
      */
@@ -3651,7 +3660,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      * date/sort changes from the Program Timeline).
      *
      * Enforces manager+ access on the target project, strips framework/control
-     * fields, then delegates to the internal patch().
+     * fields, then delegates to the internal patch(), which says how dates are read.
      *
      * @param  int  $id  The project id to patch
      * @param  array  $values  Fields to update (e.g. start, end, sortIndex)

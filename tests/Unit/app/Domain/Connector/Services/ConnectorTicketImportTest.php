@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Connector\Services;
 use Carbon\CarbonImmutable;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Language;
+use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Domain\Connector\Events\ItemsImported;
 use Leantime\Domain\Connector\Models\ImportResult;
 use Leantime\Domain\Connector\Repositories\ImportedItems;
@@ -1530,6 +1531,34 @@ final class ConnectorTicketImportTest extends TestCase
         $this->assertNotEmpty($flags);
         $this->assertNull(session('serValues'), 'rows the review rejected are not stored for the import step');
         $this->assertNull(session('serImportToken'));
+    }
+
+    /** A spreadsheet's date cell can arrive with a time; it is the person's day all the same. */
+    public function test_a_project_date_in_a_file_is_the_persons_day(): void
+    {
+        $calls = [];
+        $edited = [];
+        $connector = $this->connector($calls, [], [
+            'getProject' => fn (int $id) => ['id' => $id],
+            'editProject' => function ($values, $id) use (&$edited): void {
+                $edited[] = [$values['start'], $values['end']];
+            },
+        ]);
+        session(['usersettings.timezone' => 'America/Los_Angeles']);
+        app()->forgetInstance(DateTimeHelper::class);
+
+        try {
+            $connector->importValues(
+                [['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Start', 'leantimeField' => 'start'], ['sourceField' => 'End', 'leantimeField' => 'end']],
+                [['ID' => '3', 'Start' => '2026-12-01 00:00:00', 'End' => '2026-12-31']],
+                'projects'
+            );
+        } finally {
+            session()->forget('usersettings.timezone');
+            app()->forgetInstance(DateTimeHelper::class);
+        }
+
+        $this->assertSame([['2026-12-01 08:00:00', '2027-01-01 07:59:59']], $edited);
     }
 
     public function test_an_id_that_matches_nothing_is_reported_instead_of_counted(): void
