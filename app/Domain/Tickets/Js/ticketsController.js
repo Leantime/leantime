@@ -299,6 +299,19 @@ leantime.ticketsController = (function () {
     };
 
 
+    // The timeframe in the Timeline's settings, without the save and reload of the form around it. The
+    // chart saves it when it redraws; an empty Timeline has no chart.
+    var bindTimeframeSetting = function (chart) {
+        jQuery("#ganttTimeControl").on("change", "input[name='timeframe']", function (event) {
+            event.stopPropagation();
+            if (chart) {
+                chart.change_view_mode(this.value);
+            } else {
+                leantime.usersRepository.updateUserViewSettings("roadmap", this.value);
+            }
+        });
+    };
+
     var initGanttChart = function (tasks, viewMode, readonly) {
 
         function htmlEntities(str)
@@ -489,6 +502,8 @@ leantime.ticketsController = (function () {
                         jQuery(".viewText").text(label);
                     }
                 );
+
+                bindTimeframeSetting(gantt_chart);
 
                 // Constructor already built the chart at the saved viewMode; construction is done,
                 // so from here on real user-driven view changes are allowed to persist.
@@ -2298,6 +2313,7 @@ leantime.ticketsController = (function () {
     return {
 
         initGanttChart:initGanttChart,
+        bindTimeframeSetting: bindTimeframeSetting,
         updateRemainingHours:updateRemainingHours,
         updatePlannedHours:updatePlannedHours,
         initTimeSheetChart:initTimeSheetChart,

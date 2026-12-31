@@ -91,6 +91,8 @@
     --header-action-hover-color: var(--neutral);
     --header-bg-color: var(--primary-color);
     --header-gradient: #0f172a;
+    /* The colored band on top of a window (actions.modal-header band): the scheme's color, not the near-black header. */
+    --modal-band-background: var(--header-bg-color);
     --element-gradient:linear-gradient(135deg, var(--accent1) 20%,var(--accent2) 100%);
 
     --primary-font-family: 'Roboto', 'Helvetica Neue', Helvetica, sans-serif;
@@ -344,7 +346,7 @@
 
     --color-surface-page: #334155;
     --color-surface-card: #1e293b;
-    --color-surface-inset: #64748b;
+    --color-surface-inset: #172033;
     --color-surface-overlay: rgba(2, 6, 23, 0.7);
 
     --color-text-default: var(--lt-color-gray-800);

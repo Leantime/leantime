@@ -14,6 +14,7 @@
       rangeGroup   string  Name that pairs a 'from' with its 'to' (default 'range'); give each pair
                            on a page its own name.
       width        string  Field width: 'sm' (default) | 'md' | 'lg' | 'full' | 'auto'.
+      placeholder  string  Text while the field is empty (default: the date format, "m/d/Y").
 
     Anything else (form, required, readonly, onchange, hx-*, data-*) passes through to the <input>.
     readonly fields don't open the picker.
@@ -25,6 +26,7 @@
     'range' => null,
     'rangeGroup' => 'range',
     'width' => 'sm',
+    'placeholder' => null,
 ])
 
 @php
@@ -45,7 +47,7 @@
 
 <input type="text" id="{{ $id }}" value="{{ $displayValue }}" autocomplete="off"
     @if ($name !== null) name="{{ $name }}" @endif
-    placeholder="{{ __('language.dateformat') }}"
+    placeholder="{{ $placeholder ?? __('language.dateformat') }}"
     data-lt-datepicker
     @if ($day !== '') data-lt-date="{{ $day }}" @endif
     @if ($range) data-lt-date-range="{{ $rangeGroup }}" data-lt-date-role="{{ $range }}" @endif

@@ -1377,13 +1377,30 @@ class Tickets extends BaseService
         // Exclude closed projects (state === -1) at the SQL level — "My open
         // tickets" shouldn't surface work from projects that are no longer
         // active (they were padding the mobile task list).
-        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, excludeClosedProjects: true);
+        //
+        // Which statuses are open is up to each project. Find the projects first, from the counts, so
+        // the finished to-dos (often most of them) aren't read with their text just to be left out.
+        $projectStatusLabels = [];
+        $openStatuses = [];
+        foreach ($this->ticketRepository->countTicketGroups($userId, $project, excludeClosedProjects: true) as $group) {
+            $projectId = $group['projectId'] ?? '';
+            if (isset($projectStatusLabels[$projectId])) {
+                continue;
+            }
+            $projectStatusLabels[$projectId] = $this->ticketRepository->getStateLabels($group['projectId']);
+            // All of its open statuses, not only the ones in use: someone can move a to-do meanwhile.
+            $openStatuses[$projectId] = array_keys(array_filter(
+                $projectStatusLabels[$projectId],
+                fn (array $label) => $label['statusType'] !== 'DONE',
+            ));
+        }
+
+        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, excludeClosedProjects: true, statusesByProject: $openStatuses);
 
         $ticketArray = [];
 
         if (is_array($tickets)) {
             $ticketCounter = 0;
-            $projectStatusLabels = [];
 
             foreach ($tickets as $ticket) {
 
@@ -3269,12 +3286,13 @@ class Tickets extends BaseService
      *                         - 'timeTo': string|null, End time for ticket editing (optional).
      *                         - 'dependingTicketId': int|null, A ticket ID this ticket depends on (optional).
      *                         - 'milestoneid': int|null, The ID of the milestone associated with this ticket (optional).
+     *                         Also accepted as 'milestoneId' and 'milestone'; 0 or empty clears it.
      *                         Fields that are not sent keep their stored value (partial update, #3701);
      *                         send a field with an empty value to clear it.
      * @return array|bool Returns true if the ticket is successfully updated.
      *                    If an error occurs, an array with keys 'msg' and 'type' is returned. Returns false if the update operation fails.
      *
-     * @throws ValidationException When the project is a strategy or program (#4015).
+     * @throws ValidationException When the project is a strategy or program (#4015), or the milestone isn't a whole number.
      *
      * @api
      */
@@ -3302,6 +3320,12 @@ class Tickets extends BaseService
         }
 
         $values['headline'] ??= $currentTicket->headline;
+
+        // The API also calls the milestone milestoneId and milestone. Read before the list of sent
+        // fields below, so a milestone sent under any of its names counts as sent.
+        if (array_intersect_key($values, ['milestoneid' => true, 'milestoneId' => true, 'milestone' => true]) !== []) {
+            $values['milestoneid'] = self::milestoneFromInput($values);
+        }
 
         // Only touch the outcome narrative when the caller sends it — most edit forms don't
         // carry the field, and defaulting it to '' would wipe a saved milestone outcome
@@ -5097,8 +5121,8 @@ class Tickets extends BaseService
     }
 
     /**
-     * The milestone a new to-do goes into. The column is milestoneid; the API also calls the field
-     * milestoneId and milestone. milestoneid wins when several are sent, as on edits.
+     * The milestone sent for a to-do. The column is milestoneid; the API also calls the field
+     * milestoneId and milestone. milestoneid wins when several are sent.
      *
      * @param  array<string, mixed>  $params  The submitted fields.
      * @return int|string The milestone ID (0 = none), or '' when none of the fields was sent.
@@ -5357,7 +5381,7 @@ class Tickets extends BaseService
      * @return bool True on success, false when the ticket is not visible or the write fails.
      *
      * @throws AuthorizationException When the caller may not edit the ticket (or the target project).
-     * @throws ValidationException When the status is unknown, the new parent is missing, hidden or in another project, or the target is a strategy or program (#4015).
+     * @throws ValidationException When the status is unknown, the milestone isn't a whole number, the new parent is missing, hidden or in another project, or the target is a strategy or program (#4015).
      */
     public function patch($id, $params): bool
     {
@@ -5377,6 +5401,11 @@ class Tickets extends BaseService
         // The repository matches field names case-insensitively. Use its canonical names from
         // here on, so every check below sees the fields exactly as they will be written.
         $params = $this->canonicalPatchFields($params);
+
+        // The column is a number: "Release 1" would be written as 0, and the to-do would lose its milestone.
+        if (isset($params['milestoneid']) && $params['milestoneid'] !== '') {
+            $params['milestoneid'] = self::milestoneFromInput($params);
+        }
 
         // Plain text from JSON-RPC or MCP keeps its line breaks; editor HTML passes through.
         // After canonicalPatchFields(), so "Description" or "DESCRIPTION" is converted too.
@@ -7759,10 +7788,7 @@ class Tickets extends BaseService
         // Then apply grouping based on groupBy parameter
         $tickets = $this->applyGroupingToTickets($allTickets, $groupBy, session('userdata.id'));
 
-        $sortingArray = false;
-        if ($userSorting) {
-            $sortingArray = json_decode($userSorting, true);
-        }
+        $savedOrder = $userSorting ? $this->savedOrderById(json_decode($userSorting, true)) : null;
 
         // Each shown to-do's milestone joins its group once; all of them load in one query.
         $milestoneRows = $this->widgetMilestoneRows($allTickets);
@@ -7791,7 +7817,7 @@ class Tickets extends BaseService
         // Process tickets to build hierarchical structure
         foreach ($tickets as $groupKey => &$ticketGroup) {
             if (isset($ticketGroup['tickets']) && is_array($ticketGroup['tickets'])) {
-                $ticketGroup['tickets'] = $this->buildTicketHierarchy($ticketGroup['tickets'], $sortingArray);
+                $ticketGroup['tickets'] = $this->buildTicketHierarchy($ticketGroup['tickets'], $savedOrder);
             }
         }
         unset($ticketGroup);
@@ -8116,13 +8142,37 @@ class Tickets extends BaseService
     }
 
     /**
+     * The place of each to-do in a saved My To-Dos order, by to-do id. An id that was saved twice
+     * keeps its first place, and entries without a usable id are left out.
+     *
+     * @param  mixed  $savedEntries  The decoded setting: entries with 'id' and 'order'.
+     * @return array<int, mixed>|null Null when nothing is saved, so the to-dos stay as they come.
+     */
+    private function savedOrderById(mixed $savedEntries): ?array
+    {
+        if (! is_array($savedEntries) || $savedEntries === []) {
+            return null;
+        }
+
+        $order = [];
+        foreach ($savedEntries as $entry) {
+            $id = is_array($entry) ? ($entry['id'] ?? null) : null;
+            if (is_numeric($id) && (int) $id == $id) {
+                $order += [(int) $id => $entry['order'] ?? null];
+            }
+        }
+
+        return $order;
+    }
+
+    /**
      * Build a hierarchical structure of tickets based on dependencies and milestones
      *
      * @param  array  $tickets  Flat array of tickets
-     * @param  array  $sortingArray  array of ticket ids and custom sorting index
+     * @param  array<int, mixed>|null  $savedOrder  The saved place by to-do id (savedOrderById), null for none
      * @return array Hierarchical array of tickets
      */
-    private function buildTicketHierarchy($tickets, array|bool $sortingArray = false)
+    private function buildTicketHierarchy($tickets, ?array $savedOrder = null)
     {
         $ticketMap = [];
         $rootTickets = [];
@@ -8136,9 +8186,8 @@ class Tickets extends BaseService
 
             $ticket['children'] = [];
 
-            if ($sortingArray) {
-                $sortIndex = collect($sortingArray)->firstWhere('id', $ticket['id']);
-                $ticket['sortIndex'] = $sortIndex['order'] ?? $ticket['sortindex'] ?? 10;
+            if ($savedOrder !== null) {
+                $ticket['sortIndex'] = $savedOrder[(int) $ticket['id']] ?? $ticket['sortindex'] ?? 10;
             }
 
             $ticketMap[$ticket['id']] = $ticket;
