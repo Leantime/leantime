@@ -143,6 +143,22 @@ class Format
     }
 
     /**
+     * Generates an ISO 8601 date and time in the user's timezone, with its offset
+     * (2026-12-13T17:46:00-08:00). For readers outside the app, like the MCP tools: without the
+     * offset a UTC time reads as the user's own and can name the wrong day.
+     *
+     * @return string The ISO 8601 date and time with offset. Returns an empty string if the value isn't a date.
+     */
+    public function isoDateTimeWithOffset(): string
+    {
+        if (empty($this->value) || ! $this->value instanceof CarbonImmutable) {
+            return '';
+        }
+
+        return $this->value->setToUserTimezone()->toIso8601String();
+    }
+
+    /**
      * Generates an ISO 8601 formatted date and time string in UTC timezone
      *
      * @return string The ISO 8601 formatted date and time string. Returns an empty string if the value is null.

@@ -412,7 +412,7 @@ class Comments extends BaseService
 
         return array_map(fn (array $row): array => [
             'id' => (int) $row['id'],
-            'date' => self::userDate((string) $row['date']),
+            'date' => format($row['date'])->isoDateTimeWithOffset(),
             'author' => trim(($row['firstname'] ?? '').' '.($row['lastname'] ?? '')),
             'module' => (string) $row['module'],
             'entityId' => (int) $row['moduleId'],
@@ -475,19 +475,6 @@ class Comments extends BaseService
             $message = "{$field} must be a date, for example 2026-12-01.";
 
             throw new ValidationException([$field => [$message]], $message);
-        }
-    }
-
-    /**
-     * A stored comment date (UTC) as ISO 8601 in the person's timezone, as the other API readers
-     * return dates.
-     */
-    private static function userDate(string $dbDate): string
-    {
-        try {
-            return dtHelper()->parseDbDateTime($dbDate)->setToUserTimezone()->toIso8601String();
-        } catch (\Throwable) {
-            return $dbDate;
         }
     }
 
