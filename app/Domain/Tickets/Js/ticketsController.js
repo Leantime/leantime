@@ -274,6 +274,12 @@ leantime.ticketsController = (function () {
         });
     };
 
+    // A bar without an end time runs until midnight after its last day (frappe-gantt.js), so that moment
+    // already belongs to the next day.
+    var lastDayOfBar = function (task) {
+        return new Date(new Date(task._end).getTime() - 1000);
+    };
+
     var updateRemainingHours = function (element, id) {
         var value = jQuery(element).val();
         leantime.ticketsRepository.updateRemainingHours(
@@ -350,9 +356,7 @@ leantime.ticketsController = (function () {
 
                                 // the task object will contain the updated
                                 // dates and progress value
-                                var end_date = task._end;
-                                var dateObject = new Date(end_date);
-                                var dateTime = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),  new Date(end_date));
+                                var dateTime = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"), lastDayOfBar(task));
 
                                 var popUpHTML = '<div class="details-container" style="min-width:600px;"> ';
 
@@ -428,9 +432,7 @@ leantime.ticketsController = (function () {
                             custom_popup_html: function (task) {
 
 
-                                var end_date = task._end;
-                                var dateObject = new Date(end_date);
-                                var dateTime = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),  new Date(end_date));
+                                var dateTime = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"), lastDayOfBar(task));
 
                                 var popUpHTML = '<div class="details-container" style="min-width:600px;"> ';
 
