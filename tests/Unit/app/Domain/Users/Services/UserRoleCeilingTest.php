@@ -465,7 +465,7 @@ final class UserRoleCeilingTest extends TestCase
             'upsertUsers' => function (array $users) use (&$imported) {
                 $imported = $users;
 
-                return true;
+                return [];
             },
         ]));
         $service = $this->makeService(['getUserByEmail' => fn () => ['id' => 8, 'role' => 20]]);
@@ -526,18 +526,19 @@ final class UserRoleCeilingTest extends TestCase
             'upsertUsers' => function (array $users) use (&$imported) {
                 $imported = $users;
 
-                return true;
+                return ['second@example.com'];
             },
         ]));
         $service = $this->makeService(['getUserByEmail' => fn () => false]);
 
-        $service->importSelectedLdapUsers([
+        $notImported = $service->importSelectedLdapUsers([
             $this->ldapRow('first@example.com', 20),
             $this->ldapRow('second@example.com', 20),
             $this->ldapRow('unselected@example.com', 20),
         ], ['first@example.com', 'second@example.com']);
 
         $this->assertSame(['first@example.com', 'second@example.com'], array_column($imported, 'user'));
+        $this->assertSame(['second@example.com'], $notImported, 'the page names who was left out');
     }
 
     public function test_admin_cannot_delete_an_owner_but_owner_can(): void

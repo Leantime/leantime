@@ -63,7 +63,9 @@
         @php
             $columnHeaderClass = $isGroupByActive ? 'groupby-active' : '';
         @endphp
+        {{-- --board-columns: the columns have their final width before the last one has arrived (kanban.css). --}}
         <div class="kanban-column-headers {{ $columnHeaderClass }}" style="
+            --board-columns: {{ max(1, count($allKanbanColumns)) }};
             display: flex;
             position: sticky;
             top: var(--header-height, 50px);
@@ -143,7 +145,7 @@
                     {{-- data-lane-value: what a card dropped into this lane saves; the id is only the lane's key. --}}
                     <div class="sortableTicketList kanbanBoard" id="kanboard-{{ $group['id'] }}" data-lane-value="{{ $group['laneValue'] ?? $group['value'] ?? '' }}" style="margin-top:-5px;">
 
-                        <div class="row-fluid">
+                        <div class="row-fluid" style="--board-columns: {{ max(1, count($allKanbanColumns)) }}">
 
                             @foreach ($allKanbanColumns as $key => $statusRow)
                             @php
@@ -172,6 +174,7 @@
                                         'moreCards' => max(0, count($columnCards) - $cardsShown),
                                         'laneKey' => $laneGroupValue,
                                         'columnKey' => (string) $key,
+                                        'printMenus' => false,
                                     ])
                                 </div>
 
@@ -187,6 +190,9 @@
             @endif
 
         @endforeach
+
+        {{-- The chips' menus, printed once for all cards; core/chips.js fills a menu when it opens. --}}
+        @stack('chip-menus')
 
     </x-global::layout.content-box>
 

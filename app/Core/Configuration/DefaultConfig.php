@@ -399,6 +399,11 @@ class DefaultConfig
     public bool $pluginsReadOnly = false;
 
     /**
+     * @var bool Whether the bar with side apps on the right edge shows. Off until it is ready to be released.
+     */
+    public bool $sideApps = false;
+
+    /**
      * @var string The Url of the Marketplace
      **/
     public string $marketplaceUrl = 'https://marketplace.leantime.io/';

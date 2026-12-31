@@ -3,6 +3,8 @@
 namespace Unit\app\Views\Composers;
 
 use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Configuration\DefaultConfig;
+use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\UI\SideApps\SideApp;
 use Leantime\Core\UI\SideApps\SideAppRegistry;
@@ -24,7 +26,7 @@ class AppSideAppsTest extends TestCase
      * @param  array<string, string>  $saved
      * @return array<string, mixed>
      */
-    private function viewData(array $saved, bool $signedIn = true): array
+    private function viewData(array $saved, bool $signedIn = true, bool $isOn = true): array
     {
         session()->forget('userdata');
         if ($signedIn) {
@@ -43,6 +45,7 @@ class AppSideAppsTest extends TestCase
             $registry,
             $this->make(PermissionService::class, ['currentUserCan' => false]),
             $this->make(UiState::class, ['get' => fn (string $name, ?string $default = null) => $saved[$name] ?? $default]),
+            $this->make(Environment::class, ['get' => fn (string $key, mixed $default = null) => $key === 'sideApps' ? $isOn : $default]),
         );
 
         return $composer->with();
@@ -65,6 +68,15 @@ class AppSideAppsTest extends TestCase
     public function test_there_is_no_rail_when_signed_out(): void
     {
         $this->assertSame([], $this->viewData([], signedIn: false)['sideApps']);
+    }
+
+    public function test_there_is_no_rail_and_no_open_app_while_it_is_switched_off(): void
+    {
+        $data = $this->viewData(['sideApps.open' => 'notes'], isOn: false);
+
+        $this->assertSame([], $data['sideApps']);
+        $this->assertNull($data['openSideApp']);
+        $this->assertFalse((new DefaultConfig)->sideApps, 'Off unless someone turns it on.');
     }
 
     public function test_a_saved_width_stays_within_the_limits(): void

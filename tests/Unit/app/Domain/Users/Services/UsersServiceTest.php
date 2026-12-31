@@ -506,6 +506,32 @@ final class UsersServiceTest extends TestCase
         $this->assertSame(7, $seenId, 'self-service must pin to the session user, not the caller-supplied id');
     }
 
+    /**
+     * Saving the profile rebuilds the session: it must neither ask for the two-factor code again
+     * nor let a session past it that hasn't been.
+     *
+     * @dataProvider secondFactorStates
+     */
+    public function test_saving_the_profile_keeps_the_second_factor_state(bool $verified): void
+    {
+        session(['userdata' => ['id' => 7, 'twoFAEnabled' => 1, 'twoFAVerified' => $verified]]);
+        $passedOn = null;
+        $auth = $this->make(\Leantime\Domain\Auth\Services\Auth::class, [
+            'setUserSession' => function ($user, bool $isExternalAuth = false, bool $secondFactorSatisfied = false) use (&$passedOn): void {
+                $passedOn = $secondFactorSatisfied;
+            },
+        ]);
+
+        $this->makeService($this->profileRepo(), ['authService' => $auth])->editOwn(['firstname' => 'A'], 7);
+
+        $this->assertSame($verified, $passedOn);
+    }
+
+    public static function secondFactorStates(): array
+    {
+        return ['passed' => [true], 'not passed' => [false]];
+    }
+
     // ---------------------------------------------------------------------
     // Personal notification webhook (saveOwnWebhookSettings /
     // getNotificationPreferences).

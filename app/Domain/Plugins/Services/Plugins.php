@@ -5,7 +5,6 @@ namespace Leantime\Domain\Plugins\Services;
 use Exception;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
-use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -33,6 +32,7 @@ use Leantime\Domain\Plugins\Models\MarketplacePlugin;
 use Leantime\Domain\Plugins\Models\PluginProblem;
 use Leantime\Domain\Plugins\Permissions\PluginsPermissions;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
+use Leantime\Domain\Plugins\Support\PluginLock;
 use Leantime\Domain\Setting\Services\Setting as SettingsService;
 use Leantime\Domain\Users\Services\Users as UsersService;
 use Symfony\Component\Process\PhpExecutableFinder;
@@ -131,6 +131,12 @@ class Plugins
      * scheduled automatic update). Reported to the marketplace with the install result.
      */
     private string $installTrigger = 'manual';
+
+    /** The setting that says a plugin was never turned on, followed by the plugin's id. */
+    private const NEVER_TURNED_ON = 'plugins.neverTurnedOn.';
+
+    /** Seconds an install may take. */
+    private const INSTALL_SECONDS = 300;
 
     /** Seconds to wait for a list or details that someone is looking at a loading page for. */
     private const BROWSE_TIMEOUT = 20;
@@ -337,9 +343,22 @@ class Plugins
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function knownListing(string $identifier): ?MarketplacePlugin
     {
-        $listing = (Cache::store('installation')->get('plugins.marketplacePluginsFlat', []) ?: [])[Str::lower($identifier)] ?? null;
+        $listing = $this->knownListings()[Str::lower($identifier)] ?? null;
 
         return $listing instanceof MarketplacePlugin ? clone $listing : null;
+    }
+
+    /**
+     * What the marketplace listed last, without asking it again. Empty when that isn't known.
+     *
+     * Not @api: only the plugin page needs it.
+     *
+     * @return array<string, MarketplacePlugin> By identifier in lower case.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function knownListings(): array
+    {
+        return Cache::store('installation')->get('plugins.marketplacePluginsFlat', []) ?: [];
     }
 
     /**
@@ -610,6 +629,7 @@ class Plugins
         $added = $this->pluginRepository->addPlugin($plugin);
 
         if ($added !== false) {
+            $this->markNeverTurnedOn((int) $added);
             PluginInstalled::dispatch(plugin: (string) $plugin->foldername, format: (string) $plugin->format);
         }
 
@@ -744,6 +764,7 @@ class Plugins
         $enabled = $this->pluginRepository->enablePlugin($id);
 
         if ($enabled) {
+            $this->forgetNeverTurnedOn($id);
             PluginEnabled::dispatch(plugin: (string) $pluginModel->foldername);
         }
 
@@ -762,6 +783,7 @@ class Plugins
         $pluginModel = $this->pluginRepository->getPlugin($id);
 
         $result = $this->pluginRepository->disablePlugin($id);
+        $this->forgetNeverTurnedOn($id);
 
         // Installed twice, a folder has two rows: the plugin only stops when all of them are off.
         foreach ($this->pluginRepository->getEnabledPluginIdsByFolder((string) $pluginModel->foldername) as $duplicateId) {
@@ -779,6 +801,38 @@ class Plugins
         }
 
         return $result;
+    }
+
+    /**
+     * Notes that a plugin is new, so "Turn on all" is about it, whoever is signed in. A row per plugin: two
+     * installs at the same time can't lose each other's. Without it only that button misses the plugin.
+     */
+    private function markNeverTurnedOn(int $id): void
+    {
+        rescue(fn () => $this->settingsService->saveSetting(self::NEVER_TURNED_ON.$id, '1'));
+    }
+
+    /** From now on it is off because someone wanted that, or it is gone. */
+    private function forgetNeverTurnedOn(int $id): void
+    {
+        rescue(fn () => $this->settingsService->deleteSetting(self::NEVER_TURNED_ON.$id));
+    }
+
+    /**
+     * Which of these plugins were installed and never turned on. Not known for plugins from before this was noted.
+     *
+     * Not @api: only the plugin page needs it.
+     *
+     * @param  array<int>  $ids
+     * @return array<int>
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function neverTurnedOn(array $ids): array
+    {
+        // Not from the cache: someone else may have just turned one on.
+        $marked = $this->settingsService->getSettingsRepo()->getSettingsForKeys(array_map(fn (int $id) => self::NEVER_TURNED_ON.$id, $ids), useCache: false);
+
+        return array_values(array_filter($ids, fn (int $id) => isset($marked[self::NEVER_TURNED_ON.$id])));
     }
 
     /**
@@ -855,7 +909,7 @@ class Plugins
      *
      * @throws \RuntimeException When the lock is taken.
      */
-    private function withFreshPlugin(InstalledPlugin $plugin, Lock $lock, \Closure $work): mixed
+    private function withFreshPlugin(InstalledPlugin $plugin, PluginLock $lock, \Closure $work): mixed
     {
         if (! $lock->get()) {
             throw new \RuntimeException(__('notification.plugin_update_busy'));
@@ -871,15 +925,50 @@ class Plugins
     }
 
     /** One change to an installed plugin at a time. */
-    private function changeLock(int $id): Lock
+    private function changeLock(int $id): PluginLock
     {
-        return Cache::lock('plugins.change.'.$id, 900);
+        return new PluginLock('plugins.change.'.$id);
     }
 
     /** One install or update of a plugin at a time, however its identifier is spelled. */
-    private function installLock(string $identifier): Lock
+    private function installLock(string $identifier): PluginLock
     {
-        return Cache::lock('plugins.install.'.self::plainIdentifier($identifier), 900);
+        return new PluginLock('plugins.install.'.self::plainIdentifier($identifier));
+    }
+
+    /** One new install of a plugin at a time. */
+    private function addLock(string $identifier): PluginLock
+    {
+        return new PluginLock('plugins.add.'.self::plainIdentifier($identifier));
+    }
+
+    /**
+     * Gives this request the time a slow download needs, where the server allows that. Never less than it has.
+     */
+    private static function takeTime(): void
+    {
+        $limit = (int) ini_get('max_execution_time');
+        if ($limit > 0 && $limit < self::INSTALL_SECONDS && function_exists('set_time_limit')) {
+            set_time_limit(self::INSTALL_SECONDS);
+        }
+    }
+
+    /**
+     * Whether someone's request is installing this plugin right now.
+     *
+     * Not @api: only the plugin page needs it.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function isBeingInstalled(string $identifier): bool
+    {
+        foreach ([$this->addLock($identifier), $this->installLock($identifier)] as $lock) {
+            if (! $lock->get()) {
+                return true;
+            }
+            $lock->release();
+        }
+
+        return false;
     }
 
     /**
@@ -942,6 +1031,7 @@ class Plugins
 
         // Updates used to add a row each time: with the files gone, no other row may stay.
         $removed = $this->pluginRepository->removePlugin($id);
+        $this->forgetNeverTurnedOn($id);
         foreach ($this->pluginRepository->getPluginIdsByFolder($folder) as $duplicateId) {
             $this->pluginRepository->removePlugin($duplicateId);
         }
@@ -1461,6 +1551,7 @@ class Plugins
     public function installMarketplacePlugin(MarketplacePlugin $plugin, string $version, ?string $expectedFolder = null): void
     {
         $this->refuseWhenReadOnly();
+        self::takeTime();
 
         // Two installs of the same plugin at once would share the kept previous version (and the
         // second could restore the first one's files): one at a time per plugin.
@@ -1699,7 +1790,7 @@ class Plugins
         $licenseKey = self::cleanLicenseKey($licenseKey);
 
         // From two windows at once, the second one has to see what the first one installed.
-        $lock = Cache::lock('plugins.add.'.self::plainIdentifier($identifier), 900);
+        $lock = $this->addLock($identifier);
         if (! $lock->get()) {
             throw new \RuntimeException(__('notification.plugin_update_busy'));
         }
@@ -1729,6 +1820,7 @@ class Plugins
     {
         // Before the key is sent anywhere.
         $this->refuseWhenReadOnly();
+        self::takeTime();
 
         if (! $this->marketplaceIsHttps()) {
             throw new \RuntimeException(__('notification.plugin_cant_download'));
@@ -2119,6 +2211,7 @@ class Plugins
                 throw new \Exception(__('notification_cant_add_to_db'));
             }
 
+            $this->markNeverTurnedOn((int) $id);
             PluginInstalled::dispatch(plugin: (string) $pluginModel->foldername, format: (string) $pluginModel->format);
 
             return (int) $id;
@@ -2824,8 +2917,9 @@ class Plugins
         $isIt = fn (InstalledPlugin $plugin): bool => strcasecmp($plugin->getIdentifier(), $identifier) === 0;
         $installed = collect($this->getAllPlugins() ?: []);
 
-        // By its own name first: a display name replaces that. The marketplace may spell it differently.
-        return ($installed->first($isIt) ?? collect($this->withDisplayNames($installed->all()))->first($isIt))?->foldername;
+        // By its own name first. The marketplace may spell it differently.
+        return ($installed->first($isIt)
+            ?? $installed->first(fn (InstalledPlugin $plugin): bool => strcasecmp($this->marketplaceIdentifier($plugin), $identifier) === 0))?->foldername;
     }
 
     /**
