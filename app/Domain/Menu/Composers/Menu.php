@@ -58,7 +58,7 @@ class Menu extends Composer
 
         if (session()->exists('userdata')) {
             // Getting all projects (ignoring client filter, clients are filtered on the frontend)
-            $projectVars = $this->menuService->getUserProjectList(session('userdata.id'), $projectSelectFilter['client']);
+            $projectVars = $this->menuService->getProjectListForPage($this->incomingRequest, session('userdata.id'), $projectSelectFilter['client']);
 
             $allAssignedprojects = $projectVars['assignedProjects'];
             $allAvailableProjects = $projectVars['availableProjects'];

@@ -1327,11 +1327,12 @@ class Tickets extends BaseService
     public function simpleTicketCounter(?int $userId = null, ?int $project = null, string $status = '', array $types = []): int
     {
 
-        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, $types);
+        $tickets = $this->ticketRepository->countTicketGroups($userId, $project, $types);
 
-        if ($status != '' && is_array($tickets)) {
+        if ($status != '') {
             $ticketCounter = 0;
             $projectStatusLabels = [];
+            // Each row counts the to-dos of one project with one status.
             foreach ($tickets as $ticket) {
                 $projectStatusLabels[$ticket['projectId']] ??= $this->ticketRepository->getStateLabels($ticket['projectId']);
 
@@ -1342,7 +1343,7 @@ class Tickets extends BaseService
                         $projectStatusLabels[$ticket['projectId']][$ticket['status']]['statusType'] !== 'DONE'
                     )
                 ) {
-                    $ticketCounter++;
+                    $ticketCounter += $ticket['count'];
 
                     continue;
                 }
@@ -1350,18 +1351,14 @@ class Tickets extends BaseService
                 if (
                     isset($projectStatusLabels[$ticket['projectId']][$ticket['status']]['statusType']) && $projectStatusLabels[$ticket['projectId']][$ticket['status']]['statusType'] == $status
                 ) {
-                    $ticketCounter++;
+                    $ticketCounter += $ticket['count'];
                 }
             }
 
             return $ticketCounter;
         }
 
-        if (is_array($tickets)) {
-            return count($tickets);
-        }
-
-        return 0;
+        return array_sum(array_column($tickets, 'count'));
     }
 
     /**
@@ -2696,10 +2693,17 @@ class Tickets extends BaseService
 
         // Get tickets recently set to done (history table)
 
-        $searchCriteria = $this->prepareTicketSearchArray(['currentProject' => '', 'users' => $userId, 'status' => 'done', 'sprint' => '', 'limit' => null]);
-        $myCompletedTasks = $this->getAll($searchCriteria) ?: [];
         $dateTime = new DateTime;
         $dateTime->modify('-1 week');
+
+        // Which to-dos changed at all first: that is a handful, all done to-dos can be thousands.
+        $changedIds = $this->ticketHistoryRepo->getIdsWithRecentStatusChange($dateTime, $userId);
+        if ($changedIds === []) {
+            return [];
+        }
+
+        $searchCriteria = $this->prepareTicketSearchArray(['currentProject' => '', 'users' => $userId, 'status' => 'done', 'sprint' => '', 'limit' => null, 'ids' => implode(',', $changedIds)]);
+        $myCompletedTasks = $this->getAll($searchCriteria) ?: [];
 
         $recentStatusChanges = $this->ticketHistoryRepo->getRecentStatusChanges(
             $dateTime,
@@ -2724,10 +2728,21 @@ class Tickets extends BaseService
      */
     public function goalsRelatedToWork(int $userId, $projectId = null)
     {
-        $searchCriteria = $this->prepareTicketSearchArray(['currentProject' => '', 'users' => $userId, 'status' => 'not_done', 'sprint' => '', 'limit' => null]);
-        $milestoneIds = array_map(intval(...), array_column($this->getAll($searchCriteria) ?: [], 'milestoneid'));
+        $milestoneIds = [];
+        $statusLabels = [];
+        foreach ($this->ticketRepository->countTicketGroups($userId, null, excludeClosedProjects: true) as $group) {
+            if ($group['milestoneid'] <= 0 || strtolower($group['type']) === 'milestone' || (int) $group['status'] === -1) {
+                continue;
+            }
 
-        return array_column($this->goalcanvasService->getGoalsByMilestones($milestoneIds), null, 'id');
+            $statusLabels[$group['projectId']] ??= $this->ticketRepository->getStateLabels($group['projectId']);
+            $status = $statusLabels[$group['projectId']][$group['status']] ?? null;
+            if ($status !== null && strtoupper((string) $status['statusType']) !== 'DONE') {
+                $milestoneIds[] = $group['milestoneid'];
+            }
+        }
+
+        return array_column($this->goalcanvasService->getGoalsByMilestones(array_values(array_unique($milestoneIds))), null, 'id');
     }
 
     /**
@@ -3390,6 +3405,14 @@ class Tickets extends BaseService
         }
 
         $values = $this->prepareTicketDates($values);
+
+        // A date that was sent but couldn't be read comes back empty: keep the stored one, so saving
+        // something else on the to-do never erases it. An emptied field was sent empty.
+        foreach (['dateToFinish', 'editFrom', 'editTo'] as $dateField) {
+            if (! empty($submittedValues[$dateField]) && empty($values[$dateField])) {
+                $values[$dateField] = $currentTicket->$dateField;
+            }
+        }
 
         $values = $this->keepStoredSecondsForUnchangedTimes($values, $submittedValues, $currentTicket);
 
@@ -4078,6 +4101,22 @@ class Tickets extends BaseService
         }
 
         $this->throwUnknownStatus($status, $labels);
+    }
+
+    /**
+     * The status id a submitted status means in a project, read as addTicket() and updateTicket()
+     * read it, or null when it names none. Not exposed over JSON-RPC.
+     *
+     * @param  string  $status  A status id, name or type.
+     * @param  int  $projectId  The project whose statuses apply.
+     */
+    public function findStatusId(string $status, int $projectId): ?int
+    {
+        try {
+            return $this->resolveStatusInput($status, $projectId);
+        } catch (ValidationException) {
+            return null;
+        }
     }
 
     /**
@@ -7720,10 +7759,7 @@ class Tickets extends BaseService
         // Then apply grouping based on groupBy parameter
         $tickets = $this->applyGroupingToTickets($allTickets, $groupBy, session('userdata.id'));
 
-        $sortingArray = false;
-        if ($userSorting) {
-            $sortingArray = json_decode($userSorting, true);
-        }
+        $savedOrder = $userSorting ? $this->savedOrderById(json_decode($userSorting, true)) : null;
 
         // Each shown to-do's milestone joins its group once; all of them load in one query.
         $milestoneRows = $this->widgetMilestoneRows($allTickets);
@@ -7752,7 +7788,7 @@ class Tickets extends BaseService
         // Process tickets to build hierarchical structure
         foreach ($tickets as $groupKey => &$ticketGroup) {
             if (isset($ticketGroup['tickets']) && is_array($ticketGroup['tickets'])) {
-                $ticketGroup['tickets'] = $this->buildTicketHierarchy($ticketGroup['tickets'], $sortingArray);
+                $ticketGroup['tickets'] = $this->buildTicketHierarchy($ticketGroup['tickets'], $savedOrder);
             }
         }
         unset($ticketGroup);
@@ -8077,13 +8113,37 @@ class Tickets extends BaseService
     }
 
     /**
+     * The place of each to-do in a saved My To-Dos order, by to-do id. An id that was saved twice
+     * keeps its first place, and entries without a usable id are left out.
+     *
+     * @param  mixed  $savedEntries  The decoded setting: entries with 'id' and 'order'.
+     * @return array<int, mixed>|null Null when nothing is saved, so the to-dos stay as they come.
+     */
+    private function savedOrderById(mixed $savedEntries): ?array
+    {
+        if (! is_array($savedEntries) || $savedEntries === []) {
+            return null;
+        }
+
+        $order = [];
+        foreach ($savedEntries as $entry) {
+            $id = is_array($entry) ? ($entry['id'] ?? null) : null;
+            if (is_numeric($id) && (int) $id == $id) {
+                $order += [(int) $id => $entry['order'] ?? null];
+            }
+        }
+
+        return $order;
+    }
+
+    /**
      * Build a hierarchical structure of tickets based on dependencies and milestones
      *
      * @param  array  $tickets  Flat array of tickets
-     * @param  array  $sortingArray  array of ticket ids and custom sorting index
+     * @param  array<int, mixed>|null  $savedOrder  The saved place by to-do id (savedOrderById), null for none
      * @return array Hierarchical array of tickets
      */
-    private function buildTicketHierarchy($tickets, array|bool $sortingArray = false)
+    private function buildTicketHierarchy($tickets, ?array $savedOrder = null)
     {
         $ticketMap = [];
         $rootTickets = [];
@@ -8097,9 +8157,8 @@ class Tickets extends BaseService
 
             $ticket['children'] = [];
 
-            if ($sortingArray) {
-                $sortIndex = collect($sortingArray)->firstWhere('id', $ticket['id']);
-                $ticket['sortIndex'] = $sortIndex['order'] ?? $ticket['sortindex'] ?? 10;
+            if ($savedOrder !== null) {
+                $ticket['sortIndex'] = $savedOrder[(int) $ticket['id']] ?? $ticket['sortindex'] ?? 10;
             }
 
             $ticketMap[$ticket['id']] = $ticket;

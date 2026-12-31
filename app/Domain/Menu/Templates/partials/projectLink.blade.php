@@ -6,7 +6,8 @@
         @if(isset($projectTypeAvatars[$project["type"]]) && $projectTypeAvatars[$project["type"]] != "avatar")
             <span class="{{ $projectTypeAvatars[$project["type"]] }}"></span>
         @else
-            <img src='{{ BASE_URL }}/api/projects?projectAvatar={{ $project["id"] }}&v={{  format($project['modified'])->timestamp() }}' />
+            {{-- lazy: every page prints these lists, but most visits never open the selector. --}}
+            <img loading="lazy" src='{{ BASE_URL }}/api/projects?projectAvatar={{ $project["id"] }}&v={{  format($project['modified'])->timestamp() }}' />
         @endif
     </span>
     <span class='projectName'>
