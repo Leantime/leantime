@@ -64,7 +64,7 @@ Built with ADHD, dyslexia and autism in mind. 🧠<br />
 ### ❗System Requirements ###
 
 * PHP 8.2+
-* MySQL 8.0+ or MariaDB 10.6+
+* MySQL 8.0+, MariaDB 10.6+ or PostgreSQL (Leantime 3.7 and later). See [Which setups does Leantime test?](https://docs.leantime.io/installation/system-requirements/#which-setups-does-leantime-test)
 * Apache or Nginx (IIS works with some modifications)
 * PHP Extensions:
 * BC Math (bcmath)
@@ -79,6 +79,7 @@ Built with ADHD, dyslexia and autism in mind. 🧠<br />
 * LDAP
 * Multibyte String (mbstring)
 * MySQL
+* PostgreSQL (pdo_pgsql), only if you use PostgreSQL
 * OPcache
 * OpenSSL
 * PCNTL
@@ -98,11 +99,12 @@ There are two main ways to install LeanTime for production. The first of which i
 #### Local Production Installation ####
 
 * Download latest release package (file is called: Leantime-vx.x.x.zip) from the <a href="https://github.com/Leantime/leantime/releases">release page</a>
-* Create an empty MySQL database
+* Create an empty database in MySQL, MariaDB or PostgreSQL
 * Upload the entire directory to your server 
 * Point your domain root to the `public/` directory
 * Rename `config/sample.env` to `config/.env`
 * Fill in your database credentials (username, password, host, dbname) in `config/.env`
+  * Using PostgreSQL? Also set `LEAN_DB_DEFAULT_CONNECTION = 'pgsql'` and `LEAN_DB_PORT = '5432'`. Remove the `#` in front of `LEAN_DB_DEFAULT_CONNECTION`
 * Navigate to `<yourdomain.com>/install`
 * Follow instructions to install database and set up first user account
 
@@ -127,7 +129,7 @@ Note: You may need to repeat this when you upgrade PHP.
 #### Production Installation via Docker ####
 
 We maintain an official <a href="https://hub.docker.com/r/leantime/leantime">Docker image on dockerhub</a>. 
-To run the image enter your MySQL credentials and execute. You can pass in all the configuration variables from .env
+To run the image enter your database credentials and execute. You can pass in all the configuration variables from .env
 
 ```
 docker run -d --restart unless-stopped -p 8080:8080 --network leantime-net \
@@ -137,6 +139,13 @@ docker run -d --restart unless-stopped -p 8080:8080 --network leantime-net \
 -e LEAN_DB_DATABASE=leantime \
 -e LEAN_EMAIL_RETURN=changeme@local.local \
 --name leantime leantime/leantime:latest
+```
+
+Using PostgreSQL? Add these two lines to the command as well:
+
+```
+-e LEAN_DB_DEFAULT_CONNECTION=pgsql \
+-e LEAN_DB_PORT=5432 \
 ```
 
 Unless you have a database defined somewhere else you should use our [docker-compose file](https://github.com/Leantime/docker-leantime/blob/master/docker-compose.yml). 
