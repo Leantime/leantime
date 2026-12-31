@@ -1502,19 +1502,34 @@ class Timesheets extends BaseService
             $values['kind'] = $post['kind'];
         }
 
-        if (! empty($post['date'])) {
-            $values['date'] = dtHelper()->parseUserDateTime($post['date'], 'start')->formatDateTimeForDb();
+        // Date and hours are taken as sent, also when empty: validateAndUpdateTime() refuses them then.
+        if (array_key_exists('date', $post)) {
+            $values['date'] = $this->editedDateForDb((string) $post['date']);
         }
 
-        if (! empty($post['hours'])) {
-            $values['hours'] = (float) $post['hours'];
+        if (array_key_exists('hours', $post)) {
+            $values['hours'] = ($post['hours'] ?? '') === '' ? '' : (float) $post['hours'];
         }
 
-        if (! empty($post['description'])) {
-            $values['description'] = $post['description'];
+        // Sent empty (null after the middleware) means emptied. Not sent keeps the stored text.
+        if (array_key_exists('description', $post)) {
+            $values['description'] = $post['description'] ?? '';
         }
 
         return $values;
+    }
+
+    /**
+     * The start of a typed day as a database date. Empty when no date was typed, it can't be read
+     * or the day doesn't exist, like February 30.
+     */
+    private function editedDateForDb(string $typed): string
+    {
+        try {
+            return dtHelper()->isImpossibleDay($typed) ? '' : dtHelper()->parseUserDateTime($typed, 'start')->formatDateTimeForDb();
+        } catch (UnreadableDate) {
+            return '';
+        }
     }
 
     /**

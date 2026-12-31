@@ -136,8 +136,10 @@ class Tickets
      */
     public function getStateLabels($projectId = null, bool $fresh = false): array
     {
-        if (! $fresh && Cache::has('projectsettings.'.$projectId.'.ticketlabels')) {
-            return self::withSafeLabelClasses((array) Cache::get('projectsettings.'.$projectId.'.ticketlabels'));
+        // Read once: asking has() first reads the whole entry a second time, on every call.
+        $cached = $fresh ? null : Cache::get('projectsettings.'.$projectId.'.ticketlabels');
+        if ($cached !== null) {
+            return self::withSafeLabelClasses((array) $cached);
         }
 
         if ($projectId == null) {
