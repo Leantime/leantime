@@ -66,7 +66,7 @@ class ShowTicket extends Controller
         $ticket = $this->ticketService->getTicket($id);
 
         if ($ticket === false) {
-            return $this->tpl->display('errors.error500', responseCode: 500);
+            return $this->noAccess();
         }
 
         // Opened as a page (a direct link), the to-do's project becomes the current project. Opened
@@ -163,7 +163,7 @@ class ShowTicket extends Controller
         $ticket = $this->ticketService->getTicket($id);
 
         if ($ticket === false) {
-            return $this->tpl->display('errors.error500', responseCode: 500);
+            return $this->noAccess();
         }
 
         // Delete file
@@ -255,6 +255,17 @@ class ShowTicket extends Controller
         }
 
         return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.$id.''.$tab);
+    }
+
+    /**
+     * getTicket() gives the same answer for a to-do that doesn't exist and one the person may not
+     * see, so this page does too: it doesn't tell which ids exist.
+     */
+    private function noAccess(): Response
+    {
+        return $this->loadedInBackground()
+            ? $this->tpl->displayPartial('errors.error403', responseCode: 403)
+            : $this->tpl->display('errors.error403', responseCode: 403);
     }
 
     /**
