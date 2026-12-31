@@ -2737,6 +2737,12 @@ class Tickets extends BaseService
     }
 
     /**
+     * The person's to-dos that are done and were set to a Done status in the last week, each once.
+     *
+     * @param  int  $userId  The person.
+     * @param  int|null  $projectId  One project, or null for all of the person's projects.
+     * @return array<int, array<string, mixed>> The to-dos.
+     *
      * @internal Not exposed over JSON-RPC: $userId is caller-supplied and unverified, so it would
      *           expose another user's work. The Welcome widget calls it for the session user.
      */
@@ -2782,6 +2788,7 @@ class Tickets extends BaseService
             foreach ($recentStatusChanges[(int) $ticket['id']] ?? [] as $status) {
                 if (($statusLabelsByProject[$ticket['projectId']][$status]['statusType'] ?? '') === 'DONE') {
                     $doneTasks[] = $ticket;
+                    break; // Once per to-do, however often it was done or then archived.
                 }
             }
         }
@@ -3970,8 +3977,8 @@ class Tickets extends BaseService
     private function isFinishedNow(array $values, string $origin): bool
     {
         return $origin !== 'import'
-            && ($values['type'] ?? '') !== 'milestone'
-            && (int) $values['status'] !== -1
+            && strtolower((string) ($values['type'] ?? '')) !== 'milestone'
+            && (int) $values['status'] !== self::ARCHIVED_STATUS
             && $this->statusTypeOf($values['status'], (int) $values['projectId']) === 'DONE';
     }
 
