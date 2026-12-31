@@ -129,6 +129,13 @@
 @push('scripts')
 <script type="text/javascript">
 
+    @if ($invited ?? false)
+        {{-- Sent: a window that stays open, still filled in, looks as if it wasn't. --}}
+        jQuery(document).ready(function () {
+            leantime.modals.closeModal();
+        });
+    @endif
+
     jQuery(document).ready(function(){
         // Dual Box Select
         var db = jQuery('#dualselect').find('.ds_arrow button');    //get arrows of dual select
