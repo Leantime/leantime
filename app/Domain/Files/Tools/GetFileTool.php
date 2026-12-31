@@ -97,7 +97,11 @@ class GetFileTool extends Tool
         // What someone wrote in the file: in a marked block, as the other tools return descriptions,
         // comments and docs.
         $written = PeopleText::wrap($head);
+        if ($written === '') {
+            // Cleaning can leave nothing of a file that isn't empty, e.g. one with only {{name}}.
+            $written = trim($head) === '' ? 'The file is empty.' : 'None of its text can be shown.';
+        }
 
-        return Response::text($header.($written === '' ? ' empty' : "\n\n".$written));
+        return Response::text($header."\n\n".$written);
     }
 }
