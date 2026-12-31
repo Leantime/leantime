@@ -3016,9 +3016,10 @@ class Tickets extends BaseService
 
         $values = $this->prepareTicketDates($values);
 
-        $result = $this->ticketRepository->addTicket($values);
+        $origin = $this->resolveTicketOrigin($params['origin'] ?? null, 'quickadd');
+        $result = $this->ticketRepository->addTicket($values, $this->isFinishedNow($values, $origin));
 
-        $this->dispatchTicketCreated($result, $values, $this->resolveTicketOrigin($params['origin'] ?? null, 'quickadd'), __FUNCTION__);
+        $this->dispatchTicketCreated($result, $values, $origin, __FUNCTION__);
 
         if ($result > 0) {
             $values['id'] = $result;
@@ -3276,7 +3277,7 @@ class Tickets extends BaseService
             $values = $this->prepareTicketDates($values);
 
             // Update Ticket
-            $addTicketResponse = $this->ticketRepository->addTicket($values);
+            $addTicketResponse = $this->ticketRepository->addTicket($values, $this->isFinishedNow($values, $origin));
 
             $this->dispatchTicketCreated($addTicketResponse, $values, $origin, __FUNCTION__);
 
@@ -3956,6 +3957,22 @@ class Tickets extends BaseService
         );
 
         $this->dispatchTicketAssignedOnChange($ticketId, $projectId > 0 ? $projectId : null, null, $assigneeId);
+    }
+
+    /**
+     * Whether a new to-do counts as finished at the moment it is added: it has a Done status and
+     * isn't imported (an imported one was finished earlier). Archived isn't finished. Milestones
+     * don't count: without history, reports date a finished one by its due date.
+     *
+     * @param  array<string, mixed>  $values  The values the to-do is created with.
+     * @param  string  $origin  Where it comes from ({@see resolveTicketOrigin()}).
+     */
+    private function isFinishedNow(array $values, string $origin): bool
+    {
+        return $origin !== 'import'
+            && ($values['type'] ?? '') !== 'milestone'
+            && (int) $values['status'] !== -1
+            && $this->statusTypeOf($values['status'], (int) $values['projectId']) === 'DONE';
     }
 
     /**
@@ -6400,13 +6417,14 @@ class Tickets extends BaseService
         $row['status'] ??= $this->defaultNewStatus($parentProjectId);
         $row = $this->prepareTicketDates($row);
 
-        $newSubtaskId = $this->ticketRepository->addTicket($row);
+        $origin = $this->resolveTicketOrigin($values['origin'] ?? null, 'subtask');
+        $newSubtaskId = $this->ticketRepository->addTicket($row, $this->isFinishedNow($row, $origin));
         if (! $newSubtaskId) {
             return false;
         }
 
         // Legacy listeners know this event under upsertSubtask, where subtasks used to be created.
-        $this->dispatchTicketCreated($newSubtaskId, $row, $this->resolveTicketOrigin($values['origin'] ?? null, 'subtask'), 'upsertSubtask');
+        $this->dispatchTicketCreated($newSubtaskId, $row, $origin, 'upsertSubtask');
 
         SubtasksUpdated::dispatch(parentTicketId: $parentTicketId);
 
