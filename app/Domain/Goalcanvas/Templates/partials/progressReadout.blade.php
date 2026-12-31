@@ -120,4 +120,9 @@
         </div>
         <span class="gv-mb-pct">{{ (int) round($roPct) }}%</span>
     </div>
+    {{-- For plugins: what they know about this goal's number (a saved goal only). Inside #gvReadout,
+         so saving a value draws it again with the readout. --}}
+    @if ((int) ($canvasItem['id'] ?? 0) > 0)
+        @dispatchEvent('afterGoalReadout', ['goal' => $canvasItem])
+    @endif
 </div>

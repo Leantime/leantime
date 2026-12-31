@@ -116,6 +116,8 @@
 </form>
 
     @if (isset($currentMilestone->id) && $currentMilestone->id !== '')
+    {{-- For plugins: what they know about this milestone, between its fields and its comments. --}}
+    @dispatchEvent('afterMilestoneForm', ['milestone' => $currentMilestone])
     <br />
     <input type="hidden" name="comment" value="1" />
 
