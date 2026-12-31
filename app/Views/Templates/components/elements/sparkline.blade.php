@@ -54,7 +54,7 @@
         $pieces = array_values(array_filter($pieces));
     }
 
-    $format = fn (float $value): string => \Leantime\Core\Support\Format::number($value);
+    $format = fn (float $value): string => \Leantime\Core\Support\Format::number($value, 2);
 @endphp
 
 @if ($drawn)

@@ -9,6 +9,7 @@ use Illuminate\View\Engines\CompilerEngine;
 use Illuminate\View\Engines\EngineResolver;
 use Illuminate\View\Factory;
 use Illuminate\View\FileViewFinder;
+use Leantime\Core\Language;
 use Unit\TestCase;
 
 /**
@@ -99,12 +100,17 @@ final class SparklineTest extends TestCase
         }
     }
 
-    public function test_screen_readers_get_one_named_picture_and_the_label_is_escaped(): void
+    /** The translator is replaced, so the test reads the sentence and not its key. */
+    public function test_screen_readers_get_one_picture_with_its_name_and_both_ends(): void
     {
-        $html = $this->render('label="A &quot;b&quot; &lt;i&gt;"', [1, 2]);
+        $language = $this->createMock(Language::class);
+        $language->method('__')->willReturn('%1$s: from %2$s to %3$s');
+        $language->method('get')->willReturn('%1$s: from %2$s to %3$s');
+        app()->instance(Language::class, $language);
 
-        $this->assertStringContainsString('role="img"', $html);
-        $this->assertStringContainsString('aria-label="', $html);
+        $html = $this->render(':label="\'A <i>\'"', [0.02, 7, 0.04]);
+
+        $this->assertStringContainsString('role="img" aria-label="A &lt;i&gt;: from 0.02 to 0.04"', $html);
         $this->assertStringNotContainsString('<i>', $html);
     }
 }
