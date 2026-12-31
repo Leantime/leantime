@@ -2388,18 +2388,18 @@ class Tickets extends BaseService
     }
 
     /**
-     * Logged hours of the milestones in a table: their own and those of their to-dos, as the reports
-     * count them. Other rows are left out, so a to-do keeps its own hours.
+     * Logged hours of the milestones in a project's milestone table: their own and those of their
+     * to-dos, as the reports count them. Other rows are left out, so a to-do keeps its own hours.
      *
      * @internal Not for JSON-RPC: pass only rows the person can see.
      *
-     * @param  iterable<array<string, mixed>|object>  $rows  Milestones and to-dos with id and type
+     * @param  iterable<array<string, mixed>>  $rows  Milestones and to-dos with id and type
      * @return array<int, string> Hours by milestone id, as "137.50"
      */
     public function getLoggedHoursOfMilestones(iterable $rows): array
     {
-        $milestoneIds = collect($rows)->filter(fn ($row): bool => strtolower((string) data_get($row, 'type')) === 'milestone')
-            ->map(fn ($row): int => (int) data_get($row, 'id'))->unique()->values()->all();
+        $milestoneIds = collect($rows)->filter(fn ($row): bool => strtolower((string) ($row['type'] ?? '')) === 'milestone')
+            ->map(fn ($row): int => (int) $row['id'])->unique()->values()->all();
         $hours = $this->ticketRepository->sumLoggedHoursByMilestone($milestoneIds);
 
         return array_map(

@@ -44,10 +44,8 @@ final class MilestoneHoursTest extends TestCase
         (new \ReflectionProperty(TicketService::class, 'ticketRepository'))->setValue($service, $repository);
 
         $rows = [['id' => 1, 'type' => 'milestone'], ['id' => 3, 'type' => 'milestone'], ['id' => 11, 'type' => 'task']];
-        $expected = [1 => '8.50', 3 => '0.00'];
 
-        $this->assertSame($expected, $service->getLoggedHoursOfMilestones($rows), 'rows of the project table');
-        $this->assertSame($expected, $service->getLoggedHoursOfMilestones(array_map(fn (array $row) => (object) $row, $rows)), 'rows of the table of all projects');
+        $this->assertSame([1 => '8.50', 3 => '0.00'], $service->getLoggedHoursOfMilestones($rows));
         $this->assertSame([2 => '40.00'], $service->getLoggedHoursOfMilestones([['id' => 2, 'type' => 'Milestone']]), 'depends on milestone 1, but its hours are its own');
         $this->assertSame([], $service->getLoggedHoursOfMilestones([]));
     }
