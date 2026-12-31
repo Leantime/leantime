@@ -1,5 +1,5 @@
 @php
-    // Repository is used downstream for getReplies(). Renamed from
+    // Repository is used downstream for getRepliesOf(). Renamed from
     // $comments because the controller already assigns $comments to
     // the array of comments to render — overwriting it with the
     // repository object made the @foreach below iterate the object's
@@ -61,6 +61,8 @@
         </div>
     @endif
 
+    {{-- One query for the replies of the whole discussion. --}}
+    @php $repliesByComment = $commentsRepo->getRepliesOf(array_column($comments ?: [], 'id')); @endphp
     <div id="comments-{{ $formHash }}">
         <div>
             @foreach ($comments as $row)
@@ -118,11 +120,7 @@
                                     <span class="fa fa-reply"></span> {!! __('links.reply') !!}
                                 </a>
                             @endif
-                            <span class="comment-reactions" id="reactions-{{ $row['id'] }}"
-                                 hx-get="{{ BASE_URL }}/hx/comments/reactions/get?commentId={{ $row['id'] }}"
-                                 hx-trigger="load"
-                                 hx-swap="outerHTML">
-                            </span>
+                            <x-global::hx tag="span" near loader="none" :indicator="false" swap="outerHTML" class="comment-reactions" :wrapperId="'reactions-'.$row['id']" :endpoint="'comments/reactions/get?commentId='.$row['id']" />
                         </div>
 
                         {{-- Reply/edit box for the parent comment. Kept ABOVE the replies thread so
@@ -140,8 +138,7 @@
                         </div>
 
                         <div class="replies">
-                            @if ($commentsRepo->getReplies($row['id']))
-                                @foreach ($commentsRepo->getReplies($row['id']) as $comment)
+                            @foreach ($repliesByComment[$row['id']] ?? [] as $comment)
                                     <div>
                                         <div class="commentImage">
                                             <img src="{{ BASE_URL }}/api/users?profileImage={{ $comment['userId'] }}&v={{ format($comment['userModified'])->timestamp() }}"/>
@@ -171,17 +168,12 @@
                                                         </a>
                                                     @endif
                                                 @endif
-                                                <span class="comment-reactions" id="reactions-{{ $comment['id'] }}"
-                                                     hx-get="{{ BASE_URL }}/hx/comments/reactions/get?commentId={{ $comment['id'] }}"
-                                                     hx-trigger="load"
-                                                     hx-swap="outerHTML">
-                                                </span>
+                                                <x-global::hx tag="span" near loader="none" :indicator="false" swap="outerHTML" class="comment-reactions" :wrapperId="'reactions-'.$comment['id']" :endpoint="'comments/reactions/get?commentId='.$comment['id']" />
                                             </div>
                                         </div>
                                         <div class="clearall"></div>
                                     </div>
-                                @endforeach
-                            @endif
+                            @endforeach
                         </div>
                     </div>
                 </div>
