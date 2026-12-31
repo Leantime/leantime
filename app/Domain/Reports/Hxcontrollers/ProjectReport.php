@@ -9,12 +9,12 @@ use Leantime\Domain\Reports\Models\ReportPeriod;
 use Leantime\Domain\Reports\Services\ReportEngine;
 
 /**
- * Re-renders the project report body when the period filter changes (the page shell with
- * header and period picker stays in place).
+ * Re-renders the project report body when the period filter changes, and the period button with
+ * it. The rest of the page stays in place.
  */
 class ProjectReport extends HtmxController
 {
-    protected static string $view = 'reports::partials.projectReportBody';
+    protected static string $view = 'reports::partials.projectReportUpdate';
 
     private ReportEngine $reportEngine;
 
