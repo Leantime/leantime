@@ -1456,8 +1456,9 @@ class Timesheets extends BaseService
             $values['hours'] = (float) $post['hours'];
         }
 
-        if (! empty($post['description'])) {
-            $values['description'] = $post['description'];
+        // Sent empty (null after the middleware) means emptied. Not sent keeps the stored text.
+        if (array_key_exists('description', $post)) {
+            $values['description'] = $post['description'] ?? '';
         }
 
         return $values;
