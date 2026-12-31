@@ -7,6 +7,7 @@
 - `pageheader`: `icon` is a real prop (was an untyped variable that also leaked an `icon=""` attribute onto the header); `status` slot for badges right after the title.
 - `elements.card`: `tone="accent"` (highlight card: trial banner, recommended plan); `selected` (the picked card in a set of choices; the caller owns the input).
 - `statTile`: `tone` also takes `danger` (= `risk`), `warning`, `success`.
+- `statTile`: `as="button"` (the whole tile opens something: one real button; the caller sets `aria-expanded` / `aria-controls`), `labelFirst` (the name before the value), `selected` (the open tile in a set: outlined). Without them the markup is unchanged.
 > **Owner:** maintained by Claude as the single source of truth for the componentization
 > effort. Supersedes the "Component Updates Tracker" spreadsheet (whose *status* column is
 > stale — the taxonomy, naming, prop vocabulary, and priorities are kept).
