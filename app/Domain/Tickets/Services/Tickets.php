@@ -1377,13 +1377,30 @@ class Tickets extends BaseService
         // Exclude closed projects (state === -1) at the SQL level — "My open
         // tickets" shouldn't surface work from projects that are no longer
         // active (they were padding the mobile task list).
-        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, excludeClosedProjects: true);
+        //
+        // Which statuses are open is up to each project. Find the projects first, from the counts, so
+        // the finished to-dos (often most of them) aren't read with their text just to be left out.
+        $projectStatusLabels = [];
+        $openStatuses = [];
+        foreach ($this->ticketRepository->countTicketGroups($userId, $project, excludeClosedProjects: true) as $group) {
+            $projectId = $group['projectId'] ?? '';
+            if (isset($projectStatusLabels[$projectId])) {
+                continue;
+            }
+            $projectStatusLabels[$projectId] = $this->ticketRepository->getStateLabels($group['projectId']);
+            // All of its open statuses, not only the ones in use: someone can move a to-do meanwhile.
+            $openStatuses[$projectId] = array_keys(array_filter(
+                $projectStatusLabels[$projectId],
+                fn (array $label) => $label['statusType'] !== 'DONE',
+            ));
+        }
+
+        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, excludeClosedProjects: true, statusesByProject: $openStatuses);
 
         $ticketArray = [];
 
         if (is_array($tickets)) {
             $ticketCounter = 0;
-            $projectStatusLabels = [];
 
             foreach ($tickets as $ticket) {
 
