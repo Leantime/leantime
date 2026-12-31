@@ -20,6 +20,7 @@ final class SearchResult
      * @param  string|null  $modified  Last-modified timestamp as stored (UTC database format).
      * @param  string|null  $modalPath  Hash route that opens the entity in a modal when the user is already
      *                                  in its project (e.g. "/tickets/showTicket/12"); null to always redirect.
+     * @param  bool  $done  Finished work, shown with the word "Done".
      */
     public function __construct(
         public readonly string $type,
@@ -32,5 +33,6 @@ final class SearchResult
         public readonly string $projectName = '',
         public readonly ?string $modified = null,
         public readonly ?string $modalPath = null,
+        public readonly bool $done = false,
     ) {}
 }

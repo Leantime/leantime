@@ -3,7 +3,6 @@
 
 @php
     use Leantime\Domain\Logicmodelcanvas\Repositories\Logicmodelcanvas;
-    use Leantime\Domain\Comments\Repositories\Comments;
 
     $canvasName = 'logicmodel';
     $allCanvas = $tpl->get('allCanvas');
@@ -143,8 +142,7 @@
 
                         @foreach ($stageItems as $row)
                             @php
-                                $commentsRepo = app()->make(Comments::class);
-                                $nbcomments = $commentsRepo->countComments(moduleId: $row['id']);
+                                $nbcomments = (int) ($row['commentCount'] ?? 0);
                                 $statusColor = isset($statusLabels[$row['status']]) ? $statusLabels[$row['status']]['color'] : 'grey';
                             @endphp
 
