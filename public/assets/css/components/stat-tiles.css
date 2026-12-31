@@ -68,7 +68,7 @@
     align-items: center;
     gap: 6px;
     /* 80%, and 78% for the unit and the detail line: lighter than the value, and 4.5:1 or more
-       on the tile in every theme. */
+       on the tile in every theme (a muted tile is dimmer on purpose). */
     color: color-mix(in srgb, var(--primary-font-color) 80%, transparent);
     min-width: 0;
 }
@@ -102,6 +102,7 @@
 /* Empty state — no capacity set, no budget set. Dimming the value keeps an
    unset tile from reading as a real measured zero. */
 .lt-stat.is-muted .lt-stat-value,
+.lt-stat.is-muted .lt-stat-value .lt-stat-unit,
 .lt-stat.is-muted .lt-stat-sub {
     color: color-mix(in srgb, var(--primary-font-color) 38%, transparent);
 }
@@ -324,6 +325,8 @@ button.lt-stat .lt-stat-sub {
 
 button.lt-stat:hover {
     background: color-mix(in srgb, var(--primary-font-color) 8%, transparent);
+    /* The base button:hover makes text white. */
+    color: inherit;
 }
 
 button.lt-stat:focus-visible {
