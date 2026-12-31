@@ -68,7 +68,7 @@ class CsvImport extends Provider implements ProviderIntegration
     ) {
 
         $this->id = 'csv_importer';
-        $this->name = 'CSV & Excel Import';
+        $this->name = 'CSV or Excel file';
         $this->image = '/dist/images/svg/csv-icon.svg';
         $this->description = "Import data from a CSV or Excel file. To learn more, see our <a href='".self::DOCS_URL."' target='_blank'>documentation</a>";
 
