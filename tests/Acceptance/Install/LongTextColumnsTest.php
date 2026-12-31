@@ -43,6 +43,15 @@ final class LongTextColumnsTest extends TestCase
 
     private string $database = '';
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (getenv('LEAN_DB_DEFAULT_CONNECTION') === 'pgsql') {
+            $this->markTestSkipped('PostgreSQL has one text type, without a size.');
+        }
+    }
+
     protected function tearDown(): void
     {
         if ($this->connection !== null) {

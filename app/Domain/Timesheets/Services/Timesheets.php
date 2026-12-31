@@ -9,6 +9,7 @@ use Carbon\Exceptions\InvalidArgumentException as UnreadableDate;
 use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
@@ -26,6 +27,7 @@ use Leantime\Domain\Timesheets\Events\TimerStarted;
 use Leantime\Domain\Timesheets\Events\TimerStopped;
 use Leantime\Domain\Timesheets\Permissions\TimesheetsPermissions;
 use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
+use Leantime\Domain\Timesheets\Support\WorkType;
 use Leantime\Domain\Users\Repositories\Users;
 
 /**
@@ -541,11 +543,12 @@ class Timesheets extends BaseService
     /**
      * Marks time entries as invoiced, and as paid when asked, with today's date. Entries that are
      * already invoiced (or paid) keep their date. Every entry's project has to be one the caller
-     * can open; unknown ids are reported, not guessed at.
+     * can open; unknown ids are reported, not guessed at. Time that isn't on a to-do (General work) has
+     * no project to check, so it is left as it is and reported on its own while it still needs marking.
      *
      * @param  array<int, int>  $ids  Time entry ids.
      * @param  bool  $paid  Mark them as paid as well.
-     * @return array{invoiced: int, paid: int, alreadyInvoiced: int, unknown: array<int, int>}
+     * @return array{invoiced: int, paid: int, alreadyInvoiced: int, unknown: array<int, int>, withoutTodo: array<int, int>}
      *
      * @throws ValidationException When no ids or ids that aren't whole numbers are given.
      *
@@ -568,7 +571,10 @@ class Timesheets extends BaseService
             self::refuse('ids', 'Give one or more time entry ids.');
         }
 
-        $entries = $this->timesheetsRepo->getEntriesForInvoicing(array_values($wanted));
+        $stored = $this->timesheetsRepo->getEntriesForInvoicing(array_values($wanted));
+        $entries = array_filter($stored, fn (array $entry): bool => $entry['todoId'] !== null);
+        $withoutTodo = array_filter($stored, fn (array $entry): bool => $entry['todoId'] === null);
+        $openWithoutTodo = array_filter($withoutTodo, fn (array $entry): bool => (int) $entry['invoicedEmpl'] !== 1 || ($paid && (int) $entry['paid'] !== 1));
 
         // Fail closed: every project the entries belong to must be one the caller can open.
         foreach (array_unique(array_map(fn (array $entry): int => (int) $entry['projectId'], $entries)) as $projectId) {
@@ -584,8 +590,9 @@ class Timesheets extends BaseService
         return [
             'invoiced' => $invoiced,
             'paid' => $paidCount,
-            'alreadyInvoiced' => count($found) - $invoiced,
-            'unknown' => array_values(array_diff($wanted, array_map(fn (array $entry): int => (int) $entry['id'], $entries))),
+            'alreadyInvoiced' => count($found) - $invoiced + count($withoutTodo) - count($openWithoutTodo),
+            'unknown' => array_values(array_diff($wanted, array_map(fn (array $entry): int => (int) $entry['id'], $stored))),
+            'withoutTodo' => array_values(array_map(fn (array $entry): int => (int) $entry['id'], $openWithoutTodo)),
         ];
     }
 
@@ -656,6 +663,8 @@ class Timesheets extends BaseService
      *
      * @param  array  $values  The time entry values
      *
+     * @throws ValidationException When the type of work isn't in the list
+     *
      * @api
      */
     #[RequiresPermission(TimesheetsPermissions::CREATE, global: true, entityScoped: true)]
@@ -669,6 +678,8 @@ class Timesheets extends BaseService
             $values['userId'] = $this->currentUserId();
         }
 
+        $this->refuseUnknownKind($values['kind'] ?? null);
+
         $isNewEntry = $this->timesheetsRepo->addTime($values);
         $this->dispatchTimeEntryCreated($isNewEntry, (int) $values['ticket'], $values['hours'] ?? null, $projectId);
     }
@@ -680,6 +691,9 @@ class Timesheets extends BaseService
      * Non-managers cannot reassign entries to other users.
      *
      * @param  array  $values  The updated time entry values
+     *
+     * @throws ValidationException When the type of work isn't in the list and isn't the one the entry already has
+     * @throws UniqueConstraintViolationException When another entry has the same person, to-do, day and type of work
      *
      * @api
      */
@@ -713,6 +727,11 @@ class Timesheets extends BaseService
         // Non-managers cannot reassign an entry to someone else.
         if (! $this->can(TimesheetsPermissions::MANAGE)) {
             $values['userId'] = $currentUserId;
+        }
+
+        // An entry that already has an unknown type can be sent back with it, as in upsertTime().
+        if (! isset($values['kind'], $existing['kind']) || $values['kind'] !== $existing['kind']) {
+            $this->refuseUnknownKind($values['kind'] ?? null);
         }
 
         $this->timesheetsRepo->updateTime($values);
@@ -1401,7 +1420,7 @@ class Timesheets extends BaseService
             return 'NO_TICKET';
         }
 
-        if ($values['kind'] == '') {
+        if (! isset($this->timesheetsRepo->kind[$values['kind']])) {
             return 'NO_KIND';
         }
 
@@ -1443,7 +1462,7 @@ class Timesheets extends BaseService
             'ticket' => $timesheet['ticketId'],
             'project' => $timesheet['projectId'],
             'date' => new Carbon($timesheet['workDate'], 'UTC'),
-            'kind' => $timesheet['kind'],
+            'kind' => WorkType::shownAs($timesheet['kind'], $this->timesheetsRepo->kind),
             'hours' => $timesheet['hours'],
             'description' => $timesheet['description'],
             'invoicedEmpl' => $timesheet['invoicedEmpl'],
@@ -1482,8 +1501,9 @@ class Timesheets extends BaseService
             $values['hours'] = self::typedHours($post['hours']);
         }
 
-        if (! empty($post['description'])) {
-            $values['description'] = $post['description'];
+        // Sent empty (null after the middleware) means emptied. Not sent keeps the stored text.
+        if (array_key_exists('description', $post)) {
+            $values['description'] = $post['description'] ?? '';
         }
 
         return $values;
@@ -1573,8 +1593,7 @@ class Timesheets extends BaseService
      * Validates the edit-time values and, when valid, updates the entry.
      *
      * Returns a result describing the outcome: a notification message key and
-     * type, plus the refreshed values reloaded from the database on success.
-     * This preserves the controller's previous behavior exactly.
+     * type, plus the values reloaded from the database after the save, also when it failed.
      *
      * @param  int  $id  The timesheet entry ID
      * @param  array  $values  The parsed time entry values
@@ -1607,6 +1626,9 @@ class Timesheets extends BaseService
 
         try {
             $this->updateTime($values);
+        } catch (UniqueConstraintViolationException) {
+            // One entry per person, to-do, day and type of work (a unique key).
+            $notification = ['message' => 'notifications.time_entry_exists', 'type' => 'error'];
         } catch (\Exception $e) {
             Log::error($e);
             $notification = ['message' => 'notifications.could_not_store_time', 'type' => 'error'];

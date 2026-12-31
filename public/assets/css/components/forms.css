@@ -198,6 +198,19 @@ select.field-width-lg, input.field-width-lg, .ss-main.field-width-lg { width: va
 select.field-width-full, input.field-width-full, .ss-main.field-width-full { width: 100%; }
 select.field-width-auto, input.field-width-auto, .ss-main.field-width-auto { width: auto; }
 
+/* A select that turns into a searchable one (forms.select `enhanced`) shows as a plain select first.
+   It stands on its own line with the same gap below, like the control that takes its place, so
+   nothing below it moves then. :where() keeps every other rule for selects stronger. */
+select:where([data-lt-select]) {
+    display: block;
+    margin-bottom: 5px;
+}
+
+/* The browser shows a select for several values as a list of four rows; the searchable one is one row. */
+select[multiple]:where([data-lt-select]) {
+    height: var(--ss-main-height, 31px);
+}
+
 /* Filter panels are narrow columns: their fields fill the panel. */
 .filterBar select,
 .filterBar .ss-main,
@@ -2292,6 +2305,11 @@ body .lt-btn-group--segmented > .btn[aria-pressed="true"] {
 
 .lt-form-actions > :only-child {
     margin-inline-start: auto;
+}
+
+/* Only a way back: it stays at the start, where Cancel always is. */
+.lt-form-actions--start > :only-child {
+    margin-inline-start: 0;
 }
 
 /* A drop zone that is the main thing on the page (the import upload). */
