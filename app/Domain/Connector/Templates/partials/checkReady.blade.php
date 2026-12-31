@@ -18,6 +18,7 @@
     $newSprints = $structure['newSprints'] ?? [];
     $createSprints = ($epicsAndSprints['newSprints'] ?? '') === 'create';
     $newProjects = $preview['projects'] ?? [];
+    $unlinkedMilestones = $structure['unlinkedMilestones'] ?? [];
 @endphp
 
 <x-global::elements.section-header as="h3" :description="__($isReimport ? 'text.import_ready_reimport' : 'text.import_ready')">{{ $readyTitle }}</x-global::elements.section-header>
@@ -102,6 +103,20 @@
                 <p class="lt-import-hint">{{ __('text.import_ready_epics_todos') }}</p>
             </x-global::elements.accordion>
         @endif
+    @endif
+
+    @if ($unlinkedMilestones !== [])
+        {{-- Names in the Milestone column that no milestone of the row's project has: said before the import. --}}
+        <x-global::elements.accordion icon="fa-solid fa-flag" :open="true" :title="count($unlinkedMilestones) === 1 ? sprintf(__('label.import_ready_milestones_unlinked_one'), $unlinkedMilestones[0]['name']) : sprintf(__('label.import_ready_milestones_unlinked'), number_format(count($unlinkedMilestones)))">
+            <ul class="lt-list">
+                @foreach ($unlinkedMilestones as $milestone)
+                    <x-global::elements.list-item icon="fa-solid fa-flag" :title="$milestone['name']">
+                        {{ $milestone['project'].' · '.sprintf(__($milestone['rows'] === 1 ? 'text.import_question_todos_one' : 'text.import_question_todos'), number_format($milestone['rows'])) }}
+                    </x-global::elements.list-item>
+                @endforeach
+            </ul>
+            <p class="lt-import-hint">{{ __('text.import_ready_milestones_unlinked') }}</p>
+        </x-global::elements.accordion>
     @endif
 
     @if ($newSprints !== [] && $preview !== null)

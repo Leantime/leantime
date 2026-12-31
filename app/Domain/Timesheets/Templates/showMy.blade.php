@@ -190,6 +190,7 @@ jQuery(document).ready(function(){
         {!! $tpl->displayNotification() !!}
 
         <form action="{{ BASE_URL }}/timesheets/showMy" method="post" id="timesheetList">
+            <div class="tw-overflow-x-auto">
             <table cellpadding="0" width="100%" class="table table-bordered display timesheetTable" id="dyntableX">
                 <colgroup>
                       <col class="con0" >
@@ -216,7 +217,7 @@ jQuery(document).ready(function(){
                     @php $i = 0; @endphp
                     @foreach ($days as $day)
                         <th class="@if ($dateFrom->addDays($i)->setToUserTimezone()->isToday()) active @endif">{{ $day }}<br />
-                            {{ $dateFrom->addDays($i)->formatDateForUser() }}
+                            <small>{{ $dateFrom->addDays($i)->formatDateForUser() }}</small>
                             @php $i++; @endphp
                         </th>
                     @endforeach
@@ -332,15 +333,20 @@ jQuery(document).ready(function(){
                             <td width="14%">
                                 <x-global::forms.select width="sm" class="kind-select" name="kindId">
                                     @foreach ($kind as $key => $kindRow)
-                                        <option value="{{ $key }}">{!! __($kindRow) !!}</option>
+                                        <option value="{{ $key }}" @selected($key === ($unsavedRow['kind'] ?? ''))>{!! __($kindRow) !!}</option>
                                     @endforeach
                                 </x-global::forms.select>
                             </td>
 
                             @php $i = 0; @endphp
                             @foreach ($days as $day)
+                                @php
+                                    $dayTimestamp = $dateFrom->addDays($i)->getTimestamp();
+                                    $unsavedHours = $unsavedRow['hours'][$dayTimestamp] ?? '0';
+                                    $colSum['day'.($i + 1)] += (float) $unsavedHours;
+                                @endphp
                                 <td width="7%" class="rowday{{ $i + 1 }}@if ($dateFrom->addDays($i)->setToUserTimezone()->isToday()) active @endif">
-                                    <input type="text" class="hourCell" name="new|GENERAL_BILLABLE|{{ $dateFrom->addDays($i)->formatDateForUser() }}|{{ $dateFrom->addDays($i)->getTimestamp() }}" value="0" />
+                                    <input type="text" class="hourCell" name="new|GENERAL_BILLABLE|{{ $dateFrom->addDays($i)->formatDateForUser() }}|{{ $dayTimestamp }}" value="{{ $unsavedHours }}" />
                                 </td>
                                 @php $i++; @endphp
                             @endforeach
@@ -359,6 +365,7 @@ jQuery(document).ready(function(){
                     </tr>
                 </tfoot>
             </table>
+            </div>
             <div class="right">
                 <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="saveTimeSheet" class="saveTimesheetBtn" />
             </div>
