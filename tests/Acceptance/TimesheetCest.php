@@ -162,7 +162,7 @@ class TimesheetCest
         // Copenhagen, still Sunday in Los Angeles), so open the Copenhagen week that holds the first
         // entry instead of the current one. Los Angeles midnight is 08:00–10:00 in Copenhagen, so the
         // entry stays on the same weekday. (#4086)
-        $firstEntryWorkDate = $I->grabFromDatabase('zp_timesheets', 'workDate', ['id' => 1]);
+        $firstEntryWorkDate = $I->grabEntryFromDatabase('zp_timesheets', ['id' => 1])['workDate'];
         $entryWeekStartInCopenhagen = (new \DateTimeImmutable($firstEntryWorkDate, new \DateTimeZone('UTC')))
             ->setTimezone(new \DateTimeZone('Europe/Copenhagen'))
             ->modify('monday this week')

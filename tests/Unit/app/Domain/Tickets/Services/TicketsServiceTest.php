@@ -448,6 +448,7 @@ final class TicketsServiceTest extends TestCase
         // them. Capture the flag it passes.
         $captured = null;
         $ticketRepository = $this->make(TicketRepository::class, [
+            'countTicketGroups' => [],
             'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false) use (&$captured) {
                 $captured = $excludeClosedProjects;
 
@@ -459,6 +460,40 @@ final class TicketsServiceTest extends TestCase
         $service->getAllOpenUserTickets(1);
 
         $this->assertTrue($captured, 'getAllOpenUserTickets must exclude closed-project tickets at the query level');
+    }
+
+    public function test_get_all_open_user_tickets_asks_only_for_each_projects_open_statuses(): void
+    {
+        session(['userdata' => ['id' => 1, 'role' => 'editor']]);
+
+        $group = fn (int $projectId, int $status, string $type = 'task') => ['projectId' => $projectId, 'status' => $status, 'type' => $type, 'milestoneid' => 0, 'count' => 1];
+        $asked = null;
+        $ticketRepository = $this->make(TicketRepository::class, [
+            'countTicketGroups' => [
+                $group(4, 3), $group(4, 3, 'bug'), $group(4, 0),   // 0 is done in project 4
+                $group(5, 0), $group(5, -1), $group(5, 99),        // and new in 5; archived; a removed status
+                $group(6, 0),                                      // all done today, but one could be reopened meanwhile
+            ],
+            'getStateLabels' => fn ($projectId) => [
+                3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW'],
+                0 => ['name' => 'Zero', 'class' => 'label-success', 'statusType' => $projectId === 5 ? 'NEW' : 'DONE'],
+                -1 => ['name' => 'Archived', 'class' => 'label-default', 'statusType' => 'DONE'],
+            ],
+            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null, $ticketIds = null, $statusesByProject = null) use (&$asked) {
+                $asked = array_map(array_values(...), $statusesByProject);
+
+                return [
+                    ['id' => 11, 'projectId' => 4, 'status' => 3, 'type' => 'task'],
+                    ['id' => 12, 'projectId' => 4, 'status' => 3, 'type' => 'milestone'],
+                    ['id' => 13, 'projectId' => 5, 'status' => 0, 'type' => 'task'],
+                ];
+            },
+        ]);
+
+        $tickets = $this->buildServiceWithTicketRepository($ticketRepository)->getAllOpenUserTickets(1);
+
+        $this->assertSame([4 => [3], 5 => [3, 0], 6 => [3]], $asked, 'every open status of each project, in use or not, and no done one');
+        $this->assertSame([11 => 'New', 13 => 'Zero'], array_column($tickets, 'statusLabel', 'id'));
     }
 
     // ---------------------------------------------------------------------
