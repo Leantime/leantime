@@ -29,6 +29,16 @@ modules:
         populate: true
         cleanup: true
 
+# codecept run Acceptance --env pgsql: the same tests on PostgreSQL.
+env:
+  pgsql:
+    modules:
+      config:
+        Db:
+          dsn: "pgsql:host=leantime-db;port=5432;dbname=leantime_test"
+          user: leantime
+          password: leantime
+
 step_decorators:
   - Codeception\Step\ConditionalAssertion
   - Codeception\Step\TryTo

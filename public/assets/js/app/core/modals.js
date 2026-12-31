@@ -22,8 +22,18 @@ leantime.modals = (function () {
         return typeof jQuery.nmTop === 'function' && !!jQuery.nmTop();
     };
 
-    var noteWriteWhileModalOpen = function (method) {
-        if (isWriteMethod(method) && isModalOpen()) {
+    // Statistics scripts send reports to their own servers. Those change nothing in Leantime.
+    var isOtherSite = function (url) {
+        try {
+            var origin = new URL(url, window.location.href).origin;
+            return origin !== window.location.origin && origin !== new URL(leantime.appUrl, window.location.href).origin;
+        } catch (error) {
+            return false;
+        }
+    };
+
+    var noteWriteWhileModalOpen = function (method, url) {
+        if (isWriteMethod(method) && isModalOpen() && !isOtherSite(url)) {
             modalChangedData = true;
         }
     };
@@ -31,10 +41,11 @@ leantime.modals = (function () {
     // Every way the app writes data from inside a modal: htmx requests, jQuery ajax (which also
     // carries nyroModal's form posts), fetch (leantime.rpc / JSON-RPC) and plain form submits.
     document.addEventListener('htmx:beforeRequest', function (event) {
-        noteWriteWhileModalOpen(event.detail && event.detail.requestConfig ? event.detail.requestConfig.verb : 'GET');
+        var request = (event.detail && event.detail.requestConfig) || {};
+        noteWriteWhileModalOpen(request.verb, request.path || '');
     });
     jQuery(document).ajaxSend(function (event, xhr, settings) {
-        noteWriteWhileModalOpen(settings && settings.type);
+        noteWriteWhileModalOpen(settings && settings.type, (settings && settings.url) || '');
     });
     if (typeof window.fetch === 'function') {
         var originalFetch = window.fetch;
@@ -42,7 +53,7 @@ leantime.modals = (function () {
             var method = (init && init.method) || (input && typeof input === 'object' && input.method) || 'GET';
             // ltBackground: a POST that changes nothing on the page (the idle timeout's heartbeat).
             if (!(init && init.ltBackground)) {
-                noteWriteWhileModalOpen(method);
+                noteWriteWhileModalOpen(method, (input && input.url) || String(input));
             }
             return originalFetch.apply(this, arguments);
         };

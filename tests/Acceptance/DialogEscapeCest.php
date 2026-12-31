@@ -33,4 +33,25 @@ class DialogEscapeCest
         $I->pressKey('body', WebDriverKeys::ESCAPE);
         $I->waitForElementNotVisible('.nyroModalCont', 30);
     }
+
+    #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
+    public function escapeClosesTheSlashMenuBeforeTheDialog(AcceptanceTester $I, Login $loginPage)
+    {
+        $I->wantTo('Close the "/" menu with Escape and keep the to-do window and its text');
+
+        $loginPage->login('test@leantime.io', 'Test123456!');
+        $I->amOnPage('/tickets/showKanban#/tickets/newTicket');
+        $I->waitForElementVisible('.nyroModalCont .ProseMirror', 60);
+        $I->clickWithRetry('.nyroModalCont .ProseMirror');
+        $I->type('Notes /');
+        $I->waitForElementVisible('.tiptap-slash-popup', 30);
+
+        $I->pressKey('.nyroModalCont .ProseMirror', WebDriverKeys::ESCAPE);
+        $I->waitForElementNotVisible('.tiptap-slash-popup', 30);
+        $I->wait(1);
+        $I->see('Notes', '.nyroModalCont .ProseMirror');
+
+        $I->pressKey('.nyroModalCont .ProseMirror', WebDriverKeys::ESCAPE);
+        $I->waitForElementNotVisible('.nyroModalCont', 30);
+    }
 }
