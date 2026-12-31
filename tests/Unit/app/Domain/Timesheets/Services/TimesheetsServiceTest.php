@@ -1455,8 +1455,11 @@ final class TimesheetsServiceTest extends TestCase
         $updates = [];
         $repo = $this->make(TimesheetRepository::class, [
             'getEntriesForInvoicing' => fn (array $ids) => array_values(array_filter([
-                ['id' => 7, 'invoicedEmpl' => null, 'paid' => null, 'projectId' => 1],
-                ['id' => 8, 'invoicedEmpl' => 1, 'paid' => 0, 'projectId' => 1],
+                ['id' => 7, 'invoicedEmpl' => null, 'paid' => null, 'todoId' => 3, 'projectId' => 1],
+                ['id' => 8, 'invoicedEmpl' => 1, 'paid' => 0, 'todoId' => 3, 'projectId' => 1],
+                // General work: on no to-do, so in no project.
+                ['id' => 9, 'invoicedEmpl' => null, 'paid' => null, 'todoId' => null, 'projectId' => null],
+                ['id' => 10, 'invoicedEmpl' => 1, 'paid' => 0, 'todoId' => null, 'projectId' => null],
             ], fn ($row) => in_array($row['id'], $ids, true))),
             // Like the repository: marks only entries not marked yet and counts them.
             'markWhereUnmarked' => function (array $ids, string $column) use (&$updates) {
@@ -1467,8 +1470,13 @@ final class TimesheetsServiceTest extends TestCase
         ]);
         $service = $this->makeService(timesheetsRepo: $repo);
 
-        $this->assertSame(['invoiced' => 1, 'paid' => 2, 'alreadyInvoiced' => 1, 'unknown' => [99]], $service->markInvoiced([7, '8', 99, 7], paid: true));
+        $this->assertSame(['invoiced' => 1, 'paid' => 2, 'alreadyInvoiced' => 1, 'unknown' => [99], 'withoutTodo' => [9]], $service->markInvoiced([9, 7, '8', 99, 7], paid: true));
         $this->assertSame([['invoicedEmpl', [7, 8]], ['paid', [7, 8]]], $updates, 'the counts come from what the update changed');
+
+        $this->assertSame(['invoiced' => 0, 'paid' => 0, 'alreadyInvoiced' => 0, 'unknown' => [], 'withoutTodo' => [9]], $service->markInvoiced([9], paid: true));
+        $this->assertSame(['invoiced' => 0, 'paid' => 0, 'alreadyInvoiced' => 1, 'unknown' => [], 'withoutTodo' => []], $service->markInvoiced([10]), 'invoiced before, so nothing is left to mark');
+        $this->assertSame([10], $service->markInvoiced([10], paid: true)['withoutTodo'], 'invoiced, but not paid yet');
+        $this->assertCount(2, $updates, 'time that isn\'t on a to-do stays as it is');
 
         foreach ([[], ['seven'], [0]] as $bad) {
             try {
@@ -1483,7 +1491,7 @@ final class TimesheetsServiceTest extends TestCase
     public function test_mark_invoiced_needs_access_to_each_entrys_project(): void
     {
         $repo = $this->make(TimesheetRepository::class, [
-            'getEntriesForInvoicing' => fn () => [['id' => 7, 'invoicedEmpl' => 0, 'paid' => 0, 'projectId' => 9]],
+            'getEntriesForInvoicing' => fn () => [['id' => 7, 'invoicedEmpl' => 0, 'paid' => 0, 'todoId' => 3, 'projectId' => 9]],
             'markWhereUnmarked' => fn () => $this->fail('nothing may be marked in a project the caller can\'t open'),
         ]);
         $perms = $this->make(PermissionService::class, [

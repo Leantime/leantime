@@ -540,11 +540,12 @@ class Timesheets extends BaseService
     /**
      * Marks time entries as invoiced, and as paid when asked, with today's date. Entries that are
      * already invoiced (or paid) keep their date. Every entry's project has to be one the caller
-     * can open; unknown ids are reported, not guessed at.
+     * can open; unknown ids are reported, not guessed at. Time that isn't on a to-do (General work) has
+     * no project to check, so it is left as it is and reported on its own while it still needs marking.
      *
      * @param  array<int, int>  $ids  Time entry ids.
      * @param  bool  $paid  Mark them as paid as well.
-     * @return array{invoiced: int, paid: int, alreadyInvoiced: int, unknown: array<int, int>}
+     * @return array{invoiced: int, paid: int, alreadyInvoiced: int, unknown: array<int, int>, withoutTodo: array<int, int>}
      *
      * @throws ValidationException When no ids or ids that aren't whole numbers are given.
      *
@@ -567,7 +568,10 @@ class Timesheets extends BaseService
             self::refuse('ids', 'Give one or more time entry ids.');
         }
 
-        $entries = $this->timesheetsRepo->getEntriesForInvoicing(array_values($wanted));
+        $stored = $this->timesheetsRepo->getEntriesForInvoicing(array_values($wanted));
+        $entries = array_filter($stored, fn (array $entry): bool => $entry['todoId'] !== null);
+        $withoutTodo = array_filter($stored, fn (array $entry): bool => $entry['todoId'] === null);
+        $openWithoutTodo = array_filter($withoutTodo, fn (array $entry): bool => (int) $entry['invoicedEmpl'] !== 1 || ($paid && (int) $entry['paid'] !== 1));
 
         // Fail closed: every project the entries belong to must be one the caller can open.
         foreach (array_unique(array_map(fn (array $entry): int => (int) $entry['projectId'], $entries)) as $projectId) {
@@ -583,8 +587,9 @@ class Timesheets extends BaseService
         return [
             'invoiced' => $invoiced,
             'paid' => $paidCount,
-            'alreadyInvoiced' => count($found) - $invoiced,
-            'unknown' => array_values(array_diff($wanted, array_map(fn (array $entry): int => (int) $entry['id'], $entries))),
+            'alreadyInvoiced' => count($found) - $invoiced + count($withoutTodo) - count($openWithoutTodo),
+            'unknown' => array_values(array_diff($wanted, array_map(fn (array $entry): int => (int) $entry['id'], $stored))),
+            'withoutTodo' => array_values(array_map(fn (array $entry): int => (int) $entry['id'], $openWithoutTodo)),
         ];
     }
 
