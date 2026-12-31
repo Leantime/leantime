@@ -217,10 +217,38 @@ leantime.widgetController = (function () {
             }
         });
 
-        jQuery(document).ready(function(){
-            jQuery("#gridBoard").css("opacity", 1);
+        // Hidden until every widget has its place.
+        var board = document.getElementById('gridBoard');
+        if (board) {
+            board.style.opacity = 1;
+        }
+
+    };
+
+    // Loads the widgets' content: the named ones right now, the others on the page's ready event.
+    // A named widget can arrive before the deferred scripts (sections/header): its own script has to
+    // wait for the ready event. All widgets load with the page, also those further down, so nothing
+    // is still loading when the person scrolls there.
+    var loadContent = function (first) {
+        first.forEach(function (id) {
+            var content = document.getElementById(id);
+            if (content) {
+                htmx.process(content);
+                loadNow(content);
+            }
         });
 
+        jQuery(document).ready(function () {
+            document.querySelectorAll('.grid-stack [hx-trigger="revealed"]').forEach(loadNow);
+        });
+    };
+
+    // htmx marks what it has shown with this attribute; such an element never loads a second time.
+    var loadNow = function (content) {
+        if (!content.hasAttribute('data-hx-revealed')) {
+            content.setAttribute('data-hx-revealed', 'true');
+            htmx.trigger(content, 'revealed');
+        }
     };
 
     var saveGrid = function() {
@@ -345,6 +373,7 @@ leantime.widgetController = (function () {
         removeWidget: removeWidget,
         saveGrid: saveGrid,
         initGrid:initGrid,
+        loadContent: loadContent,
         toggleWidgetVisibility:toggleWidgetVisibility
     };
 })();

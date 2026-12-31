@@ -12,11 +12,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 class BoardDialog extends Controller
 {
-    /**
-     * Constant that must be redefined.
-     */
-    protected const CANVAS_NAME = '??';
-
     private ProjectService $projectService;
 
     private IdeaService $ideaService;
@@ -44,11 +39,11 @@ class BoardDialog extends Controller
         if (isset($params['id'])) {
             $currentCanvasId = (int) $params['id'];
             $canvasTitle = $this->ideaService->getBoardTitle($currentCanvasId);
-            session(['current'.strtoupper(static::CANVAS_NAME).'Canvas' => $currentCanvasId]);
         }
 
         $this->tpl->assign('canvasTitle', $canvasTitle);
         $this->tpl->assign('currentCanvas', $currentCanvasId);
+        $this->tpl->assign('justCreated', $currentCanvasId > 0 && isset($params['created']));
         $this->tpl->assign('canvasname', 'idea');
         $this->tpl->assign('users', $this->projectService->getUsersAssignedToProject(session('currentProject')));
 
@@ -73,7 +68,6 @@ class BoardDialog extends Controller
         if (isset($params['id'])) {
             $currentCanvasId = (int) $params['id'];
             $canvasTitle = $this->ideaService->getBoardTitle($currentCanvasId);
-            session(['current'.strtoupper(static::CANVAS_NAME).'Canvas' => $currentCanvasId]);
         }
 
         if (isset($_POST['newCanvas'])) {
@@ -119,10 +113,11 @@ class BoardDialog extends Controller
             (int) session('userdata.id')
         );
 
-        $this->tpl->setNotification($this->language->__('notification.board_created'), 'success', static::CANVAS_NAME.'board_created');
-        session(['current'.strtoupper(static::CANVAS_NAME).'Canvas' => $currentCanvasId]);
+        $this->tpl->setNotification($this->language->__('notification.board_created'), 'success', 'ideaboard_created');
+        // The key ShowBoards and AdvancedBoards read: Ideas opens on the new board.
+        session(['currentIdeaCanvas' => $currentCanvasId]);
 
-        return Frontcontroller::redirect(BASE_URL.'/ideas/boardDialog/'.$currentCanvasId);
+        return Frontcontroller::redirect(BASE_URL.'/ideas/boardDialog/'.$currentCanvasId.'?created=1');
     }
 
     /**

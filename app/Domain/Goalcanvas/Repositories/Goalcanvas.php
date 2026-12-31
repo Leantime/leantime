@@ -1190,6 +1190,47 @@ class Goalcanvas extends Blueprints
     }
 
     /**
+     * The last value recorded on or before a day, for several goals in one query. Goals without a
+     * record by then are missing from the result.
+     *
+     * @param  int[]  $itemIds
+     * @return array<int, float> Value by goal id
+     */
+    public function getLastGoalValues(array $itemIds, \DateTimeInterface $asOf): array
+    {
+        if ($itemIds === []) {
+            return [];
+        }
+
+        $asOfUtc = (new \DateTimeImmutable('@'.$asOf->getTimestamp()))->format('Y-m-d H:i:s');
+        $itemIds = array_values(array_unique($itemIds));
+
+        $lastDates = $this->dbConnection->table('zp_goal_history')
+            ->select(['itemId'])
+            ->selectRaw('MAX('.$this->dbHelper->wrapColumn('dateRecorded').') AS '.$this->dbHelper->wrapColumn('maxDate'))
+            ->whereIn('itemId', $itemIds)
+            ->where('dateRecorded', '<=', $asOfUtc)
+            ->groupBy('itemId');
+
+        $rows = $this->dbConnection->table('zp_goal_history')
+            ->select(['zp_goal_history.itemId', 'zp_goal_history.value'])
+            ->joinSub($lastDates, 'latest', function ($join): void {
+                $join->on('zp_goal_history.itemId', '=', 'latest.itemId')
+                    ->on('zp_goal_history.dateRecorded', '=', 'latest.maxDate');
+            })
+            ->orderBy('zp_goal_history.id')
+            ->get();
+
+        // Two records in the same second: the last one written counts.
+        $values = [];
+        foreach ($rows as $row) {
+            $values[(int) $row->itemId] = (float) $row->value;
+        }
+
+        return $values;
+    }
+
+    /**
      * The recorded values of a set of goals at a series of dates. Returned as
      * `[goalId => [YYYY-MM-DD_HH:MM:SS => ?float]]`, one entry per requested
      * `(goalId, date)` pair. Null carries "no snapshot on or before that

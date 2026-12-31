@@ -102,7 +102,9 @@
             </div>
         </div>
 
-        <div class="sticky-modal-footer">
+        {{-- On phones lt-save-bar keeps these buttons at the bottom of the window (mobile.css). Only for
+             people who can save: for everyone else the fields and buttons are read-only. --}}
+        <div @class(['sticky-modal-footer', 'lt-save-bar' => $ticket->id ? can('tickets.edit', $ticket->projectId) : can('tickets.create')])>
             <div class="row">
                 <div class="col-md-12" style="margin-top:15px;">
                     <input type="hidden" name="saveTicket" value="1" />

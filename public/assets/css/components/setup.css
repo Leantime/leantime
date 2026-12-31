@@ -17,7 +17,7 @@
         width: auto;
         max-width: none;
         min-height: 100vh;
-        margin-left: clamp(300px, 24vw, 380px);
+        margin-inline-start: clamp(300px, 24vw, 380px);
         padding: 48px 56px;
     }
 
@@ -38,7 +38,7 @@
    "1 of 5" line above the question still shows the step. */
 @media (min-width: 992px) and (max-width: 1200px) {
     .row:has(.lt-setup) .regRight {
-        margin-left: 0;
+        margin-inline-start: 0;
     }
 }
 

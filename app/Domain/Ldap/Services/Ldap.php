@@ -328,11 +328,16 @@ class Ldap
     }
 
     /**
+     * Updates the people who have an account and adds one for the others.
+     *
+     * @param  array<int, array<string, mixed>>  $ldapUsers  Rows from getSingleUser().
+     * @return list<string> The email addresses no account could be added for.
+     *
      * @throws BindingResolutionException
      */
-    public function upsertUsers(array $ldapUsers): bool
+    public function upsertUsers(array $ldapUsers): array
     {
-
+        $notAdded = [];
         $userRepo = app()->make(UserRepository::class);
 
         foreach ($ldapUsers as $user) {
@@ -361,11 +366,13 @@ class Ldap
                 $newUserId = $userRepo->addUser($userArray);
                 if ($newUserId !== false) {
                     UserCreated::dispatch(userId: (int) $newUserId, role: (int) $userArray['role'], source: 'ldap');
+                } else {
+                    $notAdded[] = (string) $user['user'];
                 }
             }
         }
 
-        return true;
+        return $notAdded;
     }
 
     /**

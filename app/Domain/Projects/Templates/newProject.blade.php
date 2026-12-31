@@ -18,6 +18,7 @@
 
             <div id="projectdetails">
                 <form action="" method="post" class="">
+                    <input type="hidden" name="cameFrom" value="{{ $cameFrom ?? '' }}">
 
                     <div class="row">
 
