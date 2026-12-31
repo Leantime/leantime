@@ -417,6 +417,16 @@ leantime.calendarController = (function () {
         }
     };
 
+    // The calendar on My Work, and how far its hours were scrolled: it is rendered again when a to-do
+    // on the page changes, and shows the same hours then.
+    var widgetCalendar = null;
+    var widgetScroll = null;
+
+    var hoursScroller = function (calendar) {
+        var hours = calendar.el.querySelector('.fc-timegrid-body');
+        return hours && hours.closest('.fc-scroller');
+    };
+
     // For a calendar people plan their day in (My Work, the side panel): entries can be moved and
     // resized, to-dos dropped on it. Not `editable: true`: with that, FullCalendar also lets an
     // entry be dragged from one calendar on the page into another.
@@ -498,11 +508,15 @@ leantime.calendarController = (function () {
         });
 
         addPageCalendar(calendar);
+        widgetCalendar = calendar;
 
         jQuery(document).ready(function () {
             makeTodosDraggable();
             initButtons();
             calendar.scrollToTime(Date.now());
+            if (widgetScroll !== null && hoursScroller(calendar)) {
+                hoursScroller(calendar).scrollTop = widgetScroll;
+            }
         });
 
         function initButtons() {
@@ -699,6 +713,12 @@ leantime.calendarController = (function () {
 
         // Also sent when the panel is closed or shows another app (modals.js, releaseContent).
         document.addEventListener('htmx:beforeCleanupElement', function (event) {
+            if (widgetCalendar && event.target.contains(widgetCalendar.el)) {
+                var scroller = hoursScroller(widgetCalendar);
+                widgetScroll = scroller ? scroller.scrollTop : null;
+                widgetCalendar.destroy();
+                widgetCalendar = null;
+            }
             if (sideAppCalendar && event.target.contains(sideAppCalendar.el)) {
                 sideAppDay = sideAppCalendar.getDate();
                 sideAppCalendar.destroy();
