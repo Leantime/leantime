@@ -11,6 +11,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
+use Leantime\Core\Support\PeopleText;
 use Leantime\Domain\Files\Services\Files;
 
 /**
@@ -93,6 +94,10 @@ class GetFileTool extends Tool
             ? "{$name} · the first ".format(self::MAX_BYTES)->formatBytes().' of '.format($file['size'])->formatBytes().':'
             : "{$name} · ".format($file['size'])->formatBytes().':';
 
-        return Response::text($header."\n\n".Str::sanitizeForLLM($head));
+        // What someone wrote in the file: in a marked block, as the other tools return descriptions,
+        // comments and docs.
+        $written = PeopleText::wrap($head);
+
+        return Response::text($header.($written === '' ? ' empty' : "\n\n".$written));
     }
 }
