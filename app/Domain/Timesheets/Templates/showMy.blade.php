@@ -269,7 +269,7 @@ jQuery(document).ready(function(){
                                             />
 
                                             @if (! empty($timeRow[$dayKey]['description']))
-                                                <i class="fa fa-circle-info" data-tippy-content="{{ $tpl->escape($timeRow[$dayKey]['description']) }}"></i>
+                                                <i class="fa fa-circle-info" data-tippy-content="{{ $timeRow[$dayKey]['description'] }}"></i>
                                             @endif
                                         </td>
                                 @endif

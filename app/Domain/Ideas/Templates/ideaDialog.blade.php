@@ -112,7 +112,7 @@
                                             @if (isset($searchCriteria['milestone']) && ($searchCriteria['milestone'] == $milestoneRow->id))
                                                 selected='selected'
                                             @endif
-                                        >{{ $tpl->escape($milestoneRow->headline) }}</option>
+                                        >{{ $milestoneRow->headline }}</option>
                                     @endforeach
                                 </x-global::forms.select>
                                 <input type="hidden" name="type" value="milestone"/>

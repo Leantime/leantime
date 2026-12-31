@@ -1568,7 +1568,9 @@ class Timesheets extends BaseService
      * Validates the edit-time values and, when valid, updates the entry.
      *
      * Returns a result describing the outcome: a notification message key and
-     * type, plus the values reloaded from the database after the save, also when it failed.
+     * type, plus the refreshed values reloaded from the database on success.
+     * After a failed save the values are the ones passed in, so the form keeps
+     * what the person typed.
      *
      * @param  int  $id  The timesheet entry ID
      * @param  array  $values  The parsed time entry values
@@ -1609,7 +1611,7 @@ class Timesheets extends BaseService
             $notification = ['message' => 'notifications.could_not_store_time', 'type' => 'error'];
         }
 
-        $refreshed = $this->getTimesheetForEdit($id);
+        $refreshed = $notification['type'] === 'success' ? $this->getTimesheetForEdit($id) : null;
         if ($refreshed !== null) {
             $values = $refreshed;
         }
