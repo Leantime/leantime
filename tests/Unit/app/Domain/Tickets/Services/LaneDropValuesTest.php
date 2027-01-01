@@ -111,7 +111,7 @@ final class LaneDropValuesTest extends TestCase
     {
         return new Tickets(
             language: $this->make(Language::class, ['__' => fn ($key) => $key]),
-            ticketRepository: $this->make(TicketRepository::class, ['getAllBySearchCriteria' => fn () => $tickets]),
+            ticketRepository: $this->make(TicketRepository::class, ['getAllBySearchCriteria' => fn (): array => $tickets]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(Setting::class),
             projectService: $this->make(Projects::class),

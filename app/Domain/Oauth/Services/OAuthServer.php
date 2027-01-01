@@ -436,7 +436,7 @@ class OAuthServer
         }
 
         $psrRequest = $this->toPsrRequest($request)->withParsedBody($parameters);
-        $issueTokens = fn () => $this->toResponse($this->authorizationServer->respondToAccessTokenRequest($psrRequest, new PsrResponse));
+        $issueTokens = fn (): Response => $this->toResponse($this->authorizationServer->respondToAccessTokenRequest($psrRequest, new PsrResponse));
         $clientId = $this->clientIdOf($request, $parameters);
 
         try {
@@ -512,7 +512,7 @@ class OAuthServer
             'error' => $error,
             'error_description' => $description,
             'state' => $authRequest->getState(),
-        ], fn ($value) => $value !== null && $value !== '');
+        ], fn ($value): bool => $value !== null && $value !== '');
 
         return $this->withIssuer(new Response('', 302, [
             'Location' => $this->appendQuery((string) $this->redirectUriOf($authRequest), $parameters),

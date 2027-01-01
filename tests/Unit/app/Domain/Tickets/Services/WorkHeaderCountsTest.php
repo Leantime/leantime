@@ -326,7 +326,7 @@ class WorkHeaderCountsTest extends TestCase
 
                     return array_values(array_filter($todos, fn (array $todo): bool => $this->isDone($todo) && in_array($todo['id'], explode(',', $searchCriteria['ids']))));
                 },
-                'countTicketGroups' => fn () => array_map(fn (array $todo): array => ['milestoneid' => (int) $todo['milestoneid'], 'count' => 1] + $todo, $todos),
+                'countTicketGroups' => fn (): array => array_map(fn (array $todo): array => ['milestoneid' => (int) $todo['milestoneid'], 'count' => 1] + $todo, $todos),
                 'getStateLabels' => fn ($projectId) => $this->labels()[$projectId] ?? [],
             ]),
             timesheetsRepo: $this->make(TimesheetRepository::class),

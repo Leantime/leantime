@@ -45,7 +45,7 @@ final class FileManagerTest extends TestCase
 
         // Mock Language and bind to container
         $langMock = $this->createMock(Language::class);
-        $langMock->method('__')->willReturnCallback(function ($index) {
+        $langMock->method('__')->willReturnCallback(function (string $index): string {
             $map = [
                 'language.dateformat' => 'Y-m-d',
                 'language.timeformat' => 'H:i',

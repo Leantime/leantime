@@ -186,7 +186,7 @@ class Tickets
         }
 
         // Sort by order number
-        uasort($statusList, function ($a, $b) {
+        uasort($statusList, function ($a, $b): int {
             return $a['sortKey'] <=> $b['sortKey'];
         });
 
@@ -212,7 +212,7 @@ class Tickets
         }
         unset($status);
 
-        uasort($statusList, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+        uasort($statusList, fn ($a, $b): int => $a['sortKey'] <=> $b['sortKey']);
 
         return self::withSafeLabelClasses($statusList);
     }
@@ -415,7 +415,7 @@ class Tickets
         if (isset($searchCriteria['projects']) && $searchCriteria['projects'] != '') {
             return array_values(array_filter(
                 array_map(intval(...), explode(',', (string) $searchCriteria['projects'])),
-                static fn ($id) => $id > 0
+                static fn (int $id): bool => $id > 0
             ));
         }
 
@@ -515,7 +515,7 @@ class Tickets
             ->groupBy('zp_tickets.projectId', 'zp_tickets.status')
             ->get();
 
-        return $rows->map(fn ($row) => [
+        return $rows->map(fn ($row): array => [
             'projectId' => (int) $row->projectId,
             'status' => (int) $row->status,
             'count' => (int) $row->ticketCount,
@@ -563,7 +563,7 @@ class Tickets
             ->get();
 
         return [
-            'rows' => array_map(fn ($row) => (array) $row, $rows->all()),
+            'rows' => array_map(fn ($row): array => (array) $row, $rows->all()),
             'total' => $total,
         ];
     }
@@ -582,7 +582,7 @@ class Tickets
     private function applyStatusTypeFilter($query, array $scopedProjectIds, string $statusTypes): void
     {
         $wantedTypes = array_values(array_filter(array_map(
-            fn ($type) => strtoupper(str_replace([' ', '_', '-'], '', trim($type))),
+            fn (string $type): string => strtoupper(str_replace([' ', '_', '-'], '', trim($type))),
             explode(',', $statusTypes)
         )));
         $includeNotDone = in_array('NOTDONE', $wantedTypes, true);
@@ -593,7 +593,7 @@ class Tickets
                 ->select('zp_tickets.projectId')
                 ->distinct()
                 ->pluck('projectId')
-                ->map(fn ($projectId) => (int) $projectId)
+                ->map(fn ($projectId): int => (int) $projectId)
                 ->all();
         }
 
@@ -686,7 +686,7 @@ class Tickets
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -1028,7 +1028,7 @@ class Tickets
             // so match both, while still honoring any real milestone ids selected
             // alongside it.
             $includeUnassigned = in_array('0', $milestoneIds, true);
-            $realMilestoneIds = array_values(array_filter($milestoneIds, fn ($id) => $id !== '0' && $id !== ''));
+            $realMilestoneIds = array_values(array_filter($milestoneIds, fn (string $id): bool => $id !== '0' && $id !== ''));
 
             $query->where(function ($q) use ($realMilestoneIds, $includeUnassigned): void {
                 if ($realMilestoneIds !== []) {
@@ -1100,7 +1100,7 @@ class Tickets
         if (isset($searchCriteria['tags']) && $searchCriteria['tags'] !== '') {
             $tags = array_values(array_filter(
                 array_map(trim(...), explode(',', (string) $searchCriteria['tags'])),
-                static fn ($tag) => $tag !== ''
+                static fn (string $tag): bool => $tag !== ''
             ));
             if ($tags !== []) {
                 $findTagSql = $this->dbHelper->findInSet('LOWER(?)', 'LOWER(zp_tickets.tags)');
@@ -1128,7 +1128,7 @@ class Tickets
         if (isset($searchCriteria['sprint']) && $searchCriteria['sprint'] !== '' && $searchCriteria['sprint'] !== 'backlog') {
             $sprintIds = array_values(array_filter(
                 array_map(trim(...), explode(',', (string) $searchCriteria['sprint'])),
-                static fn ($token) => ctype_digit($token) && (int) $token > 0
+                static fn (string $token): bool => ctype_digit($token) && (int) $token > 0
             ));
 
             if ($sprintIds !== []) {
@@ -1262,7 +1262,7 @@ class Tickets
             ->orderByDesc('zp_tickets.id')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -1285,7 +1285,7 @@ class Tickets
             ->groupByRaw($type)
             ->groupByRaw($milestone)
             ->get()
-            ->map(fn ($row) => [
+            ->map(fn ($row): array => [
                 'projectId' => $row->projectId,
                 'status' => $row->status,
                 'type' => (string) $row->type,
@@ -1489,7 +1489,7 @@ class Tickets
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getAllByProjectId($projectId): false|array
@@ -1635,7 +1635,7 @@ class Tickets
             ->where('zp_tickets.type', '<>', 'milestone')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -1816,7 +1816,7 @@ class Tickets
             ->orderByDesc('zp_tickets.date')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -2070,7 +2070,7 @@ class Tickets
             // so match both, while still honoring any real milestone ids selected
             // alongside it.
             $includeUnassigned = in_array('0', $milestoneIds, true);
-            $realMilestoneIds = array_values(array_filter($milestoneIds, fn ($id) => $id !== '0' && $id !== ''));
+            $realMilestoneIds = array_values(array_filter($milestoneIds, fn (string $id): bool => $id !== '0' && $id !== ''));
 
             $query->where(function ($q) use ($realMilestoneIds, $includeUnassigned): void {
                 if ($realMilestoneIds !== []) {
@@ -2129,7 +2129,7 @@ class Tickets
         if (isset($searchCriteria['sprint']) && $searchCriteria['sprint'] !== '' && $searchCriteria['sprint'] !== 'backlog') {
             $sprintIds = array_values(array_filter(
                 array_map(trim(...), explode(',', (string) $searchCriteria['sprint'])),
-                static fn ($token) => ctype_digit($token) && (int) $token > 0
+                static fn (string $token): bool => ctype_digit($token) && (int) $token > 0
             ));
 
             if ($sprintIds !== []) {
@@ -3038,7 +3038,7 @@ class Tickets
             ->whereNotNull('moduleId')
             ->distinct()
             ->pluck('moduleId')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->filter() // belt-and-suspenders: drop any 0 (e.g. an empty-string id)
             ->values()
             ->all();
@@ -3052,7 +3052,7 @@ class Tickets
      */
     public function getTicketsTypeAndProject(array $ticketIds): array
     {
-        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id): bool => $id > 0)));
         $tickets = [];
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'type', 'projectId']) as $row) {
@@ -3071,7 +3071,7 @@ class Tickets
      */
     public function getTicketsStatusAndProject(array $ticketIds): array
     {
-        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id): bool => $id > 0)));
         $tickets = [];
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'status', 'projectId']) as $row) {
@@ -3109,7 +3109,7 @@ class Tickets
      */
     public function getProjectIdsOfTickets(array $ticketIds): array
     {
-        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id): bool => $id > 0)));
         $projects = [];
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'projectId']) as $row) {
@@ -3156,7 +3156,7 @@ class Tickets
             ->orderBy('zp_tickets.id')
             ->get();
 
-        return array_map(fn ($row) => (array) $row, $rows->all());
+        return array_map(fn ($row): array => (array) $row, $rows->all());
     }
 
     /**
@@ -3179,7 +3179,7 @@ class Tickets
             ->orderBy('id', 'DESC')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -3196,7 +3196,7 @@ class Tickets
             ->orderBy('id', 'DESC')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -3278,7 +3278,7 @@ class Tickets
         }
 
         $now = dtHelper()->dbNow()->formatDateTimeForDb(); // UTC, not the request user's tz
-        $rows = array_map(fn ($userId) => [
+        $rows = array_map(fn ($userId): array => [
             'entityA' => $ticketId,
             'entityAType' => 'Ticket',
             'entityB' => $userId,
@@ -3309,7 +3309,7 @@ class Tickets
             ->where('entityBType', 'User')
             ->where('relationship', EntityRelationshipEnum::Collaborator->value)
             ->pluck('userId')
-            ->map(fn ($userId) => (int) $userId)
+            ->map(fn ($userId): int => (int) $userId)
             ->unique()
             ->values()
             ->toArray();

@@ -321,7 +321,7 @@ class HandleExceptions
     public static function flushHandlersState()
     {
         while (true) {
-            $previousHandler = set_exception_handler(static fn () => null);
+            $previousHandler = set_exception_handler(static fn (): null => null);
 
             restore_exception_handler();
 
@@ -334,7 +334,7 @@ class HandleExceptions
 
         while (true) {
             // @phpstan-ignore-next-line argument.type
-            $previousHandler = set_error_handler(static fn () => null);
+            $previousHandler = set_error_handler(static fn (): null => null);
 
             restore_error_handler();
 

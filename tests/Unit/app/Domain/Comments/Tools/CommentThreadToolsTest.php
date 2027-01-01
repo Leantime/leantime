@@ -29,7 +29,7 @@ final class CommentThreadToolsTest extends TestCase
     {
         $asked = null;
         $comments = $this->make(Comments::class, [
-            'getComments' => function ($module, $entityId, $order, $parent) use (&$asked) {
+            'getComments' => function ($module, $entityId, $order, $parent) use (&$asked): array {
                 $asked = $parent;
 
                 return [
@@ -54,7 +54,7 @@ final class CommentThreadToolsTest extends TestCase
     public function test_replies_to_a_deleted_comment_also_run_oldest_first(): void
     {
         $comments = $this->make(Comments::class, [
-            'getComments' => fn () => [
+            'getComments' => fn (): array => [
                 $this->comment(22, 20, 'Later reply', '2026-12-09 12:00:00'),
                 $this->comment(21, 20, 'Earlier reply', '2026-12-09 11:00:00'),
                 $this->comment(9, 0, 'Kickoff notes', '2026-12-08 09:00:00'),
@@ -72,7 +72,7 @@ final class CommentThreadToolsTest extends TestCase
     {
         $sent = null;
         $comments = $this->make(Comments::class, [
-            'addComment' => function ($values) use (&$sent) {
+            'addComment' => function ($values) use (&$sent): int {
                 $sent = $values;
 
                 return 321;
@@ -99,7 +99,7 @@ final class CommentThreadToolsTest extends TestCase
     public function test_a_reply_the_service_refuses_is_a_tool_error(): void
     {
         $comments = $this->make(Comments::class, [
-            'addComment' => function (): void {
+            'addComment' => function (): never {
                 throw new ValidationException(['father' => ['x']], "Comment #50 isn't a comment on this ticket, so the reply can't be added to its thread.");
             },
         ]);

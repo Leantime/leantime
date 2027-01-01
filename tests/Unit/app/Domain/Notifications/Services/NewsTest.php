@@ -172,7 +172,7 @@ final class NewsTest extends TestCase
     {
         return new News($this->make(Setting::class, [
             'getSetting' => fn ($key, $default = false) => $this->settings[$key] ?? $default,
-            'saveSetting' => function ($key, $value) {
+            'saveSetting' => function ($key, $value): bool {
                 $this->settings[$key] = $value;
 
                 return true;

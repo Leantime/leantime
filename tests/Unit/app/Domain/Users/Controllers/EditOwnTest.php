@@ -92,7 +92,7 @@ final class EditOwnTest extends TestCase
     public function test_rejected_webhook_url_shows_an_error_and_no_success(): void
     {
         $this->submitWebhooksTab($this->make(UserService::class, [
-            'saveOwnWebhookSettings' => function (): void {
+            'saveOwnWebhookSettings' => function (): never {
                 throw ValidationException::withMessages(['webhookUrl' => ['notification.invalid_webhook_url']]);
             },
         ]));
@@ -103,7 +103,7 @@ final class EditOwnTest extends TestCase
     public function test_unsaved_webhook_setting_shows_a_generic_error_and_no_success(): void
     {
         $this->submitWebhooksTab($this->make(UserService::class, [
-            'saveOwnWebhookSettings' => function (): void {
+            'saveOwnWebhookSettings' => function (): never {
                 throw new WebhookSettingNotSavedException;
             },
         ]));
@@ -117,7 +117,7 @@ final class EditOwnTest extends TestCase
         $this->expectExceptionObject(new \RuntimeException('database went away'));
 
         $this->submitWebhooksTab($this->make(UserService::class, [
-            'saveOwnWebhookSettings' => function (): void {
+            'saveOwnWebhookSettings' => function (): never {
                 throw new \RuntimeException('database went away');
             },
         ]));
@@ -126,7 +126,7 @@ final class EditOwnTest extends TestCase
     public function test_accepted_webhook_shows_the_success_confirmation(): void
     {
         $this->submitWebhooksTab($this->make(UserService::class, [
-            'saveOwnWebhookSettings' => fn () => null,
+            'saveOwnWebhookSettings' => fn (): null => null,
         ]));
 
         $this->assertSame([['notifications.changed_profile_settings_successfully', 'success']], $this->notifications);
@@ -137,7 +137,7 @@ final class EditOwnTest extends TestCase
         $webhookSaves = 0;
 
         $location = $this->submitTab($this->make(UserService::class, [
-            'saveOwnNotificationPreferences' => fn () => null,
+            'saveOwnNotificationPreferences' => fn (): null => null,
             'saveOwnWebhookSettings' => function () use (&$webhookSaves): void {
                 $webhookSaves++;
             },
@@ -151,7 +151,7 @@ final class EditOwnTest extends TestCase
     public function test_rejected_work_hours_show_an_error_and_no_success(): void
     {
         $location = $this->submitTab($this->make(UserService::class, [
-            'saveOwnLocaleSettings' => function () {
+            'saveOwnLocaleSettings' => function (): never {
                 throw ValidationException::withMessages(['workHours' => ['notification.invalid_work_hours']]);
             },
         ]), ['saveSettings' => '1', 'workStart' => '9', 'workEnd' => '9']);
