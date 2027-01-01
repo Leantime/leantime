@@ -60,7 +60,7 @@ final class SearchColumnQuotingTest extends TestCase
             $this->assertSame([], preg_grep('/\./', $quoted[1]), 'table and column quoted as one name');
 
             preg_match_all('/\w+/', $names, $words);
-            $spelling = array_combine(array_map('strtolower', self::CAMEL_CASE_NAMES), self::CAMEL_CASE_NAMES);
+            $spelling = array_combine(array_map(strtolower(...), self::CAMEL_CASE_NAMES), self::CAMEL_CASE_NAMES);
             $misspelled = array_filter($words[0], fn (string $word): bool => ($spelling[strtolower($word)] ?? $word) !== $word);
             $this->assertSame([], array_values($misspelled), 'name in the wrong case');
 

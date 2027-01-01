@@ -36,7 +36,7 @@ final class NewBoardAddressTest extends TestCase
 
         $arguments = [dirname(__DIR__, 6).'/app/Domain/Ideas/Js/ideasController.js', $address, $newBoard];
 
-        return (string) shell_exec('node -e '.escapeshellarg(self::SHIM).' '.implode(' ', array_map('escapeshellarg', $arguments)).' 2>&1');
+        return (string) shell_exec('node -e '.escapeshellarg(self::SHIM).' '.implode(' ', array_map(escapeshellarg(...), $arguments)).' 2>&1');
     }
 
     public function test_the_page_points_to_the_new_board(): void

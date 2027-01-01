@@ -71,7 +71,7 @@ class SmallMenuEscapeTest extends Unit
             $openMenu,
             $answer,
         ];
-        $output = (string) shell_exec('node -e '.implode(' ', array_map('escapeshellarg', $arguments)).' 2>&1');
+        $output = (string) shell_exec('node -e '.implode(' ', array_map(escapeshellarg(...), $arguments)).' 2>&1');
 
         $this->assertSame($expected, json_decode($output, true), $output);
     }

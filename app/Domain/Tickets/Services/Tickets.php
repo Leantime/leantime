@@ -5280,7 +5280,7 @@ class Tickets extends BaseService
      */
     public static function milestoneFromQuickAddFilter(mixed $filter): string
     {
-        $value = is_array($filter) ? implode(',', array_map('strval', $filter)) : (string) ($filter ?? '');
+        $value = is_array($filter) ? implode(',', array_map(strval(...), $filter)) : (string) ($filter ?? '');
 
         return trim(explode(',', $value)[0]);
     }
@@ -5760,7 +5760,7 @@ class Tickets extends BaseService
         }
 
         // A subtask can live in another project. Check them all before anything is written.
-        foreach (array_unique(array_map('intval', array_column($subtasks, 'projectId'))) as $subtaskProjectId) {
+        foreach (array_unique(array_map(intval(...), array_column($subtasks, 'projectId'))) as $subtaskProjectId) {
             $this->authorize(TicketsPermissions::EDIT, $subtaskProjectId);
         }
 
@@ -7607,7 +7607,7 @@ class Tickets extends BaseService
     {
         $types = $this->getTicketTypes();
 
-        $pickedTypes = array_map('strtolower', explode(',', (string) ($searchCriteria['type'] ?? '')));
+        $pickedTypes = array_map(strtolower(...), explode(',', (string) ($searchCriteria['type'] ?? '')));
         if ($milestoneView || in_array('milestone', $pickedTypes, true)) {
             $types[] = 'milestone';
         }
@@ -7972,7 +7972,7 @@ class Tickets extends BaseService
             $projectFilter = $params['projectFilter'] !== 'all' ? (string) $params['projectFilter'] : '';
         }
 
-        if ($projectFilter !== '' && ! in_array($projectFilter, array_map('strval', array_column($projects, 'id')), true)) {
+        if ($projectFilter !== '' && ! in_array($projectFilter, array_map(strval(...), array_column($projects, 'id')), true)) {
             $projectFilter = '';
         }
 

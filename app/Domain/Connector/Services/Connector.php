@@ -3535,7 +3535,7 @@ class Connector
         $allProjects = $column !== '' ? $this->projectService->getAllProjects() : [];
         // Strategies and programs don't hold to-dos or milestones (#4015). New rows naming one are
         // flagged; an update row keeps its project and the save decides.
-        $todoProjectIds = array_map('intval', array_column($this->projectService->todoProjects($allProjects), 'id'));
+        $todoProjectIds = array_map(intval(...), array_column($this->projectService->todoProjects($allProjects), 'id'));
         $flags = [];
         $needsProject = false;
 

@@ -56,7 +56,7 @@ class SprintDatesTest extends TestCase
 
         $root = dirname(__DIR__, 6);
         $arguments = [$root.'/app/Domain/Tickets/Js/ticketsController.js', $value, $root.'/public/assets/js/app/core/datePickers.js', $earliestLastDay];
-        $output = (string) shell_exec('node -e '.escapeshellarg(self::SHIM).' '.implode(' ', array_map('escapeshellarg', $arguments)).' 2>&1');
+        $output = (string) shell_exec('node -e '.escapeshellarg(self::SHIM).' '.implode(' ', array_map(escapeshellarg(...), $arguments)).' 2>&1');
         $set = json_decode($output, true);
         $this->assertIsArray($set, $output);
 
