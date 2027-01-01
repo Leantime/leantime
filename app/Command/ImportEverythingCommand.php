@@ -51,13 +51,13 @@ class ImportEverythingCommand extends Command
             $replaced = $import->replaced();
             $this->table(['In the file', 'Number'], array_map(null, array_keys($about['counts']), array_values($about['counts'])));
             if ($about['unknown'] !== []) {
-                $this->warn(OutputFormatter::escape(FullImportRun::unknownText($about['unknown'])));
+                $this->warn(self::plain(FullImportRun::unknownText($about['unknown'])));
             }
             if ($about['admins'] !== []) {
-                $this->line(OutputFormatter::escape(__('label.import_everything_admins').': '.implode(', ', $about['admins'])));
+                $this->line(self::plain(__('label.import_everything_admins').': '.implode(', ', $about['admins'])));
             }
             if ($about['missingRoles'] !== []) {
-                $this->warn(OutputFormatter::escape(FullImportRun::missingRolesText('text.import_everything_roles', $about['missingRoles'])));
+                $this->warn(self::plain(FullImportRun::missingRolesText('text.import_everything_roles', $about['missingRoles'])));
             }
             $overwrite = sprintf(__('label.import_everything_confirm'), $replaced['projects'], $replaced['todos']);
             if ($this->option('force')) {
@@ -83,9 +83,15 @@ class ImportEverythingCommand extends Command
             return self::FAILURE;
         }
 
-        $this->info(OutputFormatter::escape(FullImportRun::report($result)));
+        $this->info(self::plain(FullImportRun::report($result)));
 
         return self::SUCCESS;
+    }
+
+    /** Names come from the file. They can't change how the rest of the screen looks. */
+    private static function plain(string $text): string
+    {
+        return OutputFormatter::escape((string) preg_replace('/\p{C}+/u', '', $text));
     }
 
     /** Caches are kept by address. The website would go on with old settings if this forgot only its own. */

@@ -198,8 +198,12 @@ class FullImportRun
             throw new ValidationException(['file' => ['notification.full_import_running']]);
         }
 
-        $cutOff = new WhenCutOff(function () use ($lock): void {
-            $this->uploads->takeBack();
+        $saving = false;
+        $cutOff = new WhenCutOff(function () use ($lock, &$saving): void {
+            // While the rows are being saved nobody knows if they are. Files too many are better than files missing.
+            if (! $saving) {
+                $this->uploads->takeBack();
+            }
             $lock->release();
         });
 
@@ -212,7 +216,12 @@ class FullImportRun
             $leftOut = $this->uploads->copy($file);
 
             try {
-                $result = $this->repository->allOrNothing(fn (): array => $this->replace($file, $source, $address), $this->uploads->keep(...));
+                $result = $this->repository->allOrNothing(function () use ($file, $source, $address, &$saving): array {
+                    $replaced = $this->replace($file, $source, $address);
+                    $saving = true;
+
+                    return $replaced;
+                }, $this->uploads->keep(...));
             } catch (\Throwable $e) {
                 $this->uploads->takeBack();
 

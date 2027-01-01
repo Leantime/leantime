@@ -30,6 +30,17 @@ final class ImportEverythingCommandTest extends TestCase
         app()->instance(TrustedAppUrl::class, $address);
     }
 
+    public function test_names_cant_change_how_the_screen_looks(): void
+    {
+        $this->import->method('run')->willReturn(['skipped' => [], 'missingRoles' => ["Lead\x1b[1A\r" => [3 => 3]], 'foundRoles' => ["Help\u{202e}er"], 'uploadsLeftOut' => ["a\x1b[2K.svg"]]);
+        $tester = $this->tester();
+        $tester->execute(['file' => __FILE__, '--force' => true]);
+
+        $this->assertDoesNotMatchRegularExpression('/[\x00-\x09\x0b-\x1f\x7f]|\x{202e}/u', $tester->getDisplay());
+        $this->assertStringContainsString('Helper', $tester->getDisplay());
+        $this->assertStringContainsString('a[2K.svg', preg_replace('/\s+/', '', $tester->getDisplay()));
+    }
+
     private function tester(): CommandTester
     {
         $command = new ImportEverythingCommand;
