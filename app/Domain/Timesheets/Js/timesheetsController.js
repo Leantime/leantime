@@ -431,6 +431,7 @@ leantime.timesheetsController = (function () {
         var cardName = form.querySelector('.lt-time-todo-name');
         var missing = form.querySelector('.lt-time-todo-missing');
         var wasCleared = false;
+        var lastTicket = ticketSelect.value;
 
         initProjectTicketSync(form.querySelector('[name="projects"]'), ticketSelect, form.querySelector('[name="clients"]'));
 
@@ -440,11 +441,16 @@ leantime.timesheetsController = (function () {
                 ? ticketSelect.options[ticketSelect.selectedIndex].text
                 : ticketSelect.getAttribute('data-placeholder');
             wasCleared = !picked;
-            card.open = !picked;
-            if (picked) {
+            if (!picked) {
+                card.open = true;
+            } else if (ticketSelect.value !== lastTicket) {
+                // Only for another to-do: a long list fires `change` again when its options arrive, and
+                // someone may be typing in another field by then.
+                card.open = false;
                 missing.hidden = true;
                 card.querySelector('summary').focus();
             }
+            lastTicket = ticketSelect.value;
         });
 
         // Before the window's own submit handler, which sends the form.

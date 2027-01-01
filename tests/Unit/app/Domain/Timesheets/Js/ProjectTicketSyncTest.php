@@ -22,6 +22,7 @@ final class ProjectTicketSyncTest extends TestCase
             };
         };
         const loaded = [];
+        let focused = 0;
         global.document = { addEventListener: () => {} };
         global.leantime = { selectController: {
             setValue: (target, value) => { target.value = value; target.change(); },
@@ -38,7 +39,7 @@ final class ProjectTicketSyncTest extends TestCase
         const lists = { clients, projects, tickets };
 
         // The Edit Time window around them.
-        const card = { open: false, querySelector: () => ({ focus: () => {} }) }, name = { textContent: 'To-do 100' }, missing = { hidden: true };
+        const card = { open: false, querySelector: () => ({ focus: () => { focused++; } }) }, name = { textContent: 'To-do 100' }, missing = { hidden: true };
         let submit = null;
         const form = {
             addEventListener: (event, run) => { submit = run; },
@@ -60,12 +61,12 @@ final class ProjectTicketSyncTest extends TestCase
             lists[list].change();
             seen.push(state());
         }
-        process.stdout.write(JSON.stringify({ seen, loaded }));
+        process.stdout.write(JSON.stringify({ seen, loaded, focused }));
         JS;
 
     /**
      * @param  array<int, array<int, string>>  $steps
-     * @return array{seen: string[], loaded: string[]}
+     * @return array{seen: string[], loaded: string[], focused: int}
      */
     private function play(bool $withClient, bool $long, array $steps): array
     {
@@ -142,5 +143,14 @@ final class ProjectTicketSyncTest extends TestCase
         $loaded = $this->play(withClient: true, long: true, steps: [['clients', '2'], ['projects', '20']])['loaded'];
 
         $this->assertSame(['clientId=2', 'projectId=0', 'clientId=2', 'projectId=20'], array_slice($loaded, -4));
+    }
+
+    /** A long list fires `change` once more when its options arrive. */
+    public function test_the_cursor_only_moves_for_another_to_do(): void
+    {
+        $steps = [['clients', 'all'], ['tickets', '110'], ['tickets', '110']];
+        $this->assertSame(1, $this->play(withClient: true, long: true, steps: $steps)['focused']);
+
+        $this->assertSame(2, $this->play(withClient: true, long: true, steps: [...$steps, ['projects', '10'], ['tickets', '110']])['focused']);
     }
 }
