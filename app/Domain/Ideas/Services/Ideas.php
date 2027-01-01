@@ -30,7 +30,7 @@ class Ideas extends BaseService
 
     private readonly CommentRepository $commentsRepository;
 
-    private ProjectService $projectService;
+    private readonly ProjectService $projectService;
 
     private readonly TicketService $ticketService;
 

@@ -56,7 +56,7 @@ class Calendar extends BaseService
 
     private LanguageCore $language;
 
-    private Setting $settingsRepo;
+    private readonly Setting $settingsRepo;
 
     private readonly Environment $config;
 

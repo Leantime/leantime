@@ -20,7 +20,7 @@ use Leantime\Domain\Calendar\Services\Calendar;
 class DeleteCalendarEventTool extends Tool
 {
     public function __construct(
-        private Calendar $calendarService,
+        private readonly Calendar $calendarService,
     ) {}
 
     /**

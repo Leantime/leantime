@@ -25,8 +25,8 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
 class AddUserToProjectTool extends Tool
 {
     public function __construct(
-        private Projects $projectService,
-        private PermissionService $permissionService,
+        private readonly Projects $projectService,
+        private readonly PermissionService $permissionService,
         private readonly ?UserRepository $users = null,
     ) {}
 

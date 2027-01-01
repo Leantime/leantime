@@ -18,7 +18,7 @@ use Leantime\Domain\Calendar\Services\Calendar;
 class GetICalUrlTool extends Tool
 {
     public function __construct(
-        private Calendar $calendarService,
+        private readonly Calendar $calendarService,
     ) {}
 
     public function name(): string

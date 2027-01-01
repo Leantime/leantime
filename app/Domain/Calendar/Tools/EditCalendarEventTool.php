@@ -22,7 +22,7 @@ use Leantime\Domain\Calendar\Services\Calendar;
 class EditCalendarEventTool extends Tool
 {
     public function __construct(
-        private Calendar $calendarService,
+        private readonly Calendar $calendarService,
     ) {}
 
     /**

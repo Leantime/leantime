@@ -13,7 +13,7 @@ class Reactions
 {
     private ConnectionInterface $db;
 
-    private DatabaseHelper $dbHelper;
+    private readonly DatabaseHelper $dbHelper;
 
     public function __construct(DbCore $db, DatabaseHelper $dbHelper)
     {

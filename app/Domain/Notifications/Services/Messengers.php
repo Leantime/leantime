@@ -23,7 +23,7 @@ class Messengers
 {
     private readonly OutboundHttpClient $httpClient;
 
-    private SettingRepository $settingsRepo;
+    private readonly SettingRepository $settingsRepo;
 
     private LanguageCore $language;
 

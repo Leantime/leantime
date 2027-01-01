@@ -241,9 +241,9 @@ class Connector
 
     public function __construct(
         private readonly Users $userService,
-        private Projects $projectService,
+        private readonly Projects $projectService,
         private readonly Tickets $ticketService,
-        private \Leantime\Domain\Tickets\Repositories\Tickets $ticketRepository,
+        private readonly \Leantime\Domain\Tickets\Repositories\Tickets $ticketRepository,
         private readonly Goalcanvas $goalCanvasRepo,
         private readonly Ideas $ideaRepo,
         private Language $language,

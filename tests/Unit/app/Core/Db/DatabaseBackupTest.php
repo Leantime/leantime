@@ -54,7 +54,7 @@ final class DatabaseBackupTest extends TestCase
 
         return new class($config, $this->tool, $connection, $oldTables) extends DatabaseBackup
         {
-            public function __construct(Environment $config, private readonly string $tool, private array $connection, private readonly bool $oldTables)
+            public function __construct(Environment $config, private readonly string $tool, private readonly array $connection, private readonly bool $oldTables)
             {
                 parent::__construct($config);
             }

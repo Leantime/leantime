@@ -41,8 +41,8 @@ class Webhooks
 {
     public function __construct(
         private readonly WebhookTransport $transport,
-        private SettingRepository $settingsRepo,
-        private UserRepository $userRepo,
+        private readonly SettingRepository $settingsRepo,
+        private readonly UserRepository $userRepo,
         private readonly ProjectRepository $projectRepo,
         private readonly QueueRepository $queueRepo,
     ) {}

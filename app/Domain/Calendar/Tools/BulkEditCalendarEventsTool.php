@@ -23,7 +23,7 @@ use Leantime\Domain\Calendar\Services\Calendar;
 class BulkEditCalendarEventsTool extends Tool
 {
     public function __construct(
-        private Calendar $calendarService,
+        private readonly Calendar $calendarService,
     ) {}
 
     /**

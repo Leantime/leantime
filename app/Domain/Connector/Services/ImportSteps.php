@@ -30,7 +30,7 @@ class ImportSteps
     public function __construct(
         private readonly Integrations $integrationService,
         private readonly Connector $connectorService,
-        private Projects $projectService,
+        private readonly Projects $projectService,
         private readonly ReviewFixes $reviewFixes,
         private readonly Presets $presets,
         private readonly ImportReview $importReview,

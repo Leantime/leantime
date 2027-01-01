@@ -34,7 +34,7 @@ class TrustedAppUrl
 
     public function __construct(
         private readonly Environment $config,
-        private SettingRepository $settingsRepo,
+        private readonly SettingRepository $settingsRepo,
     ) {}
 
     /**

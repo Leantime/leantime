@@ -72,7 +72,7 @@ class ReviewFixes
 
     public function __construct(
         private readonly Users $userService,
-        private Projects $projectService,
+        private readonly Projects $projectService,
         private readonly Tickets $ticketService,
         private Language $language,
         private ?PermissionService $permissions = null,

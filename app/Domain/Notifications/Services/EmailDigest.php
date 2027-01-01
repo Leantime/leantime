@@ -26,7 +26,7 @@ use Leantime\Domain\Setting\Repositories\Setting;
 class EmailDigest
 {
     public function __construct(
-        private Setting $settingsRepo,
+        private readonly Setting $settingsRepo,
         private Language $language,
         private readonly UserLocales $locales,
         private readonly ?ProjectRepository $projects = null,

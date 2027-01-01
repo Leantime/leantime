@@ -50,7 +50,7 @@ class ShowCanvas
         private readonly IncomingRequest $request,
         private Template $tpl,
         private Language $language,
-        private ProjectService $projectService,
+        private readonly ProjectService $projectService,
         private readonly BlueprintsRepository $blueprintsRepo,
         private readonly BlueprintsService $blueprintsService,
         TemplateRegistry $templateRegistry,

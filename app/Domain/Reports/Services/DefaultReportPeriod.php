@@ -20,9 +20,9 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 class DefaultReportPeriod extends BaseService
 {
     public function __construct(
-        private ReportActivity $activity,
-        private ProjectService $projectService,
-        private TicketRepository $ticketRepository,
+        private readonly ReportActivity $activity,
+        private readonly ProjectService $projectService,
+        private readonly TicketRepository $ticketRepository,
         private ProjectModules $projectModules,
     ) {}
 

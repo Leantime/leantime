@@ -24,7 +24,7 @@ class GetCalendarTool extends Tool
     public const MAX_EVENTS = 100;
 
     public function __construct(
-        private Calendar $calendarService,
+        private readonly Calendar $calendarService,
     ) {}
 
     /**

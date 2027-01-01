@@ -12,7 +12,7 @@ class Entityrelations
      * @param  Setting  $settingsRepo  The settings repository.
      */
     public function __construct(
-        private Setting $settingsRepo
+        private readonly Setting $settingsRepo
     ) {}
 
     public function saveRelationship($entityA, $entityAType, $relationship, $entityB, $entityBType, string $meta = ''): mixed

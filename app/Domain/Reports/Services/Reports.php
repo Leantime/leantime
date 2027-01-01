@@ -55,7 +55,7 @@ class Reports extends BaseService
 
     private readonly SettingsService $settings;
 
-    private TicketRepository $ticketRepository;
+    private readonly TicketRepository $ticketRepository;
 
     private readonly SprintService $sprintService;
 

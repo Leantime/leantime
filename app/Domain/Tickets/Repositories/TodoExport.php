@@ -14,7 +14,7 @@ use Leantime\Core\Db\Db as DbCore;
  */
 class TodoExport
 {
-    private ConnectionInterface $connection;
+    private readonly ConnectionInterface $connection;
 
     /** @param  DatabaseHelper  $dbHelper  SQL that differs between databases. */
     public function __construct(DbCore $db, private readonly DatabaseHelper $dbHelper)

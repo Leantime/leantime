@@ -33,9 +33,9 @@ class PluginList
     private const NEVER_IN_BUNDLES = ['leantime_sponsorleantime'];
 
     public function __construct(
-        private Plugins $plugins,
-        private Menu $menu,
-        private Widgets $widgets,
+        private readonly Plugins $plugins,
+        private readonly Menu $menu,
+        private readonly Widgets $widgets,
     ) {}
 
     /**
