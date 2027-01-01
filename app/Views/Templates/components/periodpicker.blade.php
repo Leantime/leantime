@@ -226,6 +226,13 @@
             (function () {
                 'use strict';
 
+                // This can run again on the same page: when htmx restores it after Back or Forward, and
+                // after a dialog refreshed it. The new listeners replace the ones from before, because
+                // two sets would open and close the menu in one click.
+                if (window.ltPeriodPickerListeners) { window.ltPeriodPickerListeners.abort(); }
+                window.ltPeriodPickerListeners = new AbortController();
+                var listening = { signal: window.ltPeriodPickerListeners.signal };
+
                 function closeAll(except) {
                     document.querySelectorAll('[data-lt-periodpicker]').forEach(function (p) {
                         if (p === except) { return; }
@@ -270,7 +277,7 @@
                     if (e.target.closest('.lt-periodpicker-menu')) { return; }
 
                     closeAll();
-                });
+                }, listening);
 
                 // The report swaps in place and this menu stays, so the "current" mark moves to the
                 // chosen period, once its report has loaded.
@@ -282,7 +289,7 @@
                         option.removeAttribute('aria-current');
                     });
                     picked.setAttribute('aria-current', 'true');
-                });
+                }, listening);
 
                 document.addEventListener('keydown', function (e) {
                     if (e.key !== 'Escape') { return; }
@@ -296,7 +303,16 @@
                     // Reset aria-expanded too, or screen readers keep announcing the
                     // trigger as expanded after the menu is gone.
                     closeAll();
-                });
+                }, listening);
+
+                // Before htmx swaps the page for another one from the history: an open calendar would
+                // stay on top of that page.
+                document.addEventListener('htmx:beforeHistorySave', function () {
+                    closeAll();
+                    if (!window.jQuery || !jQuery.datepicker) { return; }
+                    jQuery('.lt-periodpicker-input').filter(function () { return !!jQuery.data(this, 'datepicker'); }).datepicker('hide');
+                    jQuery.datepicker.dpDiv.stop(true, true);
+                }, listening);
 
                 // The calendar variant (and a stepper with a calendarUrl): an inline datepicker in the
                 // menu; picking a day goes to the URL with {date} replaced by that day (Y-m-d).
@@ -330,10 +346,22 @@
                     }
                 }
 
+                // The page htmx restores is a copy: its fields look set up but nothing listens, and its
+                // #ui-datepicker-div is not the one jQuery UI draws in. Removed, so both are made anew.
+                function forgetCopies(elements) {
+                    jQuery('[id="ui-datepicker-div"]').not(jQuery.datepicker.dpDiv).remove();
+                    elements.filter('.hasDatepicker').each(function () {
+                        if (jQuery.data(this, 'datepicker')) { return; }
+                        this.classList.remove('hasDatepicker');
+                        if (this.matches('.lt-periodpicker-cal')) { this.innerHTML = ''; }
+                    });
+                }
+
                 function initCalendar(root) {
                     var cal = root.querySelector('.lt-periodpicker-cal');
-                    if (!cal || cal.dataset.ready || !window.jQuery || !jQuery.fn.datepicker) { return; }
-                    cal.dataset.ready = '1';
+                    if (!cal || !window.jQuery || !jQuery.fn.datepicker) { return; }
+                    forgetCopies(jQuery(cal));
+                    if (cal.classList.contains('hasDatepicker')) { return; }
                     var base = window.leantime && leantime.dateController && leantime.dateController.getBaseDatePickerConfig
                         ? leantime.dateController.getBaseDatePickerConfig()
                         : {};
@@ -373,14 +401,17 @@
 
                 function initDatepickers() {
                     if (!window.jQuery || !jQuery.fn.datepicker) { return; }
-                    jQuery('.lt-periodpicker-input').not('.hasDatepicker').datepicker({
+                    var fields = jQuery('.lt-periodpicker-input');
+                    if (!fields.length) { return; }
+                    forgetCopies(fields);
+                    fields.not('.hasDatepicker').datepicker({
                         dateFormat: window.leantime.dateHelper.getFormatFromSettings('dateformat', 'jquery'),
                     });
                 }
 
                 if (document.readyState !== 'loading') { initDatepickers(); }
-                else { document.addEventListener('DOMContentLoaded', initDatepickers); }
-                if (window.htmx) { window.htmx.onLoad(initDatepickers); }
+                else { document.addEventListener('DOMContentLoaded', initDatepickers, listening); }
+                document.addEventListener('htmx:load', initDatepickers, listening);
             })();
         </script>
     @endpush
