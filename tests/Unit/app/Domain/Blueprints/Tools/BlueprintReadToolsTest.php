@@ -31,7 +31,7 @@ final class BlueprintReadToolsTest extends TestCase
 
     public function test_a_board_is_shown_box_by_box_in_the_types_order(): void
     {
-        $blueprints = $this->make(Blueprints::class, ['getBlueprint' => fn (int $id) => [
+        $blueprints = $this->make(Blueprints::class, ['getBlueprint' => fn (int $id): array => [
             'board' => ['id' => 12, 'title' => 'Q1 review', 'projectId' => 5, 'created' => '2026-12-01 10:00:00', 'author' => 'Ana Lee'],
             'type' => self::SWOT,
             'items' => [[
@@ -61,7 +61,7 @@ final class BlueprintReadToolsTest extends TestCase
      */
     public function test_text_fields_stay_inside_their_marked_block(): void
     {
-        $blueprints = $this->make(Blueprints::class, ['getBlueprint' => fn (int $id) => [
+        $blueprints = $this->make(Blueprints::class, ['getBlueprint' => fn (int $id): array => [
             'board' => ['id' => 12, 'title' => 'Q1 review', 'projectId' => 5, 'created' => '2026-12-01 10:00:00', 'author' => 'Ana Lee'],
             'type' => array_merge(self::SWOT, ['fields' => ['conclusion' => 'Description', 'assumptions' => 'Assumptions']]),
             'items' => [[
@@ -80,7 +80,7 @@ final class BlueprintReadToolsTest extends TestCase
 
     public function test_stored_keys_the_type_does_not_have_are_cleaned(): void
     {
-        $blueprints = $this->make(Blueprints::class, ['getBlueprint' => fn (int $id) => [
+        $blueprints = $this->make(Blueprints::class, ['getBlueprint' => fn (int $id): array => [
             'board' => ['id' => 12, 'title' => 'Q1 review', 'projectId' => 5, 'created' => '2026-12-01 10:00:00', 'author' => 'Ana Lee'],
             'type' => ['statuses' => ['status_draft' => 'Draft']] + self::SWOT,
             'items' => [[
@@ -101,7 +101,7 @@ final class BlueprintReadToolsTest extends TestCase
 
     public function test_a_missing_board_is_an_error(): void
     {
-        $blueprints = $this->make(Blueprints::class, ['getBlueprint' => fn () => false]);
+        $blueprints = $this->make(Blueprints::class, ['getBlueprint' => fn (): bool => false]);
 
         $result = (new GetBlueprintTool($blueprints))->handle(new Request(['id' => 99]));
 
@@ -112,10 +112,10 @@ final class BlueprintReadToolsTest extends TestCase
     public function test_an_id_that_is_not_a_number_is_never_looked_up(): void
     {
         $blueprints = $this->make(Blueprints::class, [
-            'getBlueprint' => function (): void {
+            'getBlueprint' => function (): never {
                 throw new \RuntimeException('must not be called');
             },
-            'getBlueprints' => function (): void {
+            'getBlueprints' => function (): never {
                 throw new \RuntimeException('must not be called');
             },
         ]);
@@ -128,7 +128,7 @@ final class BlueprintReadToolsTest extends TestCase
 
     public function test_boards_name_their_type_key(): void
     {
-        $blueprints = $this->make(Blueprints::class, ['getBlueprints' => fn (int $projectId, string $type) => [
+        $blueprints = $this->make(Blueprints::class, ['getBlueprints' => fn (int $projectId, string $type): array => [
             ['id' => 12, 'type' => 'swot', 'typeName' => 'SWOT Analysis', 'title' => 'Q1', 'description' => '', 'items' => 3, 'created' => '2026-12-01 10:00:00', 'author' => 'Ana Lee'],
         ]]);
 
@@ -140,7 +140,7 @@ final class BlueprintReadToolsTest extends TestCase
 
     public function test_an_unknown_type_is_an_error_that_lists_the_types(): void
     {
-        $blueprints = $this->make(Blueprints::class, ['getBlueprints' => function (): void {
+        $blueprints = $this->make(Blueprints::class, ['getBlueprints' => function (): never {
             throw new ValidationException(['type' => ['x']], "There is no Blueprints type 'pestle'. Types: swot, lean.");
         }]);
 
@@ -152,7 +152,7 @@ final class BlueprintReadToolsTest extends TestCase
 
     public function test_no_types_is_an_error_that_says_why(): void
     {
-        $blueprints = $this->make(Blueprints::class, ['getBlueprintTypes' => fn () => []]);
+        $blueprints = $this->make(Blueprints::class, ['getBlueprintTypes' => fn (): array => []]);
 
         $result = (new GetBlueprintTypesTool($blueprints))->handle(new Request(['projectId' => 6]));
 
@@ -162,7 +162,7 @@ final class BlueprintReadToolsTest extends TestCase
 
     public function test_types_list_their_keys(): void
     {
-        $blueprints = $this->make(Blueprints::class, ['getBlueprintTypes' => fn () => [self::SWOT]]);
+        $blueprints = $this->make(Blueprints::class, ['getBlueprintTypes' => fn (): array => [self::SWOT]]);
 
         $text = (string) (new GetBlueprintTypesTool($blueprints))->handle(new Request(['projectId' => 5]))->content();
 

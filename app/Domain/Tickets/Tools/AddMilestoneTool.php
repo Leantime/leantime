@@ -60,8 +60,7 @@ class AddMilestoneTool extends Tool
                 ->description('Title of the milestone.')
                 ->required(),
             'color' => $schema->string()
-                ->description('Choose a color for this milestone using a hex code.')
-                ->required(),
+                ->description('The milestone\'s colour as a hex code, for example #1b75bb. Left out, it takes the theme\'s milestone colour.'),
             'editFrom' => $schema->string()
                 ->description('Start date of the milestone in ISO8601 format (example: 2024-04-30T15:00:00-04:00).')
                 ->required(),
@@ -72,8 +71,7 @@ class AddMilestoneTool extends Tool
                 ->description('Project ID.')
                 ->required(),
             'editorId' => $schema->integer()
-                ->description('Editor ID.')
-                ->required(),
+                ->description('The user who owns the milestone, someone on the project team. Left out, it is you.'),
             'dependentMilestone' => $schema->integer()
                 ->description('Dependent milestone ID.'),
         ];
@@ -89,13 +87,17 @@ class AddMilestoneTool extends Tool
         $params = [
             'headline' => $arguments['headline'],
             'projectId' => (int) ($arguments['projectId'] ?? 0),
-            'editorId' => (int) ($arguments['editorId'] ?? 0),
             'dependentMilestone' => ($arguments['dependentMilestone'] ?? null),
-            'tags' => $arguments['color'],
+            // No colour: the milestone shows the theme's colour, as when none is picked on the web.
+            'tags' => (string) ($arguments['color'] ?? ''),
             'editFrom' => $arguments['editFrom'],
             'editTo' => $arguments['editTo'],
             'origin' => 'mcp',
         ];
+        // No owner: quickAddMilestone() makes the caller the owner.
+        if (isset($arguments['editorId'])) {
+            $params['editorId'] = (int) $arguments['editorId'];
+        }
 
         try {
             $result = $this->ticketsService->quickAddMilestone($params);

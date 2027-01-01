@@ -82,7 +82,7 @@ final class DeliverPersonalWebhooksTest extends TestCase
     private function runQueueOn(string $storedMessage): void
     {
         $queueRepo = $this->make(QueueRepository::class, [
-            'listMessageInQueue' => fn (Workers $channel) => $channel === Workers::WEBHOOKS ? [[
+            'listMessageInQueue' => fn (Workers $channel): array => $channel === Workers::WEBHOOKS ? [[
                 'msghash' => 'row-1',
                 'channel' => Workers::WEBHOOKS->value,
                 'subject' => DeliverPersonalWebhooks::class,
@@ -91,7 +91,7 @@ final class DeliverPersonalWebhooksTest extends TestCase
                 'projectId' => 5,
                 'thedate' => '2026-09-30 10:00:00',
             ]] : [],
-            'deleteMessageInQueue' => function (string|array $msghashes) {
+            'deleteMessageInQueue' => function (string|array $msghashes): bool {
                 array_push($this->deletedRows, ...(array) $msghashes);
 
                 return true;

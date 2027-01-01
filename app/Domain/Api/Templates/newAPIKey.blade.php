@@ -97,7 +97,7 @@
                                         @if (is_array($relations) === true && in_array($row['id'], $relations) === true)
                                             checked="checked"
                                         @endif
-                                    /><x-global::forms.label for="project_{{ $row['id'] }}">{{ $tpl->escape($row['name']) }}</x-global::forms.label>
+                                    /><x-global::forms.label for="project_{{ $row['id'] }}">{{ $row['name'] }}</x-global::forms.label>
                                     <div class="clearall"></div>
                                 </div>
                             @endforeach

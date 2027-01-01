@@ -9,7 +9,9 @@ use Carbon\Exceptions\InvalidArgumentException as UnreadableDate;
 use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
@@ -20,11 +22,13 @@ use Leantime\Core\Modules\ProjectModules;
 use Leantime\Domain\Tickets\Models\Tickets;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
+use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Timesheets\Events\TimeEntryCreated;
 use Leantime\Domain\Timesheets\Events\TimerStarted;
 use Leantime\Domain\Timesheets\Events\TimerStopped;
 use Leantime\Domain\Timesheets\Permissions\TimesheetsPermissions;
 use Leantime\Domain\Timesheets\Repositories\Timesheets as TimesheetRepository;
+use Leantime\Domain\Timesheets\Support\WorkType;
 use Leantime\Domain\Users\Repositories\Users;
 
 /**
@@ -540,11 +544,12 @@ class Timesheets extends BaseService
     /**
      * Marks time entries as invoiced, and as paid when asked, with today's date. Entries that are
      * already invoiced (or paid) keep their date. Every entry's project has to be one the caller
-     * can open; unknown ids are reported, not guessed at.
+     * can open; unknown ids are reported, not guessed at. Time that isn't on a to-do (General work) has
+     * no project to check, so it is left as it is and reported on its own while it still needs marking.
      *
      * @param  array<int, int>  $ids  Time entry ids.
      * @param  bool  $paid  Mark them as paid as well.
-     * @return array{invoiced: int, paid: int, alreadyInvoiced: int, unknown: array<int, int>}
+     * @return array{invoiced: int, paid: int, alreadyInvoiced: int, unknown: array<int, int>, withoutTodo: array<int, int>}
      *
      * @throws ValidationException When no ids or ids that aren't whole numbers are given.
      *
@@ -567,7 +572,10 @@ class Timesheets extends BaseService
             self::refuse('ids', 'Give one or more time entry ids.');
         }
 
-        $entries = $this->timesheetsRepo->getEntriesForInvoicing(array_values($wanted));
+        $stored = $this->timesheetsRepo->getEntriesForInvoicing(array_values($wanted));
+        $entries = array_filter($stored, fn (array $entry): bool => $entry['todoId'] !== null);
+        $withoutTodo = array_filter($stored, fn (array $entry): bool => $entry['todoId'] === null);
+        $openWithoutTodo = array_filter($withoutTodo, fn (array $entry): bool => (int) $entry['invoicedEmpl'] !== 1 || ($paid && (int) $entry['paid'] !== 1));
 
         // Fail closed: every project the entries belong to must be one the caller can open.
         foreach (array_unique(array_map(fn (array $entry): int => (int) $entry['projectId'], $entries)) as $projectId) {
@@ -583,8 +591,9 @@ class Timesheets extends BaseService
         return [
             'invoiced' => $invoiced,
             'paid' => $paidCount,
-            'alreadyInvoiced' => count($found) - $invoiced,
-            'unknown' => array_values(array_diff($wanted, array_map(fn (array $entry): int => (int) $entry['id'], $entries))),
+            'alreadyInvoiced' => count($found) - $invoiced + count($withoutTodo) - count($openWithoutTodo),
+            'unknown' => array_values(array_diff($wanted, array_map(fn (array $entry): int => (int) $entry['id'], $stored))),
+            'withoutTodo' => array_values(array_map(fn (array $entry): int => (int) $entry['id'], $openWithoutTodo)),
         ];
     }
 
@@ -655,6 +664,8 @@ class Timesheets extends BaseService
      *
      * @param  array  $values  The time entry values
      *
+     * @throws ValidationException When the type of work isn't in the list
+     *
      * @api
      */
     #[RequiresPermission(TimesheetsPermissions::CREATE, global: true, entityScoped: true)]
@@ -668,6 +679,8 @@ class Timesheets extends BaseService
             $values['userId'] = $this->currentUserId();
         }
 
+        $this->refuseUnknownKind($values['kind'] ?? null);
+
         $isNewEntry = $this->timesheetsRepo->addTime($values);
         $this->dispatchTimeEntryCreated($isNewEntry, (int) $values['ticket'], $values['hours'] ?? null, $projectId);
     }
@@ -679,6 +692,9 @@ class Timesheets extends BaseService
      * Non-managers cannot reassign entries to other users.
      *
      * @param  array  $values  The updated time entry values
+     *
+     * @throws ValidationException When the type of work isn't in the list and isn't the one the entry already has
+     * @throws UniqueConstraintViolationException When another entry has the same person, to-do, day and type of work
      *
      * @api
      */
@@ -714,6 +730,11 @@ class Timesheets extends BaseService
             $values['userId'] = $currentUserId;
         }
 
+        // An entry that already has an unknown type can be sent back with it, as in upsertTime().
+        if (! isset($values['kind'], $existing['kind']) || $values['kind'] !== $existing['kind']) {
+            $this->refuseUnknownKind($values['kind'] ?? null);
+        }
+
         $this->timesheetsRepo->updateTime($values);
     }
 
@@ -721,7 +742,9 @@ class Timesheets extends BaseService
      * Process and save weekly timesheet entries from the weekly view form.
      *
      * Parses pipe-delimited form keys (ticketId|kind|date|timestamp) and upserts
-     * each time entry. Returns an array of notification messages.
+     * each time entry. Returns an array of notification messages. Hours that can't be read aren't
+     * saved; the last message lists them, because the page shows only that one. An emptied cell keeps
+     * its hours, and the last message then says how to remove them.
      *
      * @param  array  $postData  The raw POST data from the weekly timesheet form
      * @return array{type: string, message: string}[] Notification messages
@@ -731,6 +754,9 @@ class Timesheets extends BaseService
     public function saveWeeklyTimesheetEntries(array $postData): array
     {
         $notifications = [];
+        $problems = [];
+        $notSaved = [];
+        $emptiedHours = false;
 
         foreach ($postData as $key => $dateEntry) {
             $tempData = explode('|', $key);
@@ -743,7 +769,20 @@ class Timesheets extends BaseService
             $kind = $tempData[1];
             $date = $tempData[2];
             $timestamp = $tempData[3];
-            $hours = $dateEntry;
+            // An emptied cell (null) stays empty. Any number is taken as it is: a stored remainder can
+            // print as "1.19209E-8".
+            $hours = match (true) {
+                blank($dateEntry) => $dateEntry,
+                is_numeric($dateEntry) => (float) $dateEntry,
+                default => self::typedHours($dateEntry),
+            };
+
+            if ($hours === '' && ! blank($dateEntry)) {
+                $day = CarbonImmutable::createFromTimestamp((int) $timestamp, 'UTC')->formatDateForUser();
+                $notSaved[] = e((is_string($dateEntry) ? Str::limit($dateEntry, 20) : '').' ('.$day.')');
+
+                continue;
+            }
 
             // $ticketId comes from explode('|', ...) so it's always a string; compare
             // as strings. The placeholder row is keyed "new|...", but treat a "0"/empty
@@ -753,9 +792,7 @@ class Timesheets extends BaseService
             // The weekly grid includes an "add new task" placeholder row whose
             // day cells are submitted empty. There's nothing to log for that row
             // when no hours were entered, so skip it instead of pushing empty
-            // values through upsertTime. Existing-ticket cells are intentionally
-            // left alone here so clearing a previously logged value still works
-            // (an emptied cell falls through and is cleaned up downstream). (#3210)
+            // values through upsertTime. (#3210)
             if ($isNewEntryRow && ! is_numeric($hours)) {
                 continue;
             }
@@ -765,9 +802,9 @@ class Timesheets extends BaseService
                 $kind = $postData['kindId'];
 
                 if ($ticketId == 0 && $hours > 0) {
-                    $notifications[] = ['type' => 'error', 'message' => __('notifications.task_id_required_new_entries')];
+                    $problems[] = __('notifications.task_id_required_new_entries');
 
-                    return $notifications;
+                    break;
                 }
             }
 
@@ -791,13 +828,39 @@ class Timesheets extends BaseService
                 continue;
             }
 
+            if (blank($hours)) {
+                $emptiedHours = $emptiedHours || $this->timesheetsRepo->hasHours(
+                    (int) $values['userId'],
+                    (int) $ticketId,
+                    CarbonImmutable::createFromTimestamp((int) $timestamp, 'UTC')->format('Y-m-d H:i:s'),
+                    $kind,
+                );
+
+                continue;
+            }
+
             try {
                 $this->upsertTime((int) $ticketId, $values);
                 $notifications[] = ['type' => 'success', 'message' => __('notifications.timesheet_saved_successfully')];
             } catch (\Exception $e) {
-                $notifications[] = ['type' => 'error', 'message' => sprintf(__('notifications.error_logging_time'), $e->getMessage())];
+                $problems[] = e(sprintf(__('notifications.error_logging_time'), $e->getMessage()));
                 report($e);
             }
+        }
+
+        if ($notSaved !== []) {
+            $problems[] = sprintf(__('notifications.hours_not_saved'), implode(', ', $notSaved));
+        }
+
+        if ($emptiedHours) {
+            $notifications[] = ['type' => 'info', 'message' => __('notifications.enter_zero_to_remove_hours')];
+        }
+
+        if ($problems !== []) {
+            if ($emptiedHours) {
+                $problems[] = __('notifications.enter_zero_to_remove_hours');
+            }
+            $notifications[] = ['type' => 'error', 'message' => implode(' ', array_unique($problems))];
         }
 
         return $notifications;
@@ -851,6 +914,31 @@ class Timesheets extends BaseService
         $this->authorizeTicketView($ticketId);
 
         return $this->timesheetsRepo->getLoggedHoursForTicket($ticketId);
+    }
+
+    /**
+     * Hours logged on a to-do per day, newest first. The days are the reader's own: an entry is saved in UTC, where
+     * it can fall on the day before or after.
+     *
+     * @return array<int, array{date: CarbonInterface, hours: float}>
+     */
+    public function getHoursPerDayForTicket(int $ticketId): array
+    {
+        $this->authorizeTicketView($ticketId);
+
+        $days = [];
+        foreach ($this->timesheetsRepo->getEntryHoursOnTicket($ticketId) as $entry) {
+            try {
+                $date = dtHelper()->parseDbDateTime($entry['workDate'])->setToUserTimezone();
+            } catch (\Exception) {
+                continue; // A date that can't be read has no day to show.
+            }
+            $day = $date->format('Y-m-d');
+            $days[$day] ??= ['date' => $date, 'hours' => 0.0];
+            $days[$day]['hours'] = round($days[$day]['hours'] + (float) $entry['hours'], 2);
+        }
+
+        return array_values(array_filter($days, fn (array $day): bool => $day['hours'] > 0));
     }
 
     /**
@@ -1147,7 +1235,7 @@ class Timesheets extends BaseService
 
         // The repository over-fetches by 12h on both sides of the week; drop groups whose
         // entries all belong to an adjacent week so they don't render as empty rows.
-        return array_filter($timesheetGroups, fn (array $group) => $group['rowSum'] > 0);
+        return array_filter($timesheetGroups, fn (array $group): bool => $group['rowSum'] > 0);
     }
 
     /**
@@ -1273,6 +1361,60 @@ class Timesheets extends BaseService
     }
 
     /**
+     * The first of getUsersTickets() to offer in the weekly view, newest first, or the ones matching a term.
+     *
+     * @param  int  $projectId  One project, or 0 for all of them.
+     * @param  string  $term  Part of the title or the id, '' for every to-do.
+     * @param  int[]  $without  To-dos that have a row already.
+     * @return array{choices: array<int, object{id: int, headline: string, projectId: int}>, more: bool}
+     */
+    #[RequiresPermission(TimesheetsPermissions::VIEW, global: true)]
+    public function getWeekTicketChoices(int $projectId = 0, string $term = '', array $without = []): array
+    {
+        if (! $this->canViewTimeForUser($this->currentUserId())) {
+            return ['choices' => [], 'more' => false];
+        }
+
+        return self::firstChoices(
+            $this->ticketRepo->getUsersTicketChoices($this->currentUserId(), $projectId, $term, TicketService::LIST_CHOICES + 1, $without)
+        );
+    }
+
+    /**
+     * The first to-dos an existing entry can move to, newest first, or the ones matching a term.
+     *
+     * @param  int  $projectId  One project, or 0 for all of them.
+     * @param  string  $term  Part of the title or the id, '' for every to-do.
+     * @param  int  $current  The entry's own to-do: always in the list, so the form shows it.
+     * @param  int  $clientId  The projects of one client, or 0 for all of them.
+     * @return array{choices: array<int, object{id: int, headline: string, projectId: int}>, more: bool}
+     */
+    #[RequiresPermission(TimesheetsPermissions::EDIT, global: true)]
+    public function getEntryTicketChoices(int $projectId = 0, string $term = '', int $current = 0, int $clientId = 0): array
+    {
+        if (! $this->can(TimesheetsPermissions::EDIT)) {
+            return ['choices' => [], 'more' => false];
+        }
+
+        $found = self::firstChoices($this->ticketRepo->getVisibleTicketChoices($projectId, $term, TicketService::LIST_CHOICES + 1, clientId: $clientId));
+
+        if ($current > 0 && ! in_array($current, array_map(intval(...), array_column($found['choices'], 'id')), true)) {
+            array_unshift($found['choices'], ...$this->ticketRepo->getVisibleTicketChoices(0, '', 1, $current));
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param  object[]  $rows  One more than the list shows, if there are that many.
+     * @return array{choices: object[], more: bool}
+     */
+    private static function firstChoices(array $rows): array
+    {
+        return ['choices' => array_slice($rows, 0, TicketService::LIST_CHOICES), 'more' => count($rows) > TicketService::LIST_CHOICES];
+    }
+
+    /**
      * Returns the default empty values array for a new time entry form.
      *
      * @return array The default form values
@@ -1376,7 +1518,7 @@ class Timesheets extends BaseService
             return 'NO_TICKET';
         }
 
-        if ($values['kind'] == '') {
+        if (! isset($this->timesheetsRepo->kind[$values['kind']])) {
             return 'NO_KIND';
         }
 
@@ -1418,7 +1560,7 @@ class Timesheets extends BaseService
             'ticket' => $timesheet['ticketId'],
             'project' => $timesheet['projectId'],
             'date' => new Carbon($timesheet['workDate'], 'UTC'),
-            'kind' => $timesheet['kind'],
+            'kind' => WorkType::shownAs($timesheet['kind'], $this->timesheetsRepo->kind),
             'hours' => $timesheet['hours'],
             'description' => $timesheet['description'],
             'invoicedEmpl' => $timesheet['invoicedEmpl'],
@@ -1448,24 +1590,51 @@ class Timesheets extends BaseService
             $values['kind'] = $post['kind'];
         }
 
-        if (! empty($post['date'])) {
-            $values['date'] = dtHelper()->parseUserDateTime($post['date'], 'start')->formatDateTimeForDb();
+        // Date and hours are taken as sent, also when empty: validateAndUpdateTime() refuses them then.
+        if (array_key_exists('date', $post)) {
+            $values['date'] = $this->editedDateForDb((string) $post['date']);
         }
 
-        if (! empty($post['hours'])) {
-            $values['hours'] = (float) $post['hours'];
+        if (array_key_exists('hours', $post)) {
+            $values['hours'] = self::typedHours($post['hours']);
         }
 
-        if (! empty($post['description'])) {
-            $values['description'] = $post['description'];
+        // Sent empty (null after the middleware) means emptied. Not sent keeps the stored text.
+        if (array_key_exists('description', $post)) {
+            $values['description'] = $post['description'] ?? '';
         }
 
         return $values;
     }
 
     /**
+     * The start of a typed day as a database date. Empty when no date was typed, it can't be read
+     * or the day doesn't exist, like February 30.
+     */
+    private function editedDateForDb(string $typed): string
+    {
+        try {
+            return dtHelper()->isImpossibleDay($typed) ? '' : dtHelper()->parseUserDateTime($typed, 'start')->formatDateTimeForDb();
+        } catch (UnreadableDate) {
+            return '';
+        }
+    }
+
+    /**
+     * Hours typed into a form, with a decimal point or a decimal comma ("1.5", "1,5"). Empty for
+     * anything that isn't a plain number, like "1:30", "2h" or "1,234.5": the form then says so.
+     */
+    public static function typedHours(mixed $typed): float|string
+    {
+        $hours = is_scalar($typed) ? str_replace(',', '.', trim((string) $typed)) : '';
+
+        return preg_match('/^-?(\d+\.?\d*|\.\d+)$/', $hours) === 1 ? (float) $hours : '';
+    }
+
+    /**
      * Processes the manager-gated invoice and payment fields from the edit-time
-     * form, applying the on/off toggles and default-now date fallbacks.
+     * form, applying the on/off toggles and default-now date fallbacks. A date
+     * that can't be read becomes empty: validateAndUpdateTime() refuses it.
      *
      * @param  array  $post  The raw POST data
      * @param  array  $values  The current values array
@@ -1482,7 +1651,7 @@ class Timesheets extends BaseService
                 $values['invoicedEmpl'] = 1;
             }
             $values['invoicedEmplDate'] = ! empty($post['invoicedEmplDate'])
-                ? dtHelper()->parseUserDateTime($post['invoicedEmplDate'], 'start')->formatDateTimeForDb()
+                ? $this->editedDateForDb((string) $post['invoicedEmplDate'])
                 : dtHelper()->userNow()->formatDateTimeForDb();
         } else {
             $values['invoicedEmpl'] = 0;
@@ -1494,7 +1663,7 @@ class Timesheets extends BaseService
                 $values['invoicedComp'] = 1;
             }
             $values['invoicedCompDate'] = ! empty($post['invoicedCompDate'])
-                ? dtHelper()->parseUserDateTime($post['invoicedCompDate'], 'start')->formatDateTimeForDb()
+                ? $this->editedDateForDb((string) $post['invoicedCompDate'])
                 : dtHelper()->userNow()->formatDateTimeForDb();
         } else {
             $values['invoicedComp'] = 0;
@@ -1506,7 +1675,7 @@ class Timesheets extends BaseService
                 $values['paid'] = 1;
             }
             if (! empty($post['paidDate'])) {
-                $values['paidDate'] = dtHelper()->parseUserDateTime($post['paidDate'], 'start')->formatDateTimeForDb();
+                $values['paidDate'] = $this->editedDateForDb((string) $post['paidDate']);
             } else {
                 $values['paidDate'] = dtHelper()->userNow()->formatDateTimeForDb();
             }
@@ -1523,7 +1692,8 @@ class Timesheets extends BaseService
      *
      * Returns a result describing the outcome: a notification message key and
      * type, plus the refreshed values reloaded from the database on success.
-     * This preserves the controller's previous behavior exactly.
+     * After a failed save the values are the ones passed in, so the form keeps
+     * what the person typed.
      *
      * @param  int  $id  The timesheet entry ID
      * @param  array  $values  The parsed time entry values
@@ -1539,7 +1709,12 @@ class Timesheets extends BaseService
             return ['notification' => ['message' => 'notifications.time_logged_error_no_kind', 'type' => 'error'], 'values' => $values];
         }
 
-        if ($values['date'] == '') {
+        // Without a typed date these are set to today, so an empty one is a date that can't be read.
+        $unreadableDate = ($values['invoicedEmpl'] && $values['invoicedEmplDate'] == '')
+            || ($values['invoicedComp'] && $values['invoicedCompDate'] == '')
+            || ($values['paid'] && $values['paidDate'] == '');
+
+        if ($values['date'] == '' || $unreadableDate) {
             return ['notification' => ['message' => 'notifications.time_logged_error_no_date', 'type' => 'error'], 'values' => $values];
         }
 
@@ -1551,12 +1726,15 @@ class Timesheets extends BaseService
 
         try {
             $this->updateTime($values);
+        } catch (UniqueConstraintViolationException) {
+            // One entry per person, to-do, day and type of work (a unique key).
+            $notification = ['message' => 'notifications.time_entry_exists', 'type' => 'error'];
         } catch (\Exception $e) {
             Log::error($e);
             $notification = ['message' => 'notifications.could_not_store_time', 'type' => 'error'];
         }
 
-        $refreshed = $this->getTimesheetForEdit($id);
+        $refreshed = $notification['type'] === 'success' ? $this->getTimesheetForEdit($id) : null;
         if ($refreshed !== null) {
             $values = $refreshed;
         }
@@ -1584,7 +1762,8 @@ class Timesheets extends BaseService
 
         $dateTo = dtHelper()->userNow()->endOfMonth()->setToDbTimezone();
         if (! empty($post['dateTo'])) {
-            $dateTo = dtHelper()->parseUserDateTime($post['dateTo'])->setToDbTimezone();
+            // The chosen day counts whole.
+            $dateTo = dtHelper()->parseUserDateTime($post['dateTo'], 'end')->setToDbTimezone();
         }
 
         $invEmplCheck = isset($post['invEmpl'])
@@ -1661,7 +1840,7 @@ class Timesheets extends BaseService
     public function getWeeklyTimesheetsWithTicketIds(int $projectId, CarbonInterface $fromDate, int $userId = 0): array
     {
         $timesheets = $this->getWeeklyTimesheets($projectId, $fromDate, $userId);
-        $existingTicketIds = array_map(fn ($item) => $item['ticketId'], $timesheets);
+        $existingTicketIds = array_map(fn (array $item) => $item['ticketId'], $timesheets);
 
         return [
             'timesheets' => $timesheets,

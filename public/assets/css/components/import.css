@@ -52,9 +52,9 @@
     margin-bottom: 24px;
 }
 
-/* Help under the upload area. */
-.lt-import-help {
-    margin-top: 12px;
+/* File step: the steps for a tool start under its name, not under the arrow. */
+.lt-import-tools .lt-accordion-body {
+    padding-left: 24px;
 }
 
 /* Check step table: people with their avatar. */
@@ -136,4 +136,81 @@
 /* A subtask sits under the to-do before it, as on the to-do's Sub-tasks. */
 .lt-import-subtask {
     padding-left: 24px;
+}
+
+/* The Import & export page: one card for each way in or out. */
+.lt-ways {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+}
+
+/* A card on its own doesn't stretch over the whole page. */
+.lt-way {
+    width: 100%;
+    max-width: 640px;
+}
+
+.lt-way > .lt-card-bd {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    padding: 28px 32px;
+    text-align: center;
+}
+
+.lt-way-picture {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 120px;
+    margin-bottom: 16px;
+}
+
+.lt-way-picture .svgContainer svg {
+    width: 180px;
+    height: 120px;
+}
+
+.lt-way-logo {
+    display: inline-flex;
+    padding: 20px;
+    border-radius: 50%;
+    background: var(--element-gradient);
+}
+
+.lt-way-logo img {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+}
+
+.lt-way-title {
+    margin: 0 0 6px;
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-semibold);
+}
+
+.lt-way-text {
+    max-width: 46ch;
+}
+
+.lt-way-best {
+    margin: 0 0 12px;
+    color: var(--color-text-muted);
+}
+
+.lt-way-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+}
+
+.lt-way-action {
+    margin-top: auto;
 }

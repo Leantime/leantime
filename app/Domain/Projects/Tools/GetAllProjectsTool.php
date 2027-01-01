@@ -101,7 +101,7 @@ class GetAllProjectsTool extends Tool
                     if ($latestComment !== null) {
                         $result['ragStatus'] = $this->formatRagStatus($latestComment['status'] ?? '');
                         $result['lastUpdate'] = [
-                            'date' => $latestComment['date'],
+                            'date' => format($latestComment['date'])->isoDateTimeWithOffset(),
                             'status' => $this->formatRagStatus($latestComment['status'] ?? ''),
                             'message' => PeopleText::wrap(strip_tags((string) ($latestComment['text'] ?? ''))),
                             'author' => $latestComment['firstname'].' '.$latestComment['lastname'],

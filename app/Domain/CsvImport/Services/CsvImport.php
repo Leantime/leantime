@@ -68,7 +68,7 @@ class CsvImport extends Provider implements ProviderIntegration
     ) {
 
         $this->id = 'csv_importer';
-        $this->name = 'CSV & Excel Import';
+        $this->name = 'CSV or Excel file';
         $this->image = '/dist/images/svg/csv-icon.svg';
         $this->description = "Import data from a CSV or Excel file. To learn more, see our <a href='".self::DOCS_URL."' target='_blank'>documentation</a>";
 
@@ -265,7 +265,7 @@ class CsvImport extends Provider implements ProviderIntegration
         } catch (\RuntimeException $e) {
             Log::error($e);
 
-            throw new ImportFileException(__('notification.import_file_not_saved'));
+            throw new ImportFileException(__('notification.import_file_not_saved'), previous: $e);
         }
 
         $integration = new Integration;
@@ -322,7 +322,7 @@ class CsvImport extends Provider implements ProviderIntegration
         // lock, and a large file downloaded from S3 and parsed doesn't keep another tab waiting.
         // Only saving the table and its headings as a pair is locked.
         try {
-            $table = $this->importFiles->withSource($id, fn (string $path) => $this->fileReader->read($path, $sheetIndex, $headerRow));
+            $table = $this->importFiles->withSource($id, fn (string $path): ImportTable => $this->fileReader->read($path, $sheetIndex, $headerRow));
         } catch (ImportFileException $e) {
             // The reader's own message (that sheet or row can't be used): not "file gone",
             // which the next catch would make of it, since it is a RuntimeException too.
@@ -331,7 +331,7 @@ class CsvImport extends Provider implements ProviderIntegration
             // Removed (the daily cleanup) or unreadable on the file storage since the check.
             Log::warning('Import file '.$id.' could not be read again', ['exception' => $e]);
 
-            throw new ImportFileException(__('notification.import_file_gone'));
+            throw new ImportFileException(__('notification.import_file_gone'), previous: $e);
         }
         // The file's own name, as the upload stored it (the reader doesn't know it).
         $table->fileName = $this->importFiles->table($id)?->fileName;
@@ -360,8 +360,8 @@ class CsvImport extends Provider implements ProviderIntegration
 
                 return $table;
             });
-        } catch (LockTimeoutException) {
-            throw new ImportFileException(__('notification.import_file_busy'));
+        } catch (LockTimeoutException $e) {
+            throw new ImportFileException(__('notification.import_file_busy'), previous: $e);
         }
     }
 

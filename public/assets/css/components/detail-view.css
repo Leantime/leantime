@@ -1,0 +1,496 @@
+/*
+ * One thing on one screen (a project's details, a to-do): a title area, the text on the left, its details as rows
+ * on the right, thin lines between the parts instead of boxes. Opt-in: every rule names one of these classes.
+ *   lt-title-area     layout.title-area, and actions.modal-header `band`
+ *   lt-title-field    forms.title-field
+ *   lt-editor-box     around a tiptap editor: a box to write in, its toolbar shows while someone writes; with
+ *                     lt-editor-box--read plain text
+ *   lt-detail-body    the two columns; lt-detail-side is the right one
+ */
+
+/* ── Title area ────────────────────────────────────────────────────────────────────────────────────────── */
+.lt-title-area {
+    padding: 16px 24px;
+}
+
+.lt-title-area--quiet {
+    border-bottom: 1px solid var(--main-border-color);
+    background: linear-gradient(var(--content-sidebar-bg), var(--content-sidebar-bg)), var(--secondary-background);
+    color: var(--primary-font-color);
+}
+
+.lt-title-area--gradient {
+    /* The gradient gets the same dark layer as the top bar (--nav-scrim), where the scheme needs it. */
+    background: var(--modal-band-background, linear-gradient(rgba(0, 0, 0, var(--nav-scrim, 0)), rgba(0, 0, 0, var(--nav-scrim, 0))), var(--header-gradient));
+    /* Pale color schemes come with a dark label color, the same one their buttons use. */
+    color: var(--main-action-label-color, var(--accent1-color));
+}
+
+.lt-title-area-eyebrow {
+    font-size: var(--font-size-m);
+    line-height: 22px;
+    overflow-wrap: break-word;
+}
+
+.lt-title-area--quiet .lt-title-area-eyebrow {
+    color: var(--color-text-muted);
+}
+
+.lt-title-area-below {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+/* The accent button and the gradient can be the same color: a line keeps its edge visible. */
+.lt-title-area--gradient .btn-primary {
+    outline: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+    outline-offset: -1px;
+}
+
+/* ── actions.modal-header band ─────────────────────────────────────────────────────────────────────────── */
+.nyroModalCont:has(.lt-modal-header--band) {
+    padding: 0 !important;
+    min-height: 0 !important;
+}
+
+/* The title area with the window's menu and close X on its first line. */
+.lt-modal-header--band {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0 14px;
+    margin: 0;
+}
+
+.lt-modal-header--band .lt-modal-heading {
+    display: contents;
+}
+
+.lt-modal-header--band .lt-modal-eyebrow {
+    order: 1;
+    min-width: 0;
+    color: inherit;
+    font-size: var(--font-size-m);
+    font-weight: var(--font-weight-body);
+    letter-spacing: normal;
+    line-height: 22px;
+    text-transform: none;
+    overflow-wrap: break-word;
+}
+
+.lt-modal-header--band .lt-modal-eyebrow a {
+    color: inherit;
+    text-decoration: underline;
+}
+
+/* The line at the top names the window, so on the light band it looks like the title of every other window. */
+.lt-title-area--quiet.lt-modal-header--band .lt-modal-eyebrow {
+    color: var(--color-text-link, var(--primary-color));
+    font-size: var(--font-size-l);
+    font-weight: var(--font-weight-bold);
+    line-height: 25px;
+}
+
+.lt-modal-header--band .lt-modal-eyebrow i {
+    margin-inline-end: 6px;
+}
+
+.lt-title-area--quiet.lt-modal-header--band .lt-modal-eyebrow .lt-modal-parent {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    font-weight: var(--font-weight-body);
+}
+
+.lt-modal-header--band .lt-modal-actions {
+    order: 2;
+}
+
+.lt-modal-header--band .lt-modal-actions > a.ticketDropDown,
+.nyroModalCont .lt-modal-header--band .lt-modal-close {
+    color: inherit;
+}
+
+.nyroModalCont .lt-modal-header--band .lt-modal-close {
+    order: 3;
+    justify-self: end;
+}
+
+.lt-modal-header--band .lt-modal-close:hover {
+    background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.lt-modal-header--band :is(.lt-modal-close, .lt-modal-actions > a, .btn, .lt-modal-eyebrow a, .dropdown-toggle):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.lt-modal-header--band .lt-modal-title,
+.lt-modal-header--band .lt-modal-desc,
+.lt-modal-below {
+    grid-column: 1 / -1;
+    order: 4;
+}
+
+.lt-modal-header--band .lt-modal-title {
+    margin: 6px 0 14px;
+    color: inherit;
+    font-size: var(--font-size-xxxl);
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+/* Everything written on the band has the band's own text color. */
+.lt-title-area--gradient.lt-modal-header--band .lt-modal-title .lt-modal-parent,
+.lt-title-area--gradient.lt-modal-header--band .lt-modal-meta,
+.lt-title-area--gradient.lt-modal-header--band .lt-modal-desc {
+    color: inherit;
+}
+
+/* ── Title field ───────────────────────────────────────────────────────────────────────────────────────── */
+/* The box starts and ends where the text above and below does. */
+.lt-title-field {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 6px 0 12px;
+    padding: 0 14px 0 12px;
+    border: 1px solid color-mix(in srgb, var(--primary-font-color) 60%, transparent);
+    border-radius: var(--box-radius);
+    background: var(--secondary-background);
+    color: var(--accent1-text, var(--accent1));
+    cursor: text;
+}
+
+.lt-title-field > i {
+    flex: none;
+    margin-top: 17px;
+    color: var(--color-text-muted);
+    font-size: 14px;
+    line-height: 14px;
+    pointer-events: none;
+}
+
+/* Pointing at it says "click to write here". */
+@media (hover: hover) {
+    .lt-title-field:hover,
+    .lt-editor-box:hover .tiptap-wrapper {
+        border-color: var(--accent1-text, var(--accent1));
+    }
+
+    .lt-title-field:hover > i,
+    .lt-editor-box:hover > i {
+        color: var(--accent1-text, var(--accent1));
+    }
+}
+
+.lt-title-field:focus-within,
+.lt-editor-box .tiptap-wrapper:focus-within {
+    border-color: var(--accent1-text, var(--accent1));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent1) 25%, transparent);
+}
+
+.lt-title-field:focus-within > i {
+    visibility: hidden;
+}
+
+/* The box is the field's border, so the field has none (forms.css draws one on hover and focus). */
+body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-title-input {
+    flex: 1 1 auto;
+    box-sizing: border-box;
+    width: auto;
+    min-width: 0;
+    max-width: none !important;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 9px 0;
+    overflow: hidden;
+    resize: none;
+    border: 0;
+    border-radius: 0;
+    outline: 0;
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
+    font-family: inherit;
+    font-size: var(--font-size-xxxl);
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+/* ── A box to write in ─────────────────────────────────────────────────────────────────────────────────── */
+/* The toolbar sits at the bottom and keeps its room while hidden, so neither the text nor the page moves when it
+   shows. */
+.lt-editor-box {
+    position: relative;
+}
+
+.lt-editor-box .tiptap-wrapper {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--lt-editor-box-height, 210px);
+    border: 1px solid color-mix(in srgb, var(--primary-font-color) 60%, transparent);
+    border-radius: var(--box-radius);
+    background: var(--secondary-background);
+    cursor: text;
+}
+
+/* Three classes: dark mode gives the editor its own background, which would cover the round corners. */
+.lt-editor-box .tiptap-wrapper .tiptap-editor {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.lt-editor-box .tiptap-editor .ProseMirror {
+    flex: 1 1 auto;
+    min-height: 24px;
+    max-height: none;
+    padding-block: 12px;
+    padding-inline: 12px 40px;
+}
+
+.lt-editor-box .tiptap-editor .ProseMirror > :first-child {
+    margin-top: 0;
+}
+
+/* Through .tiptap-wrapper: windows set the toolbar's position too, in a stylesheet that loads after this one. */
+.lt-editor-box .tiptap-wrapper .tiptap-toolbar {
+    position: sticky;
+    bottom: 0;
+    order: 2;
+    margin: 0;
+    border-radius: 0 0 var(--box-radius) var(--box-radius);
+}
+
+.lt-editor-box:not(:focus-within, :has(.tiptap-source-active)) .tiptap-toolbar {
+    visibility: hidden;
+}
+
+.lt-editor-box > i {
+    position: absolute;
+    top: 14px;
+    inset-inline-end: 14px;
+    z-index: 11; /* above .tiptap-wrapper */
+    color: var(--color-text-muted);
+    font-size: 14px;
+    line-height: 14px;
+    pointer-events: none;
+}
+
+.lt-editor-box:focus-within > i {
+    display: none;
+}
+
+/* For people who can only read: plain text, because a box says "click to write here". */
+.lt-editor-box.lt-editor-box--read .tiptap-wrapper {
+    min-height: 0;
+    border-color: transparent;
+    background: transparent;
+    cursor: auto;
+}
+
+.lt-editor-box--read .tiptap-editor .ProseMirror {
+    padding-block: 0;
+}
+
+/* ── Two columns, thin lines instead of boxes ──────────────────────────────────────────────────────────── */
+.lt-detail-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 362px;
+    grid-template-rows: auto auto auto auto 1fr;
+    gap: 0 20px;
+    align-items: start;
+    padding: 20px 24px 22px;
+}
+
+.lt-detail-body > * {
+    grid-column: 1;
+    min-width: 0;
+}
+
+.lt-detail-body > .lt-detail-side {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: stretch;
+    padding-inline-start: 22px;
+    border-inline-start: 1px solid var(--main-border-color);
+}
+
+.lt-detail-body .lt-card {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+
+.lt-detail-body .lt-card-hd {
+    min-height: 32px;
+    padding: 0 0 8px;
+    border: 0;
+}
+
+.lt-detail-body .lt-card-bd {
+    padding: 0;
+}
+
+.lt-detail-body .lt-card-title {
+    color: var(--accent1-text, var(--accent1));
+}
+
+/* A line above every part but the first one. */
+.lt-detail-body > :not(.lt-detail-side, :first-child),
+.lt-detail-side > :not(:first-child) {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--main-border-color);
+}
+
+/* ── Details as rows: icon, name, the value on the right ───────────────────────────────────────────────── */
+.lt-detail-side .lt-list > .lt-list-item {
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 49px;
+}
+
+.lt-detail-side .lt-list-item-main {
+    flex: 0 1 auto;
+}
+
+.lt-detail-side .lt-list-item-title label {
+    display: inline;
+    margin: 0;
+    font: inherit;
+}
+
+.lt-detail-side .lt-list-item-trail {
+    flex: 1 1 0;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    min-width: 0;
+}
+
+.lt-detail-side .lt-list-item-trail > * {
+    min-width: 0;
+}
+
+/* Fields without their boxes: they look like the values beside them, and get a line when pointed at.
+   lt-detail-fields: the same for several fields under a row's name. */
+.lt-detail-side .lt-list > .lt-list-item .ss-main {
+    justify-content: flex-end;
+    width: auto;
+    max-width: calc(100% + 2px);
+    min-height: 28px;
+    /* The arrow's own edge is empty: this puts the arrow itself at the end of the line. */
+    margin: 0;
+    margin-inline-end: -2px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+}
+
+.lt-detail-side .lt-list > .lt-list-item .ss-main .ss-values {
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+    text-align: end;
+}
+
+.lt-detail-side .lt-list > .lt-list-item .ss-main .ss-values :is(.ss-single, .ss-placeholder) {
+    flex: 0 1 auto;
+    align-self: center;
+    width: auto;
+    margin: 0;
+    padding: 0;
+    padding-inline: 4px 8px;
+}
+
+.lt-detail-side .lt-list > .lt-list-item .ss-main .ss-arrow {
+    align-self: center;
+    margin: 0;
+}
+
+body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=text], [type=time]) {
+    box-sizing: border-box;
+    width: 12ch;
+    min-width: 0;
+    height: 28px;
+    margin: 0;
+    padding: 0 4px;
+    border: 1px solid transparent;
+    border-radius: var(--element-radius);
+    background: transparent;
+    box-shadow: none;
+    text-align: end;
+}
+
+/* The value ends where the line does; the box around it, seen when pointed at, reaches past it. */
+body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]):not(:has(~ :is(input, button, a):not([type=hidden], [hidden]))) {
+    margin-inline-end: -5px;
+}
+
+body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=text], [type=time]):hover {
+    border-color: var(--main-border-color-hover);
+}
+
+body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=text], [type=time]):focus {
+    border-color: var(--accent1);
+}
+
+/* ── One column on phones and small tablets ────────────────────────────────────────────────────────────── */
+@media (max-width: 800px) {
+    .lt-title-area {
+        padding: 14px 18px;
+    }
+
+    .lt-title-field {
+        gap: 4px;
+        padding-inline: 8px;
+    }
+
+    .lt-detail-body {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: none;
+        padding: 16px 18px;
+    }
+
+    .lt-detail-body > .lt-detail-side {
+        grid-column: 1;
+        grid-row: auto;
+        margin-top: 18px;
+        padding: 14px 0 0;
+        border-inline-start: 0;
+        border-top: 1px solid var(--main-border-color);
+    }
+
+    /* The rows stay one line: the shared list moves a field under its label on phones. */
+    .lt-detail-side .lt-list > .lt-list-item.lt-list-item {
+        flex-wrap: nowrap;
+    }
+
+    .lt-detail-side .lt-list > .lt-list-item.lt-list-item > .lt-list-item-trail.lt-list-item-trail {
+        flex-basis: 0;
+        padding: 0;
+    }
+
+    .lt-detail-side .lt-list > .lt-list-item.lt-list-item > .lt-list-item-main.lt-list-item-main {
+        flex-basis: auto;
+    }
+
+    /* A long value wraps before its name does. */
+    .lt-detail-side .lt-list-item-title {
+        overflow-wrap: normal;
+    }
+}

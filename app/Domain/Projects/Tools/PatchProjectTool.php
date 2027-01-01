@@ -11,6 +11,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -104,7 +105,12 @@ class PatchProjectTool extends Tool
             return Response::text('No changes provided for the project.');
         }
 
-        $result = $this->projectService->patch($id, $params);
+        // A date that can't be read is refused with a message the assistant can act on.
+        try {
+            $result = $this->projectService->patch($id, $params);
+        } catch (LeantimeExceptionInterface $e) {
+            return Response::error($e->getClientMessage());
+        }
 
         if ($result) {
             return Response::text('Project updated successfully.');

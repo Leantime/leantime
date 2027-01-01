@@ -9,9 +9,9 @@ use Leantime\Domain\Notifications\Services\ReminderSettings;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * "Morning summary", "Weekly summary" and "To-do reminders" in the Notifications tab of your own
- * settings: each summary on or off with its time (in your timezone), the weekly day and look-back,
- * and how often to-dos remind you by default. Saves for the signed-in person only.
+ * "Morning summary", "Weekly summary", "Quick plan for tomorrow" and "To-do reminders" in the
+ * Notifications tab of your own settings: each summary on or off with its time (in your timezone),
+ * the weekly day and look-back, whether the bell asks about tomorrow's plan, and how often to-dos remind you by default. Saves for the signed-in person only.
  *
  * Each section saves on change and gets back fragment "saved": its own "Saved." (or what went
  * wrong) and the weekly "with your morning summary" note, swapped out of band so the fields the
@@ -27,7 +27,7 @@ class SummarySettings extends HtmxController
     protected static string $view = 'notifications::partials.summarySettings';
 
     /** Sections of the form; the one that changed gets the status line. */
-    private const SECTIONS = ['morning', 'weekly', 'reminders'];
+    private const SECTIONS = ['morning', 'weekly', 'quickPlan', 'reminders'];
 
     private ReminderService $reminders;
 
@@ -68,6 +68,9 @@ class SummarySettings extends HtmxController
                 $request->has('weeklyTime') ? (string) $request->get('weeklyTime') : null,
                 $request->has('weeklyLookBack') ? $request->get('weeklyLookBack') === '1' : null,
             );
+            if ($request->has('quickPlan')) {
+                $this->settings->saveQuickPlan((int) session('userdata.id'), $request->get('quickPlan') === '1');
+            }
             $this->tpl->assign('savedMessage', $this->language->__('reminders.settings_saved'));
         } catch (ValidationException) {
             $this->tpl->assign('errorMessage', $this->language->__('reminders.settings_not_saved'));
@@ -82,6 +85,7 @@ class SummarySettings extends HtmxController
     {
         $settings = $this->reminders->getSettings();
         $this->tpl->assign('settings', $settings);
+        $this->tpl->assign('quickPlanOn', $this->settings->quickPlanOn((int) session('userdata.id')));
         $this->tpl->assign('morningTime', ReminderSettings::formatTime($settings['summaryTime'], $this->settings->timeFormat((int) session('userdata.id'))));
         $this->tpl->assign('presets', ReminderSettings::PRESETS);
         $dayNames = explode(',', (string) $this->language->__('language.dayNames'));

@@ -14,6 +14,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Support\FromFormat;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Goalcanvas\Permissions\GoalcanvasPermissions;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas as GoalcanvaRepository;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas as GoalcanvaService;
@@ -27,6 +28,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EditCanvasItem extends Controller
 {
+    use SavesCommentEdits;
+
     protected const CANVAS_NAME = 'goal';
 
     /**
@@ -199,6 +202,10 @@ class EditCanvasItem extends Controller
             }
 
             return Frontcontroller::redirect(BASE_URL.'/goalcanvas/editCanvasItem/'.(int) $canvasItem['id']);
+        }
+
+        if ($this->saveCommentEdit($params)) {
+            return Frontcontroller::redirect(BASE_URL.'/goalcanvas/editCanvasItem/'.(int) ($params['id'] ?? 0));
         }
 
         if (isset($params['comment']) && isset($params['id'])) {

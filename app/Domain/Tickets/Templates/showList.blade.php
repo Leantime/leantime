@@ -24,14 +24,14 @@
             @dispatchEvent('allTicketsTable.before', ['tickets' => $allTickets])
             {{-- The list sits on the sidebar itself (no card): quick-add form, then the groups. --}}
             <div class="ticketListSidebar">
-                <form action="" method="post">
+                <form action="" method="post" data-lt-save-in-place>
                     <x-global::forms.text-input width="full" name="headline" autofocus placeholder="{{ __('input.placeholders.create_task') }}" />
                     @if (isset($availableProjects))
                         {{-- Program (cross-project) board: a task must belong to one child project. --}}
                         <x-global::forms.select name="quickaddProjectId" class="form-control tw-mb-s" required aria-label="{{ __('label.project') }}">
                             <option value="">{{ __('label.project') }}…</option>
                             @foreach ($availableProjects as $quickAddProjectId => $quickAddProjectName)
-                                <option value="{{ $quickAddProjectId }}">{{ $tpl->escape($quickAddProjectName) }}</option>
+                                <option value="{{ $quickAddProjectId }}">{{ $quickAddProjectName }}</option>
                             @endforeach
                         </x-global::forms.select>
                     @endif
@@ -101,7 +101,7 @@
         </x-slot:left>
         {{-- The main pane is hidden on small screens (mainClass), as before: there the list opens
              to-dos in the dialog, and the list fills the box (stack="lg"). --}}
-        <div id="ticketContent">
+        <div id="ticketContent" data-lt-keep-on-save>
             <div class="center">
                 <div class='svgContainer'>
                     {!! file_get_contents(ROOT.'/dist/images/svg/undraw_design_data_khdb.svg') !!}

@@ -110,13 +110,13 @@ final class CapacityAnalyzer
 
             // Normalize — the repo hydrates rows into Tickets model objects; we
             // want plain array rows for uniform key access downstream.
-            $tickets = array_map(static fn ($t) => (array) $t, $rawTickets);
+            $tickets = array_map(static fn ($t): array => (array) $t, $rawTickets);
 
-            // Filter to open tickets only — DONE work doesn't need capacity. DONE is
-            // resolved per project from the status labels (custom statuses can mark
-            // any id as done), not from the default 0/-1 convention.
-            $doneStatuses = $this->doneStatusesForProject($pid);
-            $openTickets = array_values(array_filter($tickets, fn ($t) => ! $this->isDone($t, $doneStatuses)));
+            // Filter to open tickets only — DONE, archived and "Not counted" work doesn't need
+            // capacity. The statuses are resolved per project from the status labels (custom
+            // statuses can mark any id as done), not from the default 0/-1 convention.
+            $closedStatuses = $this->closedStatusesForProject($pid);
+            $openTickets = array_values(array_filter($tickets, fn (array $t): bool => ! $this->isClosed($t, $closedStatuses)));
 
             [$budgetedHours, $ticketsWithBudget] = $this->sumBudgetedHours($openTickets);
             [$effortPoints, $ticketsWithEffort] = $this->sumEffort($openTickets);
@@ -229,7 +229,7 @@ final class CapacityAnalyzer
             }
             $children = array_values(array_filter(
                 array_map(fn ($cid) => $projectRows[$cid] ?? null, $childIds),
-                fn ($r) => $r !== null,
+                fn ($r): bool => $r !== null,
             ));
 
             $openTicketCount = 0;
@@ -312,7 +312,7 @@ final class CapacityAnalyzer
 
             // Order child project rows worst-first for the expand view.
             $verdictRank = ['critical' => 0, 'tight' => 1, 'balanced' => 2, 'buffer' => 3, 'no_capacity' => 4, 'no_work' => 5];
-            usort($children, fn ($a, $b) => ($verdictRank[$a['verdict']] ?? 9) <=> ($verdictRank[$b['verdict']] ?? 9));
+            usort($children, fn (array $a, array $b): int => ($verdictRank[$a['verdict']] ?? 9) <=> ($verdictRank[$b['verdict']] ?? 9));
 
             $out[$progId] = [
                 'projectId' => $progId,
@@ -385,29 +385,31 @@ final class CapacityAnalyzer
     }
 
     /**
-     * @param  int[]  $doneStatuses  Status ids whose statusType is DONE in the ticket's project
+     * @param  int[]  $closedStatuses  From closedStatusesForProject() for the ticket's project
      */
-    private function isDone(array $t, array $doneStatuses): bool
+    private function isClosed(array $t, array $closedStatuses): bool
     {
-        return in_array((int) ($t['status'] ?? 0), $doneStatuses, true);
+        // A to-do without a status is open work, not status 0.
+        return is_numeric($t['status'] ?? null) && in_array((int) $t['status'], $closedStatuses, true);
     }
 
     /**
-     * DONE-type status ids for a project from its (cached) status label settings —
-     * covers custom statuses with positive ids, plus the default 0/-1 pair.
+     * The status ids that aren't open work in a project, from its (cached) status label settings:
+     * done (custom statuses with positive ids too), "Not counted", and always archived.
      *
      * @return int[]
      */
-    private function doneStatusesForProject(int $projectId): array
+    private function closedStatusesForProject(int $projectId): array
     {
-        $doneStatuses = [];
-        foreach ($this->ticketsRepo->getStateLabels($projectId) as $statusId => $label) {
+        $statusLabels = $this->ticketsRepo->getStateLabels($projectId);
+        $closedStatuses = [-1, ...TicketsRepo::notCountedStatusIds($statusLabels)];
+        foreach ($statusLabels as $statusId => $label) {
             if (($label['statusType'] ?? '') === 'DONE') {
-                $doneStatuses[] = (int) $statusId;
+                $closedStatuses[] = (int) $statusId;
             }
         }
 
-        return $doneStatuses;
+        return $closedStatuses;
     }
 
     private function weeksBetween(\DateTimeInterface $from, \DateTimeInterface $to): int

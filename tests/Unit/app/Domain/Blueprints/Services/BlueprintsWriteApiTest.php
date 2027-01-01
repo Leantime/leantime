@@ -70,7 +70,7 @@ final class BlueprintsWriteApiTest extends TestCase
             'getCanvasProjectId' => fn (int $id, ?string $type = null) => isset(self::BOARDS[$id]) && ($type === null || $type === self::BOARDS[$id][1]) ? self::BOARDS[$id][0] : null,
             'getCanvasItemBoardId' => fn (int $id) => [40 => 12, 41 => 22, 42 => 30, 43 => 20][$id] ?? null,
             'getCanvasItemProjectId' => fn (int $id, ?string $type = null) => [40 => 5, 41 => 8][$id] ?? null,
-            'getCanvasItemText' => fn (int $id) => 'Loyal members',
+            'getCanvasItemText' => fn (int $id): string => 'Loyal members',
             'withBoardCreateLock' => function (int $projectId, string $type, callable $work) {
                 $this->locks[] = [$projectId, $type];
                 $this->inLock = true;
@@ -80,18 +80,18 @@ final class BlueprintsWriteApiTest extends TestCase
                     $this->inLock = false;
                 }
             },
-            'existCanvas' => function (int $projectId, string $title) {
+            'existCanvas' => function (int $projectId, string $title): bool {
                 $this->assertTrue($this->inLock, 'the title is checked under the create lock');
 
                 return $title === 'Taken';
             },
-            'addCanvas' => function (array $values, string $type) {
+            'addCanvas' => function (array $values, string $type): string {
                 $this->assertTrue($this->inLock, 'the board is inserted under the same lock');
                 $this->boards[] = $values + ['type' => $type];
 
                 return '77';
             },
-            'addCanvasItems' => function (array $rows) {
+            'addCanvasItems' => function (array $rows): array {
                 $ids = [];
                 foreach ($rows as $values) {
                     $this->added[] = $values;
@@ -101,7 +101,7 @@ final class BlueprintsWriteApiTest extends TestCase
                 return $ids;
             },
             // Row count 0 when nothing differs from what's stored, as the database reports it.
-            'patchCanvasItem' => function (int $id, array $params) {
+            'patchCanvasItem' => function (int $id, array $params): bool {
                 $this->patched[] = [$id, $params];
 
                 return ($params['description'] ?? '') !== 'Same as stored';
@@ -116,13 +116,13 @@ final class BlueprintsWriteApiTest extends TestCase
 
         // Project 404 doesn't exist; the others do.
         app()->instance(ProjectRepository::class, $this->make(ProjectRepository::class, [
-            'getProject' => fn ($id) => (int) $id === 404 ? false : ['id' => (int) $id],
+            'getProject' => fn ($id): bool|array => (int) $id === 404 ? false : ['id' => (int) $id],
         ]));
 
         $service = new BlueprintsService(
             $repo,
             new TemplateRegistry,
-            $this->make(LanguageCore::class, ['__' => fn (string $index, string $default = '') => $default !== '' ? $default : $index]),
+            $this->make(LanguageCore::class, ['__' => fn (string $index, string $default = ''): string => $default !== '' ? $default : $index]),
             $this->make(ContentTemplateRegistry::class, ['get' => null, 'find' => null]),
             new ProjectModules($registry, $store),
         );

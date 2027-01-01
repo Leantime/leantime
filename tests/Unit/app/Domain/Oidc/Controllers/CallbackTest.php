@@ -50,7 +50,7 @@ final class CallbackTest extends \Unit\TestCase
         $this->app->instance(IncomingRequest::class, $request);
 
         $language = $this->createMock(Language::class);
-        $language->method('__')->willReturnCallback(fn (string $key) => match ($key) {
+        $language->method('__')->willReturnCallback(fn (string $key): string => match ($key) {
             'oidc.error.providerError' => 'Provider refused (%s)',
             'oidc.error.missingCode' => 'No code came back',
             default => $key,

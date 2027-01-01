@@ -16,7 +16,14 @@
             </x-slot:tabs>
 
             <div id="ticketdetails">
-                <form class="formModal" action="{{ BASE_URL }}/tickets/newTicket" method="post">
+                {{-- Closed without saving, the title and description come back next time (core/unsavedText.js). --}}
+                <form class="formModal" action="{{ BASE_URL }}/tickets/newTicket" method="post"
+                    data-lt-unsaved-text="todo:{{ session('userdata.id') }}:{{ session('currentProject') }}"
+                    data-lt-saved-marker="/tickets/showTicket/">
+                    <p class="lt-field-help tw-pl-m tw-mb-sm" role="status" data-lt-unsaved-notice hidden>
+                        {{ __('text.unsaved_text_is_back') }}
+                        <a href="javascript:void(0);" data-lt-unsaved-clear>{{ __('buttons.clear_unsaved_text') }}</a>
+                    </p>
                     @include('tickets::submodules.ticketDetails')
                 </form>
             </div>
