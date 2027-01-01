@@ -6,7 +6,7 @@
             <div class="col-md-12">
 
                 <div class="form-group">
-                    <x-global::forms.text-input value="{{ $ticket->headline }}" name="headline" variant="headline" autocomplete="off" style="width:99%; margin-bottom:10px;" placeholder="{{ __('input.placeholders.enter_title_of_todo') }}" />
+                    <x-global::forms.text-input value="{{ $ticket->headline }}" name="headline" variant="headline" autocomplete="off" style="width:99%; margin-bottom:10px;" placeholder="{{ __('input.placeholders.enter_title_of_todo') }}" :autofocus="! $ticket->id" />
                 </div>
                 {{-- Inline fields: 100px label column, indented 15px like the title above. --}}
                 <x-global::forms.field layout="inline" :labelWidth="100" for="status-select" :label="__('label.todo_status')" class="tw-w-3/5 tw-pl-m">
