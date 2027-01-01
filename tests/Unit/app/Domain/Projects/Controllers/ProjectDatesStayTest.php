@@ -2,7 +2,10 @@
 
 namespace Unit\app\Domain\Projects\Controllers;
 
+use Carbon\CarbonImmutable;
 use Leantime\Core\Language;
+use Leantime\Core\Support\CarbonMacros;
+use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Core\UI\Template;
 use Leantime\Domain\Clients\Services\Clients;
 use Leantime\Domain\Projects\Controllers\ShowProject;
@@ -23,6 +26,8 @@ final class ProjectDatesStayTest extends TestCase
     protected function tearDown(): void
     {
         $_POST = [];
+        session()->forget(['usersettings.timezone', 'usersettings.date_format', 'usersettings.time_format']);
+        app()->forgetInstance(DateTimeHelper::class);
         parent::tearDown();
     }
 
@@ -36,6 +41,8 @@ final class ProjectDatesStayTest extends TestCase
             'userdata.id' => 5, 'userdata.role' => 'owner', 'userdata.name' => 'Ada', 'currentProject' => 8,
             'usersettings.timezone' => 'America/Los_Angeles', 'usersettings.date_format' => 'm/d/Y', 'usersettings.time_format' => 'h:i A',
         ]);
+        app()->forgetInstance(DateTimeHelper::class);
+        CarbonImmutable::mixin(new CarbonMacros('America/Los_Angeles', 'en_US', 'm/d/Y', 'h:i A'));
         $this->assertSame('01/04/2027', format(self::STORED)->date(), 'the day the page shows in Los Angeles');
 
         $_POST = [
