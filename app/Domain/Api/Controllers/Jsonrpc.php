@@ -106,7 +106,7 @@ class Jsonrpc extends Controller
 
         // check if decode failed
         if (json_last_error() !== JSON_ERROR_NONE) {
-            return $this->returnParseError('JSON is invalid and was not able to be parsed');
+            return $this->returnParseError('JSON is invalid and was not able to be parsed', $params['id']);
         }
 
         return $this->executeApiRequest($params);
