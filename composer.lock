@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8d0d220990813d5355f47dc6ccd2fa86",
+    "content-hash": "b2be7222bd4a64d6d907d50a77e4970c",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -17192,31 +17192,26 @@
         },
         {
             "name": "squizlabs/php_codesniffer",
-            "version": "4.0.5",
+            "version": "3.13.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/PHPCSStandards/PHP_CodeSniffer.git",
-                "reference": "015fb144fffd383ef6925a8dd9d676198547f482"
+                "reference": "d655d7de448273a19d999ed0a5101877848a513e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/PHPCSStandards/PHP_CodeSniffer/zipball/015fb144fffd383ef6925a8dd9d676198547f482",
-                "reference": "015fb144fffd383ef6925a8dd9d676198547f482",
+                "url": "https://api.github.com/repos/PHPCSStandards/PHP_CodeSniffer/zipball/d655d7de448273a19d999ed0a5101877848a513e",
+                "reference": "d655d7de448273a19d999ed0a5101877848a513e",
                 "shasum": ""
             },
             "require": {
-                "ext-libxml": "*",
                 "ext-simplexml": "*",
                 "ext-tokenizer": "*",
                 "ext-xmlwriter": "*",
-                "php": ">=7.2.0"
+                "php": ">=5.4.0"
             },
             "require-dev": {
-                "phpunit/phpunit": "^8.4.0 || ^9.3.4 || ^10.5.32 || 11.3.3 - 11.5.28 || ^11.5.31"
-            },
-            "suggest": {
-                "ext-iconv": "For accurate character length calculation when the checked files contain multi-byte characters.",
-                "ext-pcntl": "For parallel processing support via the --parallel CLI option."
+                "phpunit/phpunit": "^4.0 || ^5.0 || ^6.0 || ^7.0 || ^8.0 || ^9.3.4"
             },
             "bin": [
                 "bin/phpcbf",
@@ -17241,7 +17236,7 @@
                     "homepage": "https://github.com/PHPCSStandards/PHP_CodeSniffer/graphs/contributors"
                 }
             ],
-            "description": "PHP_CodeSniffer tokenizes PHP files and detects violations of a defined set of coding standards.",
+            "description": "PHP_CodeSniffer tokenizes PHP, JavaScript and CSS files and detects violations of a defined set of coding standards.",
             "homepage": "https://github.com/PHPCSStandards/PHP_CodeSniffer",
             "keywords": [
                 "phpcs",
@@ -17272,8 +17267,8 @@
                     "type": "thanks_dev"
                 }
             ],
-            "time": "2026-12-31T15:24:49+00:00",
-            "published-time": "2026-12-31T15:33:05+00:00"
+            "time": "2026-12-31T10:07:41+00:00",
+            "published-time": "2026-12-31T10:15:47+00:00"
         },
         {
             "name": "staabm/side-effects-detector",

@@ -110,7 +110,7 @@
         "roave/security-advisories": "dev-latest",
         "symfony/var-dumper": "^7.2",
         "filp/whoops": "^2.14",
-        "squizlabs/php_codesniffer": "^4.0",
+        "squizlabs/php_codesniffer": "^3.8",
         "codeception/codeception": "^5.1",
         "codeception/module-phpbrowser": "*",
         "codeception/module-asserts": "^3.0",
