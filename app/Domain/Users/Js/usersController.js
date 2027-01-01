@@ -140,8 +140,7 @@ leantime.usersController = (function () {
                     jQuery(".userEditModal").nyroModal(userEditModal);
                 },
                 beforeClose: function () {
-
-                    location.reload();
+                    leantime.modals.refreshAfterModalClose();
                 },
             }
         };
