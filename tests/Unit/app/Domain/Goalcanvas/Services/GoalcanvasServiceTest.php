@@ -337,10 +337,10 @@ final class GoalcanvasServiceTest extends TestCase
         ]));
 
         foreach (['createGoalItem', 'createGoal'] as $create) {
-            $service->$create(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => '']);
-            $service->$create(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => null]);
-            $service->$create(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => '0']);
-            $service->$create(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => '55']);
+            $service->{$create}(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => '']);
+            $service->{$create}(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => null]);
+            $service->{$create}(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => '0']);
+            $service->{$create}(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => '55']);
         }
 
         $this->assertSame(['40', '40', '0', '55', '40', '40', '0', '55'], $saved);

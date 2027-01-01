@@ -190,7 +190,7 @@ class Sprints extends BaseService
         $sprint = new Models\Sprints;
 
         foreach ($params as $key => $value) {
-            $sprint->$key = $value;
+            $sprint->{$key} = $value;
         }
 
         $sprint->startDate = self::dbDay((string) $sprint->startDate, 'startDate', 'start');
@@ -258,7 +258,7 @@ class Sprints extends BaseService
         $sprint = new Models\Sprints;
 
         foreach ($params as $key => $value) {
-            $sprint->$key = $value;
+            $sprint->{$key} = $value;
         }
 
         $sprint->startDate = self::dbDay((string) $sprint->startDate, 'startDate', 'start');

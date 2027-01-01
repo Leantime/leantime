@@ -45,7 +45,7 @@ class AccessToken implements HasAbilities
     ) {
         foreach ($attributes as $key => $value) {
             if (property_exists($this, $key)) {
-                $this->$key = $value;
+                $this->{$key} = $value;
             }
         }
         $this->tokenRepo = app()->make(AccessTokenRepository::class);

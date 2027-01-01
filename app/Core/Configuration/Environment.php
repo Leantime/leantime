@@ -136,7 +136,7 @@ class Environment extends Repository implements ArrayAccess, ConfigContract
         if ($this->phpConfig) {
             $key = array_search($envVar, self::LEGACY_MAPPINGS) ?: Str::of($envVar)->replace('LEAN_', '')->lower()->camel()->toString();
 
-            return $this->phpConfig->$key ?? $currentValue;
+            return $this->phpConfig->{$key} ?? $currentValue;
         }
 
         return null;

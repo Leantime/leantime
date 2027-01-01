@@ -3583,7 +3583,7 @@ class Tickets extends BaseService
         // something else on the to-do never erases it. An emptied field was sent empty.
         foreach (['dateToFinish', 'editFrom', 'editTo'] as $dateField) {
             if (! empty($submittedValues[$dateField]) && empty($values[$dateField])) {
-                $values[$dateField] = $currentTicket->$dateField;
+                $values[$dateField] = $currentTicket->{$dateField};
             }
         }
 
@@ -4425,7 +4425,7 @@ class Tickets extends BaseService
         $cleared = [];
         foreach ($isLinkValidInTarget as $field => $isValid) {
             $isSubmitted = array_key_exists($field, $submittedValues)
-                && (int) $submittedValues[$field] !== (int) $ticket->$field;
+                && (int) $submittedValues[$field] !== (int) $ticket->{$field};
 
             if ($isSubmitted) {
                 // The parent has its own check (assertParentTicketIsVisible); a milestone or sprint
@@ -4440,7 +4440,7 @@ class Tickets extends BaseService
                 continue;
             }
 
-            $currentId = (int) $ticket->$field;
+            $currentId = (int) $ticket->{$field};
             if ($currentId <= 0 || $isValid($currentId)) {
                 continue;
             }
@@ -4653,11 +4653,11 @@ class Tickets extends BaseService
             }
 
             $new = $this->parseDbDateTimeOrNull($values[$field] ?? null);
-            $stored = $this->parseDbDateTimeOrNull($currentTicket->$field ?? null);
+            $stored = $this->parseDbDateTimeOrNull($currentTicket->{$field} ?? null);
 
             // Seconds in the saved value can only come from the caller: keep them, in any format.
             if ($new !== null && $stored !== null && $new->format('s') === '00' && $new->format('Y-m-d H:i') === $stored->format('Y-m-d H:i')) {
-                $values[$field] = $currentTicket->$field;
+                $values[$field] = $currentTicket->{$field};
             }
         }
 
@@ -4692,7 +4692,7 @@ class Tickets extends BaseService
                 continue;
             }
 
-            $values[$field] = $currentTicket->$field;
+            $values[$field] = $currentTicket->{$field};
         }
 
         // Collaborators live in a relation table that the repository rewrites on every update, so

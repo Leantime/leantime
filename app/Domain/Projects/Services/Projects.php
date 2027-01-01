@@ -582,8 +582,8 @@ class Projects extends BaseService implements ChecksProjectAccess
                 $fields = $mentionFields[$notification->module];
 
                 foreach ($fields as $field) {
-                    if (isset($notification->entity->$field)) {
-                        $contentToCheck .= $notification->entity->$field;
+                    if (isset($notification->entity->{$field})) {
+                        $contentToCheck .= $notification->entity->{$field};
                     }
                 }
             }
@@ -963,8 +963,8 @@ class Projects extends BaseService implements ChecksProjectAccess
             }
         } elseif (isset($notification->entity) && is_object($notification->entity)) {
             foreach ($fields as $field) {
-                if (isset($notification->entity->$field)) {
-                    $contentToCheck .= $notification->entity->$field;
+                if (isset($notification->entity->{$field})) {
+                    $contentToCheck .= $notification->entity->{$field};
                 }
             }
         }
@@ -2411,8 +2411,8 @@ class Projects extends BaseService implements ChecksProjectAccess
         foreach ($allTickets as $ticket) {
             $dates = [];
             foreach (['dateToFinish', 'editFrom', 'editTo'] as $field) {
-                $dates[$field] = dtHelper()->isValidDateString($ticket->$field)
-                    ? dtHelper()->parseDbDateTime($ticket->$field)->setToUserTimezone()->addDays($daysToShift)->formatDateTimeForDb()
+                $dates[$field] = dtHelper()->isValidDateString($ticket->{$field})
+                    ? dtHelper()->parseDbDateTime($ticket->{$field})->setToUserTimezone()->addDays($daysToShift)->formatDateTimeForDb()
                     : '';
             }
 
