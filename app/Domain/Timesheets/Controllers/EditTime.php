@@ -55,7 +55,7 @@ class EditTime extends Controller
 
         $this->tpl->assign('values', $values);
         $this->tpl->assign('info', '');
-        $this->assignTemplateVars((int) $values['ticket']);
+        $this->assignTemplateVars((int) $values['ticket'], (int) $values['project']);
 
         return $this->tpl->displayPartial('timesheets.editTime');
     }
@@ -95,7 +95,7 @@ class EditTime extends Controller
 
         $this->tpl->assign('values', $values);
         $this->tpl->assign('info', '');
-        $this->assignTemplateVars((int) $values['ticket']);
+        $this->assignTemplateVars((int) $values['ticket'], (int) $values['project']);
 
         return $this->tpl->displayPartial('timesheets.editTime');
     }
@@ -103,13 +103,21 @@ class EditTime extends Controller
     /**
      * Assigns common template variables for the edit form.
      */
-    private function assignTemplateVars(int $currentTicketId): void
+    private function assignTemplateVars(int $currentTicketId, int $projectId): void
     {
         $this->tpl->assign('allClients', $this->clientService->getAll());
         // Closed projects stay in the list: the entry being edited may belong to one, and the
         // select would otherwise fall back to another project and move the entry on save.
         $this->tpl->assign('allProjects', $this->projectService->getAll(showClosedProjects: true));
-        $this->tpl->assign('ticketChoices', $this->timesheetService->getEntryTicketChoices(current: $currentTicketId));
+
+        // With more to-dos than the list holds, the page starts with the ones of this project and searches for others.
+        $ticketChoices = $this->timesheetService->getEntryTicketChoices(current: $currentTicketId);
+        $searchTickets = $ticketChoices['more'];
+        if ($searchTickets && $projectId > 0) {
+            $ticketChoices = $this->timesheetService->getEntryTicketChoices($projectId, current: $currentTicketId);
+        }
+        $this->tpl->assign('ticketChoices', $ticketChoices);
+        $this->tpl->assign('searchTickets', $searchTickets);
         $this->tpl->assign('kind', $this->timesheetService->getLoggableHourTypes());
     }
 }

@@ -750,9 +750,10 @@ class Tickets
      * @param  int  $projectId  One project, or 0 for all of them.
      * @param  string  $term  Part of the title or the id, '' for everything.
      * @param  int  $only  Just this one, also when it is archived or its project is closed. 0 for all.
+     * @param  int  $clientId  The projects of one client, or 0 for all of them.
      * @return array<int, object{id: int, headline: string, projectId: int}>
      */
-    public function getVisibleTicketChoices(int $projectId, string $term, int $limit, int $only = 0): array
+    public function getVisibleTicketChoices(int $projectId, string $term, int $limit, int $only = 0, int $clientId = 0): array
     {
         $query = $this->connection->table('zp_tickets')
             ->select(['zp_tickets.id', 'zp_tickets.headline', 'zp_tickets.projectId'])
@@ -778,6 +779,10 @@ class Tickets
 
         if ($projectId > 0) {
             $query->where('zp_tickets.projectId', $projectId);
+        }
+
+        if ($clientId > 0) {
+            $query->where('zp_projects.clientId', $clientId);
         }
 
         $this->onlyMatching($query, $term, 'zp_tickets.headline', 'zp_tickets.id');

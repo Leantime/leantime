@@ -92,6 +92,9 @@ final class TicketChoicesTest extends TestCase
         $this->assertSame([51], $this->ids($this->repository->getVisibleTicketChoices(0, '', 1, 51)));
         $this->assertSame([], $this->repository->getVisibleTicketChoices(0, '', 1, 41), "someone else's to-do stays hidden");
 
+        $this->assertSame([31, 13, 12, 11], $this->ids($this->repository->getVisibleTicketChoices(0, '', 50, clientId: 3)), 'one client, still without the hidden one (41)');
+        $this->assertSame([21], $this->ids($this->repository->getVisibleTicketChoices(0, '', 50, clientId: 9)));
+
         session(['userdata' => ['id' => 1, 'clientId' => 0]]);
         $this->assertSame([41], $this->ids($this->repository->getVisibleTicketChoices(4, '', 50)), 'an owner sees every project');
     }
