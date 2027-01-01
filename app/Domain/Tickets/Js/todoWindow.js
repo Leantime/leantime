@@ -268,13 +268,25 @@ leantime.todoWindow = (function () {
             if (!groups.length) {
                 return;
             }
+            // Remember what is sent, not what the fields hold when the answer comes: someone may have typed a time since.
+            var sent = groups.map(function (group) {
+                var before = { group: group, saved: group.ltSaved, shown: group.ltShown, value: dateValue(group) };
+                group.ltSaved = before.value;
+                group.ltShown = group.querySelector('input[data-lt-datepicker]').value;
+                return before;
+            });
             patch(values).then(function () {
-                groups.forEach(function (group) {
-                    group.ltSaved = dateValue(group);
-                    group.ltShown = group.querySelector('input[data-lt-datepicker]').value;
-                });
                 growl(translated('short_notifications.' + ('dateToFinish' in values ? 'duedate_updated' : 'date_updated')));
-            }).catch(showError);
+            }).catch(function (error) {
+                // Not saved: the next change sends it again.
+                sent.forEach(function (before) {
+                    if (before.group.ltSaved === before.value) {
+                        before.group.ltSaved = before.saved;
+                        before.group.ltShown = before.shown;
+                    }
+                });
+                showError(error);
+            });
         };
 
         // A time is typed in steps (hour, minute, AM/PM), and "from" fills an empty "to": save them together.
