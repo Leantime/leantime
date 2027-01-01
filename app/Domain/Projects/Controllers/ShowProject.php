@@ -198,8 +198,8 @@ class ShowProject extends Controller
                 'type' => $_POST['type'] ?? $project['type'],
                 // An empty choice arrives as null. Without the field on the page, the project stays where it is.
                 'parent' => array_key_exists('parent', $_POST) ? (string) $_POST['parent'] : ($project['parent'] ?? ''),
-                'start' => isset($_POST['start']) && dtHelper()->isValidDateString($_POST['start']) ? dtHelper()->parseUserDateTime($_POST['start'])->formatDateTimeForDb() : '',
-                'end' => isset($_POST['end']) && dtHelper()->isValidDateString($_POST['end']) ? dtHelper()->parseUserDateTime($_POST['end'])->formatDateTimeForDb() : '',
+                'start' => self::dayForDb($_POST['start'] ?? null, $project['start'] ?? null),
+                'end' => self::dayForDb($_POST['end'] ?? null, $project['end'] ?? null),
             ];
 
             // An amount that can't be read is asked for again. The page comes back with everything that was typed.
@@ -270,5 +270,20 @@ class ShowProject extends Controller
         $this->tpl->assign('state', ['open', 'closed']);
         $this->tpl->assign('role', session('userdata.role'));
         $this->tpl->assign('projectMuteCount', $this->projectService->getMuteCountForProject($projectId));
+    }
+
+    /**
+     * A day from the form as stored, in UTC. The day the page showed keeps its stored time: read again in
+     * the timezone of whoever saves, it would move by a day for teammates in other timezones.
+     */
+    private static function dayForDb(?string $typed, ?string $stored): string
+    {
+        if (! dtHelper()->isValidDateString($typed)) {
+            return '';
+        }
+
+        $unchanged = dtHelper()->isValidDateString($stored) && format($stored)->date() === trim($typed);
+
+        return ($unchanged ? dtHelper()->parseDbDateTime($stored) : dtHelper()->parseUserDateTime($typed))->formatDateTimeForDb();
     }
 }
