@@ -9,6 +9,7 @@ use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Files\FileManager;
+use Leantime\Core\Http\ApiRequest;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Services\FullExport as FullExportService;
 use Symfony\Component\HttpFoundation\Response;
@@ -34,6 +35,9 @@ class FullExport extends Controller
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function get(): Response
     {
+        if (! $this->isAllowed()) {
+            return $this->tpl->display('errors.error403', responseCode: 403);
+        }
         $this->tpl->assign('exportAsksForPassword', $this->export->asksForPassword());
 
         return $this->tpl->displayPartial('connector::partials.fullExportWindow');
@@ -43,6 +47,9 @@ class FullExport extends Controller
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function post(array $params): Response
     {
+        if (! $this->isAllowed()) {
+            return $this->tpl->display('errors.error403', responseCode: 403);
+        }
         $password = $params['password'] ?? '';
 
         try {
@@ -70,5 +77,11 @@ class FullExport extends Controller
             'Content-Disposition' => FileManager::contentDisposition('attachment', $name),
             'Cache-Control' => 'no-store, private',
         ]);
+    }
+
+    /** An admin or owner who is signed in here. An API key or access token is for an app, and gets no full copy. */
+    private function isAllowed(): bool
+    {
+        return ! $this->incomingRequest instanceof ApiRequest && FullExportService::isForAdmins();
     }
 }

@@ -12,6 +12,8 @@ use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Audit\Repositories\Audit as AuditRepository;
+use Leantime\Domain\Auth\Models\Roles;
+use Leantime\Domain\Auth\Services\Auth as AuthService;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Repositories\FullExport as FullExportRepository;
 use Leantime\Domain\Connector\Support\FullExportTables;
@@ -62,7 +64,8 @@ class FullExport extends BaseService
     ) {}
 
     /**
-     * Makes the file to download. Needs connector.manage and users.view: admins and owners by default.
+     * Makes the file to download, for admins and owners. The two permissions alone aren't enough: a role below an
+     * admin can have them, and the file has everyone's private notes.
      *
      * @param  string  $password  The person's own password, asked again. Not checked when asksForPassword() is false.
      * @return array{name: string, type: string, file: resource} The file, at its start. It is removed when it is closed.
@@ -75,6 +78,9 @@ class FullExport extends BaseService
         $this->authorize(ConnectorPermissions::MANAGE, forceGlobal: true);
         // The file has everyone's email address.
         $this->authorize(UsersPermissions::VIEW, forceGlobal: true);
+        if (! self::isForAdmins()) {
+            throw new AuthorizationException;
+        }
         $this->confirmPassword($password);
 
         if (function_exists('set_time_limit')) {
@@ -83,7 +89,8 @@ class FullExport extends BaseService
 
         // What a server that was stopped or restarted couldn't remove.
         foreach (glob(sys_get_temp_dir().'/lt-full-export-*') ?: [] as $left) {
-            if ((int) @filemtime($left) < time() - self::LEFT_BEHIND_AFTER) {
+            // Another account of the server could have put a link here, to a folder with something else in it.
+            if (! is_link($left) && (int) @filemtime($left) < time() - self::LEFT_BEHIND_AFTER) {
                 self::remove($left);
             }
         }
@@ -106,6 +113,12 @@ class FullExport extends BaseService
         $this->audit->storeEvent('connector.fullExport', '', 'export', 0, (int) $this->currentUserId());
 
         return ['name' => 'leantime-everything-'.dtHelper()->userNow()->format('Y-m-d').'.zip', 'type' => 'application/zip', 'file' => $file];
+    }
+
+    /** Whether the person is an admin or owner. The page asks too, so nobody else gets a button that doesn't work. */
+    public static function isForAdmins(): bool
+    {
+        return AuthService::userIsAtLeast(Roles::$admin, true);
     }
 
     /** Removes a temporary folder; quietly, because it can be gone already or belong to another account of the server. */
@@ -135,7 +148,8 @@ class FullExport extends BaseService
             return;
         }
 
-        $attempts = 'connector.fullExport.'.(int) $this->currentUserId();
+        // With the address, because several Leantimes can share one cache.
+        $attempts = 'connector.fullExport.'.BASE_URL.'.'.(int) $this->currentUserId();
         if ($this->rateLimiter->tooManyAttempts($attempts, 5)) {
             throw new ValidationException(['password' => ['notification.export_too_many_tries']]);
         }
@@ -291,7 +305,8 @@ class FullExport extends BaseService
         if ((string) $entry['extension'] === '' && ! $disk->exists($stored)) {
             $stored = substr($stored, 0, -1);
         }
-        if (! $disk->exists($stored)) {
+        // Without a stored name this would be the folder itself.
+        if (trim($stored, '.') === '' || ! $disk->exists($stored)) {
             $this->missing[] = (string) $entry['name'];
 
             return null;

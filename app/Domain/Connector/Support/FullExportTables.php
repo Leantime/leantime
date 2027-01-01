@@ -177,7 +177,7 @@ final class FullExportTables
         .'companysettings\.(?:sitename|language|primarycolor|secondarycolor|mainColor|messageFrequency|defaultClientId|defaultNotificationEventTypes|defaultNotificationRelevance)'
         .'|projectsettings\.\d+\.(?:idealabels|stepsComplete)'
         .'|usersettings\.\d+\.(?:language|timezone|date_format|time_format|theme|themeFont|colorMode|colorScheme|daySchedule|messageFrequency|notificationEventTypes|projectNotificationLevels|projectMutedNotifications)'
-        .')$/';
+        .')$/D';
 
     /** What the file never holds, in words, for the person who opens it. */
     public const NEVER_INCLUDED = [

@@ -7,6 +7,8 @@ namespace Unit\app\Domain\Connector\Controllers;
 use Leantime\Core\Auth\Permissions\DefaultRolePermissions;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Core\Http\ApiRequest;
+use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\UI\Template;
 use Leantime\Domain\Connector\Controllers\FullExport;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
@@ -109,10 +111,32 @@ final class FullExportTest extends TestCase
         $this->assertStringEndsWith('/connector/show?tab=export', $response->getTargetUrl());
     }
 
-    private function controller(FullExportService $export, Template $tpl): FullExport
+    /** @dataProvider notAllowed */
+    public function test_an_app_or_anyone_below_an_admin_gets_nothing(string $role, string $request): void
+    {
+        foreach (['get' => [], 'post' => [['password' => 'right']]] as $method => $arguments) {
+            $export = $this->createMock(FullExportService::class);
+            $export->expects($this->never())->method('create');
+            $tpl = $this->createMock(Template::class);
+            $tpl->expects($this->once())->method('display')->with('errors.error403')->willReturn(new Response(status: 403));
+            $controller = $this->controller($export, $tpl, $role, $request);
+
+            $this->assertSame(403, $controller->{$method}(...$arguments)->getStatusCode());
+        }
+    }
+
+    /** @return array<string, array{string, class-string}> */
+    public static function notAllowed(): array
+    {
+        return ['a token of an owner' => ['owner', ApiRequest::class], 'a manager' => ['manager', IncomingRequest::class]];
+    }
+
+    private function controller(FullExportService $export, Template $tpl, string $role = 'admin', string $request = IncomingRequest::class): FullExport
     {
         $controller = (new \ReflectionClass(FullExport::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(FullExport::class, 'tpl'))->setValue($controller, $tpl);
+        (new \ReflectionProperty(FullExport::class, 'incomingRequest'))->setValue($controller, new $request);
+        session(['userdata.role' => $role]);
         $controller->init($export);
 
         return $controller;
