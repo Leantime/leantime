@@ -62,7 +62,7 @@ final class MilestoneProgressTest extends TestCase
             ticketRepository: $ticketRepository,
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class, ['isUserAssignedToProject' => fn () => true]),
+            projectService: $this->make(ProjectService::class, ['isUserAssignedToProject' => fn (): bool => true]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -151,7 +151,7 @@ final class MilestoneProgressTest extends TestCase
             fn (int $id) => (object) ['id' => $id, 'type' => 'milestone', 'projectId' => self::PROJECT_ID],
             [10, 20, 30],
         ));
-        $searches = array_filter($this->connection->getQueryLog(), fn (array $query) => str_contains($query['query'], 'timesheet_agg'));
+        $searches = array_filter($this->connection->getQueryLog(), fn (array $query) => str_contains($query['query'], 'milestoneColor'));
 
         $this->assertSame($alone, array_map(fn (object $milestone) => $milestone->percentDone, $listed));
         $this->assertSame([50.0, 0.0], [$alone[0], $alone[2]]);

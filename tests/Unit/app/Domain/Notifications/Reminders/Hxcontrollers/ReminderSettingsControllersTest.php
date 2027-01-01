@@ -47,9 +47,9 @@ final class ReminderSettingsControllersTest extends TestCase
     private function reminders(): Reminders
     {
         return $this->make(Reminders::class, [
-            'getSettings' => fn () => ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'America/New_York',
+            'getSettings' => fn (): array => ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'America/New_York',
                 'weekly' => true, 'weeklyDay' => 1, 'weeklyTime' => '08:00', 'weeklyLookBack' => true, 'workspaceEnabled' => true],
-            'saveSettings' => function (?bool $summary = null, ?string $summaryTime = null, ?string $taskPreset = null, ?bool $weekly = null, ?int $weeklyDay = null, ?string $weeklyTime = null, ?bool $weeklyLookBack = null) {
+            'saveSettings' => function (?bool $summary = null, ?string $summaryTime = null, ?string $taskPreset = null, ?bool $weekly = null, ?int $weeklyDay = null, ?string $weeklyTime = null, ?bool $weeklyLookBack = null): array {
                 if ($summaryTime !== null && preg_match('/^\d\d:\d\d$/', $summaryTime) !== 1) {
                     throw new ValidationException(['summaryTime' => ['Use a time like 08:00.']]);
                 }
@@ -62,13 +62,13 @@ final class ReminderSettingsControllersTest extends TestCase
 
                 return [];
             },
-            'setWorkspaceEnabled' => function (bool $enabled) {
+            'setWorkspaceEnabled' => function (bool $enabled): bool {
                 $this->changes[] = ['setWorkspaceEnabled', $enabled];
 
                 return true;
             },
-            'canManageWorkspace' => fn () => $this->manager,
-            'schedulerLooksStopped' => fn () => $this->stopped,
+            'canManageWorkspace' => fn (): bool => $this->manager,
+            'schedulerLooksStopped' => fn (): bool => $this->stopped,
         ]);
     }
 
@@ -82,12 +82,12 @@ final class ReminderSettingsControllersTest extends TestCase
     {
         $request = IncomingRequest::create('/hx/notifications/x/save', $method, $parameters);
         $tpl = $this->make(Template::class, [
-            'emptyResponse' => fn ($code = 200) => new Response('', $code),
+            'emptyResponse' => fn ($code = 200): Response => new Response('', $code),
             'assign' => function ($name, $value): void {
                 $this->assigned[$name] = $value;
             },
         ]);
-        $language = $this->make(Language::class, ['__' => fn (string $key) => $key === 'language.dayNames' ? 'Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday' : $key]);
+        $language = $this->make(Language::class, ['__' => fn (string $key): string => $key === 'language.dayNames' ? 'Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday' : $key]);
 
         $controller = (new \ReflectionClass($class))->newInstanceWithoutConstructor();
         foreach (['incomingRequest' => $request, 'tpl' => $tpl, 'language' => $language] as $property => $value) {
@@ -95,7 +95,13 @@ final class ReminderSettingsControllersTest extends TestCase
             $reflection->setValue($controller, $value);
         }
         if ($class === SummarySettings::class) {
-            $controller->init($this->reminders(), $this->make(ReminderSettings::class, ['timeFormat' => fn (int $userId) => 'h:i A']));
+            $controller->init($this->reminders(), $this->make(ReminderSettings::class, [
+                'timeFormat' => fn (int $userId): string => 'h:i A',
+                'quickPlanOn' => true,
+                'saveQuickPlan' => function (int $userId, bool $on): void {
+                    $this->changes[] = ['saveQuickPlan', $userId, $on];
+                },
+            ]));
         } else {
             $controller->init($this->reminders());
         }
@@ -179,6 +185,21 @@ final class ReminderSettingsControllersTest extends TestCase
         $this->assertSame('reminders.settings_not_saved', $this->assigned['errorMessage']);
     }
 
+    public function test_the_quick_plan_switch_saves_for_the_signed_in_person(): void
+    {
+        session(['userdata' => ['id' => 7]]);
+        $form = ['summary' => '1', 'summaryTime' => '08:00', 'taskPreset' => 'default', 'section' => 'quickPlan'];
+
+        $this->controller(SummarySettings::class, 'POST', $form + ['quickPlan' => '0'])->save();
+        $this->assertContains(['saveQuickPlan', 7, false], $this->changes);
+        $this->assertSame('quickPlan', $this->assigned['section']);
+
+        // A settings page still open from before the switch existed leaves the choice alone.
+        $this->changes = [];
+        $this->controller(SummarySettings::class, 'POST', $form)->save();
+        $this->assertNotContains('saveQuickPlan', array_column($this->changes, 0));
+    }
+
     public function test_the_scheduler_warning_shows_only_to_company_settings_people_and_only_when_stopped(): void
     {
         $this->controller(SummarySettings::class, 'GET')->get();
@@ -229,6 +250,7 @@ final class ReminderSettingsControllersTest extends TestCase
             'presets' => ['default', 'more', 'less', 'off'],
             'weekDays' => [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'],
             'showSchedulerWarning' => false,
+            'quickPlanOn' => true,
             'morningTime' => '8:02 AM',
         ])->fragment($fragment);
     }
@@ -247,13 +269,13 @@ final class ReminderSettingsControllersTest extends TestCase
     {
         $html = $this->renderSettings('form');
 
-        $this->assertSame(3, preg_match_all('/hx-trigger="change" hx-swap="none"/', $html), 'morning, weekly and to-do reminders each save on change, without replacing the fields');
-        $this->assertSame(3, preg_match_all('/hx-sync="#reminderSettingsForm:queue last"/', $html), 'the sections share one queue, so the last save carries the latest choices');
-        foreach (['morning', 'weekly', 'reminders'] as $section) {
+        $this->assertSame(4, preg_match_all('/hx-trigger="change" hx-swap="none"/', $html), 'morning, weekly, quick plan and to-do reminders each save on change, without replacing the fields');
+        $this->assertSame(4, preg_match_all('/hx-sync="#reminderSettingsForm:queue last"/', $html), 'the sections share one queue, so the last save carries the latest choices');
+        foreach (['morning', 'weekly', 'quickPlan', 'reminders'] as $section) {
             $this->assertStringContainsString('hx-vals=\'{"section": "'.$section.'"}\'', $html);
         }
         $this->assertStringNotContainsString('type="submit"', $html, 'no second Save under the notifications form');
-        $this->assertSame(3, preg_match_all('/class="lt-summary-status"[^>]*role="status"/', $html), 'a status line per section');
+        $this->assertSame(4, preg_match_all('/class="lt-summary-status"[^>]*role="status"/', $html), 'a status line per section');
         $this->assertMatchesRegularExpression('/id="reminderWeeklyWithMorning">[^<]*8:02 AM/', $html, 'the note names the morning time the week comes with');
     }
 
@@ -273,7 +295,7 @@ final class ReminderSettingsControllersTest extends TestCase
     public function test_viewers_get_the_open_to_do_s_menu_for_their_reminders_and_nothing_more(): void
     {
         $template = (string) file_get_contents(APP_ROOT.'/app/Domain/Tickets/Templates/showTicketModal.blade.php');
-        $guard = fn (string $check, string $then) => '~'.preg_quote($check, '~').'\s*'.preg_quote($then, '~').'~';
+        $guard = fn (string $check, string $then): string => '~'.preg_quote($check, '~').'\s*'.preg_quote($then, '~').'~';
 
         $this->assertStringContainsString("@canany(['tickets.view', 'tickets.edit', 'tickets.delete', 'timesheets.create'], \$ticket->projectId)", $template, 'tickets.view opens the menu');
         $this->assertMatchesRegularExpression($guard("@canany(['tickets.edit', 'tickets.delete'], \$ticket->projectId)", '<li class="nav-header">'), $template, 'the To-do heading needs edit or delete');

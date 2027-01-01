@@ -28,15 +28,15 @@ final class ReviewTableTest extends TestCase
         ];
 
         return new ReviewTable(
-            $this->make(Users::class, ['getAll' => fn () => [
+            $this->make(Users::class, ['getAll' => fn (): array => [
                 ['id' => 2, 'firstname' => 'Ben', 'lastname' => 'Ortiz'],
                 ['id' => 3, 'firstname' => 'Chloe', 'lastname' => 'Nguyen'],
             ]]),
             $this->make(Tickets::class, [
-                'getPriorityLabels' => fn () => ['1' => 'Critical', '2' => 'High', '3' => 'Medium', '4' => 'Low', '5' => 'Lowest'],
-                'getStatusLabels' => fn () => [3 => ['name' => 'New'], 4 => ['name' => 'In Progress']],
+                'getPriorityLabels' => fn (): array => ['1' => 'Critical', '2' => 'High', '3' => 'Medium', '4' => 'Low', '5' => 'Lowest'],
+                'getStatusLabels' => fn (): array => [3 => ['name' => 'New'], 4 => ['name' => 'In Progress']],
             ]),
-            $this->make(Projects::class, ['getProject' => fn (int $id) => ['id' => $id, 'name' => 'Website']]),
+            $this->make(Projects::class, ['getProject' => fn (int $id): array => ['id' => $id, 'name' => 'Website']]),
             $this->make(Language::class, ['__' => fn (string $key) => $texts[$key] ?? $key]),
         );
     }
@@ -81,7 +81,7 @@ final class ReviewTableTest extends TestCase
         $this->assertSame(['new' => 3, 'updates' => 0, 'newMilestones' => 0, 'milestoneUpdates' => 0, 'assigned' => 2, 'unassigned' => 1], $table['counts']);
         $this->assertSame(['Website'], $table['projects']);
         // No Project or Type column in the file: each gets a column saying where its values come from.
-        $added = array_values(array_filter($table['columns'], fn (array $column) => $column['notInFile'] !== null));
+        $added = array_values(array_filter($table['columns'], fn (array $column): bool => $column['notInFile'] !== null));
         $this->assertSame(['projectName', 'type'], array_column($added, 'field'));
         $this->assertSame('text.import_column_default_project', $added[0]['notInFile']);
         $this->assertSame(['Website', true], [$one[5]['value'], $one[5]['muted']]);
@@ -165,7 +165,7 @@ final class ReviewTableTest extends TestCase
             ['ID' => '12', 'Title' => 'Update', 'Created' => '2025-03-04', '__sheetRow' => 4],
             ['ID' => '', 'Title' => 'Old', 'Created' => '1968-01-01 09:30:00', '__sheetRow' => 5],
         ];
-        $reviewed = array_map(fn (array $row) => $row + ['projectId' => 9], $raw);
+        $reviewed = array_map(fn (array $row): array => $row + ['projectId' => 9], $raw);
 
         $table = $this->table()->build('tickets', $fields, $raw, $reviewed, ['cells' => [], 'general' => []], ['id' => ['name' => 'Id'], 'headline' => ['name' => 'Title'], 'date' => ['name' => 'Created On']]);
         [$past, $later, $update, $old] = array_map(fn (array $row) => $row['cells'][2], $table['rows']);

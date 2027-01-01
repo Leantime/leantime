@@ -99,7 +99,7 @@ final class DeleteClientTest extends TestCase
 
         // A resolved permission engine, so PermissionService::projectAccessChanged() reaches it.
         $permissions = $this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $permissionKey) => in_array($permissionKey, $this->grantedPermissions, true),
+            'currentUserCan' => fn (string $permissionKey): bool => in_array($permissionKey, $this->grantedPermissions, true),
             'forgetResolvedProjects' => function (): void {
                 $this->accessChangedSignals++;
             },
@@ -109,7 +109,7 @@ final class DeleteClientTest extends TestCase
 
     private function makeClientService(): ClientService
     {
-        $db = $this->make(DbCore::class, ['getConnection' => fn () => $this->connection]);
+        $db = $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]);
         $dbHelper = $this->make(DatabaseHelper::class);
 
         $projectRepository = new ProjectRepository(

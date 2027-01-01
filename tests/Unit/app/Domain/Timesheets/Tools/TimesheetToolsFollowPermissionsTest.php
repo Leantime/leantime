@@ -47,19 +47,19 @@ final class TimesheetToolsFollowPermissionsTest extends TestCase
         };
 
         return $this->make(Timesheets::class, [
-            'getAll' => function ($dateFrom, $dateTo, $projectId = -1, $kind = 'all', $userId = null) use ($check, &$calls) {
+            'getAll' => function ($dateFrom, $dateTo, $projectId = -1, $kind = 'all', $userId = null) use ($check, &$calls): array {
                 $calls[] = ['getAll', $userId];
                 $check($userId);
 
                 return [self::ENTRY];
             },
-            'getWeeklyTimesheets' => function ($projectId, $fromDate, $userId = 0) use ($check, &$calls) {
+            'getWeeklyTimesheets' => function ($projectId, $fromDate, $userId = 0) use ($check, &$calls): array {
                 $calls[] = ['getWeeklyTimesheets', $userId];
                 $check($userId);
 
                 return [];
             },
-            'getLoggableHourTypes' => fn () => ['GENERAL_BILLABLE' => 'General, billable'],
+            'getLoggableHourTypes' => fn (): array => ['GENERAL_BILLABLE' => 'General, billable'],
         ]);
     }
 

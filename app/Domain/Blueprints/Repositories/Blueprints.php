@@ -104,7 +104,7 @@ class Blueprints extends Repository
             ->orderBy('zp_canvas.created')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -131,7 +131,7 @@ class Blueprints extends Repository
             ->orderBy('zp_canvas.created')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -253,16 +253,21 @@ class Blueprints extends Repository
     }
 
     /**
+     * Updates a board's title, and its description when $values has one: a rename keeps the description.
+     *
      * @param  array<string, mixed>  $values  Canvas values
      */
     public function updateCanvas(array $values): mixed
     {
+        $changes = ['title' => $values['title']];
+        if (array_key_exists('description', $values)) {
+            // An emptied field arrives as null.
+            $changes['description'] = $values['description'] ?? '';
+        }
+
         return $this->connection->table('zp_canvas')
             ->where('id', $values['id'])
-            ->update([
-                'title' => $values['title'],
-                'description' => $values['description'] ?? '',
-            ]);
+            ->update($changes);
     }
 
     /**
@@ -449,7 +454,7 @@ class Blueprints extends Repository
             ->orderBy('zp_canvas_items.sortindex')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -632,10 +637,10 @@ class Blueprints extends Repository
     {
         try {
             return Cache::lock('blueprints.create.'.$projectId.'.'.$canvasType, 10)->block(5, $work);
-        } catch (LockTimeoutException) {
+        } catch (LockTimeoutException $e) {
             $message = 'Someone is creating a board of this type in this project right now. Try again in a moment.';
 
-            throw new ValidationException(['title' => [$message]], $message);
+            throw new ValidationException(['title' => [$message]], $message, $e);
         }
     }
 
@@ -721,6 +726,24 @@ class Blueprints extends Repository
             ->first();
 
         return isset($result->nbCanvas) && $result->nbCanvas > 0;
+    }
+
+    /**
+     * Whether a board other than $canvasId has this title in the project.
+     *
+     * @param  int  $canvasId  The board to leave out
+     * @param  int  $projectId  Project ID
+     * @param  string  $title  Canvas title
+     * @param  string  $canvasType  Database type (e.g., "swotcanvas")
+     */
+    public function otherBoardHasTitle(int $canvasId, int $projectId, string $title, string $canvasType): bool
+    {
+        return $this->connection->table('zp_canvas')
+            ->where('projectId', $projectId)
+            ->where('type', $canvasType)
+            ->where('title', $title)
+            ->where('id', '<>', $canvasId)
+            ->exists();
     }
 
     /**
@@ -844,7 +867,7 @@ class Blueprints extends Repository
             ->orderBy('zp_canvas.created')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -875,7 +898,7 @@ class Blueprints extends Repository
             ->orderByDesc('modified')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -890,6 +913,6 @@ class Blueprints extends Repository
             ->where('zp_canvas.projectId', $projectId)
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 }

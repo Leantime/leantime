@@ -39,13 +39,13 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
         ]);
 
         $userRepo = $this->make(UserRepository::class, [
-            'getUserByEmail' => fn (string $email, string $status = 'a') => ! $known || $status === 'a' && strtolower($row['status']) !== 'a' ? false : $row,
-            'addUser' => function () use (&$writes, $known) {
+            'getUserByEmail' => fn (string $email, string $status = 'a'): bool|array => ! $known || $status === 'a' && strtolower($row['status']) !== 'a' ? false : $row,
+            'addUser' => function () use (&$writes, $known): string|false {
                 $writes[] = 'addUser';
 
                 return $known ? '99' : false;
             },
-            'editUser' => function () use (&$writes) {
+            'editUser' => function () use (&$writes): bool {
                 $writes[] = 'editUser';
 
                 return true;
@@ -57,13 +57,13 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
                 $this->sessionArguments = $arguments;
                 $sessionsStarted++;
             },
-            'learnTrustedAppUrl' => fn () => null,
-            'dispatchLoginSucceeded' => fn () => null,
+            'learnTrustedAppUrl' => fn (): null => null,
+            'dispatchLoginSucceeded' => fn (): null => null,
         ]);
 
         return new Oidc(
             $config,
-            $this->make(Language::class, ['__' => fn (string $index) => $index]),
+            $this->make(Language::class, ['__' => fn (string $index): string => $index]),
             $authService,
             $userRepo,
         );
@@ -180,7 +180,7 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
         // e.g. AdvancedAuth's "Restrict to specific domain"
         EventDispatcher::add_filter_listener(
             OidcSignInFilter::class,
-            fn (?string $refusal, OidcSignInFilter $filter) => $filter->email === 'ada@example.com' ? 'Not an allowed domain' : $refusal
+            fn (?string $refusal, OidcSignInFilter $filter): ?string => $filter->email === 'ada@example.com' ? 'Not an allowed domain' : $refusal
         );
 
         try {

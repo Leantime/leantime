@@ -45,12 +45,47 @@ final class EditTimeRenderTest extends TestCase
         $this->assertStringNotContainsString('value="-1"', $this->renderForTicket(3));
     }
 
-    private function renderForTicket(int $ticketId): string
+    public function test_only_a_list_with_more_to_dos_searches_on_the_server(): void
+    {
+        $this->assertStringNotContainsString('data-lt-search-url', $this->renderForTicket(3));
+
+        $long = $this->renderForTicket(3, more: true);
+        $this->assertStringContainsString('/hx/timesheets/ticketChoices/entry?projectId=2"', $long);
+        $this->assertStringContainsString('<option value="more" class="lt-more-options" disabled>', $long);
+    }
+
+    public function test_the_card_and_the_rows_show_what_the_entry_belongs_to(): void
+    {
+        $html = $this->renderForTicket(3);
+
+        $this->assertMatchesRegularExpression('/lt-time-todo-name">\s*Write the release notes\s*</', $html);
+        $this->assertMatchesRegularExpression('/<option value="5"\s+selected[^>]*>Riverside/', $html, 'the client of the project');
+        $this->assertMatchesRegularExpression('/<option value="2" data-client-id="5"\s+selected/', $html);
+        $this->assertMatchesRegularExpression('/lt-time-todo-name">\s*General\s*</', $this->renderForTicket(-1));
+    }
+
+    public function test_billing_is_only_for_people_who_manage_timesheets(): void
+    {
+        $this->assertStringNotContainsString('name="paid"', $this->renderForTicket(3));
+
+        $gate = $this->createStub(Gate::class);
+        $gate->method('check')->willReturn(true);
+        app()->instance(Gate::class, $gate);
+        $html = $this->renderForTicket(3);
+
+        foreach (['invoicedEmpl', 'invoicedComp', 'paid'] as $field) {
+            $this->assertMatchesRegularExpression('/<input(?=[^>]*name="'.$field.'")(?=[^>]*value="on")/', $html);
+            $this->assertStringContainsString('name="'.$field.'Date"', $html);
+        }
+    }
+
+    private function renderForTicket(int $ticketId, bool $more = false): string
     {
         return view('timesheets::editTime', [
-            'allClients' => [],
-            'allProjects' => [],
-            'allTickets' => [['id' => 3, 'projectId' => 2, 'headline' => 'Write the release notes']],
+            'allClients' => [['id' => 5, 'name' => 'Riverside'], ['id' => 6, 'name' => 'Northside']],
+            'allProjects' => [['id' => 2, 'name' => 'Reading', 'clientId' => 5]],
+            'searchTickets' => $more,
+            'ticketChoices' => ['choices' => [(object) ['id' => 3, 'projectId' => 2, 'headline' => 'Write the release notes']], 'more' => $more],
             'kind' => ['GENERAL_BILLABLE' => 'label.general_billable'],
             'values' => [
                 'id' => 7,
@@ -60,6 +95,9 @@ final class EditTimeRenderTest extends TestCase
                 'date' => '2026-12-18 00:00:00',
                 'hours' => 1.5,
                 'description' => '',
+                'invoicedEmplDate' => '2026-12-18 00:00:00',
+                'invoicedCompDate' => '2026-12-18 00:00:00',
+                'paidDate' => '2026-12-18 00:00:00',
             ],
         ])->render();
     }

@@ -6,10 +6,16 @@ leantime.ticketsRepository = (function () {
 
     /**
      * Patch a single ticket via JSON-RPC. Returns the underlying promise so
-     * callers can chain success/error handling.
+     * callers can chain success/error handling. A write the server answers with
+     * false rejects too.
      */
     function patchTicket(id, values) {
-        return leantime.rpc('Tickets.Tickets.patchTicket', { id: id, values: values });
+        return leantime.rpc('Tickets.Tickets.patchTicket', { id: id, values: values }).then(function (saved) {
+            if (saved === false) {
+                throw new Error(leantime.i18n.__("short_notifications.not_saved"));
+            }
+            return saved;
+        });
     }
 
     /**
@@ -72,19 +78,20 @@ leantime.ticketsRepository = (function () {
 
     };
 
+    // Both resolve to whether the date was saved.
     var updateEditFromDates = function (id, date, callbackSuccess) {
 
-        patchTicket(id, { editFrom: date })
-            .then(function () { callbackSuccess(); })
-            .catch(handlePatchError(id));
+        return patchTicket(id, { editFrom: date })
+            .then(function () { callbackSuccess(); return true; })
+            .catch(function (error) { handlePatchError(id)(error); return false; });
 
     };
 
     var updateEditToDates = function (id, date, callbackSuccess) {
 
-        patchTicket(id, { editTo: date })
-            .then(function () { callbackSuccess(); })
-            .catch(handlePatchError(id));
+        return patchTicket(id, { editTo: date })
+            .then(function () { callbackSuccess(); return true; })
+            .catch(function (error) { handlePatchError(id)(error); return false; });
 
     };
 

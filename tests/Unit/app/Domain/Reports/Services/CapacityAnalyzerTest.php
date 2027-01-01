@@ -34,7 +34,7 @@ final class CapacityAnalyzerTest extends TestCase
         app()->instance(Environment::class, $environmentMock);
 
         $languageMock = $this->createMock(Language::class);
-        $languageMock->method('__')->willReturnCallback(fn ($index) => [
+        $languageMock->method('__')->willReturnCallback(fn (string $index): string => [
             'language.dateformat' => 'm/d/Y',
             'language.timeformat' => 'h:i A',
         ][$index] ?? null);

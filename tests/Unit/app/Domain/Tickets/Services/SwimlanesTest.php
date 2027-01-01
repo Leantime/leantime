@@ -50,7 +50,7 @@ final class SwimlanesTest extends TestCase
         $groups = $this->service($tickets)->getAllGrouped(['groupBy' => $field]);
 
         $this->assertCount(3, $groups);
-        $unset = array_values(array_filter($groups, fn ($group) => $group['id'] === '999'));
+        $unset = array_values(array_filter($groups, fn (array $group): bool => $group['id'] === '999'));
         $this->assertCount(1, $unset);
         $this->assertSame([1, 2, 3, 4], array_column($unset[0]['items'], 'id'));
         $this->assertSame('0', $unset[0]['value']);
@@ -207,7 +207,7 @@ final class SwimlanesTest extends TestCase
     {
         return new Tickets(
             language: $this->make(Language::class),
-            ticketRepository: $this->make(TicketRepository::class, ['getAllBySearchCriteria' => fn () => $tickets]),
+            ticketRepository: $this->make(TicketRepository::class, ['getAllBySearchCriteria' => fn (): array => $tickets]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(Setting::class),
             projectService: $this->make(Projects::class),

@@ -146,7 +146,7 @@ abstract class HtmxController
             }
         }
 
-        $existingTriggers = array_map(fn ($value) => trim((string) $value), $response->headers->all('HX-Trigger'));
+        $existingTriggers = array_map(fn ($value): string => trim((string) $value), $response->headers->all('HX-Trigger'));
         foreach ($existingTriggers as $existingTrigger) {
             if (str_starts_with($existingTrigger, '{')) {
                 return $response;
@@ -179,7 +179,7 @@ abstract class HtmxController
             return $value;
         }
 
-        return array_values(array_filter(array_map(trim(...), explode(',', $value)), fn (string $name) => $name !== ''));
+        return array_values(array_filter(array_map(trim(...), explode(',', $value)), fn (string $name): bool => $name !== ''));
     }
 
     /**

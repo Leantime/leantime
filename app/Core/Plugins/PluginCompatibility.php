@@ -89,7 +89,7 @@ class PluginCompatibility
         // The cap must hold for every alternative of an "a || b" range: AND binds tighter than OR.
         $alternatives = preg_split('/\s*\|\|?\s*/', $range);
 
-        return implode(' || ', array_map(fn (string $alternative) => $alternative.' <='.$lastLeantimeVersion, $alternatives));
+        return implode(' || ', array_map(fn (string $alternative): string => $alternative.' <='.$lastLeantimeVersion, $alternatives));
     }
 
     /**

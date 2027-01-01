@@ -359,7 +359,6 @@ class Onboarding
             'theme' => $this->themeCore->setActive($value),
             'themeFont' => $this->themeCore->setFont($value),
             'colorScheme' => $this->themeCore->setColorScheme($value),
-            default => null,
         };
         $this->themeCore->clearCache();
 

@@ -274,6 +274,12 @@ leantime.ticketsController = (function () {
         });
     };
 
+    // A bar without an end time runs until midnight after its last day (frappe-gantt.js), so that moment
+    // already belongs to the next day.
+    var lastDayOfBar = function (task) {
+        return new Date(new Date(task._end).getTime() - 1000);
+    };
+
     var updateRemainingHours = function (element, id) {
         var value = jQuery(element).val();
         leantime.ticketsRepository.updateRemainingHours(
@@ -363,9 +369,7 @@ leantime.ticketsController = (function () {
 
                                 // the task object will contain the updated
                                 // dates and progress value
-                                var end_date = task._end;
-                                var dateObject = new Date(end_date);
-                                var dateTime = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),  new Date(end_date));
+                                var dateTime = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"), lastDayOfBar(task));
 
                                 var popUpHTML = '<div class="details-container" style="min-width:600px;"> ';
 
@@ -441,9 +445,7 @@ leantime.ticketsController = (function () {
                             custom_popup_html: function (task) {
 
 
-                                var end_date = task._end;
-                                var dateObject = new Date(end_date);
-                                var dateTime = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),  new Date(end_date));
+                                var dateTime = jQuery.datepicker.formatDate(leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"), lastDayOfBar(task));
 
                                 var popUpHTML = '<div class="details-container" style="min-width:600px;"> ';
 
@@ -527,167 +529,36 @@ leantime.ticketsController = (function () {
         });
     };
 
-    var _initMilestoneDates = function () {
-        var dateFormat = leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-            from = jQuery("#milestoneEditFrom")
-                .datepicker(
-                    {
-                        numberOfMonths: 1,
-                        dateFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-                        dayNames: leantime.i18n.__("language.dayNames").split(","),
-                        dayNamesMin:  leantime.i18n.__("language.dayNamesMin").split(","),
-                        dayNamesShort: leantime.i18n.__("language.dayNamesShort").split(","),
-                        monthNames: leantime.i18n.__("language.monthNames").split(","),
-                        currentText: leantime.i18n.__("language.currentText"),
-                        closeText: leantime.i18n.__("language.closeText"),
-                        buttonText: leantime.i18n.__("language.buttonText"),
-                        isRTL: leantime.i18n.__("language.isRTL") === "true" ? 1 : 0,
-                        nextText: leantime.i18n.__("language.nextText"),
-                        prevText: leantime.i18n.__("language.prevText"),
-                        weekHeader: leantime.i18n.__("language.weekHeader"),
-                        firstDay: leantime.i18n.__("language.firstDayOfWeek"),
-                    }
-                )
-                .on(
-                    "change",
-                    function () {
-                        to.datepicker("option", "minDate", getDate(this));
-                    }
-                ),
-            to = jQuery("#milestoneEditTo").datepicker(
-                {
-                    defaultDate: "+1w",
-                    numberOfMonths: 1,
-                    dateFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-                    dayNames: leantime.i18n.__("language.dayNames").split(","),
-                    dayNamesMin:  leantime.i18n.__("language.dayNamesMin").split(","),
-                    dayNamesShort: leantime.i18n.__("language.dayNamesShort").split(","),
-                    monthNames: leantime.i18n.__("language.monthNames").split(","),
-                    currentText: leantime.i18n.__("language.currentText"),
-                    closeText: leantime.i18n.__("language.closeText"),
-                    buttonText: leantime.i18n.__("language.buttonText"),
-                    isRTL: leantime.i18n.__("language.isRTL") === "true" ? 1 : 0,
-                    nextText: leantime.i18n.__("language.nextText"),
-                    prevText: leantime.i18n.__("language.prevText"),
-                    weekHeader: leantime.i18n.__("language.weekHeader"),
-                    firstDay: leantime.i18n.__("language.firstDayOfWeek"),
-                }
-            )
-                .on(
-                    "change",
-                    function () {
-                        from.datepicker("option", "maxDate", getDate(this));
-                    }
-                );
-
-        function getDate( element )
-        {
-            var date;
-            try {
-                date = jQuery.datepicker.parseDate(dateFormat, element.value);
-            } catch ( error ) {
-                date = null;
-                console.log(error);
-            }
-
-            return date;
-        }
-    };
-
+    // The start and end date of each row in the milestone tables, saved as soon as one is picked.
     var initMilestoneDatesAsyncUpdate = function () {
+        jQuery(".milestoneEditFromAsync").each(function () {
+            var id = this.getAttribute("data-id");
+            var from = this;
+            var to = jQuery(".toDateTicket-" + id)[0];
+            var dates = [
+                { input: from, saved: from.value, save: leantime.ticketsRepository.updateEditFromDates },
+                { input: to, saved: to.value, save: leantime.ticketsRepository.updateEditToDates }
+            ];
 
-        var dateFormat = leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-            from = jQuery(".milestoneEditFromAsync")
-                .datepicker(
-                    {
-                        numberOfMonths: 1,
-                        dateFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-                        dayNames: leantime.i18n.__("language.dayNames").split(","),
-                        dayNamesMin:  leantime.i18n.__("language.dayNamesMin").split(","),
-                        dayNamesShort: leantime.i18n.__("language.dayNamesShort").split(","),
-                        monthNames: leantime.i18n.__("language.monthNames").split(","),
-                        currentText: leantime.i18n.__("language.currentText"),
-                        closeText: leantime.i18n.__("language.closeText"),
-                        buttonText: leantime.i18n.__("language.buttonText"),
-                        isRTL: leantime.i18n.__("language.isRTL") === "true" ? 1 : 0,
-                        nextText: leantime.i18n.__("language.nextText"),
-                        prevText: leantime.i18n.__("language.prevText"),
-                        weekHeader: leantime.i18n.__("language.weekHeader"),
-                        firstDay: leantime.i18n.__("language.firstDayOfWeek"),
+            leantime.dateController.initDateRangePicker(from, to);
+
+            // Picking one can move the other along: save what changed.
+            jQuery([from, to]).on("change", function () {
+                dates.forEach(function (date) {
+                    if (date.input.value === date.saved) {
+                        return;
                     }
-                )
-                .on(
-                    "change",
-                    function () {
-
-                        var date = jQuery(this).val();
-                        var id = jQuery(this).attr("data-id");
-
-                        var toDatePicker = jQuery(".toDateTicket-" + id);
-                        toDatePicker.datepicker("option", "minDate", getDate(this));
-
-                        var dateTo = jQuery(".toDateTicket-" + id).val();
-
-                        leantime.ticketsRepository.updateEditFromDates(id, date, function() {
-                            jQuery.growl({message: leantime.i18n.__("short_notifications.date_updated"), style: "success"});
-                        });
-
-
-
-
-
-                    }
-                ),
-            to = jQuery(".milestoneEditToAsync").datepicker(
-                {
-                    defaultDate: "+1w",
-                    numberOfMonths: 1,
-                    dateFormat: leantime.dateHelper.getFormatFromSettings("dateformat", "jquery"),
-                    dayNames: leantime.i18n.__("language.dayNames").split(","),
-                    dayNamesMin:  leantime.i18n.__("language.dayNamesMin").split(","),
-                    dayNamesShort: leantime.i18n.__("language.dayNamesShort").split(","),
-                    monthNames: leantime.i18n.__("language.monthNames").split(","),
-                    currentText: leantime.i18n.__("language.currentText"),
-                    closeText: leantime.i18n.__("language.closeText"),
-                    buttonText: leantime.i18n.__("language.buttonText"),
-                    isRTL: leantime.i18n.__("language.isRTL") === "true" ? 1 : 0,
-                    nextText: leantime.i18n.__("language.nextText"),
-                    prevText: leantime.i18n.__("language.prevText"),
-                    weekHeader: leantime.i18n.__("language.weekHeader"),
-                    firstDay: leantime.i18n.__("language.firstDayOfWeek"),
-                }
-            )
-                .on(
-                    "change",
-                    function () {
-
-                        var id = jQuery(this).attr("data-id");
-                        var fromDateTicket = jQuery(".fromDateTicket-" + id);
-                        fromDateTicket.datepicker("option", "maxDate", getDate(this));
-
-                        var date = jQuery(this).val();
-
-                        var dateFrom = jQuery(".fromDateTicket-" + id).val();
-
-                        leantime.ticketsRepository.updateEditToDates(id, date, function() {
-                            jQuery.growl({message: leantime.i18n.__("short_notifications.date_updated"), style: "success"});
-                        });
-
-                    }
-                );
-
-        function getDate( element )
-        {
-            var date;
-            try {
-                date = jQuery.datepicker.parseDate(dateFormat, element.value);
-            } catch ( error ) {
-                date = null;
-                console.log(error);
-            }
-
-            return date;
-        }
+                    date.saved = date.input.value;
+                    date.save(id, date.saved, function () {
+                        jQuery.growl({message: leantime.i18n.__("short_notifications.date_updated"), style: "success"});
+                    }).then(function (saved) {
+                        if (!saved) {
+                            date.saved = null; // the next pick saves again, also of the same day
+                        }
+                    });
+                });
+            });
+        });
     };
 
     var initToolTips = function () {
@@ -902,7 +773,8 @@ leantime.ticketsController = (function () {
 
     var initDueDateTimePickers = function () {
         // Reset due date by clicking a button on the task in the dashboard
-        jQuery(".date-picker-form-control .reset-button").on('click', function () {
+        // (off first: this runs again whenever to-dos are added to the page)
+        jQuery(".date-picker-form-control .reset-button").off('click.resetDueDate').on('click.resetDueDate', function () {
             // Ticket id for api patch call
             const id = jQuery(this).attr("data-id");
 
@@ -2463,7 +2335,6 @@ leantime.ticketsController = (function () {
         updateBoardCounts:updateBoardCounts,
         addCommentTimesheetContent:addCommentTimesheetContent,
         initMilestoneTable:initMilestoneTable,
-        initMilestoneDates:_initMilestoneDates,
         initTicketsList:initTicketsList,
         loadTicketToContainer:loadTicketToContainer,
         initTicketSearchUrlBuilder:initTicketSearchUrlBuilder,

@@ -30,7 +30,7 @@ final class PushDuplicatesTest extends TestCase
 
         $pushText = $this->createMock(PushText::class);
         $pushText->method('forNotification')->willReturnCallback(
-            fn (NotificationModel $n) => ['title' => 'Pricing page', 'body' => 'Marcel '.$n->action.' this task · Sales']
+            fn (NotificationModel $n): array => ['title' => 'Pricing page', 'body' => 'Marcel '.$n->action.' this task · Sales']
         );
         $this->app->instance(PushText::class, $pushText);
 
@@ -242,7 +242,7 @@ final class PushDuplicatesTest extends TestCase
 
     public function test_only_firebases_verdict_on_the_token_retires_a_device(): void
     {
-        $error = fn (string $status, array $details, string $message = 'x') => json_encode(['error' => ['code' => 400, 'status' => $status, 'message' => $message, 'details' => $details]]);
+        $error = fn (string $status, array $details, string $message = 'x'): string|false => json_encode(['error' => ['code' => 400, 'status' => $status, 'message' => $message, 'details' => $details]]);
 
         $this->assertTrue(Push::isDeadToken($error('NOT_FOUND', [['@type' => 'type.googleapis.com/google.firebase.fcm.v1.FcmError', 'errorCode' => 'UNREGISTERED']])));
         $this->assertTrue(Push::isDeadToken($error('INVALID_ARGUMENT', [['@type' => 'type.googleapis.com/google.rpc.BadRequest', 'fieldViolations' => [['field' => 'message.token', 'description' => 'Invalid registration token']]]])));

@@ -35,7 +35,7 @@ final class DueDateTableCellTest extends TestCase
         const table = { isTable: true };
         global.jQuery = function (target) {
             if (target === '.date-picker-form-control .reset-button') {
-                return { on: () => {} };
+                return { off: function () { return this; }, on: () => {} };
             }
             if (target === cell) {
                 return { closest: () => table };

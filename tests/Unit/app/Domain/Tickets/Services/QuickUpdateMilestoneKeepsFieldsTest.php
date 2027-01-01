@@ -82,15 +82,15 @@ final class QuickUpdateMilestoneKeepsFieldsTest extends TestCase
         $service = new TicketsService(
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
             ticketRepository: $this->make(TicketRepository::class, [
-                'getTicket' => fn () => $this->storedMilestone(),
-                'getAllSubtasks' => fn () => [],
-                'getAllBySearchCriteria' => fn () => [],
+                'getTicket' => fn (): TicketModel => $this->storedMilestone(),
+                'getAllSubtasks' => fn (): array => [],
+                'getAllBySearchCriteria' => fn (): array => [],
                 'patchTicket' => function ($id, array $params): bool {
                     $this->patched[] = ['id' => $id] + $params;
 
                     return true;
                 },
-                'getStateLabels' => fn () => [
+                'getStateLabels' => fn (): array => [
                     1 => ['name' => 'New', 'statusType' => 'NEW'],
                     3 => ['name' => 'In progress', 'statusType' => 'INPROGRESS'],
                 ],
@@ -103,8 +103,8 @@ final class QuickUpdateMilestoneKeepsFieldsTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
-                'isUserAssignedToProject' => fn () => true,
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn (): bool => true,
+                'notifyProjectUsers' => fn (): null => null,
             ] + $this->projectsCanHoldTodos()),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
@@ -116,8 +116,8 @@ final class QuickUpdateMilestoneKeepsFieldsTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;
@@ -197,6 +197,6 @@ final class QuickUpdateMilestoneKeepsFieldsTest extends TestCase
      */
     private function projectsCanHoldTodos(): array
     {
-        return method_exists(ProjectService::class, 'canHoldTodos') ? ['canHoldTodos' => fn () => true] : [];
+        return method_exists(ProjectService::class, 'canHoldTodos') ? ['canHoldTodos' => fn (): bool => true] : [];
     }
 }
