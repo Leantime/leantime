@@ -151,12 +151,24 @@ class Tickets
             ->where('key', 'projectsettings.'.$projectId.'.ticketlabels')
             ->first();
 
-        $labels = [];
+        $statusList = $this->readStateLabels($result === null ? null : (string) $result->value);
 
-        $statusList = $this->statusListSeed;
+        Cache::put('projectsettings.'.$projectId.'.ticketlabels', $statusList, 3600);
+
+        return $statusList;
+    }
+
+    /**
+     * A project's statuses from its stored setting, without touching the cache.
+     *
+     * @param  string|null  $stored  The value of its ticketlabels setting; null when it has none.
+     * @return array<int, array<string, mixed>>
+     */
+    public function readStateLabels(?string $stored): array
+    {
 
         // Override the state values that are in the db
-        if ($result !== null) {
+        if ($stored !== null) {
 
             $statusList = [];
 
@@ -164,7 +176,7 @@ class Tickets
             // Adding the original version back in case folks removed it
             $statusList[-1] = $this->statusListSeed[-1];
 
-            foreach (safe_unserialize($result->value, []) as $key => $status) {
+            foreach (safe_unserialize($stored, []) as $key => $status) {
                 if (is_int($key)) {
                     // Backwards Compatibility with existing labels in db
                     // Prior to 2.1.9 labels were stored as <<statuskey>>:<<labelString>>
@@ -191,11 +203,7 @@ class Tickets
         });
 
         // Label settings saved before class validation existed may hold arbitrary strings.
-        $statusList = self::withSafeLabelClasses($statusList);
-
-        Cache::put('projectsettings.'.$projectId.'.ticketlabels', $statusList, 3600);
-
-        return $statusList;
+        return self::withSafeLabelClasses($statusList);
     }
 
     /**
