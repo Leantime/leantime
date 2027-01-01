@@ -1,11 +1,11 @@
 {{--
     The Details box of the to-do window. Rows with a value show; the others wait behind "+ …" buttons.
-    Editing: every pick saves right away (chips: core/chips.js, the other fields: Tickets/Js/todoWindow.js,
-    [data-todo-save-field]). Adding: the same controls fill the form and nothing is saved.
+    Nothing here is saved before Save (Tickets/Js/todoWindow.js): it reads the chips, [data-todo-save-field]
+    and [data-todo-date]. A new to-do sends the same controls as one form.
 --}}
 @php
     $chipId = $isNew ? 'new' : $ticket->id;
-    $chipAdapter = $isNew ? 'todo-draft' : 'ticket';
+    $chipAdapter = 'todo-draft';
     $isSet = fn ($value) => $value !== null && $value !== '' && $value !== [] && (string) (is_array($value) ? 'x' : $value) !== '0';
 
     $editor = collect($users)->first(fn ($user) => (string) $user['id'] === (string) $ticket->editorId);

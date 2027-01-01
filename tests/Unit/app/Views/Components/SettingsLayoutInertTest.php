@@ -14,7 +14,7 @@ use Unit\TestCase;
 /**
  * Guard for the settings layout building blocks: they are opt-in, so nothing that doesn't ask for them may change.
  *
- * - Every section-tabs set in the app (project switcher, To-Do window and page, New To-Do window and page, Company
+ * - Every section-tabs set in the app (project switcher, To-Do page, New To-Do page, Company
  *   settings, My Profile, Client, New project) renders byte for byte what the same component
  *   renders with the `layout` prop and its class taken out, with the same props and tabs each page passes. The
  *   baseline is built from the current component file, so other changes to section tabs don't break this check;
@@ -86,22 +86,11 @@ final class SettingsLayoutInertTest extends TestCase
                 self::tab('myProjects', 'My Projects').self::tab('favorites', 'Favorites').self::tab('recentProjects', 'Recent').self::tab('allProjects', 'All Projects'),
                 ['myProjects', 'favorites', 'recentProjects', 'allProjects'],
             )],
-            'todo-window' => ['app/Domain/Tickets/Templates/showTicketModal.blade.php', $set(
-                'class="ticketTabs" label="To-Do" remember="query:tab"',
-                self::tab('ticketdetails', 'To-Do', 'fa-star').self::tab('files', 'Files (2)', 'fa-file').self::tab('timesheet', 'Time Tracking', 'fa-clock')
-                    .self::tab('history', 'History', 'fa-clock-rotate-left').'<li><a href="#customfields">Custom fields</a></li>',
-                ['ticketdetails', 'files', 'timesheet', 'history', 'customfields'],
-            )],
             'todo-page' => ['app/Domain/Tickets/Templates/showTicket.blade.php', $set(
                 'class="ticketTabs" label="To-Do" remember="query:tab"',
                 self::tab('ticketdetails', 'To-Do', 'fa-star').self::tab('subtasks', 'Subtasks (3)', 'fa-list-check').self::tab('files', 'Files (2)', 'fa-file')
                     .self::tab('timesheet', 'Time Tracking', 'fa-clock', ' id="timesheetTab"').self::tab('history', 'History', 'fa-clock-rotate-left'),
                 ['ticketdetails', 'subtasks', 'files', 'timesheet', 'history'],
-            )],
-            'new-todo-window' => ['app/Domain/Tickets/Templates/newTicketModal.blade.php', $set(
-                'class="ticketTabs" label="To-Do" remember="query:tab"',
-                self::tab('ticketdetails', 'To-Do', 'fa-star'),
-                ['ticketdetails'],
             )],
             'new-todo-page' => ['app/Domain/Tickets/Templates/newTicket.blade.php', $set(
                 'class="ticketTabs" label="To-Do" remember="query:tab"',

@@ -491,6 +491,12 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
     margin: 0;
 }
 
+/* A tick alone reads as "selected": the name of a finished subtask is crossed out. */
+.lt-todo-subtasks .lt-list-item:has([data-todo-subtask]:checked) .lt-list-item-title a {
+    color: var(--color-text-muted);
+    text-decoration: line-through;
+}
+
 .lt-todo-add-subtask,
 .lt-todo-upload {
     margin-top: 10px;

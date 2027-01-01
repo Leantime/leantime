@@ -1769,13 +1769,13 @@ input[type=number].hide-controls {
     align-items: center;
     text-align:center;
     padding: 4px 8px;
-    background: #f5f5f5;
+    background: var(--content-sidebar-bg);
     border-radius: 4px;
     cursor: pointer;
 }
 
 .weekday-label:hover {
-    background: #e9ecef;
+    background: var(--main-border-color);
 }
 
 .weekday-checkbox {
