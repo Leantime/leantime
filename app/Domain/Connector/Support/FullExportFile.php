@@ -28,6 +28,8 @@ final class FullExportFile
 
     private readonly \ZipArchive $zip;
 
+    private int $size = 0;
+
     /** @var array<string, mixed> What stands before and after the data. */
     private array $about = [];
 
@@ -40,7 +42,7 @@ final class FullExportFile
      *
      * @throws ValidationException When it isn't a ZIP with a leantime.json.
      */
-    public function __construct(string $path, private readonly string $databaseVersion)
+    public function __construct(private readonly string $path, private readonly string $databaseVersion)
     {
         $this->zip = new \ZipArchive;
         // An empty file is a deprecated ZIP for PHP.
@@ -52,11 +54,12 @@ final class FullExportFile
     /**
      * Reads the whole file once and refuses it when anything is wrong with it.
      *
+     * @param  (callable(string, array<string, mixed>): void)|null  $each  Gets the section and the content of every row, before the end of the file is checked.
      * @return array{leantimeVersion: string, source: string, created: string, counts: array<string, int>, uploads: int, notIncluded: array<string, mixed>}
      *
      * @throws ValidationException When it isn't an export, is damaged or changed, or comes from a newer Leantime.
      */
-    public function check(): array
+    public function check(?callable $each = null): array
     {
         $uploads = $this->uploads();
         $ids = [];
@@ -70,6 +73,9 @@ final class FullExportFile
                 throw self::refuse('damaged');
             }
             $ids[$section][$id] = true;
+            if ($each !== null) {
+                $each($section, $row);
+            }
 
             if ($section === 'files' && ($row['file'] ?? null) !== null) {
                 if (! is_string($row['file']) || ! isset($uploads[$row['file']])) {
@@ -136,6 +142,45 @@ final class FullExportFile
         self::expect(! array_key_exists('data', $this->about));
     }
 
+    /** How many bytes everything in the ZIP has without compression. */
+    public function unpackedSize(): int
+    {
+        $this->uploads();
+
+        return $this->size;
+    }
+
+    /**
+     * Unpacks the uploaded files one after the other, and checks that each is complete.
+     *
+     * @param  callable(string, resource): void  $store  Gets the stored name of a file and its content. Both are gone afterwards.
+     *
+     * @throws ValidationException When a file is damaged.
+     */
+    public function eachUpload(callable $store): void
+    {
+        foreach (array_keys($this->uploads()) as $name) {
+            $entry = $this->zip->statName($name) ?: throw self::refuse('damaged');
+            $packed = $this->zip->getStream($name) ?: throw self::refuse('damaged');
+            $file = tmpfile() ?: throw new \RuntimeException('Could not create a temporary file for the import.');
+
+            try {
+                // One byte more than it says: a file that goes on after that is as wrong as a short one.
+                // PHP warns about a damaged one, which would become an error page instead of our message.
+                $size = @stream_copy_to_stream($packed, $file, $entry['size'] + 1);
+                self::expect($size === $entry['size'] && hash_file('crc32b', stream_get_meta_data($file)['uri']) === sprintf('%08x', $entry['crc']));
+                rewind($file);
+                $store(substr($name, strlen('files/')), $file);
+            } finally {
+                fclose($packed);
+                // S3 closes what it has sent.
+                if (is_resource($file)) {
+                    fclose($file);
+                }
+            }
+        }
+    }
+
     /**
      * The names of the uploaded files in the ZIP. Every file in it has to be one of them or leantime.json.
      *
@@ -144,18 +189,17 @@ final class FullExportFile
     private function uploads(): array
     {
         $names = [];
-        $size = 0;
-        $packed = 0;
+        $this->size = 0;
         for ($index = 0; $index < $this->zip->numFiles; $index++) {
             $entry = $this->zip->statIndex($index, \ZipArchive::FL_UNCHANGED) ?: throw self::refuse('damaged');
-            $size += $entry['size'];
-            $packed += $entry['comp_size'];
+            $this->size += $entry['size'];
 
             $known = $entry['name'] === 'leantime.json' || preg_match('#^files/(?!\.)[^/\\\\\x00-\x1f]+$#D', $entry['name']) === 1;
             self::expect($known && $entry['encryption_method'] === \ZipArchive::EM_NONE && ! isset($names[$entry['name']]));
             $names[$entry['name']] = true;
         }
-        self::expect($size <= max(self::MAX_LINE, $packed * self::MAX_RATIO));
+        // The size of the ZIP itself: what it says about its entries can be wrong, and they can share their content.
+        self::expect($this->size <= max(self::MAX_LINE, filesize($this->path) * self::MAX_RATIO));
 
         unset($names['leantime.json']);
 

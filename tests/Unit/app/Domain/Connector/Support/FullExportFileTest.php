@@ -166,6 +166,18 @@ final class FullExportFileTest extends TestCase
         $this->assertRefused('damaged', fn () => $this->file($this->exportJson(), ['files/abc.txt' => str_repeat("\0", 70 * 1024 * 1024)])->check());
     }
 
+    public function test_a_zip_that_lies_about_its_packed_size_is_refused(): void
+    {
+        $this->file($this->exportJson(), ['files/abc.txt' => str_repeat("\0", 70 * 1024 * 1024)]);
+        $zip = (string) file_get_contents($this->path);
+        // The list at the end of the ZIP says for every entry how large it is when packed, at byte 20.
+        $entry = strrpos($zip, "PK\x01\x02");
+        $this->assertNotFalse($entry);
+        file_put_contents($this->path, substr_replace($zip, pack('V', 60 * 1024 * 1024), $entry + 20, 4));
+
+        $this->assertRefused('damaged', fn () => (new FullExportFile($this->path, '3.5.44'))->check());
+    }
+
     /**
      * leantime.json the way the export writes it.
      *
