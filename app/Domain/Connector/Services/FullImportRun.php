@@ -45,6 +45,9 @@ class FullImportRun
         'zp_audit',
     ];
 
+    /** Whether the rows are in and only have to be saved. */
+    private bool $saving = false;
+
     public function __construct(
         private readonly FullImportRepository $repository,
         private readonly FullImport $import,
@@ -198,10 +201,9 @@ class FullImportRun
             throw new ValidationException(['file' => ['notification.full_import_running']]);
         }
 
-        $saving = false;
-        $cutOff = new WhenCutOff(function () use ($lock, &$saving): void {
+        $cutOff = new WhenCutOff(function () use ($lock): void {
             // While the rows are being saved nobody knows if they are. Files too many are better than files missing.
-            if (! $saving) {
+            if (! $this->saving) {
                 $this->uploads->takeBack();
             }
             $lock->release();
@@ -216,9 +218,9 @@ class FullImportRun
             $leftOut = $this->uploads->copy($file);
 
             try {
-                $result = $this->repository->allOrNothing(function () use ($file, $source, $address, &$saving): array {
+                $result = $this->repository->allOrNothing(function () use ($file, $source, $address): array {
                     $replaced = $this->replace($file, $source, $address);
-                    $saving = true;
+                    $this->saving = true;
 
                     return $replaced;
                 }, $this->uploads->keep(...));
