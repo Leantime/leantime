@@ -915,6 +915,18 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * Whether a project already has a goal board with this title. Requires VIEW in the project.
+     *
+     * @throws AuthorizationException When VIEW is denied.
+     */
+    public function hasGoalBoardNamed(int $projectId, string $title): bool
+    {
+        $this->authorize(GoalcanvasPermissions::VIEW, $projectId);
+
+        return $this->goalRepository->existCanvas($projectId, $title);
+    }
+
+    /**
      * Copy a goal board into a target project. Requires VIEW on the source board's project and
      * CREATE in the target project.
      *
@@ -942,6 +954,8 @@ class Goalcanvas extends BaseService
      * Merge a source goal board's items into a target board. Requires EDIT on the target board's
      * project and VIEW on the source board's project — both resolved by id.
      *
+     * @return bool False when both are the same board: merging it into itself would double its goals.
+     *
      * @throws AuthorizationException When either board is unknown/foreign, or EDIT/VIEW is denied.
      */
     public function mergeGoalBoard(int $targetCanvasId, int $sourceCanvasId): bool
@@ -953,6 +967,10 @@ class Goalcanvas extends BaseService
         }
         $this->authorize(GoalcanvasPermissions::EDIT, $targetProjectId);
         $this->authorize(GoalcanvasPermissions::VIEW, $sourceProjectId);
+
+        if ($targetCanvasId === $sourceCanvasId) {
+            return false;
+        }
 
         return $this->goalRepository->mergeCanvas($targetCanvasId, $sourceCanvasId);
     }

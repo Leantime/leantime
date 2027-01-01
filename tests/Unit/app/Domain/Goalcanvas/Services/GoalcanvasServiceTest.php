@@ -10,6 +10,7 @@ use Leantime\Core\Modules\Contracts\StoresProjectModules;
 use Leantime\Core\Modules\Module;
 use Leantime\Core\Modules\ModuleRegistry;
 use Leantime\Core\Modules\ProjectModules;
+use Leantime\Domain\Goalcanvas\Permissions\GoalcanvasPermissions;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas as GoalcanvaRepository;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas as GoalcanvasService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
@@ -421,6 +422,60 @@ final class GoalcanvasServiceTest extends TestCase
         } catch (AuthorizationException) {
         }
         $this->assertSame(0, $merged);
+    }
+
+    public function test_merge_goal_board_into_itself_changes_nothing(): void
+    {
+        $merged = 0;
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getCanvasProjectId' => fn () => 5,
+            'mergeCanvas' => function () use (&$merged) {
+                $merged++;
+
+                return true;
+            },
+        ]);
+
+        $this->assertFalse($this->service($repo)->mergeGoalBoard(2, 2));
+        $this->assertTrue($this->service($repo)->mergeGoalBoard(2, 1));
+        $this->assertSame(1, $merged);
+    }
+
+    /**
+     * getGoalBoards() answers with an empty list instead of refusing, so copy and merge must refuse
+     * on their own: someone who can't see the board, and someone who can only look at it.
+     */
+    public function test_copy_and_merge_refuse_someone_without_the_right(): void
+    {
+        $written = 0;
+        $write = function () use (&$written): int {
+            return ++$written;
+        };
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getCanvasProjectId' => fn () => 5,
+            'copyCanvas' => $write,
+            'mergeCanvas' => fn () => $write() > 0,
+        ]);
+        $onlyLooking = $this->make(PermissionService::class, [
+            'authorize' => function (string $permission): void {
+                if ($permission !== GoalcanvasPermissions::VIEW) {
+                    throw new AuthorizationException;
+                }
+            },
+            'currentUserCan' => fn (string $permission) => $permission === GoalcanvasPermissions::VIEW,
+        ]);
+
+        foreach (['no access' => $this->denyingPermissions(), 'only looking' => $onlyLooking] as $who => $permissions) {
+            $service = $this->service($repo, $permissions);
+            foreach (['copy' => fn () => $service->copyGoalBoard(2, 5, 1, 'Copy'), 'merge' => fn () => $service->mergeGoalBoard(2, 1)] as $what => $action) {
+                try {
+                    $action();
+                    $this->fail("$what should refuse: $who");
+                } catch (AuthorizationException) {
+                }
+            }
+        }
+        $this->assertSame(0, $written);
     }
 
     public function test_copy_goal_board_throws_when_source_unresolved(): void
