@@ -19,7 +19,7 @@ class PluginChangeRefusedException extends LeantimeException
      */
     public static function readOnly(): self
     {
-        return new self((string) __('notification.plugins_read_only'));
+        return new self(__('notification.plugins_read_only'));
     }
 
     /**

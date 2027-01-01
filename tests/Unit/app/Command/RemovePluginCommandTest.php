@@ -67,7 +67,7 @@ final class RemovePluginCommandTest extends TestCase
     {
         foreach (['no' => [], '' => [], 'yes' => [['remove', 3]]] as $answer => $changes) {
             $tester = $this->tester(RemovePluginCommand::class);
-            $tester->setInputs([(string) $answer]);
+            $tester->setInputs([$answer]);
 
             $this->assertSame(Command::SUCCESS, $tester->execute(['plugin' => 'acme/notes'], ['interactive' => true]));
             $this->assertStringContainsString('This deletes the files of plugin acme/notes in app/Plugins/Notes', $this->outputOf($tester));

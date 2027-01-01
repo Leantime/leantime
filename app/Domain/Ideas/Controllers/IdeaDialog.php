@@ -169,7 +169,7 @@ class IdeaDialog extends Controller
 
                     $this->tpl->setNotification($this->language->__('notification.idea_created'), 'success', 'idea_created');
 
-                    return Frontcontroller::redirect(BASE_URL.'/ideas/ideaDialog/'.(int) $id);
+                    return Frontcontroller::redirect(BASE_URL.'/ideas/ideaDialog/'.$id);
                 } else {
                     $this->tpl->setNotification($this->language->__('notification.please_enter_title'), 'error');
 

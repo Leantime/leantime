@@ -101,6 +101,6 @@ class InviteUserTool extends Tool
         // The same messages as the invite screen.
         return $result === 'success'
             ? Response::text("Invitation sent to {$who}.")
-            : Response::error((string) $this->language->__('notification.'.$result));
+            : Response::error($this->language->__('notification.'.$result));
     }
 }

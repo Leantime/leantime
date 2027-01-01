@@ -78,7 +78,7 @@ class RoleResolver
         // Resolve a numeric key to its role string; accept an already-valid role name as-is. Anything
         // that still can't be resolved falls back to the global role rather than denying a genuine
         // member (false -> 403 is worse than granting their inherited global role) (#3618).
-        $resolvedRole = ctype_digit((string) $projectRole)
+        $resolvedRole = ctype_digit($projectRole)
             ? Roles::getRoleString((int) $projectRole)
             : (in_array($projectRole, $roles, true) ? $projectRole : false);
 

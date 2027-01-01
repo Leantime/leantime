@@ -396,7 +396,7 @@ class ImportPreview
                 continue;
             }
             if (is_object($ticket)) {
-                $parents[$id] = ['title' => (string) ($ticket->headline ?? ''), 'projectId' => (int) ($ticket->projectId ?? 0)];
+                $parents[$id] = ['title' => $ticket->headline ?? '', 'projectId' => (int) ($ticket->projectId ?? 0)];
             }
         }
 
@@ -411,6 +411,6 @@ class ImportPreview
     private function statusLabels(int $projectId): array
     {
         // A project the import creates (a stand-in id below 0) starts with the default statuses.
-        return $this->statusLabels[$projectId] ??= (array) ($projectId < 0 ? $this->ticketService->getDefaultStatusLabels() : $this->ticketService->getStatusLabels($projectId));
+        return $this->statusLabels[$projectId] ??= $projectId < 0 ? $this->ticketService->getDefaultStatusLabels() : $this->ticketService->getStatusLabels($projectId);
     }
 }

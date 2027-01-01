@@ -172,7 +172,7 @@ class BulkNotifications
             default => (array) $notification->entity,
         };
         $itemId = (int) ($entity['id'] ?? 0);
-        $projectId = (int) $notification->projectId;
+        $projectId = $notification->projectId;
 
         // Without an item id or project there is nothing to summarise: it is sent as usual
         // rather than lost.
@@ -369,7 +369,7 @@ class BulkNotifications
             'collaborators' => array_values(array_unique($collaborators)),
         ];
         // The open items' people: they pass "My work" and get the push, as for their own item.
-        $notification->involvedUserIds = array_values(array_diff(array_unique($involved), [(int) $notification->authorId]));
+        $notification->involvedUserIds = array_values(array_diff(array_unique($involved), [$notification->authorId]));
 
         $this->projectService->notifyProjectUsers($notification);
     }

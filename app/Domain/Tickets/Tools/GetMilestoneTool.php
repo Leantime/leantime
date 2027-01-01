@@ -91,14 +91,14 @@ class GetMilestoneTool extends Tool
 
         return Response::text(Str::toMarkdown(array_filter([
             'id' => (int) ($ticket->id ?? 0),
-            'name' => Str::sanitizeForLLM((string) ($ticket->headline ?? ''), true),
+            'name' => Str::sanitizeForLLM($ticket->headline ?? '', true),
             'type' => (string) ($ticket->type ?? ''),
             'status' => $status,
             'start' => $day($ticket->editFrom),
             'end' => $day($ticket->editTo),
             'progress' => (int) round($this->ticketsService->getMilestoneProgress((int) $ticket->id)).'%',
             'owner' => $owner === '' ? 'nobody' : Str::sanitizeForLLM($owner, true).' (ID: '.$ticket->editorId.')',
-            'description' => PeopleText::wrap(strip_tags((string) ($ticket->description ?? ''))),
+            'description' => PeopleText::wrap(strip_tags($ticket->description ?? '')),
             'projectId' => (int) ($ticket->projectId ?? 0),
         ], fn ($value): bool => $value !== '' && $value !== 0))."\n");
     }

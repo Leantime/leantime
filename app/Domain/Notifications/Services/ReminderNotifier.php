@@ -558,7 +558,7 @@ class ReminderNotifier
     private function timeForPerson(int $userId, string $summaryTime): string
     {
         $stored = $this->settings->getSetting('usersettings.'.$userId.'.time_format');
-        $format = is_string($stored) && trim($stored) !== '' ? html_entity_decode($stored, ENT_QUOTES) : (string) $this->language->__('language.timeformat');
+        $format = is_string($stored) && trim($stored) !== '' ? html_entity_decode($stored, ENT_QUOTES) : $this->language->__('language.timeformat');
 
         return ReminderSettings::formatTime($summaryTime, $format !== '' && $format !== 'language.timeformat' ? $format : 'H:i');
     }

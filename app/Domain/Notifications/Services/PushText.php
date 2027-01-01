@@ -91,9 +91,9 @@ class PushText
     public function forEmail(NotificationModel $notification): ?array
     {
         try {
-            $module = (string) ($notification->module ?? '');
+            $module = $notification->module ?? '';
             $action = $notification->action;
-            $actor = $this->actorName((int) ($notification->authorId ?? 0));
+            $actor = $this->actorName($notification->authorId ?? 0);
 
             if ($module === 'comments' || $action === 'commented') {
                 $host = $this->commentHost($notification);
@@ -112,7 +112,7 @@ class PushText
                     'line' => sprintf($this->language->__('notification.push_commented_names'), $actor),
                     'quote' => $this->snippet((string) ($this->field($notification->entity, 'text') ?? ''), self::QUOTE_LENGTH),
                     'actor' => $actor,
-                    'actorId' => (int) ($notification->authorId ?? 0),
+                    'actorId' => $notification->authorId ?? 0,
                     // A comment, even one with only an image (and so no text to quote).
                     'comment' => true,
                 ];
@@ -137,7 +137,7 @@ class PushText
                 'line' => $notification->pushBody ?? sprintf($this->language->__('notification.push_'.$kind.'_'.$verb), $actor),
                 'quote' => '',
                 'actor' => $actor,
-                'actorId' => (int) ($notification->authorId ?? 0),
+                'actorId' => $notification->authorId ?? 0,
             ];
         } catch (\Throwable) {
             return null;
@@ -149,9 +149,9 @@ class PushText
      */
     private function build(NotificationModel $notification, bool $namesOnly): ?array
     {
-        $module = (string) ($notification->module ?? '');
+        $module = $notification->module ?? '';
         $action = $notification->action;
-        $actor = $this->actorName((int) ($notification->authorId ?? 0));
+        $actor = $this->actorName($notification->authorId ?? 0);
 
         if ($module === 'comments' || $action === 'commented') {
             return $this->comment($notification, $actor, $namesOnly);
@@ -226,7 +226,7 @@ class PushText
         $id = (int) ($this->field($notification->entity, 'moduleId') ?? 0);
         $host = (string) ($this->field($notification->entity, 'module') ?? '');
         if ($host === '' && ($notification->module ?? '') !== 'comments') {
-            $host = (string) $notification->module;
+            $host = $notification->module;
         }
 
         $module = match (true) {
@@ -268,7 +268,7 @@ class PushText
      */
     private function inOtherProject(array $host, NotificationModel $notification): bool
     {
-        $notificationProjectId = (int) ($notification->projectId ?? 0);
+        $notificationProjectId = $notification->projectId ?? 0;
 
         return $host['projectId'] > 0 && $notificationProjectId > 0 && $host['projectId'] !== $notificationProjectId;
     }
@@ -316,7 +316,7 @@ class PushText
     /** "<body> · <project>", when the project has a name. */
     private function withProject(string $body, NotificationModel $notification, string $module): string
     {
-        $projectId = (int) ($notification->projectId ?? 0);
+        $projectId = $notification->projectId ?? 0;
         if ($module === 'projects' || $projectId <= 0) {
             return $body;
         }

@@ -63,7 +63,7 @@ class Details extends Controller
             $plugin->imageUrl = '';
         }
 
-        $people = (int) $this->userService->getNumberOfUsers(activeOnly: true, includeApi: false);
+        $people = $this->userService->getNumberOfUsers(activeOnly: true, includeApi: false);
         // Only a web address can be a link here, whatever the marketplace sends.
         $storeUrl = preg_match('#^https?://#i', (string) $plugin->marketplaceUrl) === 1 ? (string) $plugin->marketplaceUrl : '';
 

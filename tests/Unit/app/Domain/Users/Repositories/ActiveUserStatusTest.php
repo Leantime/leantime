@@ -50,7 +50,7 @@ final class ActiveUserStatusTest extends TestCase
     public function test_the_active_user_count_includes_users_stored_with_a_capital_a(): void
     {
         // The call the licence check makes: Users service getNumberOfUsers(activeOnly: true, includeApi: false).
-        $this->assertSame(2, (int) $this->usersRepository()->getNumberOfUsers(true, true));
+        $this->assertSame(2, $this->usersRepository()->getNumberOfUsers(true, true));
     }
 
     public function test_the_active_user_list_includes_users_stored_with_a_capital_a(): void

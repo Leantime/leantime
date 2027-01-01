@@ -70,7 +70,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         return $this->make(GoalcanvaRepository::class, [
             'getCanvasItemProjectId' => fn (...$args): int => $projectId,
-            'getCanvasItemProjectIds' => fn (...$args): array => [7 => (int) $projectId],
+            'getCanvasItemProjectIds' => fn (...$args): array => [7 => $projectId],
             'getMilestonesForGoals' => fn (...$args): array => [7 => $milestones],
         ]);
     }

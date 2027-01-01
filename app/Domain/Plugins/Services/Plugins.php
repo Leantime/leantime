@@ -383,7 +383,7 @@ class Plugins
      */
     public function unreadablePluginFolders(array $readablePlugins): array
     {
-        $readable = array_map(fn (InstalledPlugin $plugin) => Str::lower((string) $plugin->foldername), $readablePlugins);
+        $readable = array_map(fn (InstalledPlugin $plugin) => Str::lower($plugin->foldername), $readablePlugins);
 
         return collect(scandir($this->pluginDirectory) ?: [])
             // Dot folders (.git) and the folder macOS adds to a zip are never meant as plugins.
@@ -630,7 +630,7 @@ class Plugins
 
         if ($added !== false) {
             $this->markNeverTurnedOn((int) $added);
-            PluginInstalled::dispatch(plugin: (string) $plugin->foldername, format: (string) $plugin->format);
+            PluginInstalled::dispatch(plugin: $plugin->foldername, format: (string) $plugin->format);
         }
 
         return $added;
@@ -981,7 +981,7 @@ class Plugins
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function marketplaceIdentifier(InstalledPlugin $plugin): string
     {
-        $productId = $this->readComposer((string) $plugin->foldername)['extra']['marketplace']['softwareProductId'] ?? null;
+        $productId = $this->readComposer($plugin->foldername)['extra']['marketplace']['softwareProductId'] ?? null;
         if (is_string($productId) && preg_match('/^[A-Za-z0-9_-]+$/', $productId) === 1) {
             return $productId;
         }
@@ -1004,7 +1004,7 @@ class Plugins
      */
     private function removeInstalledPlugin(int $id, InstalledPlugin $plugin): bool
     {
-        $folder = (string) $plugin->foldername;
+        $folder = $plugin->foldername;
 
         // Every row of the folder goes with its files, so none of them may be on.
         if ($plugin->enabled || $this->pluginRepository->getEnabledPluginIdsByFolder($folder) !== []) {
@@ -1878,7 +1878,7 @@ class Plugins
         $answer = $exception->response->json();
 
         return is_array($answer) && is_string($answer['error'] ?? null)
-            ? PluginProblem::fromTypedKey($answer, (int) $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false))
+            ? PluginProblem::fromTypedKey($answer, $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false))
             : PluginProblem::unreachable();
     }
 
@@ -1973,7 +1973,7 @@ class Plugins
 
         $answer = $this->askWhetherLicensed($wanted, $installId);
         if (! $answer['valid']) {
-            return PluginProblem::fromTypedKey($answer, (int) $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false));
+            return PluginProblem::fromTypedKey($answer, $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false));
         }
 
         try {
@@ -2007,7 +2007,7 @@ class Plugins
             return;
         }
 
-        $this->forgetRenewalUpdate((string) $before->foldername);
+        $this->forgetRenewalUpdate($before->foldername);
 
         if ($this->releaseLicense($before, $heldWith) !== true) {
             Log::info('The marketplace did not release the old license key of plugin '.$before->foldername.'. It may not have been in use.');
@@ -2023,7 +2023,7 @@ class Plugins
                 $answer = $this->askWhetherLicensed($after, $installId);
                 if (! $answer['valid']) {
                     // Someone else took the use in between. The new key is saved, but not in use here.
-                    $this->keyChangeProblem = PluginProblem::fromTypedKey($answer, (int) $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false));
+                    $this->keyChangeProblem = PluginProblem::fromTypedKey($answer, $this->usersService->getNumberOfUsers(activeOnly: true, includeApi: false));
                     rescue(fn () => $this->pluginRepository->clearActivatedInstallId((int) $before->id, $newKey, $installId));
                 }
             } catch (MarketplaceUnreachableException) {
@@ -2203,7 +2203,7 @@ class Plugins
      */
     private function recordInstalledPlugin(InstalledPlugin $pluginModel): int
     {
-        $existingIds = $this->pluginRepository->getPluginIdsByFolder((string) $pluginModel->foldername);
+        $existingIds = $this->pluginRepository->getPluginIdsByFolder($pluginModel->foldername);
 
         if ($existingIds === []) {
             $id = $this->pluginRepository->addPlugin($pluginModel);
@@ -2212,7 +2212,7 @@ class Plugins
             }
 
             $this->markNeverTurnedOn((int) $id);
-            PluginInstalled::dispatch(plugin: (string) $pluginModel->foldername, format: (string) $pluginModel->format);
+            PluginInstalled::dispatch(plugin: $pluginModel->foldername, format: (string) $pluginModel->format);
 
             return (int) $id;
         }
@@ -2277,7 +2277,7 @@ class Plugins
             ->get();
 
         try {
-            $this->installMarketplacePlugin($marketplacePlugin, $version, (string) $installed->foldername);
+            $this->installMarketplacePlugin($marketplacePlugin, $version, $installed->foldername);
         } catch (RequestException $e) {
             // The exception's own text is the raw HTTP response; this one is shown on the page and
             // sent to the administrators by the daily automatic update.
@@ -2435,7 +2435,7 @@ class Plugins
         // Verified TLS: this answer picks the version that gets installed.
         try {
             $response = $this->verifiedHttpClient()
-                ->withHeaders($this->updateCheckHeaders() + (empty($plugin->license) || ! $this->marketplaceIsHttps() ? [] : ['X-License-Key' => (string) $plugin->license]))
+                ->withHeaders($this->updateCheckHeaders() + (empty($plugin->license) || ! $this->marketplaceIsHttps() ? [] : ['X-License-Key' => $plugin->license]))
                 ->get("{$this->marketplaceUrl}/ltmp-api/details/".rawurlencode($productId), [
                     'lt-v' => $this->appSettings->appVersion,
                 ]);
@@ -2505,7 +2505,7 @@ class Plugins
     {
         return [
             'X-Instance-Id' => $this->requireInstallId(),
-            'X-Leantime-Version' => (string) $this->appSettings->appVersion,
+            'X-Leantime-Version' => $this->appSettings->appVersion,
         ];
     }
 
@@ -2703,14 +2703,14 @@ class Plugins
             ->filter(fn ($release): bool => is_array($release) && ! empty($release['version_number']))
             ->filter(fn ($release): bool => $this->compatibility->isCompatible($this->compatibility->capBrokenRelease(
                 $this->releaseRange($release),
-                (string) $plugin->name,
+                $plugin->name,
                 (string) $release['version_number'],
             )))
             ->map(fn ($release): string => ltrim((string) $release['version_number'], 'v'))
             ->sort(fn ($a, $b): int => version_compare($b, $a))
             ->first();
 
-        return $latest !== null && version_compare($latest, ltrim((string) $plugin->version, 'v'), '>') ? $latest : null;
+        return $latest !== null && version_compare($latest, ltrim($plugin->version, 'v'), '>') ? $latest : null;
     }
 
     /**
@@ -2869,7 +2869,7 @@ class Plugins
     {
         $installed = $this->installedPluginFor($folder);
 
-        return $installed !== null && ! empty($installed->name) ? (string) $installed->name : null;
+        return $installed !== null && ! empty($installed->name) ? $installed->name : null;
     }
 
     /**
@@ -2878,7 +2878,7 @@ class Plugins
     private function installedPluginFor(string $folder): ?InstalledPlugin
     {
         return collect($this->pluginRepository->getAllPlugins(false) ?: [])
-            ->first(fn (InstalledPlugin $plugin): bool => strcasecmp((string) $plugin->foldername, $folder) === 0);
+            ->first(fn (InstalledPlugin $plugin): bool => strcasecmp($plugin->foldername, $folder) === 0);
     }
 
     /**
@@ -3117,7 +3117,7 @@ class Plugins
         if ($response->ok() && ($jsonResult['valid'] ?? null) === false) {
 
             // Notify owners of system
-            $this->licenseProblems[(int) $plugin->id] = PluginProblem::fromMarketplace($jsonResult, (int) $numberOfUsers);
+            $this->licenseProblems[(int) $plugin->id] = PluginProblem::fromMarketplace($jsonResult, $numberOfUsers);
             if (! $this->enablingByHand) {
                 $this->disablePluginNotifyOwner($plugin->id);
             }
@@ -3248,7 +3248,7 @@ class Plugins
      */
     private function applyCompatibility(InstalledPlugin $plugin, ?string $leantimeVersion = null): InstalledPlugin
     {
-        $composer = $this->readComposer((string) $plugin->foldername) ?? [];
+        $composer = $this->readComposer($plugin->foldername) ?? [];
 
         $plugin->requires = $this->compatibility->rangeFor($composer);
         $plugin->compatible = $this->compatibility->isCompatible($plugin->requires, $leantimeVersion);
@@ -3355,7 +3355,7 @@ class Plugins
     private static function translatedOr(string $key, string $english): string
     {
         // Without a loaded language the lookup gives the bare key (or nothing at all).
-        $text = (string) __($key);
+        $text = __($key);
 
         return $text !== '' && $text !== $key ? $text : $english;
     }

@@ -77,7 +77,7 @@ class TimesheetTableRows
 
     private function date(mixed $stored): string
     {
-        return $this->dates[(string) $stored] ??= (string) format($stored)->date();
+        return $this->dates[(string) $stored] ??= format($stored)->date();
     }
 
     private function duration(mixed $hours): string
@@ -87,6 +87,6 @@ class TimesheetTableRows
 
     private function kindLabel(string $kind): string
     {
-        return $this->kindLabels[$kind] ??= (string) __(WorkType::label($kind, $this->kinds));
+        return $this->kindLabels[$kind] ??= __(WorkType::label($kind, $this->kinds));
     }
 }

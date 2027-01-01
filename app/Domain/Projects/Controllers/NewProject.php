@@ -104,7 +104,7 @@ class NewProject extends Controller
         if ($parentCandidate !== '' && $parentCandidate !== '0') {
             $parentProject = $this->projectService->getProject((int) $parentCandidate);
             if (is_array($parentProject) && in_array($parentProject['type'] ?? '', ['program', 'strategy'], true)) {
-                $parent = (string) $parentCandidate;
+                $parent = $parentCandidate;
             }
         }
 

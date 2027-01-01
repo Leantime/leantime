@@ -383,7 +383,7 @@ class Oidc
 
         // A plugin rule (e.g. AdvancedAuth's allowed email domain) may refuse the sign-in before
         // the account is looked up, created or signed in.
-        $refusal = OidcSignInFilter::dispatch(refusal: null, email: (string) $userName, claims: $userInfo);
+        $refusal = OidcSignInFilter::dispatch(refusal: null, email: $userName, claims: $userInfo);
         if (is_string($refusal) && $refusal !== '') {
             Log::info('OIDC login refused by a sign-in rule');
 

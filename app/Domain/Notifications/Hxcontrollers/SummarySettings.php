@@ -88,7 +88,7 @@ class SummarySettings extends HtmxController
         $this->tpl->assign('quickPlanOn', $this->settings->quickPlanOn((int) session('userdata.id')));
         $this->tpl->assign('morningTime', ReminderSettings::formatTime($settings['summaryTime'], $this->settings->timeFormat((int) session('userdata.id'))));
         $this->tpl->assign('presets', ReminderSettings::PRESETS);
-        $dayNames = explode(',', (string) $this->language->__('language.dayNames'));
+        $dayNames = explode(',', $this->language->__('language.dayNames'));
         $this->tpl->assign('weekDays', array_combine(range(1, 7), array_map(fn (int $day): string => trim($dayNames[$day % 7] ?? (string) $day), range(1, 7))));
         $this->tpl->assign('showSchedulerWarning', $this->reminders->canManageWorkspace() && $this->reminders->schedulerLooksStopped());
     }

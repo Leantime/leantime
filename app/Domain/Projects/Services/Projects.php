@@ -425,7 +425,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             return (int) $notification->entity->id;
         }
 
-        return (int) $notification->projectId;
+        return $notification->projectId;
     }
 
     public function notifyProjectUsers(Notification $notification): void
@@ -763,7 +763,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             return;
         }
 
-        $module = (string) $notification->module;
+        $module = $notification->module;
         $people = [];
         if ($module === 'tickets') {
             $people = $this->projectRepository->getTicketPeopleIds((int) ($entity['id'] ?? 0));
@@ -952,7 +952,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     public static function mentionedUserIds(Notification $notification): array
     {
-        $fields = self::mentionFields((string) $notification->module);
+        $fields = self::mentionFields($notification->module);
 
         $contentToCheck = '';
         if (isset($notification->entity) && is_array($notification->entity)) {
@@ -1057,7 +1057,7 @@ class Projects extends BaseService implements ChecksProjectAccess
     {
         $candidates = array_map(fn (array $member): int => (int) $member['id'], $activeMembers);
 
-        $authorId = (int) $notification->authorId;
+        $authorId = $notification->authorId;
         if ($authorId > 0) {
             $candidates[] = $authorId;
         }

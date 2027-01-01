@@ -13,7 +13,7 @@ final class WeeklyLines
     /** A weekday's name from the language file ("Monday", or "Mon" when short), by ISO day. */
     public static function dayName(LanguageCore $language, int $isoDay, bool $short): string
     {
-        $names = explode(',', (string) $language->__($short ? 'language.dayNamesShort' : 'language.dayNames'));
+        $names = explode(',', $language->__($short ? 'language.dayNamesShort' : 'language.dayNames'));
 
         return trim($names[$isoDay % 7] ?? (string) $isoDay);
     }

@@ -221,7 +221,7 @@ class OneThing extends BaseService
 
         return [
             'id' => $taskId,
-            'headline' => (string) ($ticket->headline ?? ''),
+            'headline' => $ticket->headline ?? '',
             'projectId' => $projectId,
             'status' => (int) ($ticket->status ?? 0),
         ];

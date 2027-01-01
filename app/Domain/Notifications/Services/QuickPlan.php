@@ -162,7 +162,7 @@ class QuickPlan extends BaseService
             'projectId' => $projectId,
             'editFrom' => WorkStart::startOfLocalDay($this->tomorrow(), dtHelper()->userNow()->getTimezone()->getName()),
         ]);
-        if (! is_numeric($created) || (int) $created <= 0) {
+        if (! is_numeric($created) || $created <= 0) {
             throw new ValidationException(['headline' => ["The to-do couldn't be added."]]);
         }
     }
