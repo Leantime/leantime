@@ -1754,6 +1754,70 @@ final class ProjectsServiceTest extends TestCase
     }
 
     /**
+     * The same for board items (docs, goals, ideas, Lean Canvas): only copies are written, and a
+     * copy points at the copy of its parent, also when that parent sits on another board.
+     */
+    public function test_duplicate_project_links_copied_board_items_and_never_writes_the_originals(): void
+    {
+        session(['userdata.role' => 'admin', 'userdata.id' => 1]);
+
+        $boards = [['id' => 1, 'title' => 'Handbook'], ['id' => 2, 'title' => 'Appendix']];
+        $items = [
+            1 => [
+                ['id' => 10, 'box' => 'article', 'milestoneId' => '', 'parent' => 0, 'relates' => ''],
+                ['id' => 11, 'box' => 'article', 'milestoneId' => '', 'parent' => 10, 'relates' => 'relates_customers'],
+            ],
+            2 => [
+                ['id' => 12, 'box' => 'article', 'milestoneId' => '', 'parent' => 11, 'relates' => ''],
+                // A parent outside the copied boards stays as it was stored.
+                ['id' => 13, 'box' => 'article', 'milestoneId' => '', 'parent' => 999, 'relates' => ''],
+            ],
+        ];
+
+        $nextCopyId = 100;
+        $added = [];
+        $patches = [];
+        $wiki = $this->make(\Leantime\Domain\Wiki\Repositories\Wiki::class, [
+            'getAllCanvas' => fn (): array => $boards,
+            'addCanvas' => fn (): string => '7',
+            'getCanvasItemsById' => fn ($id): array => $items[$id] ?? [],
+            'addCanvasItem' => function (array $values) use (&$nextCopyId, &$added): string {
+                $added[$nextCopyId] = [$values['parent'], $values['relates']];
+
+                return (string) $nextCopyId++;
+            },
+            'patchCanvasItem' => function (int $id, array $values) use (&$patches): bool {
+                $patches[$id] = $values;
+
+                return true;
+            },
+        ]);
+        app()->instance(\Leantime\Domain\Wiki\Repositories\Wiki::class, $wiki);
+        foreach ([\Leantime\Domain\Ideas\Repositories\Ideas::class, \Leantime\Domain\Goalcanvas\Repositories\Goalcanvas::class, \Leantime\Domain\Blueprints\Repositories\Blueprints::class] as $emptyRepository) {
+            app()->instance($emptyRepository, $this->make($emptyRepository, ['getAllCanvas' => fn (): array => []]));
+        }
+
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'getProject' => fn ($id): array => ['id' => $id, 'details' => '', 'state' => 0, 'hourBudget' => 0, 'dollarBudget' => 0, 'psettings' => 'restricted'],
+            'addProject' => fn (): int => 50,
+            'getModuleOverrides' => fn (): array => [],
+            'updateModuleOverrides' => fn (): bool => true,
+        ]);
+        $service = $this->makeService(
+            projectRepo: $projectRepo,
+            ticketRepo: $this->make(TicketRepository::class, ['getAllByProjectId' => fn (): array => []]),
+            settingsRepo: $this->make(SettingRepository::class, ['getSetting' => fn (): bool => false]),
+        );
+
+        $service->duplicateProject(5, 3, 'Copy', '', false);
+
+        // Copies: 10 → 100, 11 → 101, 12 → 102, 13 → 103.
+        $this->assertSame([101 => ['parent' => 100], 102 => ['parent' => 101]], $patches);
+        $this->assertSame('relates_customers', $added[101][1], 'the copy keeps its relates value');
+        $this->assertSame(999, (int) $added[103][0]);
+    }
+
+    /**
      * Future To-Dos anchor the copy to their earliest work start or due date.
      * The gaps are calendar days, including across months and daylight saving changes.
      *
