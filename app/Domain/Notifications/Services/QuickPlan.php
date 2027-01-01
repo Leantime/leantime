@@ -10,6 +10,8 @@ use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\UI\UiState;
+use Leantime\Domain\Calendar\Permissions\CalendarPermissions;
+use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Plugins\Services\Plugins;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
@@ -44,6 +46,7 @@ class QuickPlan extends BaseService
         private readonly Projects $projects,
         private readonly Users $users,
         private readonly Plugins $plugins,
+        private readonly Calendar $calendar,
         private readonly ReminderSettings $settings,
         private readonly UiState $uiState,
         private readonly LanguageCore $language,
@@ -76,12 +79,13 @@ class QuickPlan extends BaseService
     /**
      * What the dialog shows: tomorrow's to-dos, and the ones to pick from.
      *
-     * @return array{date: string, day: string, planned: list<array{id: int, title: string, why: string, canClear: bool}>, suggestions: list<array{id: int, title: string, why: string}>, projects: array<int, array<string, mixed>>, plannerUrl: string|null}
+     * @return array{date: string, day: string, planned: list<array{id: int, title: string, why: string, canClear: bool}>, suggestions: list<array{id: int, title: string, why: string}>, projects: array<int, array<string, mixed>>, plannerUrl: string|null, calendarUrl: string|null}
      */
     public function getPanel(): array
     {
         $tomorrow = $this->suggestions->forTomorrow();
         $day = CarbonImmutable::parse($tomorrow['day']);
+        $hasPlanner = $this->plugins->isEnabled('MyWeek');
 
         return [
             'date' => $tomorrow['day'],
@@ -91,8 +95,15 @@ class QuickPlan extends BaseService
             'suggestions' => array_map(fn (array $task): array => $this->row($task, $this->reason($task)), $tomorrow['suggestions']),
             'projects' => $this->projectsForNewToDo(),
             // When tomorrow is a Monday, it's in the planner's next week.
-            'plannerUrl' => $this->plugins->isEnabled('MyWeek') ? BASE_URL.'/my-week/show'.($day->isMonday() ? '?week=1' : '') : null,
+            'plannerUrl' => $hasPlanner ? BASE_URL.'/my-week/show'.($day->isMonday() ? '?week=1' : '') : null,
+            'calendarUrl' => ! $hasPlanner && $this->calendarShowsPlans() ? BASE_URL.'/calendar/showMyCalendar?date='.$tomorrow['day'] : null,
         ];
+    }
+
+    /** Whether the person's calendar shows the picks: they may open it and didn't turn planned days off. */
+    private function calendarShowsPlans(): bool
+    {
+        return $this->can(CalendarPermissions::VIEW) && $this->calendar->getShowPlannedDays();
     }
 
     /**

@@ -19,7 +19,7 @@ final class QuickPlanTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
-    private const PANEL = ['date' => '2026-11-25', 'day' => 'Wed 25', 'planned' => [], 'suggestions' => [], 'projects' => [], 'plannerUrl' => null];
+    private const PANEL = ['date' => '2026-11-25', 'day' => 'Wed 25', 'planned' => [], 'suggestions' => [], 'projects' => [], 'plannerUrl' => null, 'calendarUrl' => null];
 
     /** @var array<string, mixed> */
     private array $assigned = [];
@@ -98,6 +98,23 @@ final class QuickPlanTest extends TestCase
         $this->assertStringContainsString('id="quickPlanBell" hx-swap-oob', $this->render('body', ['panel' => $planned, 'redrawn' => true]));
         $this->assertStringNotContainsString('quickPlanBell" hx-swap-oob', $this->render('body', ['panel' => self::PANEL, 'redrawn' => true]));
         $this->assertStringNotContainsString('quickPlanBell" hx-swap-oob', $this->render('body', ['panel' => $planned]), 'the first page is not an htmx response');
+    }
+
+    public function test_the_dialog_links_to_the_planner_or_the_calendar(): void
+    {
+        $planner = '/href="http:\/\/x\/planner">\s*Open Weekly Planner/';
+        $calendar = '/href="http:\/\/x\/calendar\?date=2026-11-25">\s*Open calendar/';
+
+        $html = $this->render('body', ['panel' => ['calendarUrl' => 'http://x/calendar?date=2026-11-25'] + self::PANEL]);
+        $this->assertMatchesRegularExpression($calendar, $html);
+        $this->assertStringNotContainsString('Open Weekly Planner', $html);
+
+        $html = $this->render('body', ['panel' => ['plannerUrl' => 'http://x/planner'] + self::PANEL]);
+        $this->assertMatchesRegularExpression($planner, $html);
+        $this->assertStringNotContainsString('Open calendar', $html);
+
+        $html = $this->render('body', ['panel' => self::PANEL]);
+        $this->assertStringNotContainsString('<a ', $html, 'no link at all');
     }
 
     public function test_closing_empties_the_bell_and_closes_the_dialog(): void
