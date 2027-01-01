@@ -28,6 +28,14 @@ final class FullExportTables
             ],
             'leftOut' => ['published', 'age'],
         ],
+        // Before the people and project members, whose "role" is the key of one of these.
+        'roles' => [
+            'table' => 'zp_roles',
+            'fields' => [
+                'id' => 'id', 'key' => 'roleKey', 'name' => 'displayName', 'internalName' => 'name', 'baseRole' => 'baseRole', 'level' => 'level',
+                'builtIn' => 'isSystem', 'description' => 'description', 'created' => 'date:createdOn', 'modified' => 'date:modified',
+            ],
+        ],
         'people' => [
             'table' => 'zp_user',
             'fields' => [

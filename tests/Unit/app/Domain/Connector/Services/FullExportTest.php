@@ -98,6 +98,8 @@ final class FullExportTest extends TestCase
         $this->assertFalse($data['data']['projects'][0]['ownStatuses']);
         $this->assertSame(['modules' => ['wiki' => false]], $data['data']['projects'][0]['options']);
         $this->assertSame(1, $data['counts']['todos']);
+        $this->assertSame([107, 'Reviewer', 'helper', 'commenter'], array_map(fn (string $field): mixed => $data['data']['roles'][0][$field], ['key', 'name', 'internalName', 'baseRole']));
+        $this->assertSame('roles', array_key_first(array_intersect_key($data['data'], ['roles' => 1, 'people' => 1, 'projectMembers' => 1])), 'the import knows the roles before who has them');
     }
 
     public function test_private_notes_and_drafts_are_in_the_file(): void
@@ -401,6 +403,7 @@ final class FullExportTest extends TestCase
             ['id' => 2, 'username' => 'ben@example.org', 'firstname' => 'Ben', 'lastname' => 'Ortiz', 'role' => '20'],
             ['id' => 3, 'username' => self::SECRET, 'firstname' => 'Sync', 'role' => '20', 'source' => 'api'],
         );
+        $insert('zp_roles', ['id' => 7, 'roleKey' => 107, 'name' => 'helper', 'displayName' => 'Reviewer', 'baseRole' => 'commenter', 'level' => 10]);
         $insert('zp_projects', ['id' => 5, 'name' => 'Reading program', 'type' => 'project', 'metadata' => '{"modules":{"wiki":false}}']);
         $insert('zp_tickets', ['id' => 11, 'projectId' => 5, 'headline' => 'R&D "plan" 🎉', 'editorId' => '2', 'dateToFinish' => '2027-01-08 22:00:00', 'editFrom' => '0000-00-00 00:00:00']);
         $insert('zp_canvas',
