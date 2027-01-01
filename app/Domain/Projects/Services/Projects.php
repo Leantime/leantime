@@ -21,6 +21,7 @@ use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer;
 use Leantime\Core\Support\Avatarcreator;
+use Leantime\Core\Support\DateFields;
 use Leantime\Core\Support\FromFormat;
 use Leantime\Core\Support\OutboundUrlGuard;
 use Leantime\Domain\Auth\Models\Roles;
@@ -2608,9 +2609,15 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * Recommended for API usage to avoid accidentally overwriting fields.
      *
+     * A plain day for start or end (2026-12-31) is that day in the caller's timezone, from its start
+     * or up to its end. An ISO 8601 date and time is that moment, in the caller's timezone unless it
+     * has an offset. YYYY-MM-DD HH:MM:SS, the format a project is read in, is UTC.
+     *
      * @param  int  $id  The ID of the project.
      * @param  array  $params  Fields to update (only these fields will be changed).
      * @return bool Returns true if the project was successfully updated, false otherwise.
+     *
+     * @throws ValidationException When start or end is not a real day.
      *
      * @api
      */
@@ -2622,6 +2629,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $params = $this->rejectCyclicParent((int) $id, $params);
         $params = self::detailsAsHtml($params);
+        $params = self::projectDatesForDb($params);
 
         // The repository reports success for zero affected rows, so only a project that
         // existed before the write can transition into archived.
@@ -3343,11 +3351,15 @@ class Projects extends BaseService implements ChecksProjectAccess
      * sent empty is saved empty. So the web form (which sends every field) can clear a field,
      * and a partial edit (MCP, JSON-RPC, imports) changes only what it sends.
      *
+     * A plain day for start or end (2026-12-31) is that day in the caller's timezone, from its start
+     * or up to its end. An ISO 8601 date and time is that moment, in the caller's timezone unless it
+     * has an offset. YYYY-MM-DD HH:MM:SS, the format a project is read in, is UTC.
+     *
      * @param  mixed  $values  The values to be updated in the project.
      * @param  int  $id  The ID of the project to be edited.
      * @return void
      *
-     * @throws ValidationException When clientId names no client.
+     * @throws ValidationException When clientId names no client, or start or end is not a real day.
      *
      *  @api
      */
@@ -3359,6 +3371,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $values = $this->rejectCyclicParent((int) $id, $values);
         $values = self::detailsAsHtml($values);
+        $values = self::projectDatesForDb($values);
         // 0 stays allowed: projects saved without a client before keep saving.
         if (! empty($values['clientId'])) {
             $values['clientId'] = $this->knownClientId($values['clientId']);
@@ -3380,6 +3393,26 @@ class Projects extends BaseService implements ChecksProjectAccess
             is_array($previousProject) ? ($previousProject['state'] ?? null) : null,
             $values['state'] ?? null
         );
+    }
+
+    /**
+     * A sent start and end date as stored: in UTC. A plain day (2026-12-31) is that day in the
+     * caller's timezone. A value already in the database format (2026-12-31 08:00:00) is a stored
+     * UTC date, as the project settings form and a project read from the API pass it, and stays.
+     *
+     * @param  array<string, mixed>  $values  Project values that may hold start and end.
+     * @return array<string, mixed> The values with those dates in the database format.
+     *
+     * @throws ValidationException When a date can't be read or isn't a real day.
+     */
+    private static function projectDatesForDb(array $values): array
+    {
+        $sent = array_filter(
+            array_intersect_key($values, ['start' => true, 'end' => true]),
+            static fn (mixed $date): bool => $date !== false && (! is_string($date) || preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $date) !== 1),
+        );
+
+        return array_replace($values, DateFields::forDb($sent, ['start' => 'start', 'end' => 'end']));
     }
 
     /**
@@ -3673,7 +3706,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      * date/sort changes from the Program Timeline).
      *
      * Enforces manager+ access on the target project, strips framework/control
-     * fields, then delegates to the internal patch().
+     * fields, then delegates to the internal patch(), which says how dates are read.
      *
      * @param  int  $id  The project id to patch
      * @param  array  $values  Fields to update (e.g. start, end, sortIndex)

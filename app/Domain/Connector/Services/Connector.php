@@ -9,6 +9,7 @@ use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
+use Leantime\Core\Support\DateFields;
 use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Connector\Events\ImportFieldsFilter;
 use Leantime\Domain\Connector\Events\ItemsImported;
@@ -1965,7 +1966,11 @@ class Connector
                         continue;
                     }
 
-                    $this->projectService->editProject($values, (int) $values['id']);
+                    // Dates in a file are the person's own time, also when a cell holds a time.
+                    $this->projectService->editProject(
+                        DateFields::forDb($values, ['start' => 'start', 'end' => 'end']),
+                        (int) $values['id']
+                    );
                     $saved = true;
                 } else {
                     unset($values['id']);
