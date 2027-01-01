@@ -320,9 +320,13 @@ class SummaryBuilder
         return $resolved !== null && Roles::isAtLeast($resolved, Roles::$manager);
     }
 
-    /** Whether a status counts as done in its project (status type DONE, which includes archived). */
+    /** Whether a to-do is finished with: status type DONE, or archived (whatever type the archived status has). */
     protected function isDone(int $projectId, mixed $status): bool
     {
+        if (is_numeric($status) && (int) $status === -1) {
+            return true;
+        }
+
         $this->labels[$projectId] ??= $this->tickets->getStateLabels($projectId);
 
         return ($this->labels[$projectId][(int) $status]['statusType'] ?? '') === 'DONE';

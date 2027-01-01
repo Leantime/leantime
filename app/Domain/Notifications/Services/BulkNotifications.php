@@ -272,9 +272,9 @@ class BulkNotifications
      */
     private function sendSummary(int $projectId, array $projectItems, array $assigned = [], int $unfinished = 0): void
     {
-        // Done means a DONE status type (Done, Archived). Everything else is open, as in the
-        // "not done" to-do filter: "Don't report" statuses too.
-        $doneStatuses = [];
+        // Done means a DONE status type, or archived. Everything else is open, as in the
+        // "not done" to-do filter: "Not counted" statuses too.
+        $doneStatuses = ['-1'];
         foreach ($this->ticketRepository->getStateLabels($projectId) as $statusId => $label) {
             if (strtoupper((string) ($label['statusType'] ?? '')) === 'DONE') {
                 $doneStatuses[] = (string) $statusId;
