@@ -234,9 +234,9 @@ class ShowProject extends Controller
 
                         return Frontcontroller::redirect(BASE_URL.'/projects/showProject/'.$id);
                     } catch (ValidationException $e) {
-                        // The page comes back with what was typed. An emptied title arrives as null: show the stored one.
+                        // The page comes back with what was typed.
                         $this->tpl->setNotification($e->getClientMessage(), 'error');
-                        $project = [...$project, ...$values, 'name' => $values['name'] ?? $project['name']];
+                        $project = $typed;
                     }
                 }
             } else {
