@@ -92,6 +92,18 @@ final class JsonrpcTest extends \Unit\TestCase
         $this->assertEquals(-32600, $body['error']['code']);
     }
 
+    public function test_get_with_invalid_json_params_returns_a_parse_error(): void
+    {
+        $body = $this->bodyOf($this->controller->get([
+            'method' => 'leantime.rpc.Comments.pollComments',
+            'params' => base64_encode('{"projectId": 1'),
+            'id' => 1,
+            'jsonrpc' => '2.0',
+        ]));
+
+        $this->assertSame(-32700, $body['error']['code']);
+    }
+
     public function test_batch_request()
     {
         $params = [
