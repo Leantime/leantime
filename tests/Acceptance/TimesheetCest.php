@@ -226,14 +226,12 @@ class TimesheetCest
         // Look the to-do up by headline: its id depends on what earlier tests created.
         $ticketId = $I->grabFromDatabase('zp_tickets', 'id', ['headline' => 'Test Ticket']);
         $I->amOnPage('/#/tickets/showTicket/'.$ticketId);
-        // Select the Time Tracking tab by its link, not by jQuery UI's generated #ui-id-N:
-        // those numbers shift whenever another jQuery UI widget is created first.
-        $I->waitForElementVisible('.ticketTabs a[href="#timesheet"]');
-        $I->clickWithRetry('.ticketTabs a[href="#timesheet"]');
+        $I->waitForElementVisible('.nyroModalCont [data-todo-row="hours"] [data-todo-toggle-time]', 60);
+        $I->clickWithRetry('.nyroModalCont [data-todo-row="hours"] [data-todo-toggle-time]');
         $I->waitForElementVisible('#hours');
         $I->fillField('#hours', 4);
 
-        $I->clickWithRetry('.formModal input[type=submit][name=saveTimes]');
+        $I->clickWithRetry('#todo-time button[type=submit]');
         $I->wait(1);
 
         // Go and see if the total is correct.

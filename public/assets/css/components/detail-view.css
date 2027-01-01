@@ -3,7 +3,8 @@
  * on the right, thin lines between the parts instead of boxes. Opt-in: every rule names one of these classes.
  *   lt-title-area     layout.title-area, and actions.modal-header `band`
  *   lt-title-field    forms.title-field
- *   lt-editor-box     around a tiptap editor: a box to write in, its toolbar shows while someone writes
+ *   lt-editor-box     around a tiptap editor: a box to write in, its toolbar shows while someone writes; with
+ *                     lt-editor-box--read plain text
  *   lt-detail-body    the two columns; lt-detail-side is the right one
  */
 
@@ -84,6 +85,24 @@
     text-decoration: underline;
 }
 
+/* The line at the top names the window, so on the light band it looks like the title of every other window. */
+.lt-title-area--quiet.lt-modal-header--band .lt-modal-eyebrow {
+    color: var(--color-text-link, var(--primary-color));
+    font-size: var(--font-size-l);
+    font-weight: var(--font-weight-bold);
+    line-height: 25px;
+}
+
+.lt-modal-header--band .lt-modal-eyebrow i {
+    margin-inline-end: 6px;
+}
+
+.lt-title-area--quiet.lt-modal-header--band .lt-modal-eyebrow .lt-modal-parent {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    font-weight: var(--font-weight-body);
+}
+
 .lt-modal-header--band .lt-modal-actions {
     order: 2;
 }
@@ -155,6 +174,19 @@
     pointer-events: none;
 }
 
+/* Pointing at it says "click to write here". */
+@media (hover: hover) {
+    .lt-title-field:hover,
+    .lt-editor-box:hover .tiptap-wrapper {
+        border-color: var(--accent1-text, var(--accent1));
+    }
+
+    .lt-title-field:hover > i,
+    .lt-editor-box:hover > i {
+        color: var(--accent1-text, var(--accent1));
+    }
+}
+
 .lt-title-field:focus-within,
 .lt-editor-box .tiptap-wrapper:focus-within {
     border-color: var(--accent1-text, var(--accent1));
@@ -224,7 +256,8 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     flex: 1 1 auto;
     min-height: 24px;
     max-height: none;
-    padding: 12px 40px 12px 12px;
+    padding-block: 12px;
+    padding-inline: 12px 40px;
 }
 
 .lt-editor-box .tiptap-editor .ProseMirror > :first-child {
@@ -247,7 +280,7 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
 .lt-editor-box > i {
     position: absolute;
     top: 14px;
-    right: 14px;
+    inset-inline-end: 14px;
     z-index: 11; /* above .tiptap-wrapper */
     color: var(--color-text-muted);
     font-size: 14px;
@@ -257,6 +290,18 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
 
 .lt-editor-box:focus-within > i {
     display: none;
+}
+
+/* For people who can only read: plain text, because a box says "click to write here". */
+.lt-editor-box.lt-editor-box--read .tiptap-wrapper {
+    min-height: 0;
+    border-color: transparent;
+    background: transparent;
+    cursor: auto;
+}
+
+.lt-editor-box--read .tiptap-editor .ProseMirror {
+    padding-block: 0;
 }
 
 /* ── Two columns, thin lines instead of boxes ──────────────────────────────────────────────────────────── */
@@ -340,7 +385,8 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     min-width: 0;
 }
 
-/* Fields without their boxes: they look like the values beside them, and get a line when pointed at. */
+/* Fields without their boxes: they look like the values beside them, and get a line when pointed at.
+   lt-detail-fields: the same for several fields under a row's name. */
 .lt-detail-side .lt-list > .lt-list-item .ss-main {
     justify-content: flex-end;
     width: auto;
@@ -376,7 +422,7 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     margin: 0;
 }
 
-body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]) {
+body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=text], [type=time]) {
     box-sizing: border-box;
     width: 12ch;
     min-width: 0;
@@ -395,11 +441,11 @@ body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]):not(
     margin-inline-end: -5px;
 }
 
-body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]):hover {
+body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=text], [type=time]):hover {
     border-color: var(--main-border-color-hover);
 }
 
-body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]):focus {
+body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=text], [type=time]):focus {
     border-color: var(--accent1);
 }
 

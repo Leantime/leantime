@@ -13,11 +13,12 @@
     'multiline' => false,
 ])
 
-<div class="lt-title-field">
+{{-- A label, so a click anywhere in the box, on the pencil too, starts writing. --}}
+<label class="lt-title-field">
     @if ($multiline)
         <textarea rows="1" {{ $attributes->class(['main-title-input']) }}>{{ $value }}</textarea>
     @else
         <x-global::forms.text-input variant="headline" width="full" :value="$value" {{ $attributes }} />
     @endif
     <i class="fa fa-pencil" aria-hidden="true"></i>
-</div>
+</label>

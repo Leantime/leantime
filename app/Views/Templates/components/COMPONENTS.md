@@ -881,7 +881,7 @@ fixture with every piece: `tests/Unit/app/Views/Components/fixtures/settings-lay
   boxes. **`lt-settings-panel`** on a form makes it one panel: its sections lose their own boxes and get a line between
   them, with one `lt-card-ft` for the Save.
 - **`layout.title-area`** (`tone` = quiet | gradient; slots `eyebrow`, default, `below`): the top of a screen that shows one
-  thing. Quiet on pages, gradient in windows (`actions.modal-header band` uses it and adds the ⋮ and the close X).
+  thing. Quiet by default; windows get it through `actions.modal-header band`, which adds the ⋮ and the close X.
 - **`forms.title-field`** (`value`, `multiline`): `forms.text-input variant="headline"` in a white box with a pencil.
 - **detail-view.css**: `lt-detail-body` (text left, `lt-detail-side` right, lines instead of boxes), rows with an icon tile
   in the side, `lt-editor-box` around a tiptap textarea (its toolbar shows at the bottom while someone writes, so nothing

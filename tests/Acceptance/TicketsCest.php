@@ -25,7 +25,8 @@ class TicketsCest
         $I->waitForElementVisible('.main-title-input', 120);
         $I->fillField(['class' => 'main-title-input'], 'Test Ticket');
 
-        // Tags (forms.tags): open the field, type a new tag, Enter adds it.
+        // Tags (forms.tags): "+ Tags" shows the row. Open the field, type a new tag, Enter adds it.
+        $I->clickWithRetry('.nyroModalCont [data-todo-add="tags"]');
         $I->waitForElementClickable('.lt-tags .ss-main', 15);
         $I->clickWithRetry('.lt-tags .ss-main', 90);
         $I->waitForElementVisible('.ss-content.ss-open-below .ss-search input, .ss-content.ss-open-above .ss-search input', 15);
