@@ -87,7 +87,7 @@ class Frontcontroller
         $segments = $request->segments();
         $method = strtolower($this->incomingRequest->getMethod());
 
-        if (count($segments) == 0) {
+        if (count($segments) === 0) {
             $segments = explode('.', $this->defaultRoute);
         }
 
@@ -99,7 +99,7 @@ class Frontcontroller
         }
 
         // If only one segment part was given the url is mean to be an index placeholder
-        if (count($segments) == 1) {
+        if (count($segments) === 1) {
             $segments[] = 'index';
         }
 
@@ -258,7 +258,7 @@ class Frontcontroller
 
         $classMethod = $this->getValidControllerMethod($classPath, $methodName);
 
-        Cache::store('installation')->set('routes.'.$routepath.'.'.($classMethod == 'run' ? $methodNameLower : $classMethod), ['class' => $classPath, 'method' => $classMethod]);
+        Cache::store('installation')->set('routes.'.$routepath.'.'.($classMethod === 'run' ? $methodNameLower : $classMethod), ['class' => $classPath, 'method' => $classMethod]);
 
         return ['class' => $classPath, 'method' => $classMethod];
     }
@@ -436,7 +436,7 @@ class Frontcontroller
         $actionParts = explode('.', empty($completeName) ? currentRoute() : $completeName);
 
         // If not action name was given, call index controller
-        if (count($actionParts) == 1) {
+        if (count($actionParts) === 1) {
             return 'index';
         } elseif (count($actionParts) >= 2) {
             return $actionParts[1];
@@ -460,9 +460,9 @@ class Frontcontroller
         $actionParts = explode('.', empty($completeName) ? currentRoute() : $completeName);
 
         // If not action name was given, call index controller
-        if (count($actionParts) == 2) {
+        if (count($actionParts) === 2) {
             return strtolower(app('request')->getMethod());
-        } elseif (count($actionParts) == 3) {
+        } elseif (count($actionParts) === 3) {
             return $actionParts[2];
         }
 

@@ -379,7 +379,7 @@ class Install
         $this->selectDatabase($this->config->dbDatabase);
 
         $versionArray = explode('.', $this->settings->dbVersion);
-        if (count($versionArray) == 3) {
+        if (count($versionArray) === 3) {
             $major = $versionArray[0];
             $minor = str_pad($versionArray[1], 2, '0', STR_PAD_LEFT);
             $patch = str_pad($versionArray[2], 2, '0', STR_PAD_LEFT);
@@ -395,7 +395,7 @@ class Install
         $currentDBVersion = 0;
         if ($dbVersion) {
             $versionArray = explode('.', $dbVersion);
-            if (count($versionArray) == 3) {
+            if (count($versionArray) === 3) {
                 $major = $versionArray[0];
                 $minor = str_pad($versionArray[1], 2, '0', STR_PAD_LEFT);
                 $patch = str_pad($versionArray[2], 2, '0', STR_PAD_LEFT);

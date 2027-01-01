@@ -340,16 +340,16 @@ class Tickets
         $openTodos = 'IN('.implode(',', array_merge($statusByType['NEW'], $statusByType['INPROGRESS'])).')';
 
         // IN(NULL) matches nothing. IN(FALSE) would match status 0, the default Done.
-        if ($doneQuery == 'IN()') {
+        if ($doneQuery === 'IN()') {
             $doneQuery = 'IN(NULL)';
         }
-        if ($inProgressQuery == 'IN()') {
+        if ($inProgressQuery === 'IN()') {
             $inProgressQuery = 'IN(NULL)';
         }
-        if ($newQuery == 'IN()') {
+        if ($newQuery === 'IN()') {
             $newQuery = 'IN(NULL)';
         }
-        if ($openTodos == 'IN()') {
+        if ($openTodos === 'IN()') {
             $openTodos = 'IN(NULL)';
         }
 
@@ -924,13 +924,13 @@ class Tickets
      */
     private function applySearchSort(Builder $query, string $sort): void
     {
-        if ($sort == 'standard') {
+        if ($sort === 'standard') {
             $query->orderBy('zp_tickets.sortindex', 'ASC')
                 ->orderByDesc('zp_tickets.id');
-        } elseif ($sort == 'kanbansort') {
+        } elseif ($sort === 'kanbansort') {
             $query->orderBy('zp_tickets.kanbanSortIndex', 'ASC')
                 ->orderByDesc('zp_tickets.id');
-        } elseif ($sort == 'duedate') {
+        } elseif ($sort === 'duedate') {
             // Soonest first; no due date goes last. "No date" is NULL or one of the legacy
             // sentinels (0000-00-00 00:00:00, 1969-12-31 00:00:00) — both sort before 1970-01-02,
             // and comparing against that literal is valid on MySQL, PostgreSQL and SQL Server.
@@ -939,7 +939,7 @@ class Tickets
                 ->orderBy('zp_tickets.dateToFinish', 'ASC')
                 ->orderBy('zp_tickets.sortindex', 'ASC')
                 ->orderByDesc('zp_tickets.id');
-        } elseif ($sort == 'priority') {
+        } elseif ($sort === 'priority') {
             // Highest priority (1) first; tickets without a priority go last, not first.
             $priorityColumn = $this->dbHelper->wrapColumn('zp_tickets.priority');
             $query->orderByRaw('(CASE WHEN '.$priorityColumn.' IS NULL OR '.$priorityColumn." = '' OR ".$priorityColumn." = '0' THEN 1 ELSE 0 END)")
@@ -947,18 +947,18 @@ class Tickets
                 ->orderBy('zp_tickets.dateToFinish', 'ASC')
                 ->orderBy('zp_tickets.sortindex', 'ASC')
                 ->orderByDesc('zp_tickets.id');
-        } elseif ($sort == 'date') {
+        } elseif ($sort === 'date') {
             $query->orderByDesc('zp_tickets.date')
                 ->orderBy('zp_tickets.sortindex', 'ASC')
                 ->orderByDesc('zp_tickets.id');
-        } elseif ($sort == 'effort') {
+        } elseif ($sort === 'effort') {
             // Largest effort first; tickets without an estimate go last.
             $effortColumn = $this->dbHelper->wrapColumn('zp_tickets.storypoints');
             $query->orderByRaw('(CASE WHEN '.$effortColumn.' IS NULL OR '.$effortColumn.' <= 0 THEN 1 ELSE 0 END)')
                 ->orderByDesc('zp_tickets.storypoints')
                 ->orderBy('zp_tickets.kanbanSortIndex', 'ASC')
                 ->orderByDesc('zp_tickets.id');
-        } elseif ($sort == 'title') {
+        } elseif ($sort === 'title') {
             $query->orderBy('zp_tickets.headline', 'ASC')
                 ->orderByDesc('zp_tickets.id');
         }
@@ -2274,19 +2274,19 @@ class Tickets
         ]);
 
         // Apply sorting
-        if ($sort == 'standard') {
+        if ($sort === 'standard') {
             $query->orderBy('zp_tickets.sortindex', 'ASC')
                 ->orderBy('zp_tickets.editFrom', 'ASC')
                 ->orderByDesc('zp_tickets.id');
-        } elseif ($sort == 'kanbansort') {
+        } elseif ($sort === 'kanbansort') {
             $query->orderBy('zp_tickets.kanbanSortIndex', 'ASC')
                 ->orderByDesc('zp_tickets.id');
-        } elseif ($sort == 'duedate') {
+        } elseif ($sort === 'duedate') {
             $query->orderByRaw('('.$this->dbHelper->wrapColumn('zp_tickets.dateToFinish').' IS NULL)')
                 ->orderBy('zp_tickets.dateToFinish', 'ASC')
                 ->orderBy('zp_tickets.sortindex', 'ASC')
                 ->orderByDesc('zp_tickets.id');
-        } elseif ($sort == 'date') {
+        } elseif ($sort === 'date') {
             $query->orderByDesc('zp_tickets.date')
                 ->orderBy('zp_tickets.sortindex', 'ASC')
                 ->orderByDesc('zp_tickets.id');

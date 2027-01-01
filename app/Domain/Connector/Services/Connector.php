@@ -1117,9 +1117,9 @@ class Connector
 
         if ($matchingSendInviteSourceField !== '' && $matchingUsernameSourceField !== '' && $matchingRoleSourceField !== '' && $matchingFirstNameSourceField !== '') {
             foreach ($values as $index => &$row) {
-                if (strtolower($row[$matchingSendInviteSourceField]) == 'yes') {
+                if (strtolower($row[$matchingSendInviteSourceField]) === 'yes') {
                     $row['sendInvite'] = true;
-                } elseif (strtolower($row[$matchingSendInviteSourceField]) == 'no') {
+                } elseif (strtolower($row[$matchingSendInviteSourceField]) === 'no') {
                     $row['sendInvite'] = false;
                 } else {
                     $flags[] = $this->cellFlag($matchingSendInviteSourceField, 'notification.import_row_yes_or_no', $this->rowNumber($index), $row[$matchingSendInviteSourceField], $this->fieldName('users', 'sendInvite'));

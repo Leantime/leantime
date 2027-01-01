@@ -84,7 +84,7 @@ class Header extends Composer
         }
 
         $backgroundOpacity = 0.1;
-        if ($this->themeCore->getBackgroundType() == 'image') {
+        if ($this->themeCore->getBackgroundType() === 'image') {
             $backgroundOpacity = 1;
         }
 

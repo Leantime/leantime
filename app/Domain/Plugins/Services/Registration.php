@@ -258,7 +258,7 @@ class Registration
                     $menu[$primaryLocationKey] = $item;
                 }
 
-                if (count($location) == 2) {
+                if (count($location) === 2) {
                     $submenuLocationKey = $location[1] ?? $menu[$primaryLocationKey]['submenu'][count(
                         $menu[$primaryLocationKey]['submenu']
                     )];

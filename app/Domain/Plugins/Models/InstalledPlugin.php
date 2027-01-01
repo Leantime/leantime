@@ -170,7 +170,7 @@ class InstalledPlugin implements PluginDisplayStrategy
 
     public function getPluginImageData(): string
     {
-        if (! empty($this->imageUrl) && $this->imageUrl != 'false') {
+        if (! empty($this->imageUrl) && $this->imageUrl !== 'false') {
             return $this->imageUrl;
         }
 
