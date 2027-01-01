@@ -171,7 +171,7 @@
                         @endif
 
                         @can('blueprints.create')
-                            <a class="sf-add" href="#/{{ $canvasName }}canvas/editCanvasItem?type={{ $boxKey }}">
+                            <a class="sf-add" href="#/{{ $canvasName }}canvas/editCanvasItem?type={{ $boxKey }}&canvasId={{ (int) $currentCanvas }}">
                                 <i class="fa fa-plus"></i> {{ $tpl->__('logicmodel.add_' . $stage['key']) }}
                             </a>
                         @endcan

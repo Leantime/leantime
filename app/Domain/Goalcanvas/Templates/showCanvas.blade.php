@@ -91,7 +91,7 @@
         <x-global::navigation.view-tabs>
             <x-slot:actions>
                 @if (\Illuminate\Support\Facades\Gate::allows('goals.create') && count($canvasTypes) == 1 && count($allCanvas) > 0)
-                    <x-global::forms.button tag="a" link="#/goalcanvas/editCanvasItem?type={{ $elementName }}" contentRole="primary"
+                    <x-global::forms.button tag="a" link="#/goalcanvas/editCanvasItem?type={{ $elementName }}&canvasId={{ (int) $currentCanvas }}" contentRole="primary"
                         id="{{ $elementName }}">{!! __('links.add_new_canvas_itemgoal') !!}</x-global::forms.button>
                 @endif
                 @if (count($allCanvas) > 0 && !empty($statusLabels))
