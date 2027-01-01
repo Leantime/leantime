@@ -50,7 +50,7 @@ final class ImportEverythingCommandTest extends TestCase
 
     public function test_force_doesnt_ask_but_still_names_them(): void
     {
-        $this->import->expects($this->once())->method('run')->willReturn(['skipped' => [], 'uploadsLeftOut' => []]);
+        $this->import->expects($this->once())->method('run')->willReturn(['skipped' => [], 'missingRoles' => [], 'foundRoles' => [], 'uploadsLeftOut' => []]);
         $tester = $this->tester();
 
         $this->assertSame(Command::SUCCESS, $tester->execute(['file' => __FILE__, '--force' => true]));

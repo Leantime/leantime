@@ -8,6 +8,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\AccountStatus;
+use Leantime\Core\Auth\Permissions\PermissionRepository;
 use Leantime\Core\Db\Db;
 
 /**
@@ -90,6 +91,13 @@ class FullImport
     public function insert(string $table, array $rows): void
     {
         $this->connection->table($table)->insert($rows);
+    }
+
+    /** @return array<int, array{key: int, name: string, baseRole: string}> The roles somebody made in this Leantime. */
+    public function customRoles(): array
+    {
+        return $this->connection->table('zp_roles')->where('roleKey', '>', PermissionRepository::CUSTOM_ROLE_KEY_OFFSET)->get(['roleKey', 'name', 'displayName', 'baseRole'])
+            ->map(fn (object $role): array => ['key' => (int) $role->roleKey, 'name' => (string) ($role->displayName ?: $role->name), 'baseRole' => (string) $role->baseRole])->all();
     }
 
     /** Stores a setting, over the one that a new Leantime may already have. */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Leantime\Domain\Connector\Services;
 
 use Illuminate\Support\Facades\Cache;
+use Leantime\Core\Auth\Permissions\PermissionRepository;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
 use Leantime\Domain\Setting\Services\SettingCache;
@@ -21,8 +22,35 @@ class FullImport
 {
     private const BATCH = 500;
 
+    /** Rows are written together up to this many bytes. A database refuses a statement that is too long, some from 4 MB on. */
+    private const BATCH_BYTES = 1024 * 1024;
+
+    /** The key of the role that can only read. */
+    private const READ_ONLY = '5';
+
+    /** The level of a manager. From here on a person's own role counts in every project. */
+    private const COUNTS_EVERYWHERE = 30;
+
     /** @var array<string, array<int, array<string, mixed>>> Rows that wait to be written, by table. */
     private array $waiting = [];
+
+    /** @var array<string, int> How many bytes wait to be written, by table. */
+    private array $waitingBytes = [];
+
+    /** @var array<int, array{name: string, key: string|null, level: mixed}> The custom roles of the file by their key there, with their key here. */
+    private array $roles = [];
+
+    /** @var array<string, array<int, int>> Who had a role that isn't here, by its name. */
+    private array $missingRoles = [];
+
+    /** @var array<string, string> The names of the custom roles that are here too, and that somebody has. */
+    private array $foundRoles = [];
+
+    /** @var array<int, true> People who can only read, in their projects too. */
+    private array $readOnlyEverywhere = [];
+
+    /** @var array<int, true> Accounts that are an API key. */
+    private array $apiKeys = [];
 
     /** @var array<int, string> The settings that were written. */
     private array $settings = [];
@@ -40,14 +68,15 @@ class FullImport
      * @param  string  $settings  A regular expression for the settings that may be imported.
      * @param  string  $from  The address the file comes from. Links and images in texts lead there.
      * @param  string  $to  The address of this Leantime.
-     * @return array{imported: array<string, int>, skipped: array<string, int>} Numbers of rows by section. Skipped are the ones this Leantime has no place for.
+     * @return array{imported: array<string, int>, skipped: array<string, int>, missingRoles: array<string, array<int, int>>, foundRoles: array<int, string>} Numbers of rows by section. Skipped are the ones this Leantime has no place for. Missing roles have the ids of the people who can only read now.
      *
      * @throws ValidationException When there is data already, or a row is not as it should be.
      */
     public function bringIn(iterable $rows, array $sections, string $settings, string $from, string $to): array
     {
-        $this->waiting = [];
+        $this->waiting = $this->waitingBytes = [];
         $this->settings = [];
+        $this->roles = $this->missingRoles = $this->foundRoles = $this->readOnlyEverywhere = $this->apiKeys = [];
 
         try {
             return $this->repository->allOrNothing(fn (): array => $this->write($rows, $sections, $settings, rtrim($from, '/'), rtrim($to, '/')));
@@ -59,11 +88,11 @@ class FullImport
     /**
      * @param  iterable<string, array<string, mixed>>  $rows
      * @param  array<string, array{table: string, fields: array<string, string>}>  $sections
-     * @return array{imported: array<string, int>, skipped: array<string, int>}
+     * @return array{imported: array<string, int>, skipped: array<string, int>, missingRoles: array<string, array<int, int>>, foundRoles: array<int, string>}
      */
     private function write(iterable $rows, array $sections, string $settings, string $from, string $to): array
     {
-        $tables = array_diff(array_column($sections, 'table'), ['zp_settings']);
+        $tables = array_diff(array_column($sections, 'table'), ['zp_settings', 'zp_roles']);
         foreach ($tables as $table) {
             if (! $this->repository->isEmpty($table)) {
                 throw self::refuse('not_empty');
@@ -74,6 +103,7 @@ class FullImport
         $imported = [];
         $skipped = [];
         $highest = 0;
+        $rolesHere = $this->repository->customRoles();
         foreach ($rows as $section => $row) {
             if (! isset($sections[$section]) || ($section === 'settings' && preg_match($settings, (string) ($row['key'] ?? '')) !== 1)) {
                 $skipped[$section] = ($skipped[$section] ?? 0) + 1;
@@ -81,10 +111,17 @@ class FullImport
                 continue;
             }
 
+            if ($section === 'roles') {
+                $this->findRole($row, $rolesHere);
+
+                continue;
+            }
+
             $record = self::record($sections[$section]['fields'], $row, $from, $to, $limits[$sections[$section]['table']] ?? []);
             match ($section) {
                 'settings' => $this->saveSetting($record['key'], $record['value'] ?? null),
-                'people' => $this->add($sections[$section]['table'], self::person($record)),
+                'people' => $this->add($sections[$section]['table'], $this->withRole(self::person($record))),
+                'projectMembers' => $this->add($sections[$section]['table'], $this->withProjectRole($record)),
                 'files' => $this->add($sections[$section]['table'], self::file($record, $row)),
                 'boards' => $this->add($sections[$section]['table'], self::board($record)),
                 default => $this->add($sections[$section]['table'], $record),
@@ -101,7 +138,92 @@ class FullImport
             $this->repository->continueIds($table, $highest);
         }
 
-        return ['imported' => $imported, 'skipped' => $skipped];
+        return ['imported' => $imported, 'skipped' => $skipped, 'missingRoles' => $this->missingRoles, 'foundRoles' => array_values($this->foundRoles)];
+    }
+
+    /**
+     * Looks for the same custom role here. Its key can be another one, and the same key another role. The same
+     * name isn't enough when it is based on another role: then it can allow more.
+     *
+     * @param  array<string, mixed>  $role  The row of the file.
+     * @param  array<int, array{key: int, name: string, baseRole: string}>  $rolesHere
+     */
+    private function findRole(array $role, array $rolesHere): void
+    {
+        $key = $role['key'] ?? null;
+        $name = ($role['name'] ?? null) ?: ($role['internalName'] ?? null);
+        if (! is_int($key) || ! self::isCustomRole($key)) {
+            return;
+        }
+        if (! is_string($name)) {
+            throw self::refuse('damaged');
+        }
+
+        $same = array_filter($rolesHere, fn (array $here): bool => mb_strtolower($here['name']) === mb_strtolower($name) && $here['baseRole'] === ($role['baseRole'] ?? null));
+        $this->roles[$key] = ['name' => $name, 'key' => $same === [] ? null : (string) reset($same)['key'], 'level' => $role['level'] ?? null];
+    }
+
+    /**
+     * Gives a person the same custom role as before, or the one that can only read when it isn't here.
+     * Built-in roles have the same key everywhere.
+     *
+     * @param  array<string, mixed>  $person
+     * @return array<string, mixed>
+     */
+    private function withRole(array $person): array
+    {
+        $id = (int) $person['id'];
+        if (($person['source'] ?? null) === 'api') {
+            $this->apiKeys[$id] = true;
+        }
+        $stored = $person['role'] ?? null;
+        if (! self::isCustomRole($stored)) {
+            return $person;
+        }
+
+        $person['role'] = $this->roleHere((int) $stored, $id);
+        // From manager on, the own role counts in every project, whatever the project says. Without it, a project
+        // role that never counted would.
+        $level = $this->roles[(int) $stored]['level'] ?? null;
+        if ($person['role'] === self::READ_ONLY && (! is_int($level) || $level >= self::COUNTS_EVERYWHERE)) {
+            $this->readOnlyEverywhere[$id] = true;
+        }
+
+        return $person;
+    }
+
+    /**
+     * The same for the role in a project.
+     *
+     * @param  array<string, mixed>  $member
+     * @return array<string, mixed>
+     */
+    private function withProjectRole(array $member): array
+    {
+        $person = (int) ($member['userId'] ?? 0);
+        $stored = $member['projectRole'] ?? null;
+        if (self::isCustomRole($stored)) {
+            $member['projectRole'] = $this->roleHere((int) $stored, $person);
+        }
+
+        return isset($this->readOnlyEverywhere[$person]) ? ['projectRole' => self::READ_ONLY] + $member : $member;
+    }
+
+    /** The key a custom role of the file has here. Not an empty one without it: then the person's own role would count in a project. */
+    private function roleHere(int $key, int $person): string
+    {
+        $name = $this->roles[$key]['name'] ?? (string) $key;
+        $here = $this->roles[$key]['key'] ?? null;
+        if (! isset($this->apiKeys[$person])) {
+            $here === null ? $this->missingRoles[$name][$person] = $person : $this->foundRoles[$name] = $name;
+        }
+
+        return $here ?? self::READ_ONLY;
+    }
+
+    private static function isCustomRole(mixed $key): bool
+    {
+        return is_numeric($key) && $key > PermissionRepository::CUSTOM_ROLE_KEY_OFFSET;
     }
 
     /**
@@ -271,11 +393,13 @@ class FullImport
     private function add(string $table, array $record): void
     {
         // Rows are written together by the columns of the first one, so the others need the same.
-        if (array_keys($this->waiting[$table][0] ?? $record) !== array_keys($record)) {
+        $bytes = array_sum(array_map(fn (mixed $value): int => is_string($value) ? strlen($value) : 0, $record));
+        if (array_keys($this->waiting[$table][0] ?? $record) !== array_keys($record) || ($this->waitingBytes[$table] ?? 0) + $bytes > self::BATCH_BYTES) {
             $this->writeWaiting($table);
         }
 
         $this->waiting[$table][] = $record;
+        $this->waitingBytes[$table] = ($this->waitingBytes[$table] ?? 0) + $bytes;
         if (count($this->waiting[$table]) === self::BATCH) {
             $this->writeWaiting($table);
         }
@@ -286,6 +410,7 @@ class FullImport
         if (($this->waiting[$table] ?? []) !== []) {
             $this->repository->insert($table, $this->waiting[$table]);
             $this->waiting[$table] = [];
+            $this->waitingBytes[$table] = 0;
         }
     }
 

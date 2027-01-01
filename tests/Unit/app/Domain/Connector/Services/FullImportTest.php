@@ -57,7 +57,7 @@ final class FullImportTest extends TestCase
             ['projects', ['id' => 7, 'name' => 'Garden', 'partOfId' => null, 'partOf' => null, 'options' => ['modules' => ['wiki' => false]], 'statuses' => []]],
         ]);
 
-        $this->assertSame(['imported' => ['todos' => 1, 'projects' => 1], 'skipped' => []], $result);
+        $this->assertSame(['imported' => ['todos' => 1, 'projects' => 1], 'skipped' => [], 'missingRoles' => [], 'foundRoles' => []], $result);
         $todo = (array) $this->db->table('zp_tickets')->first();
         $this->assertSame([40, 'Plan ✓', null, 7, '3', '2027-01-04 09:00:00', 1.5], array_map(fn (string $column) => $todo[$column], ['id', 'headline', 'description', 'projectId', 'editorId', 'dateToFinish', 'planHours']));
         $this->assertSame('{"modules":{"wiki":false}}', $this->db->table('zp_projects')->value('metadata'));
@@ -86,6 +86,68 @@ final class FullImportTest extends TestCase
         );
     }
 
+    public function test_a_custom_role_is_found_by_its_name_and_not_by_its_number(): void
+    {
+        $this->rolesHere([['Approver', 'manager', 101], ['Volunteer', 'commenter', 102], ['Auditor', 'admin', 103]]);
+
+        $result = $this->import([
+            ['roles', ['id' => 3, 'key' => 20, 'name' => 'Editor', 'internalName' => 'editor', 'baseRole' => null]],
+            ['roles', ['id' => 101, 'key' => 101, 'name' => 'volunteer', 'internalName' => 'helper', 'baseRole' => 'commenter']],
+            ['roles', ['id' => 102, 'key' => 102, 'name' => 'Guest', 'internalName' => 'guest', 'baseRole' => 'editor']],
+            ['roles', ['id' => 103, 'key' => 103, 'name' => 'Auditor', 'internalName' => 'auditor', 'baseRole' => 'readonly']],
+            ...array_map(fn (int $id, string $role): array => ['people', ['id' => $id, 'email' => $id.'@example.test', 'status' => 'a', 'role' => $role]], [1, 2, 3, 4, 5], ['101', '102', '103', '20', '104']),
+            ['people', ['id' => 6, 'email' => null, 'status' => 'a', 'role' => '102', 'accountType' => 'api']],
+            ['projectMembers', ['id' => 6, 'personId' => 6, 'projectId' => 1, 'role' => '102']],
+            ...array_map(fn (int $id, ?string $role): array => ['projectMembers', ['id' => $id, 'personId' => 4, 'projectId' => $id, 'role' => $role]], [1, 2, 3, 4, 5], ['101', '102', '10', '', null]),
+        ], sections: FullExportTables::TABLES);
+
+        $this->assertSame([1 => '102', 2 => '5', 3 => '5', 4 => '20', 5 => '5', 6 => '5'], $this->db->table('zp_user')->pluck('role', 'id')->all());
+        $this->assertSame([1 => '102', 2 => '5', 3 => '10', 4 => '', 5 => null, 6 => '5'], $this->db->table('zp_relationuserproject')->pluck('projectRole', 'id')->all());
+        $this->assertEquals(['Guest' => [2 => 2, 4 => 4], 'Auditor' => [3 => 3], '104' => [5 => 5]], $result['missingRoles']);
+        $this->assertSame(['volunteer'], $result['foundRoles']);
+        $this->assertSame(['Approver', 'Volunteer', 'Auditor'], $this->db->table('zp_roles')->orderBy('roleKey')->pluck('displayName')->all(), 'the roles here stay as they are');
+    }
+
+    public function test_a_project_role_that_never_counted_doesnt_start_to(): void
+    {
+        $role = fn (int $key, string $name, string $base, int $level): array => ['roles', ['id' => $key, 'key' => $key, 'name' => $name, 'baseRole' => $base, 'level' => $level]];
+
+        $result = $this->import([
+            $role(101, 'Auditor', 'manager', 30),
+            $role(102, 'Guest', 'editor', 20),
+            ...array_map(fn (int $id, string $own): array => ['people', ['id' => $id, 'email' => $id.'@example.test', 'status' => 'a', 'role' => $own]], [1, 2, 3], ['101', '102', '103']),
+            ...array_map(fn (int $id): array => ['projectMembers', ['id' => $id, 'personId' => $id, 'projectId' => 4, 'role' => '30']], [1, 2, 3]),
+        ], sections: FullExportTables::TABLES);
+
+        $this->assertSame(['5', '5', '5'], $this->db->table('zp_user')->orderBy('id')->pluck('role')->all());
+        $this->assertSame(['5', '30', '5'], $this->db->table('zp_relationuserproject')->orderBy('id')->pluck('projectRole')->all(), 'below manager it counted before');
+        $this->assertSame(['Auditor', 'Guest', 103], array_keys($result['missingRoles']));
+    }
+
+    public function test_without_roles_in_the_file_nobody_gets_one_that_happens_to_have_the_number(): void
+    {
+        $this->rolesHere([['Approver', 'manager', 101]]);
+
+        $result = $this->import([['people', ['id' => 1, 'email' => 'ada@example.test', 'status' => 'a', 'role' => '101']]]);
+
+        $this->assertSame('5', $this->db->table('zp_user')->value('role'));
+        $this->assertSame([101 => [1 => 1]], $result['missingRoles']);
+    }
+
+    public function test_long_texts_are_written_in_several_statements(): void
+    {
+        $longest = 0;
+        $this->db->listen(function (object $query) use (&$longest): void {
+            $longest = max($longest, strlen(implode('', array_filter($query->bindings, 'is_string'))));
+        });
+        $text = str_repeat('x', 300 * 1024);
+
+        $this->import(array_map(fn (int $id): array => ['todos', ['id' => $id, 'title' => 'T', 'description' => $text]], range(1, 10)));
+
+        $this->assertSame(10, $this->db->table('zp_tickets')->where('description', $text)->count());
+        $this->assertLessThanOrEqual(1024 * 1024, $longest);
+    }
+
     public function test_only_known_settings_and_sections_are_imported(): void
     {
         $this->db->table('zp_settings')->insert([['key' => 'companysettings.sitename', 'value' => 'New'], ['key' => 'db-version', 'value' => '3.5.44']]);
@@ -97,7 +159,7 @@ final class FullImportTest extends TestCase
             ['plugins', ['id' => 1]],
         ]);
 
-        $this->assertSame(['imported' => ['settings' => 2], 'skipped' => ['settings' => 1, 'plugins' => 1]], $result);
+        $this->assertSame(['imported' => ['settings' => 2], 'skipped' => ['settings' => 1, 'plugins' => 1], 'missingRoles' => [], 'foundRoles' => []], $result);
         $this->assertEquals(
             ['companysettings.sitename' => 'Pantry', 'companysettings.list' => '{"a":1.0}', 'db-version' => '3.5.44'],
             $this->db->table('zp_settings')->pluck('value', 'key')->all(),
@@ -124,6 +186,14 @@ final class FullImportTest extends TestCase
         $row = $this->db->table('zp_tickets')->first();
         $this->assertSame('See https://old.test/tickets/1', $row->headline);
         $this->assertSame('See https://longer.new.test/tickets/1', $row->description);
+    }
+
+    /** @param  array<int, array{string, string, int}>  $roles  Name, base role and key. */
+    private function rolesHere(array $roles): void
+    {
+        foreach ($roles as [$name, $baseRole, $key]) {
+            $this->db->table('zp_roles')->insert(['name' => strtolower($name), 'displayName' => $name, 'baseRole' => $baseRole, 'roleKey' => $key, 'level' => 20]);
+        }
     }
 
     /**

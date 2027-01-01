@@ -229,11 +229,19 @@ class FullImportRunTest extends TestCase
 
     public function test_the_report_names_what_was_left_out(): void
     {
-        $report = FullImportRun::report(['skipped' => ['budgets' => 12], 'uploadsLeftOut' => ['a.php']]);
+        $report = FullImportRun::report(['skipped' => ['budgets' => 12], 'uploadsLeftOut' => ['a.php'], 'missingRoles' => ['Guest' => [2, 3], 'Helper' => [3]], 'foundRoles' => ['Editor of grants']]);
 
         $this->assertStringContainsString('a.php', $report);
         $this->assertStringContainsString('budgets (12)', $report);
-        $this->assertSame(__('notification.full_import_done'), FullImportRun::report(['skipped' => [], 'uploadsLeftOut' => []]));
+        $this->assertStringContainsString(sprintf(__('text.import_everything_missing_roles'), 'Guest, Helper', 2), $report);
+        $this->assertStringContainsString(sprintf(__('text.import_everything_found_roles'), 'Editor of grants'), $report);
+        $this->assertSame(__('notification.full_import_done'), FullImportRun::report(['skipped' => [], 'uploadsLeftOut' => [], 'missingRoles' => [], 'foundRoles' => []]));
+    }
+
+    public function test_the_owner_isnt_named_for_a_role_they_dont_need(): void
+    {
+        $this->assertSame(['Guest' => [1 => 1]], $this->service()->run($this->file(role: '107'), 'https://new.test')['missingRoles']);
+        $this->assertSame([1 => '5', 4 => '50', 9 => '20'], $this->db->table('zp_user')->pluck('role', 'id')->all());
     }
 
     public function test_only_what_changed_is_forgotten(): void
@@ -317,13 +325,14 @@ class FullImportRunTest extends TestCase
         return new FullImportRun($repository, new FullImport($repository, $settings ?? new SettingCache), new FullImportUploads(new FilesystemManager(app())), new AppSettings, $config, $audit);
     }
 
-    private function file(string $created = '2027-01-04T09:00:00Z', string $source = 'https://old.example.org', string $details = '', string $upload = 'abc.png'): string
+    private function file(string $created = '2027-01-04T09:00:00Z', string $source = 'https://old.example.org', string $details = '', string $upload = 'abc.png', ?string $role = null): string
     {
         $data = [
             'clients' => [['id' => 3, 'name' => 'Riverside']],
+            ...($role === null ? [] : ['roles' => [['id' => 7, 'key' => 107, 'name' => 'Guest', 'internalName' => 'guest', 'baseRole' => 'editor']]]),
             'people' => [
-                ['id' => 1, 'email' => 'ben@example.org', 'firstName' => 'Ben', 'role' => '20', 'status' => 'a'],
-                ['id' => 4, 'email' => 'maya@example.org', 'firstName' => 'Maya Old', 'role' => '40', 'status' => 'a'],
+                ['id' => 1, 'email' => 'ben@example.org', 'firstName' => 'Ben', 'role' => $role ?? '20', 'status' => 'a'],
+                ['id' => 4, 'email' => 'maya@example.org', 'firstName' => 'Maya Old', 'role' => $role ?? '40', 'status' => 'a'],
                 ['id' => 9, 'email' => 'invited@example.org', 'firstName' => 'Ada', 'role' => '20', 'status' => 'i'],
             ],
             'projects' => [['id' => 7, 'name' => 'Garden', 'description' => $details, 'ownStatuses' => false, 'statuses' => []]],

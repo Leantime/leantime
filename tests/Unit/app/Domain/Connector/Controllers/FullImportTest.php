@@ -26,7 +26,7 @@ use Unit\TestCase;
  */
 final class FullImportTest extends TestCase
 {
-    private const RESULT = ['imported' => [], 'skipped' => [], 'owner' => 4, 'uploadsLeftOut' => [], 'counted' => ['rows' => ['people' => [3, 3]], 'passwords' => 1, 'invitations' => 1]];
+    private const RESULT = ['imported' => [], 'skipped' => [], 'owner' => 4, 'missingRoles' => [], 'foundRoles' => [], 'uploadsLeftOut' => [], 'counted' => ['rows' => ['people' => [3, 3]], 'passwords' => 1, 'invitations' => 1]];
 
     private FullImportRun&MockObject $import;
 
@@ -176,7 +176,7 @@ final class FullImportTest extends TestCase
     public function test_what_was_left_out_is_named(): void
     {
         $this->upload();
-        $this->import->method('run')->willReturn(['skipped' => ['budgets' => 12], 'uploadsLeftOut' => ['a.php']] + self::RESULT);
+        $this->import->method('run')->willReturn(['skipped' => ['budgets' => 12], 'missingRoles' => [], 'foundRoles' => [], 'uploadsLeftOut' => ['a.php']] + self::RESULT);
         $this->auth->method('continueAs')->willReturn(true);
 
         $this->controller()->post(['step' => 'import', 'replace' => '1']);

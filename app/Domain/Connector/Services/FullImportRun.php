@@ -107,7 +107,7 @@ class FullImportRun
     /**
      * What to tell about an import that worked, as plain text: names in it come from the file.
      *
-     * @param  array{skipped: array<string, int>, uploadsLeftOut: array<int, string>}  $result
+     * @param  array{skipped: array<string, int>, uploadsLeftOut: array<int, string>, missingRoles: array<string, array<int, int>>, foundRoles: array<int, string>}  $result
      */
     public static function report(array $result): string
     {
@@ -117,12 +117,19 @@ class FullImportRun
     /**
      * What an import left out, as plain text.
      *
-     * @param  array{skipped: array<string, int>, uploadsLeftOut: array<int, string>}  $result
+     * @param  array{skipped: array<string, int>, uploadsLeftOut: array<int, string>, missingRoles: array<string, array<int, int>>, foundRoles: array<int, string>}  $result
      * @return array<int, string>
      */
     public static function notes(array $result): array
     {
         $lines = [];
+        if ($result['missingRoles'] !== []) {
+            $people = array_unique(array_merge(...array_values($result['missingRoles'])));
+            $lines[] = sprintf(__('text.import_everything_missing_roles'), implode(', ', array_keys($result['missingRoles'])), count($people));
+        }
+        if ($result['foundRoles'] !== []) {
+            $lines[] = sprintf(__('text.import_everything_found_roles'), implode(', ', $result['foundRoles']));
+        }
         if ($result['uploadsLeftOut'] !== []) {
             $lines[] = sprintf(__('text.import_everything_left_out'), implode(', ', $result['uploadsLeftOut']));
         }
@@ -143,7 +150,7 @@ class FullImportRun
      * Replaces what the setup made with everything in the file. When anything goes wrong, all stays as it was.
      *
      * @param  string  $address  The address of this Leantime, for links and images in the texts.
-     * @return array{imported: array<string, int>, skipped: array<string, int>, owner: int, uploadsLeftOut: array<int, string>, counted: array{rows: array<string, array{int, int}>, passwords: int, invitations: int}|null} "owner" is the id the signed-in person has now; "counted" is null when counting failed.
+     * @return array{imported: array<string, int>, skipped: array<string, int>, missingRoles: array<string, array<int, int>>, foundRoles: array<int, string>, owner: int, uploadsLeftOut: array<int, string>, counted: array{rows: array<string, array{int, int}>, passwords: int, invitations: int}|null} "owner" is the id the signed-in person has now; "counted" is null when counting failed.
      *
      * @throws ValidationException When this Leantime isn't new anymore, or the file can't be used.
      */
@@ -200,7 +207,7 @@ class FullImportRun
         return ['rows' => array_combine(array_keys($tables), $rows) + ['files' => [$about['uploads'] - $leftOut, $this->uploads->stored()]]] + $this->repository->peopleToTell($owner);
     }
 
-    /** @return array{imported: array<string, int>, skipped: array<string, int>, owner: int} */
+    /** @return array{imported: array<string, int>, skipped: array<string, int>, missingRoles: array<string, array<int, int>>, foundRoles: array<int, string>, owner: int} */
     private function replace(FullExportFile $file, string $source, string $address): array
     {
         // From here until the end nobody else can write. Then look again, because copying the files can take a while.
@@ -226,6 +233,9 @@ class FullImportRun
         foreach ($this->repository->activePeople() as $id) {
             $this->import->saveSetting('user.'.$id.'.firstLoginCompleted', '1');
         }
+
+        // The owner keeps the role of an owner, so nothing changes for them.
+        $result['missingRoles'] = array_filter(array_map(fn (array $people): array => array_diff($people, [$ownerId]), $result['missingRoles']));
 
         return $result + ['owner' => $ownerId];
     }
