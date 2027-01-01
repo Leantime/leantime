@@ -502,10 +502,13 @@ class Projects implements StoresProjectModules
                 'parent.name as parentName',
             ])
             ->selectRaw('CASE WHEN favorite.id IS NULL THEN false ELSE true END as '.$this->dbHelper->wrapColumn('isFavorite'))
-            ->leftJoin('zp_relationuserproject as relation', 'project.id', '=', 'relation.projectId')
+            // Only this person's membership. Joining every member multiplied the rows by the size of the team.
+            ->leftJoin('zp_relationuserproject as relation', function ($join) use ($userId): void {
+                $join->on('project.id', '=', 'relation.projectId')
+                    ->where('relation.userId', $userId);
+            })
             ->leftJoin('zp_projects as parent', 'parent.id', '=', 'project.parent')
             ->leftJoin('zp_clients as client', 'project.clientId', '=', 'client.id')
-            ->leftJoin('zp_user as user', 'relation.userId', '=', 'user.id')
             ->leftJoin('zp_reactions as favorite', function ($join) use ($userId): void {
                 $join->on('project.id', '=', 'favorite.moduleId')
                     ->where('favorite.module', 'project')
@@ -611,7 +614,11 @@ class Projects implements StoresProjectModules
                 'client.id as clientId',
             ])
             ->selectRaw('CASE WHEN favorite.id IS NULL THEN false ELSE true END as '.$this->dbHelper->wrapColumn('isFavorite'))
-            ->leftJoin('zp_relationuserproject as relation', 'project.id', '=', 'relation.projectId')
+            // Only this person's membership. Joining every member multiplied the rows by the size of the team.
+            ->leftJoin('zp_relationuserproject as relation', function ($join) use ($userId): void {
+                $join->on('project.id', '=', 'relation.projectId')
+                    ->where('relation.userId', $userId);
+            })
             ->leftJoin('zp_clients as client', 'project.clientId', '=', 'client.id')
             ->leftJoin('zp_reactions as favorite', function ($join) use ($userId): void {
                 $join->on('project.id', '=', 'favorite.moduleId')
