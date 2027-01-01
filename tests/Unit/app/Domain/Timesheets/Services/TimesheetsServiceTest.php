@@ -417,6 +417,9 @@ final class TimesheetsServiceTest extends TestCase
             'getLoggedHoursForTicket' => function (): void {
                 $this->fail('hours must not be loaded for a ticket the caller cannot view');
             },
+            'getEntryHoursOnTicket' => function (): void {
+                $this->fail('hours must not be loaded for a ticket the caller cannot view');
+            },
             'getUsersTicketHours' => function (): void {
                 $this->fail('hours must not be loaded for a ticket the caller cannot view');
             },
@@ -430,7 +433,7 @@ final class TimesheetsServiceTest extends TestCase
         // Editor verbs only — no tickets.view anywhere, i.e. not a member of project 9.
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting(self::EDITOR_KEYS));
 
-        foreach (['getLoggedHoursForTicketByDate', 'getSumLoggedHoursForTicket', 'getRemainingHours'] as $method) {
+        foreach (['getLoggedHoursForTicketByDate', 'getHoursPerDayForTicket', 'getSumLoggedHoursForTicket', 'getRemainingHours'] as $method) {
             try {
                 $service->$method(3);
                 $this->fail("$method must throw for a ticket outside the caller's projects");
@@ -444,6 +447,30 @@ final class TimesheetsServiceTest extends TestCase
             $this->fail("getUsersTicketHours must throw for a ticket outside the caller's projects");
         } catch (AuthorizationException) {
             $this->addToAssertionCount(1);
+        }
+    }
+
+    /** Midnight in Berlin is 23:00 UTC the day before: the entry belongs to the day the person picked. */
+    public function test_hours_per_day_use_the_readers_own_days(): void
+    {
+        $repo = $this->make(TimesheetRepository::class, ['getEntryHoursOnTicket' => fn () => [
+            ['workDate' => '2026-12-27 23:00:00', 'hours' => '1.50'],
+            ['workDate' => '2026-12-27 10:00:00', 'hours' => '2'],
+            ['workDate' => '2026-12-26 23:00:00', 'hours' => '0.25'],
+            ['workDate' => '2026-12-01 10:00:00', 'hours' => '0'],
+        ]]);
+        $ticketRepo = $this->make(TicketRepository::class, ['getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 9])]);
+        CarbonImmutable::mixin(new CarbonMacros('Europe/Berlin', 'en-US', 'Y-m-d', 'H:i'));
+
+        try {
+            $days = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo)->getHoursPerDayForTicket(3);
+
+            $this->assertSame(
+                [['2026-12-28', 1.5], ['2026-12-27', 2.25]],
+                array_map(fn (array $day) => [$day['date']->formatDateForUser(), $day['hours']], $days)
+            );
+        } finally {
+            CarbonImmutable::mixin(new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'));
         }
     }
 

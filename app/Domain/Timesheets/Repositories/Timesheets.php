@@ -528,6 +528,24 @@ class Timesheets extends Repository
     }
 
     /**
+     * The hours logged on a to-do, one row per entry with its full UTC time.
+     *
+     * @param  int  $ticketId  To-do id.
+     * @return array<int, array{workDate: string, hours: string|float}>
+     */
+    public function getEntryHoursOnTicket(int $ticketId): array
+    {
+        return $this->db->table('zp_timesheets')
+            ->select('workDate', 'hours')
+            ->where('ticketId', $ticketId)
+            ->whereNotNull('workDate')
+            ->orderByDesc('workDate')
+            ->get()
+            ->map(fn (object $entry): array => (array) $entry)
+            ->all();
+    }
+
+    /**
      * Whether any time is logged on a to-do, whatever the entry's date (including entries without one).
      *
      * @param  int  $ticketId  To-do id.

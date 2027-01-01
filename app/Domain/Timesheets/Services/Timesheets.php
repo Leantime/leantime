@@ -917,6 +917,31 @@ class Timesheets extends BaseService
     }
 
     /**
+     * Hours logged on a to-do per day, newest first. The days are the reader's own: an entry is saved in UTC, where
+     * it can fall on the day before or after.
+     *
+     * @return array<int, array{date: CarbonInterface, hours: float}>
+     */
+    public function getHoursPerDayForTicket(int $ticketId): array
+    {
+        $this->authorizeTicketView($ticketId);
+
+        $days = [];
+        foreach ($this->timesheetsRepo->getEntryHoursOnTicket($ticketId) as $entry) {
+            try {
+                $date = dtHelper()->parseDbDateTime($entry['workDate'])->setToUserTimezone();
+            } catch (\Exception) {
+                continue; // A date that can't be read has no day to show.
+            }
+            $day = $date->format('Y-m-d');
+            $days[$day] ??= ['date' => $date, 'hours' => 0.0];
+            $days[$day]['hours'] = round($days[$day]['hours'] + (float) $entry['hours'], 2);
+        }
+
+        return array_values(array_filter($days, fn (array $day): bool => $day['hours'] > 0));
+    }
+
+    /**
      * Whether a ticket id is the one for general work: -1 exactly, as a number or as text.
      */
     private static function isGeneralWork(mixed $ticketId): bool
