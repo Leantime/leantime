@@ -201,7 +201,7 @@ final class ConnectorTicketImportTest extends TestCase
             ['sourceField' => 'Title', 'leantimeField' => 'headline'],
         ];
         $reads = [];
-        $stored = function ($id) use (&$reads) {
+        $stored = function ($id) use (&$reads): TicketModel {
             $reads[] = (int) $id;
             $ticket = $this->ticket((int) $id, 'task');
             // To-do 5 is still in list milestone 60; to-do 6 was moved into milestone 70 by hand.
@@ -425,7 +425,7 @@ final class ConnectorTicketImportTest extends TestCase
             'getStatusLabels' => function () use (&$statuses) {
                 return $statuses;
             },
-            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$statuses, &$added) {
+            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$statuses, &$added): int {
                 $added[] = [$projectId, $name, $type];
                 $statuses[30] = ['name' => $name, 'statusType' => $type];
 
@@ -527,7 +527,7 @@ final class ConnectorTicketImportTest extends TestCase
             $calls,
             ['getStatusLabels' => fn (): array => self::STATUSES],
             ['isUserAssignedToProject' => fn (): false => false, 'getProject' => fn ($id): array => ['id' => 9, 'name' => 'Private']],
-            ticketRepoOverrides: ['getMilestoneNames' => function (array $projectIds) use (&$asked) {
+            ticketRepoOverrides: ['getMilestoneNames' => function (array $projectIds) use (&$asked): array {
                 $asked[] = $projectIds;
 
                 return [9 => [40 => 'Go live']];
@@ -554,7 +554,7 @@ final class ConnectorTicketImportTest extends TestCase
                 'getProject' => fn ($id): array => ['id' => $id, 'name' => (int) $id === 9 ? 'Website' : 'Shop'],
             ],
             ticketRepoOverrides: [
-                'getMilestoneNames' => function (array $projectIds) use (&$asked) {
+                'getMilestoneNames' => function (array $projectIds) use (&$asked): array {
                     $asked[] = $projectIds;
 
                     return [9 => [40 => 'Go live', 41 => 'Twice', 42 => 'twice', 43 => 'R&amp;D'], 12 => [50 => 'Shop opens']];
@@ -894,7 +894,7 @@ final class ConnectorTicketImportTest extends TestCase
                 'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
                 // Nobody is on a team yet: a new project's team is made from its rows.
                 'isUserAssignedToProject' => fn (): bool => false,
-                'addProject' => function (array $values) use (&$addedProjects, $newId) {
+                'addProject' => function (array $values) use (&$addedProjects, $newId): int|false {
                     $addedProjects[] = $values;
 
                     return $newId;
@@ -970,7 +970,7 @@ final class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $addedProjects = [];
         $connector = $this->newProjectConnector($calls, $addedProjects, true, 40, [
-            'getTicket' => function ($id) {
+            'getTicket' => function ($id): TicketModel {
                 $ticket = $this->ticket((int) $id, 'task');
                 $ticket->editorId = 5;
 
@@ -995,7 +995,7 @@ final class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $addedProjects = [];
         $connector = $this->newProjectConnector($calls, $addedProjects, true, 40, [
-            'getTicket' => function ($id) {
+            'getTicket' => function ($id): TicketModel {
                 $ticket = $this->ticket((int) $id, 'task');
                 $ticket->editorId = 5;
 

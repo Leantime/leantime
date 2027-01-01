@@ -848,7 +848,7 @@ final class CalendarServiceTest extends TestCase
         $saved = null;
         $calendar = new \Leantime\Domain\Calendar\Services\Calendar(
             calendarRepo: $this->make(CalendarRepository::class, [
-                'addEvent' => function (array $values) use (&$saved) {
+                'addEvent' => function (array $values) use (&$saved): bool {
                     $saved = $values;
 
                     return false;

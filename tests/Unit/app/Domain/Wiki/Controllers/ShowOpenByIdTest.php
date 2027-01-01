@@ -397,7 +397,7 @@ final class ShowOpenByIdTest extends TestCase
     private function template(): Template&MockObject
     {
         $tpl = $this->createMock(Template::class);
-        $tpl->method('assign')->willReturnCallback(function (string $name, $value) use ($tpl) {
+        $tpl->method('assign')->willReturnCallback(function (string $name, $value) use ($tpl): MockObject {
             $this->assigned[$name] = $value;
 
             return $tpl;

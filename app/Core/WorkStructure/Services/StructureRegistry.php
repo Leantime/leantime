@@ -199,7 +199,7 @@ class StructureRegistry
             return null;
         }
 
-        return Cache::rememberForever(self::CACHE_PREFIX.'structure.'.$title, function () use ($title) {
+        return Cache::rememberForever(self::CACHE_PREFIX.'structure.'.$title, function () use ($title): ?WorkStructure {
             $structure = $this->repo->getStructureByTitle($title);
 
             if ($structure !== null && $structure->id !== null) {

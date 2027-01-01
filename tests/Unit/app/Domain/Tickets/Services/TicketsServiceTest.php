@@ -479,7 +479,7 @@ final class TicketsServiceTest extends TestCase
                 0 => ['name' => 'Zero', 'class' => 'label-success', 'statusType' => $projectId === 5 ? 'NEW' : 'DONE'],
                 -1 => ['name' => 'Archived', 'class' => 'label-default', 'statusType' => 'DONE'],
             ],
-            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null, $ticketIds = null, $statusesByProject = null) use (&$asked) {
+            'simpleTicketQuery' => function ($userId, $projectId, $types = [], $excludeClosedProjects = false, $requestorId = null, $ticketIds = null, $statusesByProject = null) use (&$asked): array {
                 $asked = array_map(array_values(...), $statusesByProject);
 
                 return [

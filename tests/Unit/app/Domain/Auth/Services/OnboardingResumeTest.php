@@ -48,7 +48,7 @@ final class OnboardingResumeTest extends TestCase
     private function makeAuthService(array|false $pendingUser): AuthService
     {
         $userRepo = $this->make(UserRepository::class, [
-            'getUserByEmail' => function (string $email, string $status = 'a') use ($pendingUser) {
+            'getUserByEmail' => function (string $email, string $status = 'a') use ($pendingUser): array|false {
                 return $status === 'i' ? $pendingUser : false;
             },
         ]);

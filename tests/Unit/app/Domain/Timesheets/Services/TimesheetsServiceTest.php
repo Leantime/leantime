@@ -1680,7 +1680,7 @@ final class TimesheetsServiceTest extends TestCase
                 ['id' => 10, 'invoicedEmpl' => 1, 'paid' => 0, 'todoId' => null, 'projectId' => null],
             ], fn ($row): bool => in_array($row['id'], $ids, true))),
             // Like the repository: marks only entries not marked yet and counts them.
-            'markWhereUnmarked' => function (array $ids, string $column) use (&$updates) {
+            'markWhereUnmarked' => function (array $ids, string $column) use (&$updates): int {
                 $updates[] = [$column, $ids];
 
                 return ['invoicedEmpl' => 1, 'paid' => 2][$column];

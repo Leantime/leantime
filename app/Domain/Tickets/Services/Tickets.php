@@ -2549,7 +2549,7 @@ class Tickets extends BaseService
 
     private function sortTicketsWithinMilestone($tickets): array
     {
-        usort($tickets, function ($a, $b) {
+        usort($tickets, function ($a, $b): int|float {
             // First priority: Dependencies
             if ($a->dependingTicketId == $b->id) {
                 return 1;

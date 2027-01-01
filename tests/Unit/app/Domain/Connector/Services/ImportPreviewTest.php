@@ -99,7 +99,7 @@ final class ImportPreviewTest extends TestCase
                 'getStatusLabels' => fn ($projectId = null): array => [3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE']],
                 'getEffortLabels' => fn (): array => [],
                 // A parent an earlier import made: #50 in project 9.
-                'getTicket' => function ($id) {
+                'getTicket' => function ($id): false|\Leantime\Domain\Tickets\Models\Tickets {
                     // #50, a story an earlier import made, in project 9.
                     $stored = [50 => ['Old story', 9]][(int) $id] ?? null;
                     if ($stored === null) {

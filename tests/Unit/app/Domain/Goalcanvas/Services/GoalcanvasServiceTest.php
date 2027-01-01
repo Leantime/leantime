@@ -429,7 +429,7 @@ final class GoalcanvasServiceTest extends TestCase
         $merged = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
             'getCanvasProjectId' => fn (): int => 5,
-            'mergeCanvas' => function () use (&$merged) {
+            'mergeCanvas' => function () use (&$merged): true {
                 $merged++;
 
                 return true;
@@ -1199,7 +1199,7 @@ final class GoalcanvasServiceTest extends TestCase
         $repo = $this->make(GoalcanvaRepository::class, [
             'getCanvasItemProjectId' => fn (): int => 6,
             'getCanvasItemsByKPI' => fn ($id): array => $rows[$id] ?? [],
-            'getCanvasItemsByKPIs' => function (array $ids) use (&$reads, $rows) {
+            'getCanvasItemsByKPIs' => function (array $ids) use (&$reads, $rows): array {
                 $reads[] = $ids;
 
                 return array_merge(...array_map(fn ($id): array => $rows[$id] ?? [], $ids));
@@ -1220,7 +1220,7 @@ final class GoalcanvasServiceTest extends TestCase
     public function test_linked_goal_sums_are_zero_where_goals_may_not_be_seen(): void
     {
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemsByKPIs' => function (array $ids) {
+            'getCanvasItemsByKPIs' => function (array $ids): array {
                 $this->assertSame([1], $ids);
 
                 return [['kpi' => 1, 'id' => 2, 'setting' => 'linkonly', 'currentValue' => 10.0, 'projectId' => 6, 'childCurrentValue' => null, 'childProjectId' => null]];

@@ -51,7 +51,7 @@ final class RemindersServiceTest extends TestCase
             new ReminderSettings($this->settingRepository(), $config),
             $this->make(SummaryBuilder::class, ['build' => fn (int $userId, $now, string $timezone, string $preset, int $limit = 5): array => ['for' => $userId, 'preset' => $preset] + ($limit === 5 ? [] : ['limit' => $limit])]),
             $this->make(TicketRepository::class, [
-                'getTicket' => function ($id) {
+                'getTicket' => function ($id): false|TicketModel {
                     if (! in_array((int) $id, [1, 2, 3, 4, 5, 6], true)) {
                         return false;
                     }

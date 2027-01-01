@@ -17,7 +17,7 @@ class SanitizeFilename
      */
     public function sanitizeFilename($beautify = true)
     {
-        return function ($filename) use ($beautify) {
+        return function ($filename) use ($beautify): string {
             // The pattern is Unicode-aware (/u, #3782): scrub invalid UTF-8 first, since
             // preg_replace() returns null for it in that mode.
             $filename = mb_scrub((string) $filename, 'UTF-8');

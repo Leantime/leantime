@@ -80,7 +80,7 @@ final class SearchTermTest extends TestCase
         $connection->shouldReceive('getQueryGrammar')->andReturn($grammar);
         $connection->shouldReceive('getDatabaseName')->andReturn('leantime');
         $connection->shouldReceive('getTablePrefix')->andReturn('');
-        $connection->shouldReceive('select')->andReturnUsing(function ($sql, $bindings) use (&$selects) {
+        $connection->shouldReceive('select')->andReturnUsing(function ($sql, $bindings) use (&$selects): array {
             $selects[] = ['sql' => $sql, 'bindings' => $bindings];
 
             return [];

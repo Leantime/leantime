@@ -100,7 +100,7 @@ final class BulkAddTicketsTest extends TestCase
         session(['currentProject' => 3]);
         $added = [];
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => function ($params) use (&$added) {
+            'quickAddTicket' => function ($params) use (&$added): int {
                 $added[] = $params['headline'];
 
                 return 42;

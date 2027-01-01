@@ -57,7 +57,7 @@ final class LdapUpsertUsersTest extends TestCase
         $tried = [];
         app()->instance(UserRepository::class, $this->make(UserRepository::class, [
             'getUserByEmail' => fn (): false => false,
-            'addUser' => function (array $values) use (&$tried) {
+            'addUser' => function (array $values) use (&$tried): false|string {
                 $tried[] = $values['user'];
 
                 return $values['user'] === 'andre@example.com' ? false : '99';

@@ -182,7 +182,7 @@ class PluginList
     private function withPlainText(array $plugins): array
     {
         return collect($plugins)
-            ->map(function (InstalledPlugin|MarketplacePlugin $plugin) {
+            ->map(function (InstalledPlugin|MarketplacePlugin $plugin): InstalledPlugin|MarketplacePlugin {
                 $plugin->name = trim(html_entity_decode(strip_tags((string) $plugin->name), ENT_QUOTES | ENT_HTML5));
 
                 if ($plugin instanceof MarketplacePlugin) {

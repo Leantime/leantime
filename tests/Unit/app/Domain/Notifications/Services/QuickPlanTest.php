@@ -258,7 +258,7 @@ final class QuickPlanTest extends TestCase
                     return true;
                 },
             ]),
-            $this->make(Tickets::class, ['quickAddTicket' => function (array $params) {
+            $this->make(Tickets::class, ['quickAddTicket' => function (array $params): int|array {
                 $this->changes[] = ['new', $params];
 
                 return $this->created;

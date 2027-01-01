@@ -103,7 +103,7 @@ final class MilestoneLanesTest extends TestCase
             'status' => 3,
         ], $tickets);
 
-        $milestone = function ($id) {
+        $milestone = function ($id): false|TicketModel {
             if (! isset(self::MILESTONES[$id])) {
                 return false;
             }

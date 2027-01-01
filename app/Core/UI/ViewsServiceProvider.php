@@ -215,7 +215,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
      */
     public function registerEngineResolver()
     {
-        $this->app->singleton('view.engine.resolver', function () {
+        $this->app->singleton('view.engine.resolver', function (): EngineResolver {
             $resolver = new EngineResolver;
 
             // Next, we will register the various view engines with the resolver so that the
@@ -330,7 +330,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         }
 
         return collect($enabledPluginPaths)
-            ->map(function ($pluginInfo) {
+            ->map(function ($pluginInfo): array {
 
                 $composersPath = $pluginInfo['path'].'/Composers/';
 

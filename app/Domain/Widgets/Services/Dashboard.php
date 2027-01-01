@@ -268,7 +268,7 @@ class Dashboard extends BaseService
             ];
         }
 
-        $taskList = array_map(function ($item) {
+        $taskList = array_map(function ($item): ?array {
             if (is_string($item)) {
                 $task = json_decode($item, true);
                 if (is_array($task) && isset($task['id'])) {
