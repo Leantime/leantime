@@ -29,15 +29,9 @@
     $roReached = $roHasRange && $roPct >= 100;
     // Works for decreasing goals too (goal < start): distance left to travel.
     $roRemaining = abs($roGoal - $roCur);
-    // Inline blur-save needs a PERSISTED goal: on the create form (id empty)
-    // an hx-post with itemId=0 would swap the readout back to zeros and wipe
-    // the value the user just typed — new goals get a plain input that
-    // submits with the create form instead.
-    $roLive = (int) ($canvasItem['id'] ?? 0) > 0;
     // linkAndReport current values are computed from children; viewers can't
     // write — both render the number as static text instead of an input.
-    // A new goal is saved under goals.create, an existing one under goals.edit.
-    $roEditable = \Illuminate\Support\Facades\Gate::allows($roLive ? 'goals.edit' : 'goals.create', $canvasItem['projectId'] ?? null) && ($canvasItem['setting'] ?? '') !== 'linkAndReport';
+    $roEditable = \Illuminate\Support\Facades\Gate::allows('goals.edit', $canvasItem['projectId'] ?? null) && ($canvasItem['setting'] ?? '') !== 'linkAndReport';
 @endphp
 <div class="gv-metric-bar" id="gvReadout">
     {{-- WHAT is being measured — without it the tab is a bare number. --}}
@@ -83,7 +77,7 @@
 
                 <span class="gv-scale-col gv-scale-col--now">
                     <span class="gv-scale-lbl">{{ __('goalcanvas.v_now') }}</span>
-                    @if ($roEditable && $roLive)
+                    @if ($roEditable)
                         <x-global::forms.text-input class="gv-mb-input" type="number" step="0.01" name="currentValue"
                                value="{{ $roCur == floor($roCur) ? (int) $roCur : $roCur }}"
                                aria-label="{{ __('goalcanvas.update_current') }}"
@@ -94,13 +88,6 @@
                                hx-trigger="blur changed"
                                hx-target="#gvReadout"
                                hx-swap="outerHTML" />
-                    @elseif ($roEditable)
-                        {{-- New goal: same editable number, no HTMX — the value rides
-                             the create form's own submit. --}}
-                        <x-global::forms.text-input class="gv-mb-input" type="number" step="0.01" name="currentValue"
-                               value="{{ $roCur == floor($roCur) ? (int) $roCur : $roCur }}"
-                               aria-label="{{ __('goalcanvas.update_current') }}"
-                               data-tippy-content="{{ __('goalcanvas.update_current') }}" />
                     @else
                         <span class="gv-mb-now" @if (($canvasItem['setting'] ?? '') === 'linkAndReport') data-tippy-content="{{ __('text.current_value_calculated_from_children') }}" @endif>{{ $roFmt($roCur) }}</span>
                         {{-- Static readout (linkAndReport / viewer) submits no
@@ -120,4 +107,12 @@
         </div>
         <span class="gv-mb-pct">{{ (int) round($roPct) }}%</span>
     </div>
+    {{-- For plugins: what they know about this goal's number. Only for a saved goal this person may
+         see: GoalProgress answers for any other with the posted id and no project. Inside #gvReadout,
+         so saving a value draws it again with the readout. That request has its own event name, so
+         listen on leantime.domain.goalcanvas.templates.*.afterGoalReadout. It sits in the goal's
+         form: no <form> of your own here. --}}
+    @if ((int) ($canvasItem['id'] ?? 0) > 0 && ! empty($canvasItem['projectId']))
+        @dispatchEvent('afterGoalReadout', ['goal' => $canvasItem])
+    @endif
 </div>

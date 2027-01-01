@@ -54,7 +54,7 @@ final class AuthenticateSessionTest extends \Unit\TestCase
     private function middlewareWithPasswordHash(string|false $passwordHash, int &$lookups = 0, string $status = 'a'): AuthenticateSession
     {
         $userRepo = $this->make(UserRepository::class, [
-            'getUser' => function ($id) use ($passwordHash, &$lookups, $status) {
+            'getUser' => function ($id) use ($passwordHash, &$lookups, $status): false|array {
                 $lookups++;
 
                 return $passwordHash === false ? false : ['id' => (int) $id, 'password' => $passwordHash, 'status' => $status];
@@ -62,7 +62,7 @@ final class AuthenticateSessionTest extends \Unit\TestCase
         ]);
 
         return new AuthenticateSession($userRepo, new IdleTimeout($this->make(SettingRepository::class, [
-            'getSetting' => fn () => $this->idleTimeoutSetting,
+            'getSetting' => fn (): string|false => $this->idleTimeoutSetting,
         ])));
     }
 
@@ -75,7 +75,7 @@ final class AuthenticateSessionTest extends \Unit\TestCase
 
     private function runMiddleware(AuthenticateSession $middleware, IncomingRequest $request, bool &$reachedNext): Response
     {
-        return $middleware->handle($request, function () use (&$reachedNext) {
+        return $middleware->handle($request, function () use (&$reachedNext): Response {
             $reachedNext = true;
 
             return new Response('ok');
@@ -381,8 +381,8 @@ final class AuthenticateSessionTest extends \Unit\TestCase
             $this->make(LanguageCore::class),
             $this->make(SettingRepository::class),
             $this->make(AuthRepository::class, [
-                'updateUserSession' => fn () => true,
-                'invalidateSession' => fn () => true,
+                'updateUserSession' => fn (): bool => true,
+                'invalidateSession' => fn (): bool => true,
             ]),
             $this->make(UserRepository::class),
             $this->make(AccessTokenRepository::class),

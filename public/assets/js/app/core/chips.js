@@ -7,6 +7,9 @@
  * { adapter, type, field, entityId, value, label, element } for page-specific follow-ups (the kanban
  * moves the card, for example).
  *
+ * An adapter that only fills in a form that isn't saved yet resolves { quiet: true }: the chip shows the
+ * pick, without the "updated" message.
+ *
  * Markup contract (written by the component, read here):
  *   wrapper [data-lt-chip=adapter][data-chip-type][data-entity-id][data-field][data-canvas-type]
  *   toggle  .dropdown-toggle with .text (or [data-chip-label] / img[data-chip-image] in a custom toggle)
@@ -127,7 +130,9 @@ leantime.chipController = (function () {
                 }
 
                 showPick(wrapper, option);
-                notify(leantime.i18n.__('short_notifications.' + chip.type + '_updated'), 'success');
+                if (!(result && result.quiet)) {
+                    notify(leantime.i18n.__('short_notifications.' + chip.type + '_updated'), 'success');
+                }
 
                 wrapper.dispatchEvent(new CustomEvent('lt:chip:changed', {
                     bubbles: true,

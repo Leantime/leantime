@@ -255,7 +255,8 @@ class Language
      */
     public function readIni(): array
     {
-        // Read once: another request can clear the cache between two reads.
+        // Read once: another request can clear the cache between two reads. Not saved back: the filter
+        // runs on every read, and a save could bring back words that were cleared in the meantime.
         $cachedStrings = @Cache::store('installation')->get($this->languageCacheKey());
         if (is_array($cachedStrings)) {
             $this->ini_array = self::dispatchFilter(
@@ -265,8 +266,6 @@ class Language
                     'language' => $this->language,
                 ]
             ) ?? $cachedStrings;
-
-            Cache::store('installation')->set($this->languageCacheKey(), $this->ini_array);
 
             return $this->ini_array;
         }

@@ -54,6 +54,9 @@
             >{{ sprintf(__('label.mentions_count'), $totalNewMentions) }}</a>
         </div>
 
+        {{-- "Set a quick plan for tomorrow?", near the end of the work day. Asked for each time the bell opens. --}}
+        <x-global::hx :for="\Leantime\Domain\Notifications\Hxcontrollers\QuickPlan::class" wrapperId="quickPlanBell" trigger="click from:.notificationHandler" loader="none" indicator="#quickPlanBell" />
+
         <div class="scroll-wrapper">
 
             <ul id='notificationsList' class='notificationViewLists'>
@@ -81,7 +84,7 @@
                                 @elseif (($notif['type'] ?? '') === 'weekly_summary')
                                     <span class="notificationIcon"><i class="fa-solid fa-calendar-week" aria-hidden="true"></i></span>
                                 @else
-                                    <img src="{{ BASE_URL }}/api/users?profileImage={{ $notif['authorId'] }}"/>
+                                    <img src="{{ BASE_URL }}/api/users?profileImage={{ $notif['authorId'] }}" loading="lazy" alt=""/>
                                 @endif
                             </span>
                             <span class="notificationDate">
@@ -117,7 +120,7 @@
                     >
                         <a href="{{ $notif['url'] }}" data-notification-type="{{ $notif['type'] ?? '' }}" data-notification-module="{{ $notif['module'] ?? '' }}">
                             <span class="notificationProfileImage">
-                                <img src="{{ BASE_URL }}/api/users?profileImage={{ $notif['authorId'] }}"/>
+                                <img src="{{ BASE_URL }}/api/users?profileImage={{ $notif['authorId'] }}" loading="lazy" alt=""/>
                             </span>
                             <span class="notificationDate">
                                 {{ format($notif['datetime'])->date() }}

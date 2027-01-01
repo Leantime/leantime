@@ -482,6 +482,26 @@ class MyController extends HtmxController
 
 **Self-refresh rule** (`app.js`, `htmx:confirm`): a component doesn't refetch on a data event that its own request caused (the request's element sits inside it), because that response already rendered the change. Other components on the page still refresh. That is why emitting from the service is safe for widgets with inline edits. A control whose response doesn't render everything it affects opts back in with `data-lt-refresh-container` (e.g. the to-do widget's due-date picker, where the task has to move to its new date group). Only `lt:{domain}:{entity}.{verb}(#id)` events are affected, never `lt:ui:*` or client-only events like `lt:chip:changed`. The same handler also skips the refetch (for any event) when the response that carries the event is about to replace the component with an `outerHTML` swap: starting a timer on a to-do redraws `#timerHeadMenu`, so the header timer doesn't ask for itself as well. A control that redraws a component which can also refresh itself needs `hx-sync="#component:replace"`, and the component's own triggers need `queue:none`, so neither a refresh on its way nor a waiting one can take the component off the page first.
 
+**The page updates without reloading** (`core/modals.js`, `core/pagePlace.js`; for plugins too). After a dialog saved something, the page behind it gets its new content in place. `leantime.modals.softReload()` does the same from a script. Don't call `location.reload()`: it loses the scroll position, open sections and typed text. The person's place is kept: scroll, tab, sections, the cursor, and text in other forms that isn't saved yet.
+
+- `<form method="post" data-lt-save-in-place>`: a form on a page saves the same way. Only for forms whose save comes back to the same page.
+- `lt:ui:page.refreshed` (on `document`): new content is on the page. `detail.element` is the element whose content is new, `detail.page` the page document it came from (read parts outside the content from it, e.g. a count in the header). Page scripts inside the content ran again already. Scripts loaded once, like a plugin's bundle, set their part up here. It can fire many times, so setting up twice must do no harm.
+- `lt:ui:page.refreshing` (before the request): add request headers to `detail.headers`. A page made of parts that load on their own can refresh just those: `event.preventDefault()` and a promise in `detail.ownRefresh` (My Work does, `Widgetcontroller.js`). `lt:ui:page.refreshed` follows when it resolves. Check `event.cancelable`: a form that saves in place needs the whole answer.
+- One part swapped by htmx doesn't send `lt:ui:page.refreshed`: `htmx.onLoad` gets the new element. A plugin that sets up its own markup needs both:
+
+```js
+var setUp = function (root) {
+    root.querySelectorAll('.my-plugin-list:not([data-ready])').forEach(function (list) {
+        list.setAttribute('data-ready', '');
+        // … make it sortable, add a picker, …
+    });
+};
+htmx.onLoad(setUp);                                          // a part htmx swapped in, and the first load
+document.addEventListener('lt:ui:page.refreshed', function (event) {
+    setUp(event.detail.element || document);                 // content refreshed after a save
+});
+```
+
 UI commands stay an enum: `HtmxUiEvents` implements `HtmxEvent` via `InteractsWithHtmxEvents` (`event()`→wire value, `scoped($id)`, `trigger()`). PHP enums can't implement `__toString`, so use `event()`/`->value` in PHP; Blade `{{ Events::Case }}` renders the value via Laravel's `e()`. `$this->tpl->emit(...)` / `$this->setHTMXEvent(...)` accept an `HtmxEvent` case, an `EmitsClientEvent` class name or a raw string (all resolved by `HtmxEvents::name()`).
 
 ```php
@@ -638,11 +658,29 @@ writing code in an area, not only before review.
   a change to who may do what, a new mechanism every caller has to adopt, or a new composer or npm
   dependency is a product decision. Ask Marcel first and write the answer under "Decisions" in the
   PR description. Review is not the place to discover these.
+  - No new tables unless there is no other way. First look for an existing table that already holds
+    this kind of thing. If you still think you need one, say what you tried and why it doesn't fit,
+    and ask before writing code.
+  - A new view, tab, filter, column, grouping or total on a page that already works is a product
+    decision too. Ask Gloria first. The Project Hub stays simple: it's where a person finds and
+    opens their own projects.
+  - A page that nothing links to may be hidden on purpose. Ask Gloria before linking to it, fixing it
+    or adding to it.
 - **Look for related work.** Search open PRs and PRs merged in the last 30 days that touch the same
   files or feature (`gh pr list --state all --search "<feature words>"`), and say in the
   description how this PR relates. Don't build a second version of something already in review.
 - **Use what exists.** Before writing a helper, component, CSS rule or JS module, search for one
   (`COMPONENTS.md`, Carbon macros, `dtHelper()`, `#[RequiresPermission]`, the Setting service).
+- **No new components** unless there is no other way. A variant of one we have is fine. Say which one
+  you looked at first.
+- **Swap hand-made controls.** When you change part of a template that still has hand-made controls,
+  swap those for our components in the same PR. Only in the part you're changing. Lower the number in
+  the raw markup baseline (`tests/Unit/app/Views/Components/fixtures/raw-markup-baseline.json`), or say
+  why it has to stay.
+- **Two ways to do the same thing** follow the same steps. This keeps things that exist working the
+  same. It's never a reason to add something to a place that doesn't have it.
+- **UTC first.** Save and calculate in UTC. Turn it into the person's time zone only when showing it,
+  and back to UTC right when they enter it.
 
 **Shaping the PR**
 - **Size.** At most 500 changed lines of production code (not counting `tests/`, language files,
@@ -659,6 +697,36 @@ writing code in an area, not only before review.
   `AppSettings::$dbVersion`. `Install::sqlPrep()` is dead code; don't edit it.
 - **Claim the migration number.** Put `Migration: NNNNN` in the PR description and check no open
   PR holds it: `gh pr list --search "\"Migration: NNNNN\" in:body"`.
+- **Description.** Start every PR with what happened to the person, in one or two sentences: "After you
+  install Leantime, the first setup page showed 'The installation was successful' above the form. The
+  page already says where you are, so the message is gone." If it changes something people see, these
+  parts come next. If nothing changes on screen, say that in one line instead.
+  - **See it:** screenshots in the order it happens, one plain sentence above each. Before and after
+    for a fix. For whoever makes the screenshots: use made-up names. Never write that in the PR.
+  - **Where:** the page or window where people see it.
+  - **Who:** who can use it, and who can't.
+  - **How does it work?** The steps in plain words, one line each.
+  - **How it's built:** which way you chose, what you decided against, and what to watch out for.
+- **Words people see.** In a PR, a to-do, a comment or a message, use the word from the screen, never
+  the code name. If the code name is needed, put it in brackets after it.
+  - Before writing a page's name, open the page and read its title. As a page title, "My Projects" is
+    only on two pages that nothing links to. Everyone else sees "Project Hub".
+  - Say where a thing is the way a person gets there: "Timesheets, List View, click an entry".
+
+  | On the screen | In the code |
+  |---|---|
+  | to-do | ticket |
+  | Effort, on a to-do | `storypoints` |
+  | Due, on a to-do | `dateToFinish` |
+  | Assigned to, on a to-do | `editorId` |
+  | Type, on a time entry | `kind` |
+  | Logged Hours | `bookedHours` |
+  | Project Hub | `projects/showMy`, `projectHub` |
+  | program | a project with type `program` |
+  | board | canvas |
+  | Docs | `wiki` |
+  | Retrospectives | `retroscanvas` |
+  | Integrations | `connector` |
 - **Docs.** A change people see (a label, what a role may do, a `LEAN_*` variable, an install or
   upgrade step, an `@api` method) names the docs.leantime.io page to update, or says "No docs
   change".
@@ -677,6 +745,14 @@ writing code in an area, not only before review.
   on the head commit. So push fixes and their tests together in one batch. A review that says
   Copilot could not complete it (billing) or couldn't run its full review (timeout banner) is not
   a round: request it again.
+- **How could it happen?** Before fixing something a review found, ask how it could happen.
+  - By using the app: fix it.
+  - Only through a wrong API call: don't work around it where the data is read or shown. If it
+    matters, refuse it where it's saved, with a clear message, in its own PR. Otherwise answer the
+    comment in one sentence and move on.
+  - Always fix it if it could show, change or delete someone else's data, get past a permission, or
+    lose data.
+  - Don't ask for another review round only because of such a comment.
 - **Review threads.** Fix, reply on the thread, resolve it (GraphQL `resolveReviewThread`).
   - A finding the code or a passing test contradicts: reply with the evidence and resolve it.
   - A judgment call you decline: reply with the reason, leave it open, and list it under

@@ -16,6 +16,7 @@ use Leantime\Domain\Blueprints\Services\Blueprints as BlueprintsService;
 use Leantime\Domain\Blueprints\Services\TemplateRegistry;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Notifications\Models\Notification as NotificationModel;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
@@ -34,6 +35,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EditCanvasItem
 {
+    use SavesCommentEdits;
+
     private readonly string $canvasSlug;
 
     private readonly ?CanvasTemplate $template;
@@ -146,8 +149,37 @@ class EditCanvasItem
         $this->tpl->assign('canvasTypes', $canvasTypes);
         $this->tpl->assign('statusLabels', $statusLabels);
         $this->tpl->assign('dataLabels', $this->blueprintsService->getTranslatedDataLabels($this->template, (string) ($canvasItem['box'] ?? '')));
+        $this->tpl->assign('currentCanvas', $this->boardFor($data));
 
         return $this->tpl->displayPartial('blueprints.canvasDialog');
+    }
+
+    /**
+     * The board a new item goes to: the one its window was opened from. The session only knows the
+     * board opened last, which can be another one when boards are open in several tabs.
+     *
+     * @param  array<string, mixed>  $data  Request parameters
+     */
+    private function boardFor(array $data): int
+    {
+        return (int) ($data['canvasId'] ?? 0) ?: (int) session((string) $this->template?->getSessionKey());
+    }
+
+    /**
+     * What was typed in the window, to show it again when the item could not be saved without a title.
+     *
+     * @param  array<string, mixed>  $data  Request parameters
+     * @return array<string, string>
+     */
+    private function typedValues(array $data): array
+    {
+        if (! isset($data['changeItem'])) {
+            return [];
+        }
+
+        $fields = array_intersect_key($data, array_flip(['box', 'status', 'relates', 'assumptions', 'data', 'conclusion']));
+
+        return array_map(fn ($value) => (string) $value, array_filter($fields, fn ($value) => ! is_array($value)));
     }
 
     /**
@@ -275,7 +307,7 @@ class EditCanvasItem
                     $this->tpl->setNotification($milestoneError ?? $this->language->__('notifications.canvas_item_updates'), $milestoneError === null ? 'success' : 'error');
 
                     $subject = $this->language->__('email_notifications.canvas_board_edited');
-                    $actualLink = BASE_URL.$basePath.'#/editCanvasItem/'.(int) $data['itemId'];
+                    $actualLink = BASE_URL.'/dashboard/home#'.$basePath.'/editCanvasItem/'.(int) $data['itemId'];
                     $message = sprintf(
                         $this->language->__('email_notifications.canvas_item_update_message'),
                         session('userdata.name'),
@@ -309,7 +341,7 @@ class EditCanvasItem
                 }
             } else {
                 if (isset($data['description']) && ! empty($data['description'])) {
-                    $currentCanvasId = (int) session($sessionKey);
+                    $currentCanvasId = $this->boardFor($data);
 
                     $canvasItem = [
                         'box' => $data['box'],
@@ -331,6 +363,10 @@ class EditCanvasItem
                     // The board need not be in the session's project: notify the project the new
                     // item actually landed in.
                     $savedItem = $this->blueprintsService->getCanvasItem((int) $id, $canvasType);
+
+                    // The page loads again when the window closes: show the board with the new item.
+                    session([$sessionKey => $currentCanvasId]);
+
                     $canvasTypes = $this->blueprintsService->getTranslatedBoxes($this->template);
 
                     $this->tpl->setNotification(
@@ -340,7 +376,7 @@ class EditCanvasItem
                     );
 
                     $subject = $this->language->__('email_notifications.canvas_board_item_created');
-                    $actualLink = BASE_URL.$basePath.'#/editCanvasItem/'.(int) ($data['itemId'] ?? $id);
+                    $actualLink = BASE_URL.'/dashboard/home#'.$basePath.'/editCanvasItem/'.(int) ($data['itemId'] ?? $id);
                     $message = sprintf(
                         $this->language->__('email_notifications.canvas_item_created_message'),
                         session('userdata.name'),
@@ -379,6 +415,10 @@ class EditCanvasItem
             }
         }
 
+        if ($this->saveCommentEdit($data)) {
+            return Frontcontroller::redirect(BASE_URL.$basePath.'/editCanvasItem/'.(int) ($data['id'] ?? 0));
+        }
+
         if (isset($data['comment']) && isset($data['id'])) {
             $itemId = (int) $data['id'];
 
@@ -408,7 +448,7 @@ class EditCanvasItem
             $values['id'] = $commentId;
 
             $subject = $this->language->__('email_notifications.canvas_board_comment_created');
-            $actualLink = BASE_URL.$basePath.'#/editCanvasItem/'.$itemId;
+            $actualLink = BASE_URL.'/dashboard/home#'.$basePath.'/editCanvasItem/'.$itemId;
             $message = sprintf(
                 $this->language->__('email_notifications.canvas_item__comment_created_message'),
                 session('userdata.name')
@@ -442,9 +482,12 @@ class EditCanvasItem
             $canvasItemId = (int) $data['id'];
             $comments = $this->commentsRepo->getComments($commentModule, $canvasItemId);
             $value = $this->blueprintsService->getCanvasItem($canvasItemId, $canvasType);
+            if (is_array($value)) {
+                $value = array_merge($value, $this->typedValues($data));
+            }
             $this->tpl->assign('canvasItem', $value);
         } else {
-            $value = [
+            $value = array_merge([
                 'id' => '',
                 'box' => $data['box'],
                 'author' => session('userdata.id'),
@@ -456,7 +499,7 @@ class EditCanvasItem
                 'conclusion' => '',
                 'milestoneHeadline' => '',
                 'milestoneId' => '',
-            ];
+            ], $this->typedValues($data));
             $comments = [];
             $this->tpl->assign('canvasItem', $value);
         }
@@ -471,6 +514,7 @@ class EditCanvasItem
             'currentProject' => is_array($value) ? ($value['projectId'] ?? session('currentProject')) : session('currentProject'),
         ]));
         $this->tpl->assign('canvasSlug', $this->canvasSlug);
+        $this->tpl->assign('currentCanvas', $this->boardFor($data));
 
         return $this->tpl->displayPartial('blueprints.canvasDialog');
     }

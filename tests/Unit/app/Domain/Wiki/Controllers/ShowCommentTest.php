@@ -28,18 +28,23 @@ final class ShowCommentTest extends TestCase
     /** @var list<int> */
     private array $deleted = [];
 
+    /** @var list<array{0: string, 1: int}> */
+    private array $edited = [];
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->comments = [];
         $this->deleted = [];
+        $this->edited = [];
         session(['currentProject' => 5, 'userdata.id' => 3]);
     }
 
     protected function tearDown(): void
     {
-        unset($_GET['id'], $_POST['comment'], $_POST['delComment']);
+        unset($_GET['id']);
+        $_POST = [];
 
         parent::tearDown();
     }
@@ -53,10 +58,15 @@ final class ShowCommentTest extends TestCase
             },
         ]));
         app()->instance(CommentService::class, $this->make(CommentService::class, [
-            'addComment' => function ($values, $module, $entityId, $entity) {
+            'addComment' => function ($values, $module, $entityId, $entity): int {
                 $this->comments[] = [$module, $entityId, $entity];
 
                 return 1;
+            },
+            'editComment' => function (array $values, int $id): bool {
+                $this->edited[] = [$values['text'], $id];
+
+                return true;
             },
             'deleteComment' => function ($id): bool {
                 $this->deleted[] = $id;
@@ -83,7 +93,7 @@ final class ShowCommentTest extends TestCase
         $article->id = 42;
         $article->projectId = 9;
 
-        $this->postComment(fn (int $id) => $id === 42 ? $article : false);
+        $this->postComment(fn (int $id): Article|bool => $id === 42 ? $article : false);
 
         $this->assertCount(1, $this->comments);
         $this->assertSame(['article', 42], [$this->comments[0][0], $this->comments[0][1]]);
@@ -109,7 +119,19 @@ final class ShowCommentTest extends TestCase
         $article = new Article;
         $article->id = 42;
         $article->projectId = 9;
-        $this->postComment(fn () => $article, ['delComment' => '17']);
+        $this->postComment(fn (): Article => $article, ['delComment' => '17']);
         $this->assertSame([17], $this->deleted);
+    }
+
+    public function test_an_edited_comment_is_changed_and_none_is_added(): void
+    {
+        $article = new Article;
+        $article->id = 42;
+        $article->projectId = 9;
+
+        $this->postComment(fn () => $article, ['comment' => '1', 'text' => 'Friday', 'father' => '12', 'edit-comment-helper' => '14']);
+
+        $this->assertSame([['Friday', 14]], $this->edited);
+        $this->assertSame([], $this->comments);
     }
 }

@@ -102,7 +102,7 @@ final class PluginWindowRenderTest extends TestCase
         );
         $controller->get();
 
-        view()->share('tpl', $this->make(Template::class, ['dispatchTplEvent' => null, 'dispatchTplFilter' => fn (string $hook, mixed $payload) => $payload, 'convertRelativePaths' => fn (?string $text) => $text]));
+        view()->share('tpl', $this->make(Template::class, ['dispatchTplEvent' => null, 'dispatchTplFilter' => fn (string $hook, mixed $payload) => $payload, 'convertRelativePaths' => fn (?string $text): ?string => $text]));
         $dom = new \DOMDocument;
         @$dom->loadHTML('<?xml encoding="utf-8"?>'.view(str_replace('plugins.', 'plugins::', $shown), $assigned + ['layout' => 'global::layouts.blank'])->render());
 
@@ -139,7 +139,7 @@ final class PluginWindowRenderTest extends TestCase
 
     public function test_the_picture_marked_first_shows_and_only_that_one(): void
     {
-        $shown = fn (\DOMXPath $window) => array_map(fn (\DOMElement $picture) => $picture->getAttribute('src'), iterator_to_array($window->query('//img[@data-plugin-picture and not(@hidden)]')));
+        $shown = fn (\DOMXPath $window): array => array_map(fn (\DOMElement $picture): string => $picture->getAttribute('src'), iterator_to_array($window->query('//img[@data-plugin-picture and not(@hidden)]')));
 
         $window = $this->window($this->plugin());
         $this->assertSame(['https://store.example/two-1024.webp'], $shown($window));

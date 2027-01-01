@@ -72,7 +72,7 @@ class Sprints
 
         $results = $query->orderBy('startDate', 'desc')->get();
 
-        return $results->map(function ($row) {
+        return $results->map(function ($row): SprintsModel {
             $sprint = new SprintsModel;
             $sprint->id = $row->id;
             $sprint->name = $row->name;
@@ -104,7 +104,7 @@ class Sprints
             ->orderBy('startDate', 'desc')
             ->get();
 
-        return $results->map(function ($row) {
+        return $results->map(function ($row): SprintsModel {
             $sprint = new SprintsModel;
             $sprint->id = $row->id;
             $sprint->name = $row->name;

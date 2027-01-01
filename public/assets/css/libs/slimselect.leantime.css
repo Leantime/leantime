@@ -146,6 +146,12 @@
     color: var(--main-action-label-color, var(--main-action-color));
 }
 
+/* The last row of a long list ("Type to find more") can't be picked but must be readable.
+   !important, because dark.css sets the colour of disabled rows with it. */
+.ss-content .ss-list .ss-option.ss-disabled.lt-more-options {
+    color: var(--color-text-muted, var(--primary-font-color)) !important;
+}
+
 /* Picked options: a quiet highlight, so they stay distinct from the accent hover row. */
 .ss-content .ss-list .ss-option:not(.ss-disabled).ss-selected:not(:hover) {
     color: var(--primary-font-color);

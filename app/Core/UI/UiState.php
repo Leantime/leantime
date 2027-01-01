@@ -37,6 +37,15 @@ class UiState
     public function __construct(private ?ConnectionInterface $db = null) {}
 
     /**
+     * The id elements.accordion stores its open/closed state under ("accordion_content-{this}").
+     * Anything outside [A-Za-z0-9_-] is escaped, so "0.5" and "0" stay different.
+     */
+    public static function accordionId(string $id): string
+    {
+        return (string) preg_replace_callback('/[^A-Za-z0-9_-]/', fn (array $m): string => '~'.bin2hex($m[0]), $id);
+    }
+
+    /**
      * A state of the current user, or $default when it was never saved.
      */
     public function get(string $name, ?string $default = null): ?string
@@ -169,7 +178,7 @@ class UiState
      */
     private function storedName(string $name): string
     {
-        $encoded = preg_replace_callback('/[^a-z0-9_-]/', fn ($m) => '~'.bin2hex($m[0]), $name);
+        $encoded = preg_replace_callback('/[^a-z0-9_-]/', fn ($m): string => '~'.bin2hex($m[0]), $name);
 
         // Longest prefix for a realistic user id ("usersetting.9999999999.ui.").
         $room = self::MAX_KEY_LENGTH - 26;

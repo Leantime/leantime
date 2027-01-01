@@ -28,7 +28,7 @@ final class MyToDosClearDueDateTest extends TestCase
     {
         $patches = new \ArrayObject;
         $request = IncomingRequest::create('/widgets/myToDos/updateDueDate', 'POST', $post);
-        $tpl = $this->make(Template::class, ['setNotification' => fn () => null]);
+        $tpl = $this->make(Template::class, ['setNotification' => fn (): null => null]);
         $tickets = $this->make(TicketService::class, [
             'patchTicket' => function (int $id, array $values) use ($patches): bool {
                 $patches->append([$id, $values]);
@@ -38,7 +38,7 @@ final class MyToDosClearDueDateTest extends TestCase
         ]);
 
         $controller = (new \ReflectionClass(MyToDos::class))->newInstanceWithoutConstructor();
-        $properties = ['incomingRequest' => $request, 'tpl' => $tpl, 'language' => $this->make(Language::class, ['__' => fn (string $key) => $key])];
+        $properties = ['incomingRequest' => $request, 'tpl' => $tpl, 'language' => $this->make(Language::class, ['__' => fn (string $key): string => $key])];
         foreach ($properties as $property => $value) {
             $reflection = new \ReflectionProperty($controller, $property);
             $reflection->setValue($controller, $value);

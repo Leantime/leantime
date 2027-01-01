@@ -36,6 +36,8 @@ final class MilestoneProgressTest extends TestCase
 
     private TicketsService $ticketsService;
 
+    private SQLiteConnection $connection;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -45,7 +47,7 @@ final class MilestoneProgressTest extends TestCase
             'currentProject' => self::PROJECT_ID,
         ]);
 
-        $connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
+        $connection = $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
         $this->createSchema($connection);
         $this->seedMilestoneWithOneEquallyWeightedTaskPerSprint($connection);
 
@@ -60,7 +62,7 @@ final class MilestoneProgressTest extends TestCase
             ticketRepository: $ticketRepository,
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class, ['isUserAssignedToProject' => fn () => true]),
+            projectService: $this->make(ProjectService::class, ['isUserAssignedToProject' => fn (): bool => true]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -94,6 +96,31 @@ final class MilestoneProgressTest extends TestCase
         $this->assertSame($selectedSprint, session('currentSprint'));
     }
 
+    /** Archived to-dos count as done: archiving finished work must not lower a milestone's progress. */
+    public function test_an_archived_to_do_counts_as_done(): void
+    {
+        $this->connection->table('zp_tickets')->where('id', 11)->update(['status' => -1]);
+
+        $this->assertSame(50.0, $this->ticketsService->getMilestoneProgress(self::MILESTONE_ID));
+    }
+
+    public function test_to_dos_in_a_not_counted_status_are_left_out(): void
+    {
+        $todo = fn (int $status): array => ['storypoints' => 3, 'priority' => 3, 'status' => $status];
+        $labels = [3 => ['statusType' => 'NEW'], 0 => ['statusType' => 'DONE'], 7 => ['statusType' => 'NONE'], -1 => ['statusType' => 'DONE']];
+        $archivedNotCounted = [-1 => ['statusType' => 'NONE']] + $labels;
+
+        $this->assertSame(50.0, TicketsService::progressOf([$todo(0), $todo(3), $todo(7)], $labels));
+        $this->assertSame(50.0, TicketsService::progressOf([$todo(-1), $todo(3)], $labels));
+        $this->assertSame(0.0, TicketsService::progressOf([$todo(-1), $todo(3)], $archivedNotCounted));
+        $this->assertSame(0.0, TicketsService::progressOf([$todo(-1), $todo(7)], $archivedNotCounted), 'nothing counted');
+        $this->assertSame(0.0, TicketsService::progressOf([], $labels), 'no to-dos');
+
+        foreach (['NEW', 'INPROGRESS'] as $openType) {
+            $this->assertSame(100.0, TicketsService::progressOf([$todo(-1)], [-1 => ['statusType' => $openType]] + $labels), 'archived is done');
+        }
+    }
+
     /**
      * The done to-do is in sprint A and the open to-do is in sprint B.
      *
@@ -105,6 +132,30 @@ final class MilestoneProgressTest extends TestCase
             'sprint A selected' => [self::SPRINT_A],
             'sprint B selected' => [self::SPRINT_B],
         ];
+    }
+
+    /**
+     * The timeline and the report show many milestones. Each gets the progress it has on its own
+     * (archived to-dos and milestones without to-dos too), and their to-dos are read together.
+     */
+    public function test_a_list_of_milestones_gets_the_same_progress_with_one_search(): void
+    {
+        $row = (array) $this->connection->table('zp_tickets')->where('id', self::MILESTONE_ID)->first();
+        foreach ([[20, 'milestone', 3, 0], [30, 'milestone', 3, 0], [21, 'task', 0, 20], [22, 'task', 0, 20], [23, 'task', 3, 20], [24, 'task', -1, 20]] as [$id, $type, $status, $milestone]) {
+            $this->connection->table('zp_tickets')->insert(['id' => $id, 'type' => $type, 'status' => $status, 'milestoneid' => $milestone] + $row);
+        }
+        $alone = array_map(fn (int $id) => $this->ticketsService->getMilestoneProgress($id), [10, 20, 30]);
+
+        $this->connection->enableQueryLog();
+        $listed = $this->ticketsService->getBulkMilestoneProgress(array_map(
+            fn (int $id) => (object) ['id' => $id, 'type' => 'milestone', 'projectId' => self::PROJECT_ID],
+            [10, 20, 30],
+        ));
+        $searches = array_filter($this->connection->getQueryLog(), fn (array $query) => str_contains($query['query'], 'milestoneColor'));
+
+        $this->assertSame($alone, array_map(fn (object $milestone) => $milestone->percentDone, $listed));
+        $this->assertSame([50.0, 0.0], [$alone[0], $alone[2]]);
+        $this->assertCount(1, $searches);
     }
 
     /**

@@ -5,7 +5,6 @@ namespace Leantime\Domain\Goalcanvas\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
-use Leantime\Domain\Blueprints\Services\Blueprints as BlueprintsService;
 use Leantime\Domain\Goalcanvas\Permissions\GoalcanvasPermissions;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 use Leantime\Domain\Notifications\Services\BoardNotifier;
@@ -69,9 +68,9 @@ class Dashboard extends Controller
     }
 
     /**
-     * Handles goal canvas mutations (create, edit, clone, merge, import).
+     * Handles goal canvas mutations (create, edit, clone, merge).
      *
-     * The services check each action's own permission (create for new, clone and import;
+     * The services check each action's own permission (create for new and clone;
      * edit for rename and merge), so this only requires view: a role that may create
      * boards but not edit them can still add one.
      *
@@ -109,13 +108,6 @@ class Dashboard extends Controller
 
         if (isset($_POST['mergeCanvas']) && $currentCanvasId > 0) {
             $result = $this->handleMergeCanvas($currentCanvasId);
-            if ($result !== null) {
-                return $result;
-            }
-        }
-
-        if (isset($_POST['importCanvas'])) {
-            $result = $this->handleImportCanvas($currentCanvasId, $allCanvas);
             if ($result !== null) {
                 return $result;
             }
@@ -244,7 +236,7 @@ class Dashboard extends Controller
             // Only honor an explicit board id that belongs to the CURRENT project's boards;
             // a foreign/unknown id must not become the active board (cross-project item read).
             $requestedId = (int) $params['id'];
-            $projectBoardIds = array_map(static fn ($row) => (int) $row['id'], $allCanvas);
+            $projectBoardIds = array_map(static fn (array $row): int => (int) $row['id'], $allCanvas);
             if (in_array($requestedId, $projectBoardIds, true)) {
                 $currentCanvasId = $requestedId;
                 session([$sessionKey => $currentCanvasId]);
@@ -372,65 +364,7 @@ class Dashboard extends Controller
     }
 
     /**
-     * Handles importing a canvas from an XML file.
-     */
-    private function handleImportCanvas(int &$currentCanvasId, array &$allCanvas): ?Response
-    {
-        if (! isset($_FILES['canvasfile']) || $_FILES['canvasfile']['error'] !== 0) {
-            return null;
-        }
-
-        // One unpredictable temp path carrying the .xml extension the importer requires (no
-        // tempnam(): it would create a second, never-deleted file). Always removed afterwards,
-        // even when the import throws.
-        $uploadfile = sys_get_temp_dir().DIRECTORY_SEPARATOR.'leantime.'.bin2hex(random_bytes(16)).'.xml';
-
-        try {
-            if (! move_uploaded_file($_FILES['canvasfile']['tmp_name'], $uploadfile)) {
-                $this->tpl->setNotification($this->language->__('notification.board_import_failed'), 'error');
-
-                return null;
-            }
-
-            $services = app()->make(BlueprintsService::class);
-            // Blueprints service expects the canvas slug (e.g. "goal"), not the full type ("goalcanvas").
-            $importCanvasId = $services->import(
-                $uploadfile,
-                static::CANVAS_NAME,
-                projectId: session('currentProject'),
-                authorId: session('userdata.id')
-            );
-        } finally {
-            if (is_file($uploadfile)) {
-                @unlink($uploadfile);
-            }
-        }
-
-        if ($importCanvasId === false) {
-            $this->tpl->setNotification($this->language->__('notification.board_import_failed'), 'error');
-
-            return null;
-        }
-
-        $currentCanvasId = $importCanvasId;
-        $allCanvas = $this->canvasRepo->getAllCanvas(session('currentProject'));
-        session(['current'.strtoupper(static::CANVAS_NAME).'Canvas' => $currentCanvasId]);
-
-        // getSingleCanvas returns a single row (Goalcanvas repo override) or false.
-        $canvas = $this->goalService->getSingleCanvas($currentCanvasId);
-        $this->notifyBoardCreated(
-            strip_tags($canvas !== false ? ($canvas['title'] ?? '') : ''),
-            'email_notifications.board_imported_subject',
-            'email_notifications.canvas_imported_message'
-        );
-
-        $this->tpl->setNotification($this->language->__('notification.board_imported'), 'success');
-
-        return Frontcontroller::redirect(BASE_URL.'/'.static::CANVAS_NAME.'canvas/showCanvas/');
-    }
-
-    /**
-     * Emails the project's team (not the person who did it) that a board was created or imported.
+     * Emails the project's team (not the person who did it) that a board was created.
      */
     private function notifyBoardCreated(string $title, string $subjectKey, string $messageKey): void
     {

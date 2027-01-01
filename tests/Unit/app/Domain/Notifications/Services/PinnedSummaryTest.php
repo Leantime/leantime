@@ -72,7 +72,7 @@ final class PinnedSummaryTest extends TestCase
 
         $rows = $this->service()->getBellNotifications(7, $this->now());
 
-        $this->assertSame([$today, $newer, $older, $yesterday], array_map(fn ($row) => (int) $row['id'], $rows));
+        $this->assertSame([$today, $newer, $older, $yesterday], array_map(fn (array $row): int => (int) $row['id'], $rows));
         $this->assertSame([true, false, false, false], array_column($rows, 'pinned'), 'yesterday\'s summary sorts by date');
     }
 
@@ -125,12 +125,12 @@ final class PinnedSummaryTest extends TestCase
 
         $rows = $this->service()->pinTodaysSummary($this->service()->getAllNotifications(7), 7, false, $this->now());
 
-        $this->assertSame([$newer, $today], array_map(fn ($row) => (int) $row['id'], $rows), 'still newest first');
+        $this->assertSame([$newer, $today], array_map(fn (array $row): int => (int) $row['id'], $rows), 'still newest first');
         $this->assertSame([false, true], array_column($rows, 'pinned'));
 
         CarbonImmutable::setTestNow($this->now());
         $inbox = $this->service()->getInbox();
-        $this->assertSame([$newer, $today], array_map(fn ($row) => (int) $row['id'], $inbox));
+        $this->assertSame([$newer, $today], array_map(fn (array $row): int => (int) $row['id'], $inbox));
         $this->assertArrayHasKey('pinned', $inbox[0], 'every row carries the flag');
     }
 

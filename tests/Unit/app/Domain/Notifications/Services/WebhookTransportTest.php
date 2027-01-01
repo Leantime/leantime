@@ -121,11 +121,11 @@ namespace Unit\app\Domain\Notifications\Services {
         private function dnsRecords(string $hostname, int $type, array $answer): array
         {
             if ($type === DNS_A) {
-                return array_map(fn (string $ip) => ['host' => $hostname, 'type' => 'A', 'ip' => $ip], $answer['A'] ?? []);
+                return array_map(fn (string $ip): array => ['host' => $hostname, 'type' => 'A', 'ip' => $ip], $answer['A'] ?? []);
             }
 
             if ($type === DNS_AAAA) {
-                return array_map(fn (string $ip) => ['host' => $hostname, 'type' => 'AAAA', 'ipv6' => $ip], $answer['AAAA'] ?? []);
+                return array_map(fn (string $ip): array => ['host' => $hostname, 'type' => 'AAAA', 'ipv6' => $ip], $answer['AAAA'] ?? []);
             }
 
             return [];

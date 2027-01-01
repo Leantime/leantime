@@ -67,14 +67,10 @@
                     <li><a href="#/goalcanvas/bigRock/{{ $currentCanvas }}">{!! __('links.icon.edit') !!}</a></li>
                 @endcan
                 @can('goals.create')
-                    <li><a href="javascript:void(0)" class="cloneCanvasLink ">{!! __('links.icon.clone') !!}</a></li>
+                    <li><a href="#/goalcanvas/copyBoard/{{ $currentCanvas }}">{!! __('links.icon.clone') !!}</a></li>
                 @endcan
                 @can('goals.edit')
-                    <li><a href="javascript:void(0)" class="mergeCanvasLink ">{!! __('links.icon.merge') !!}</a></li>
-                @endcan
-                @can('blueprints.create')
-                    <li><a href="javascript:void(0)" class="importCanvasLink ">{!! __('links.icon.import') !!}</a>
-                    </li>
+                    <li><a href="#/goalcanvas/mergeBoard/{{ $currentCanvas }}">{!! __('links.icon.merge') !!}</a></li>
                 @endcan
                 <li><a
                         href="{{ BASE_URL }}/goalcanvas/export/{{ $currentCanvas }}">{!! __('links.icon.export') !!}</a>
@@ -95,7 +91,7 @@
         <x-global::navigation.view-tabs>
             <x-slot:actions>
                 @if (\Illuminate\Support\Facades\Gate::allows('goals.create') && count($canvasTypes) == 1 && count($allCanvas) > 0)
-                    <x-global::forms.button tag="a" link="#/goalcanvas/editCanvasItem?type={{ $elementName }}" contentRole="primary"
+                    <x-global::forms.button tag="a" link="#/goalcanvas/editCanvasItem?type={{ $elementName }}&canvasId={{ (int) $currentCanvas }}" contentRole="primary"
                         id="{{ $elementName }}">{!! __('links.add_new_canvas_itemgoal') !!}</x-global::forms.button>
                 @endif
                 @if (count($allCanvas) > 0 && !empty($statusLabels))
@@ -180,8 +176,7 @@
                                             ($filterStatus == 'all' || $filterStatus == $row['status']) &&
                                             ($filterRelates == 'all' || $filterRelates == $row['relates']))
                                         @php
-                                            $comments = app()->make(\Leantime\Domain\Comments\Repositories\Comments::class);
-                                            $nbcomments = $comments->countComments(moduleId: $row['id']);
+                                            $nbcomments = (int) ($row['commentCount'] ?? 0);
                                         @endphp
                                         <div class="col-md-4">
                                             <x-global::elements.card compact class="ticketBox" id="item_{{ $row['id'] }}">
@@ -343,15 +338,15 @@
             @if (isset($_GET['showModal']))
                 @php
                     if ($_GET['showModal'] == '') {
-                        $modalUrl = '&type=' . array_key_first($canvasTypes);
+                        $modalUrl = '?type=' . array_key_first($canvasTypes);
                     } else {
                         $modalUrl = '/' . (int) $_GET['showModal'];
                     }
                 @endphp
-                leantime.canvasController.openModalManually(
-                    "{{ BASE_URL }}/goalcanvas/editCanvasItem{{ $modalUrl }}");
                 window.history.pushState({}, document.title,
                     '{{ BASE_URL }}/goalcanvas/showCanvas/');
+                // The same dialog as a click on the item opens (core/modals.js).
+                window.location.hash = '#/goalcanvas/editCanvasItem{{ $modalUrl }}';
             @endif
         });
     </script>

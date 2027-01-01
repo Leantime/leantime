@@ -19,12 +19,12 @@
     <div class="reportStatusNarrative tw-flex tw-flex-col tw-gap-3">
         @foreach ($updatesByProject as $projectId => $updates)
             @if ($showProjects && isset($summaries[$projectId]))
-                <strong class="tw-mt-1">{{ $tpl->escape($summaries[$projectId]->name) }}</strong>
+                <strong class="tw-mt-1">{{ $summaries[$projectId]->name }}</strong>
             @endif
             @foreach ($updates as $update)
                 <div class="reportStatusUpdate tw-pl-3 tw-py-1" style="border-left: 4px solid {{ $narrativeColors[$update->status] ?? 'var(--grey)' }};">
                     <div class="tw-text-xs tw-opacity-60">
-                        {{ $tpl->escape(trim(($update->authorFirstname ?? '').' '.($update->authorLastname ?? ''))) }}
+                        {{ trim(($update->authorFirstname ?? '').' '.($update->authorLastname ?? '')) }}
                         · {{ $update->dateParsed?->formatDateForUser() ?? '' }}
                     </div>
                     <div class="tw-text-sm">{!! $tpl->escapeMinimal($update->text) !!}</div>

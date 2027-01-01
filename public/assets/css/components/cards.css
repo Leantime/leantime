@@ -194,7 +194,7 @@ ol.lt-list {
 .lt-list-item-icon--success { color: var(--color-text-green); }
 .lt-list-item-icon--warning { color: var(--color-text-yellow); }
 .lt-list-item-icon--danger  { color: var(--red); }
-.lt-list-item-icon--info    { color: var(--blue); }
+.lt-list-item-icon--info    { color: var(--color-text-blue); }
 
 .lt-list-item-main {
     display: flex;
@@ -490,6 +490,12 @@ dl.lt-details--inline {
     position: relative;
     /* Collapsed sections stack tight; an open one gets its space from the body's bottom padding. */
     margin-bottom: 4px;
+}
+
+/* Project Hub: the client filter floats beside "My Favorites", whose title row is as wide as the
+   page. Without this, that row lies on top of the button and takes the click. */
+#myProjectsHub > .dropdownWrapper {
+    z-index: var(--zlayer-5);
 }
 
 .lt-accordion-summary {

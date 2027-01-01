@@ -18,6 +18,7 @@ use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer as MailerCore;
+use Leantime\Core\Support\FormToken;
 use Leantime\Core\UI\Theme;
 use Leantime\Domain\Auth\Events\LoginSucceeded;
 use Leantime\Domain\Auth\Models\Roles;
@@ -393,6 +394,7 @@ class Auth implements Authenticatable
         $completesSecondFactor = $secondFactorSatisfied && ! session('userdata.twoFAVerified');
         if ($isNewLogin || $completesSecondFactor) {
             session()->regenerate(true);
+            FormToken::renew();
         }
 
         // Web-login session. Unless the caller says the second factor is satisfied, twoFAVerified is
@@ -1054,6 +1056,7 @@ class Auth implements Authenticatable
     public function set2FAVerified(): void
     {
         session()->regenerate(true);
+        FormToken::renew();
         session(['userdata.twoFAVerified' => true]);
 
         // The sign-in is complete now: report it with the first factor's method (parked by

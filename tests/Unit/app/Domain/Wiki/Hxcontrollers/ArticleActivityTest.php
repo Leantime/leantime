@@ -35,8 +35,8 @@ final class ArticleActivityTest extends TestCase
             },
         ]);
         $wikiService = $this->make(WikiService::class, [
-            'getArticle' => fn () => $this->article(),
-            'getArticleActivity' => fn () => $auditActivity,
+            'getArticle' => fn (): Article => $this->article(),
+            'getArticleActivity' => fn (): array => $auditActivity,
         ]);
 
         $controller = (new \ReflectionClass(ArticleActivity::class))->newInstanceWithoutConstructor();

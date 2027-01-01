@@ -9,6 +9,7 @@ use Leantime\Core\UI\Template;
 use Leantime\Domain\Users\Controllers\EditOwn;
 use Leantime\Domain\Users\Exceptions\WebhookSettingNotSavedException;
 use Leantime\Domain\Users\Services\Users as UserService;
+use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
 
 /**
@@ -53,20 +54,28 @@ final class EditOwnTest extends TestCase
      */
     private function submitTab(UserService $userService, array $post): string
     {
-        app()->instance(UserService::class, $userService);
-
         $_POST = ['formToken' => 'expected-token'] + $post;
 
+        return (string) $this->controller($userService)->post()->headers->get('Location');
+    }
+
+    /**
+     * The real controller around the given (stubbed) user service.
+     */
+    private function controller(UserService $userService): EditOwn
+    {
+        app()->instance(UserService::class, $userService);
+
         $tpl = $this->make(Template::class, [
+            'assign' => fn () => null,
+            'display' => fn () => new Response,
             'setNotification' => function (string $message, string $type): void {
                 $this->notifications[] = [$message, $type];
             },
         ]);
         $language = $this->make(LanguageCore::class, ['__' => fn ($key) => $key]);
 
-        $response = (new EditOwn($this->make(IncomingRequest::class), $tpl, $language))->post();
-
-        return (string) $response->headers->get('Location');
+        return new EditOwn($this->make(IncomingRequest::class), $tpl, $language);
     }
 
     private function submitWebhooksTab(UserService $userService): void
@@ -83,7 +92,7 @@ final class EditOwnTest extends TestCase
     public function test_rejected_webhook_url_shows_an_error_and_no_success(): void
     {
         $this->submitWebhooksTab($this->make(UserService::class, [
-            'saveOwnWebhookSettings' => function (): void {
+            'saveOwnWebhookSettings' => function (): never {
                 throw ValidationException::withMessages(['webhookUrl' => ['notification.invalid_webhook_url']]);
             },
         ]));
@@ -94,7 +103,7 @@ final class EditOwnTest extends TestCase
     public function test_unsaved_webhook_setting_shows_a_generic_error_and_no_success(): void
     {
         $this->submitWebhooksTab($this->make(UserService::class, [
-            'saveOwnWebhookSettings' => function (): void {
+            'saveOwnWebhookSettings' => function (): never {
                 throw new WebhookSettingNotSavedException;
             },
         ]));
@@ -108,7 +117,7 @@ final class EditOwnTest extends TestCase
         $this->expectExceptionObject(new \RuntimeException('database went away'));
 
         $this->submitWebhooksTab($this->make(UserService::class, [
-            'saveOwnWebhookSettings' => function (): void {
+            'saveOwnWebhookSettings' => function (): never {
                 throw new \RuntimeException('database went away');
             },
         ]));
@@ -117,7 +126,7 @@ final class EditOwnTest extends TestCase
     public function test_accepted_webhook_shows_the_success_confirmation(): void
     {
         $this->submitWebhooksTab($this->make(UserService::class, [
-            'saveOwnWebhookSettings' => fn () => null,
+            'saveOwnWebhookSettings' => fn (): null => null,
         ]));
 
         $this->assertSame([['notifications.changed_profile_settings_successfully', 'success']], $this->notifications);
@@ -128,7 +137,7 @@ final class EditOwnTest extends TestCase
         $webhookSaves = 0;
 
         $location = $this->submitTab($this->make(UserService::class, [
-            'saveOwnNotificationPreferences' => fn () => null,
+            'saveOwnNotificationPreferences' => fn (): null => null,
             'saveOwnWebhookSettings' => function () use (&$webhookSaves): void {
                 $webhookSaves++;
             },
@@ -142,12 +151,50 @@ final class EditOwnTest extends TestCase
     public function test_rejected_work_hours_show_an_error_and_no_success(): void
     {
         $location = $this->submitTab($this->make(UserService::class, [
-            'saveOwnLocaleSettings' => function () {
+            'saveOwnLocaleSettings' => function (): never {
                 throw ValidationException::withMessages(['workHours' => ['notification.invalid_work_hours']]);
             },
         ]), ['saveSettings' => '1', 'workStart' => '9', 'workEnd' => '9']);
 
         $this->assertStringEndsWith('/users/editOwn#settings', $location);
         $this->assertSame([['notification.invalid_work_hours', 'error']], $this->notifications);
+    }
+
+    public function test_a_save_works_after_the_page_was_loaded_again_elsewhere(): void
+    {
+        session()->forget(['formTokenName', 'formTokenValue']);
+
+        $userService = $this->make(UserService::class, [
+            'getOwnProfileSettings' => fn () => [],
+            'getNotificationPreferences' => fn () => [],
+            'saveOwnProfile' => \Codeception\Stub\Expected::once('success'),
+        ]);
+
+        $this->controller($userService)->get();
+        $openForm = [session('formTokenName') => session('formTokenValue')];
+
+        // A second tab, or a link that loads the page ahead of time.
+        $this->controller($userService)->get();
+
+        $_POST = $openForm + ['profileInfo' => '1', 'phone' => '555'];
+        $this->controller($userService)->post();
+
+        $this->assertSame([['notifications.profile_edited', 'success']], $this->notifications);
+    }
+
+    public function test_a_wrong_or_missing_form_token_saves_nothing(): void
+    {
+        $userService = $this->make(UserService::class, [
+            'saveOwnProfile' => \Codeception\Stub\Expected::never(),
+        ]);
+
+        foreach ([['formToken' => 'wrong'], []] as $token) {
+            $this->notifications = [];
+            $_POST = $token + ['profileInfo' => '1', 'phone' => '555'];
+
+            $this->controller($userService)->post();
+
+            $this->assertSame([['notification.form_token_incorrect', 'error']], $this->notifications);
+        }
     }
 }

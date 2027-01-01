@@ -46,7 +46,7 @@ final class ReportEngineTest extends TestCase
         app()->instance(Environment::class, $environmentMock);
 
         $languageMock = $this->createMock(Language::class);
-        $languageMock->method('__')->willReturnCallback(function ($index) {
+        $languageMock->method('__')->willReturnCallback(function (string $index): string {
             $map = [
                 'language.dateformat' => 'm/d/Y',
                 'language.timeformat' => 'h:i A',
@@ -83,6 +83,7 @@ final class ReportEngineTest extends TestCase
             1 => ['statusType' => 'NEW', 'name' => 'New'],
             2 => ['statusType' => 'INPROGRESS', 'name' => 'In Progress'],
             3 => ['statusType' => 'DONE', 'name' => 'Done'],
+            7 => ['statusType' => 'NONE', 'name' => 'Canceled'],
         ]);
     }
 
@@ -196,6 +197,8 @@ final class ReportEngineTest extends TestCase
             // Done: 5 points × priority-1 factor 2 = 10. Open: 5 × factor 1 (priority 5) = 5.
             (object) ['id' => 100, 'headline' => 'Done task', 'status' => 3, 'projectId' => 10, 'milestoneid' => 1, 'storypoints' => 5, 'priority' => 1, 'editTo' => null, 'dateToFinish' => null],
             (object) ['id' => 101, 'headline' => 'Open task', 'status' => 1, 'projectId' => 10, 'milestoneid' => 1, 'storypoints' => 5, 'priority' => 5, 'editTo' => null, 'dateToFinish' => null],
+            // "Not counted": in neither the total nor the done count.
+            (object) ['id' => 102, 'headline' => 'Canceled task', 'status' => 7, 'projectId' => 10, 'milestoneid' => 1, 'storypoints' => 13, 'priority' => 1, 'editTo' => null, 'dateToFinish' => null],
         ]);
 
         $report = $this->service->getMilestoneReportForProjects([10], $this->lastQuarter());
@@ -237,7 +240,9 @@ final class ReportEngineTest extends TestCase
             (object) ['id' => 1, 'title' => 'Graduates', 'description' => '', 'status' => 'status_ontrack', 'metricType' => 'count', 'startValue' => 0.0, 'currentValue' => 42.0, 'endValue' => 60.0, 'setting' => '', 'milestoneId' => '', 'kpi' => '', 'startDate' => null, 'endDate' => null, 'canvasId' => 5, 'projectId' => 10, 'boardTitle' => 'Goals', 'milestoneHeadline' => null],
             (object) ['id' => 2, 'title' => 'Rollup KPI', 'description' => '', 'status' => 'status_atrisk', 'metricType' => 'count', 'startValue' => 0.0, 'currentValue' => 0.0, 'endValue' => 100.0, 'setting' => 'linkAndReport', 'milestoneId' => '', 'kpi' => '', 'startDate' => null, 'endDate' => null, 'canvasId' => 5, 'projectId' => 10, 'boardTitle' => 'Goals', 'milestoneHeadline' => null],
         ]);
-        $this->goalService->method('getChildGoalsForReporting')->with(2)->willReturn(25.0);
+        // Once for all goals that sum up others, however many there are.
+        $this->goalService->expects($this->once())->method('getLinkedGoalSums')->with([2 => 10])->willReturn([2 => 25.0]);
+        $this->goalService->expects($this->never())->method('getChildGoalsForReporting');
         // The engine batches milestone-chip hydration up front; stub it so the
         // test exercises the rollup/progress path without relying on a mock's
         // default null return.

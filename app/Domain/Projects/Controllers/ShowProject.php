@@ -10,6 +10,7 @@ use Leantime\Domain\Auth\Models\Roles;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
+use Leantime\Domain\Projects\Support\TypedBudget;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -106,15 +107,15 @@ class ShowProject extends Controller
             $this->projectService->changeCurrentSessionProject($project['id']);
         }
 
-        // Handle Mattermost integration
+        // Handle Mattermost integration. An emptied field arrives as null and removes the address.
         if (isset($_POST['mattermostSave'])) {
-            $this->projectService->saveMattermostWebhook($id, $_POST['mattermostWebhookURL']);
+            $this->projectService->saveMattermostWebhook($id, (string) ($_POST['mattermostWebhookURL'] ?? ''));
             $this->tpl->setNotification($this->language->__('notification.saved_mattermost_webhook'), 'success');
         }
 
         // Handle Slack integration
         if (isset($_POST['slackSave'])) {
-            $this->projectService->saveSlackWebhook($id, $_POST['slackWebhookURL']);
+            $this->projectService->saveSlackWebhook($id, (string) ($_POST['slackWebhookURL'] ?? ''));
             $this->tpl->setNotification($this->language->__('notification.saved_slack_webhook'), 'success');
         }
 
@@ -187,20 +188,36 @@ class ShowProject extends Controller
         // Handle project save
         if (isset($_POST['save'])) {
             $values = [
-                'name' => $_POST['name'],
+                // An empty title arrives as null.
+                'name' => trim((string) ($_POST['name'] ?? '')),
                 'details' => $_POST['details'],
                 'clientId' => $_POST['clientId'],
                 'state' => $_POST['projectState'],
-                'hourBudget' => $_POST['hourBudget'],
-                'dollarBudget' => $_POST['dollarBudget'],
+                'hourBudget' => TypedBudget::hours($_POST['hourBudget'], $project['hourBudget'] ?? null),
+                'dollarBudget' => TypedBudget::cost($_POST['dollarBudget']),
                 'psettings' => $_POST['globalProjectUserAccess'],
                 'type' => $_POST['type'] ?? $project['type'],
-                'parent' => $_POST['parent'] ?? '',
-                'start' => isset($_POST['start']) && dtHelper()->isValidDateString($_POST['start']) ? dtHelper()->parseUserDateTime($_POST['start'])->formatDateTimeForDb() : '',
-                'end' => isset($_POST['end']) && dtHelper()->isValidDateString($_POST['end']) ? dtHelper()->parseUserDateTime($_POST['end'])->formatDateTimeForDb() : '',
+                // An empty choice arrives as null. Without the field on the page, the project stays where it is.
+                'parent' => array_key_exists('parent', $_POST) ? (string) $_POST['parent'] : ($project['parent'] ?? ''),
+                'start' => self::dayForDb($_POST['start'] ?? null, $project['start'] ?? null),
+                'end' => self::dayForDb($_POST['end'] ?? null, $project['end'] ?? null),
             ];
 
-            if ($values['name'] !== '') {
+            // An amount that can't be read is asked for again. The page comes back with everything that was typed.
+            $unreadable = array_filter(
+                ['hourBudget' => 'label.hourly_budget', 'dollarBudget' => 'label.budget_cost'],
+                fn (string $field): bool => $values[$field] === null,
+                ARRAY_FILTER_USE_KEY
+            );
+
+            // When the save is refused, the page shows what was typed, and the stored title instead of an empty one.
+            $typed = [...$project, ...$values, 'name' => $values['name'] !== '' ? $values['name'] : $project['name']];
+
+            if ($unreadable !== []) {
+                $labels = array_map(fn (string $label): string => $this->language->__($label), $unreadable);
+                $this->tpl->setNotification(implode(', ', $labels).': '.$this->language->__('notification.import_cell_not_a_number'), 'error');
+                $project = [...$typed, 'hourBudget' => $_POST['hourBudget'], 'dollarBudget' => $_POST['dollarBudget']];
+            } elseif ($values['name'] !== '') {
                 if ($this->projectService->hasTickets($id) && $values['state'] == 1) {
                     $this->tpl->setNotification($this->language->__('notification.project_has_tickets'), 'error');
                 } else {
@@ -218,6 +235,7 @@ class ShowProject extends Controller
                 }
             } else {
                 $this->tpl->setNotification($this->language->__('notification.no_project_name'), 'error');
+                $project = $typed;
             }
         }
 
@@ -257,5 +275,20 @@ class ShowProject extends Controller
         $this->tpl->assign('state', ['open', 'closed']);
         $this->tpl->assign('role', session('userdata.role'));
         $this->tpl->assign('projectMuteCount', $this->projectService->getMuteCountForProject($projectId));
+    }
+
+    /**
+     * A day from the form as stored, in UTC. The day the page showed keeps its stored time: read again in
+     * the timezone of whoever saves, it would move by a day for teammates in other timezones.
+     */
+    private static function dayForDb(?string $typed, ?string $stored): string
+    {
+        if (! dtHelper()->isValidDateString($typed)) {
+            return '';
+        }
+
+        $unchanged = dtHelper()->isValidDateString($stored) && format($stored)->date() === trim($typed);
+
+        return ($unchanged ? dtHelper()->parseDbDateTime($stored) : dtHelper()->parseUserDateTime($typed))->formatDateTimeForDb();
     }
 }

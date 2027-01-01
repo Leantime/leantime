@@ -3,7 +3,6 @@
 
 @php
 
-use Leantime\Domain\Comments\Repositories\Comments;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
 
 
@@ -122,8 +121,7 @@ foreach ($allCanvas as $canvasRow) {
                                     @endphp
                                     @if ($row['box'] === $elementName && ($filterStatus == 'all' || $filterStatus == $row['status']) && ($filterRelates == 'all' || $filterRelates == $row['relates']))
                                         @php
-                                        $comments = app()->make(Comments::class);
-                                        $nbcomments = $comments->countComments(moduleId: $row['id']);
+                                        $nbcomments = (int) ($row['commentCount'] ?? 0);
                                         @endphp
                                         <div class="col-md-4">
                                             <x-global::elements.card compact class="ticketBox" id="item_{{ $row['id'] }}">
@@ -241,11 +239,12 @@ jQuery(document).ready(function() {
     @if (isset($_GET['showModal']))
         @php
             $modalUrl = $_GET['showModal'] == ""
-                ? "&type=" . array_key_first($canvasTypes)
+                ? "?type=" . array_key_first($canvasTypes)
                 : "/" . (int)$_GET['showModal'];
         @endphp
-        leantime.canvasController.openModalManually("{{ BASE_URL }}/goalcanvas/editCanvasItem{{ $modalUrl }}");
         window.history.pushState({}, document.title, '{{ BASE_URL }}/goalcanvas/showCanvas/');
+        // The same dialog as a click on the item opens (core/modals.js).
+        window.location.hash = '#/goalcanvas/editCanvasItem{{ $modalUrl }}';
     @endif
 });
 </script>

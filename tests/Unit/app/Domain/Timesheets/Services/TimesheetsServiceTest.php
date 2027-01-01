@@ -4,6 +4,8 @@ namespace Unit\app\Domain\Timesheets\Services;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Configuration\Environment as EnvironmentCore;
 use Leantime\Core\Events\EventDispatcher;
@@ -53,7 +55,7 @@ final class TimesheetsServiceTest extends TestCase
         app()->instance(EnvironmentCore::class, $envMock);
 
         $langMock = $this->createMock(LanguageCore::class);
-        $langMock->method('__')->willReturnCallback(function ($index) {
+        $langMock->method('__')->willReturnCallback(function (string $index): string {
             $map = [
                 'language.dateformat' => 'Y-m-d',
                 'language.timeformat' => 'H:i',
@@ -70,8 +72,8 @@ final class TimesheetsServiceTest extends TestCase
     private function allowingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => fn () => null,
-            'currentUserCan' => fn () => true,
+            'authorize' => fn (): null => null,
+            'currentUserCan' => fn (): bool => true,
         ]);
     }
 
@@ -89,7 +91,7 @@ final class TimesheetsServiceTest extends TestCase
                     throw new AuthorizationException;
                 }
             },
-            'currentUserCan' => fn (string $key) => in_array($key, $granted, true),
+            'currentUserCan' => fn (string $key): bool => in_array($key, $granted, true),
         ]);
     }
 
@@ -126,7 +128,7 @@ final class TimesheetsServiceTest extends TestCase
     public function test_get_users_tickets_normalizes_false_to_empty_array(): void
     {
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getUsersTickets' => fn () => false,
+            'getUsersTickets' => fn (): bool => false,
         ]);
 
         $result = $this->makeService(ticketRepo: $ticketRepo)->getUsersTickets(1, -1);
@@ -150,7 +152,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $addCalls = 0;
         $repo = $this->make(TimesheetRepository::class, [
-            'addTime' => function () use (&$addCalls) {
+            'addTime' => function () use (&$addCalls): bool {
                 $addCalls++;
 
                 return true;
@@ -274,7 +276,7 @@ final class TimesheetsServiceTest extends TestCase
     public function test_get_timesheet_returns_own_entry_for_editor(): void
     {
         $repo = $this->make(TimesheetRepository::class, [
-            'getTimesheet' => fn () => ['id' => 5, 'userId' => 1, 'projectId' => 9],
+            'getTimesheet' => fn (): array => ['id' => 5, 'userId' => 1, 'projectId' => 9],
         ]);
 
         $result = $this->makeService(timesheetsRepo: $repo, perms: $this->permissionsGranting(self::EDITOR_KEYS))->getTimesheet(5);
@@ -286,7 +288,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         // Editor (no timesheets.manage) reading another user's entry → false, same as not-found.
         $repo = $this->make(TimesheetRepository::class, [
-            'getTimesheet' => fn () => ['id' => 5, 'userId' => 2, 'projectId' => 9],
+            'getTimesheet' => fn (): array => ['id' => 5, 'userId' => 2, 'projectId' => 9],
         ]);
 
         $result = $this->makeService(timesheetsRepo: $repo, perms: $this->permissionsGranting(self::EDITOR_KEYS))->getTimesheet(5);
@@ -296,7 +298,7 @@ final class TimesheetsServiceTest extends TestCase
 
     public function test_get_timesheet_returns_false_for_missing(): void
     {
-        $repo = $this->make(TimesheetRepository::class, ['getTimesheet' => fn () => false]);
+        $repo = $this->make(TimesheetRepository::class, ['getTimesheet' => fn (): bool => false]);
 
         $this->assertFalse($this->makeService(timesheetsRepo: $repo)->getTimesheet(999));
     }
@@ -305,7 +307,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $updated = 0;
         $repo = $this->make(TimesheetRepository::class, [
-            'updateInvoices' => function () use (&$updated) {
+            'updateInvoices' => function () use (&$updated): bool {
                 $updated++;
 
                 return true;
@@ -322,7 +324,7 @@ final class TimesheetsServiceTest extends TestCase
 
     public function test_get_all_for_own_user_needs_only_view(): void
     {
-        $repo = $this->make(TimesheetRepository::class, ['getAll' => fn () => [['id' => 1]]]);
+        $repo = $this->make(TimesheetRepository::class, ['getAll' => fn (): array => [['id' => 1]]]);
 
         $result = $this->makeService(timesheetsRepo: $repo, perms: $this->permissionsGranting(self::EDITOR_KEYS))
             ->getAll(dtHelper()->userNow(), dtHelper()->userNow(), userId: 1);
@@ -332,7 +334,7 @@ final class TimesheetsServiceTest extends TestCase
 
     public function test_get_all_for_another_user_requires_manage(): void
     {
-        $repo = $this->make(TimesheetRepository::class, ['getAll' => fn () => [['id' => 1]]]);
+        $repo = $this->make(TimesheetRepository::class, ['getAll' => fn (): array => [['id' => 1]]]);
 
         $this->expectException(AuthorizationException::class);
         $this->makeService(timesheetsRepo: $repo, perms: $this->permissionsGranting(self::EDITOR_KEYS))
@@ -342,7 +344,7 @@ final class TimesheetsServiceTest extends TestCase
     public function test_get_all_for_all_users_requires_manage(): void
     {
         // userId null = the company-wide report → manager only.
-        $repo = $this->make(TimesheetRepository::class, ['getAll' => fn () => [['id' => 1]]]);
+        $repo = $this->make(TimesheetRepository::class, ['getAll' => fn (): array => [['id' => 1]]]);
 
         $this->expectException(AuthorizationException::class);
         $this->makeService(timesheetsRepo: $repo, perms: $this->permissionsGranting(self::EDITOR_KEYS))
@@ -353,7 +355,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $deleted = 0;
         $repo = $this->make(TimesheetRepository::class, [
-            'getTimesheet' => fn () => ['id' => 5, 'userId' => 2],
+            'getTimesheet' => fn (): array => ['id' => 5, 'userId' => 2],
             'deleteTime' => function () use (&$deleted): void {
                 $deleted++;
             },
@@ -369,7 +371,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $deleted = 0;
         $repo = $this->make(TimesheetRepository::class, [
-            'getTimesheet' => fn () => ['id' => 5, 'userId' => 1],
+            'getTimesheet' => fn (): array => ['id' => 5, 'userId' => 1],
             'deleteTime' => function () use (&$deleted): void {
                 $deleted++;
             },
@@ -385,7 +387,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $loaded = 0;
         $repo = $this->make(TimesheetRepository::class, [
-            'getUsersTicketHours' => function () use (&$loaded) {
+            'getUsersTicketHours' => function () use (&$loaded): int {
                 $loaded++;
 
                 return 7;
@@ -394,7 +396,7 @@ final class TimesheetsServiceTest extends TestCase
 
         // The ticket resolves to a project the caller is a member of (tickets.view granted).
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 1]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 1]),
         ]);
         $perms = $this->permissionsGranting([...self::EDITOR_KEYS, 'tickets.view']);
 
@@ -415,6 +417,9 @@ final class TimesheetsServiceTest extends TestCase
             'getLoggedHoursForTicket' => function (): void {
                 $this->fail('hours must not be loaded for a ticket the caller cannot view');
             },
+            'getEntryHoursOnTicket' => function (): void {
+                $this->fail('hours must not be loaded for a ticket the caller cannot view');
+            },
             'getUsersTicketHours' => function (): void {
                 $this->fail('hours must not be loaded for a ticket the caller cannot view');
             },
@@ -423,12 +428,12 @@ final class TimesheetsServiceTest extends TestCase
             },
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 9]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 9]),
         ]);
         // Editor verbs only — no tickets.view anywhere, i.e. not a member of project 9.
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting(self::EDITOR_KEYS));
 
-        foreach (['getLoggedHoursForTicketByDate', 'getSumLoggedHoursForTicket', 'getRemainingHours'] as $method) {
+        foreach (['getLoggedHoursForTicketByDate', 'getHoursPerDayForTicket', 'getSumLoggedHoursForTicket', 'getRemainingHours'] as $method) {
             try {
                 $service->$method(3);
                 $this->fail("$method must throw for a ticket outside the caller's projects");
@@ -445,10 +450,34 @@ final class TimesheetsServiceTest extends TestCase
         }
     }
 
+    /** Midnight in Berlin is 23:00 UTC the day before: the entry belongs to the day the person picked. */
+    public function test_hours_per_day_use_the_readers_own_days(): void
+    {
+        $repo = $this->make(TimesheetRepository::class, ['getEntryHoursOnTicket' => fn () => [
+            ['workDate' => '2026-12-27 23:00:00', 'hours' => '1.50'],
+            ['workDate' => '2026-12-27 10:00:00', 'hours' => '2'],
+            ['workDate' => '2026-12-26 23:00:00', 'hours' => '0.25'],
+            ['workDate' => '2026-12-01 10:00:00', 'hours' => '0'],
+        ]]);
+        $ticketRepo = $this->make(TicketRepository::class, ['getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 9])]);
+        CarbonImmutable::mixin(new CarbonMacros('Europe/Berlin', 'en-US', 'Y-m-d', 'H:i'));
+
+        try {
+            $days = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo)->getHoursPerDayForTicket(3);
+
+            $this->assertSame(
+                [['2026-12-28', 1.5], ['2026-12-27', 2.25]],
+                array_map(fn (array $day) => [$day['date']->formatDateForUser(), $day['hours']], $days)
+            );
+        } finally {
+            CarbonImmutable::mixin(new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'));
+        }
+    }
+
     public function test_users_tickets_soft_denies_another_user_for_editor(): void
     {
         $repo = $this->make(TimesheetRepository::class);
-        $ticketRepo = $this->make(TicketRepository::class, ['getUsersTickets' => fn () => [['id' => 1]]]);
+        $ticketRepo = $this->make(TicketRepository::class, ['getUsersTickets' => fn (): array => [['id' => 1]]]);
 
         $result = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting(self::EDITOR_KEYS))
             ->getUsersTickets(2, -1);
@@ -460,7 +489,7 @@ final class TimesheetsServiceTest extends TestCase
     {
         $captured = null;
         $repo = $this->make(TimesheetRepository::class, [
-            'addTime' => function ($values) use (&$captured) {
+            'addTime' => function ($values) use (&$captured): bool {
                 $captured = $values;
 
                 return true;
@@ -468,12 +497,12 @@ final class TimesheetsServiceTest extends TestCase
         ]);
 
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 1]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 1]),
         ]);
 
         // Editor (no manage) tries to log for user 2 → pinned to self (user 1).
         $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting([...self::EDITOR_KEYS, 'tickets.view']))
-            ->addTime(['userId' => 2, 'hours' => 1, 'ticket' => 3]);
+            ->addTime(['userId' => 2, 'hours' => 1, 'ticket' => 3, 'kind' => 'DEVELOPMENT']);
 
         $this->assertSame(1, $captured['userId'], 'A non-manager must be pinned to their own userId');
     }
@@ -500,7 +529,7 @@ final class TimesheetsServiceTest extends TestCase
             },
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 9]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 9]),
         ]);
         // Editor verbs only — no tickets.view, i.e. not a member of project 9.
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting(self::EDITOR_KEYS));
@@ -527,18 +556,18 @@ final class TimesheetsServiceTest extends TestCase
     {
         $discarded = [];
         $repo = $this->make(TimesheetRepository::class, [
-            'isClocked' => fn () => ['id' => 3],
+            'isClocked' => fn (): array => ['id' => 3],
             'punchOut' => function (): void {
                 $this->fail('no time may be booked on a ticket the caller can no longer view');
             },
-            'discardPunch' => function ($ticketId) use (&$discarded) {
+            'discardPunch' => function ($ticketId) use (&$discarded): bool {
                 $discarded[] = $ticketId;
 
                 return true;
             },
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 9]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 9]),
         ]);
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting(self::EDITOR_KEYS));
 
@@ -550,10 +579,10 @@ final class TimesheetsServiceTest extends TestCase
     public function test_stopping_a_timer_on_an_accessible_ticket_books_time(): void
     {
         $repo = $this->make(TimesheetRepository::class, [
-            'punchOut' => fn () => 1.5,
+            'punchOut' => fn (): float => 1.5,
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 1]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 1]),
         ]);
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting([...self::EDITOR_KEYS, 'tickets.view']));
 
@@ -567,14 +596,14 @@ final class TimesheetsServiceTest extends TestCase
             'punchOut' => function (): void {
                 $this->fail('no time may be booked once timesheets.create is revoked');
             },
-            'discardPunch' => function () use (&$discarded) {
+            'discardPunch' => function () use (&$discarded): bool {
                 $discarded++;
 
                 return true;
             },
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 1]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 1]),
         ]);
         // Ticket still viewable, but timesheets.create was revoked.
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting([TimesheetsPermissions::VIEW, 'tickets.view']));
@@ -587,13 +616,13 @@ final class TimesheetsServiceTest extends TestCase
     {
         $repo = $this->make(TimesheetRepository::class, [
             // Entry 50 is the caller's own, but booked on ticket 8 in a project they cannot view.
-            'getTimesheet' => fn () => ['id' => 50, 'userId' => 1, 'ticketId' => 8],
+            'getTimesheet' => fn (): array => ['id' => 50, 'userId' => 1, 'ticketId' => 8],
             'updateTime' => function (): void {
                 $this->fail('a foreign-project entry must not be rewritten');
             },
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => (int) $id === 8 ? 9 : 1]),
+            'getTicket' => fn ($id): TicketModel => new TicketModel(['id' => (int) $id, 'projectId' => (int) $id === 8 ? 9 : 1]),
         ]);
         $perms = $this->make(PermissionService::class, [
             'authorize' => function (string $key, ?int $projectId = null): void {
@@ -601,7 +630,7 @@ final class TimesheetsServiceTest extends TestCase
                     throw new AuthorizationException;
                 }
             },
-            'currentUserCan' => fn () => true,
+            'currentUserCan' => fn (): bool => true,
         ]);
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo, perms: $perms);
 
@@ -615,16 +644,16 @@ final class TimesheetsServiceTest extends TestCase
     {
         $upserted = [];
         $repo = $this->make(TimesheetRepository::class, [
-            'upsertTimesheetEntry' => function ($values) use (&$upserted) {
+            'upsertTimesheetEntry' => function ($values) use (&$upserted): bool {
                 $upserted[] = $values['ticket'];
 
                 return true;
             },
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1]),
+            'getTicket' => fn ($id): TicketModel => new TicketModel(['id' => (int) $id, 'projectId' => 1]),
         ]);
-        $userRepo = $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]);
+        $userRepo = $this->make(UserRepository::class, ['getUser' => fn (): array => ['wage' => 0]]);
         $service = $this->makeService(timesheetsRepo: $repo, userRepo: $userRepo, ticketRepo: $ticketRepo);
 
         $service->saveWeeklyTimesheetEntries([
@@ -660,10 +689,119 @@ final class TimesheetsServiceTest extends TestCase
         $this->assertSame(['kind' => '', 'hours' => []], $service->getUnsavedNewEntryRow(['ticketId' => '12'] + $typed));
     }
 
+    /**
+     * The weekly timesheet reads "1,5" as 1.5 in existing and new rows. Cells it can't read aren't
+     * saved and are listed in the last message, the one the page shows; the other cells are saved.
+     */
+    public function test_weekly_save_lists_the_hours_it_cannot_read_and_saves_the_rest(): void
+    {
+        app()->instance(LanguageCore::class, $this->make(LanguageCore::class, ['__' => fn (string $key): string => $key === 'notifications.hours_not_saved' ? 'Not saved: %s.' : $key]));
+
+        $written = [];
+        $service = $this->makeService(
+            timesheetsRepo: $this->make(TimesheetRepository::class, ['upsertTimesheetEntry' => function (array $values) use (&$written): bool {
+                $written[] = [$values['ticket'], $values['kind'], $values['hours']];
+
+                return true;
+            }]),
+            userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]),
+            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]),
+        );
+        $cell = fn (string $row, int $day): string => $row.'|GENERAL_BILLABLE|x|'.(1767571200 + $day * 86400);
+
+        $messages = $service->saveWeeklyTimesheetEntries([
+            $cell('12', 0) => '1,5', $cell('12', 1) => '1:30', $cell('12', 2) => '0', $cell('12', 3) => '2',
+            $cell('new', 0) => '0,5', $cell('new', 1) => '<b>2h</b>', $cell('new', 2) => '',
+            'ticketId' => '13', 'kindId' => 'TESTING',
+        ]);
+        $this->assertSame([[12, 'GENERAL_BILLABLE', 1.5], [12, 'GENERAL_BILLABLE', 0.0], [12, 'GENERAL_BILLABLE', 2.0], [13, 'TESTING', 0.5]], $written);
+        $this->assertSame(['type' => 'error', 'message' => 'Not saved: 1:30 (2026-01-06), &lt;b&gt;2h&lt;/b&gt; (2026-01-06).'], end($messages));
+
+        // Without a to-do the new row isn't saved either. Both problems are in the one message shown.
+        $written = [];
+        $messages = $service->saveWeeklyTimesheetEntries([$cell('12', 0) => 'abc', $cell('new', 0) => '1,5', 'ticketId' => '', 'kindId' => 'TESTING']);
+        $this->assertSame([], $written);
+        $this->assertSame([['type' => 'error', 'message' => 'notifications.task_id_required_new_entries Not saved: abc (2026-01-05).']], $messages);
+
+        $this->assertSame(['success', 'success'], array_column($service->saveWeeklyTimesheetEntries([$cell('12', 0) => '1.5', $cell('12', 1) => '1.19209E-8']), 'type'));
+    }
+
+    /**
+     * A cell whose save fails is named in the last message too, once, with its error as plain text.
+     * The other cells are saved.
+     */
+    public function test_weekly_save_names_failed_cells_next_to_unreadable_ones(): void
+    {
+        $written = [];
+        $service = $this->makeService(
+            timesheetsRepo: $this->make(TimesheetRepository::class, ['upsertTimesheetEntry' => function (array $values) use (&$written): bool {
+                if ($values['ticket'] === 13) {
+                    throw new \RuntimeException('<b>No</b>');
+                }
+                $written[] = [$values['ticket'], $values['hours']];
+
+                return true;
+            }]),
+            userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]),
+            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]),
+        );
+        app()->instance(LanguageCore::class, $this->make(LanguageCore::class, ['__' => fn (string $key): string => match ($key) {
+            'notifications.hours_not_saved' => 'Not saved: %s.',
+            'notifications.error_logging_time' => 'Error: %s.',
+            default => $key,
+        }]));
+        $save = function (array $cells) use ($service): array {
+            $messages = $service->saveWeeklyTimesheetEntries($cells);
+
+            return end($messages);
+        };
+
+        $this->assertSame(
+            ['type' => 'error', 'message' => 'Error: &lt;b&gt;No&lt;/b&gt;. Not saved: abc (2026-01-05).'],
+            $save(['13|TESTING|x|1767571200' => '1', '13|TESTING|x|1767657600' => '1', '12|TESTING|x|1767571200' => 'abc', '12|TESTING|x|1767657600' => '2']),
+        );
+        $this->assertSame([[12, 2.0]], $written);
+
+    }
+
+    /**
+     * An emptied cell arrives as null and keeps its hours. Only then a short hint says how to remove
+     * them, after any other problem. An emptied cell without hours says nothing.
+     */
+    public function test_weekly_save_says_how_to_remove_the_hours_of_an_emptied_cell(): void
+    {
+        app()->instance(LanguageCore::class, $this->make(LanguageCore::class, ['__' => fn (string $key): string => $key]));
+        $written = [];
+        $service = $this->makeService(
+            timesheetsRepo: $this->make(TimesheetRepository::class, [
+                'hasHours' => fn (int $userId, int $ticketId, string $workDate, string $kind): bool => [$ticketId, $workDate, $kind] === [12, '2026-01-05 00:00:00', 'TESTING'],
+                'upsertTimesheetEntry' => function (array $values) use (&$written): bool {
+                    $written[] = $values['hours'];
+
+                    return true;
+                },
+            ]),
+            userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]),
+            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]),
+        );
+        $save = function (mixed $monday, mixed $tuesday) use ($service): array {
+            $messages = $service->saveWeeklyTimesheetEntries(['12|TESTING|x|1767571200' => $monday, '12|TESTING|x|1767657600' => $tuesday]);
+
+            return end($messages);
+        };
+        $hint = 'notifications.enter_zero_to_remove_hours';
+
+        $this->assertSame(['type' => 'info', 'message' => $hint], $save(null, '3'));
+        $this->assertSame(['type' => 'error', 'message' => 'notifications.hours_not_saved '.$hint], $save(null, 'abc'));
+        $this->assertSame('success', $save('2', null)['type'], 'nothing was stored on Tuesday');
+        $this->assertSame('success', $save('0', '3')['type'], 'a 0 removes the hours');
+        $this->assertSame([3.0, 2.0, 0.0, 3.0], $written);
+    }
+
     public function test_time_writes_reject_a_missing_or_malformed_ticket(): void
     {
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => false,
+            'getTicket' => fn (): bool => false,
         ]);
         $service = $this->makeService(ticketRepo: $ticketRepo);
 
@@ -689,7 +827,7 @@ final class TimesheetsServiceTest extends TestCase
     private function generalWorkService(array $granted, array &$writes, int $entryOwner = 1): TimesheetService
     {
         $record = function (string $method) use (&$writes) {
-            return function (...$arguments) use (&$writes, $method) {
+            return function (...$arguments) use (&$writes, $method): bool {
                 $writes[] = [$method, ...$arguments];
 
                 return true;
@@ -706,14 +844,14 @@ final class TimesheetsServiceTest extends TestCase
                 $writes[] = ['deleteTime', $id];
             },
             'punchIn' => $record('punchIn'),
-            'getTimesheet' => fn () => ['id' => 50, 'userId' => $entryOwner, 'ticketId' => -1, 'projectId' => null, 'invoicedEmpl' => 0, 'paid' => 0],
+            'getTimesheet' => fn (): array => ['id' => 50, 'userId' => $entryOwner, 'ticketId' => -1, 'projectId' => null, 'invoicedEmpl' => 0, 'paid' => 0],
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
             'getTicket' => fn ($id) => (int) $id > 0
                 ? new TicketModel(['id' => (int) $id, 'projectId' => 9])
                 : $this->fail('general work has no ticket to look up'),
         ]);
-        $userRepo = $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]);
+        $userRepo = $this->make(UserRepository::class, ['getUser' => fn (): array => ['wage' => 0]]);
 
         return $this->makeService(timesheetsRepo: $repo, userRepo: $userRepo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting($granted));
     }
@@ -725,7 +863,7 @@ final class TimesheetsServiceTest extends TestCase
         $service = $this->generalWorkService(self::EDITOR_KEYS, $writes);
         $params = ['userId' => 2, 'date' => '2026-01-05', 'hours' => 1.5, 'kind' => 'GENERAL_BILLABLE'];
 
-        $events = $this->collectEvents(TimeEntryCreated::class, function () use ($service, $params) {
+        $events = $this->collectEvents(TimeEntryCreated::class, function () use ($service, $params): void {
             $this->assertTrue($service->logTime(-1, $params));
             $this->assertTrue($service->upsertTime(-1, $params));
             $service->addTime(['ticket' => '-1'] + $params);
@@ -771,12 +909,12 @@ final class TimesheetsServiceTest extends TestCase
     {
         $writes = [];
         $service = $this->makeService(
-            timesheetsRepo: $this->make(TimesheetRepository::class, ['addTime' => function () use (&$writes) {
+            timesheetsRepo: $this->make(TimesheetRepository::class, ['addTime' => function () use (&$writes): bool {
                 $writes[] = 'addTime';
 
                 return true;
             }]),
-            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn () => false]),
+            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn (): bool => false]),
         );
         $params = ['date' => '2026-01-05', 'hours' => 1, 'kind' => 'GENERAL_BILLABLE'];
 
@@ -800,7 +938,7 @@ final class TimesheetsServiceTest extends TestCase
         $service = $this->generalWorkService(self::EDITOR_KEYS, $writes);
 
         // The database can return the stored ticket id as text, and the edit form posts it as text.
-        $service->updateTime(['id' => 50, 'ticket' => '-1', 'hours' => 2]);
+        $service->updateTime(['id' => 50, 'ticket' => '-1', 'hours' => 2, 'kind' => 'DEVELOPMENT']);
         $this->assertTrue($service->patchTime(50, ['hours' => 3]));
         $this->assertTrue($service->deleteTime(50));
 
@@ -831,7 +969,7 @@ final class TimesheetsServiceTest extends TestCase
     public function test_a_timer_needs_a_to_do(): void
     {
         $writes = [];
-        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, ['punchIn' => function () use (&$writes) {
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, ['punchIn' => function () use (&$writes): bool {
             $writes[] = 'punchIn';
 
             return true;
@@ -854,7 +992,7 @@ final class TimesheetsServiceTest extends TestCase
 
         $this->assertCount(1, $writes);
         $this->assertSame(-1, $writes[0][1]['ticket']);
-        $this->assertSame('2', $writes[0][1]['hours']);
+        $this->assertSame(2.0, $writes[0][1]['hours']);
     }
 
     /** @param  array<string, callable>  $calls  Calls that must all be refused, by name. */
@@ -903,7 +1041,7 @@ final class TimesheetsServiceTest extends TestCase
         $fromDate = CarbonImmutable::parse('2026-01-05 05:00:00', 'UTC');
         // Entry logged for Wednesday 2026-01-07 (local midnight EST → 05:00 UTC).
         $repo = $this->make(TimesheetRepository::class, [
-            'getWeeklyTimesheets' => fn () => [$this->weeklyRow('2026-01-07 05:00:00', 2.5)],
+            'getWeeklyTimesheets' => fn (): array => [$this->weeklyRow('2026-01-07 05:00:00', 2.5)],
         ]);
 
         $groups = $this->makeService(timesheetsRepo: $repo)->getWeeklyTimesheets(-1, $fromDate, 1);
@@ -923,7 +1061,7 @@ final class TimesheetsServiceTest extends TestCase
         // +168h UTC window anchored at Mon 2026-03-02 05:00 UTC (EST).
         $previousWeekAnchor = CarbonImmutable::parse('2026-03-02 05:00:00', 'UTC');
         $repo = $this->make(TimesheetRepository::class, [
-            'getWeeklyTimesheets' => fn () => [$this->weeklyRow('2026-03-09 04:00:00')],
+            'getWeeklyTimesheets' => fn (): array => [$this->weeklyRow('2026-03-09 04:00:00')],
         ]);
 
         $groups = $this->makeService(timesheetsRepo: $repo)->getWeeklyTimesheets(-1, $previousWeekAnchor, 1);
@@ -938,7 +1076,7 @@ final class TimesheetsServiceTest extends TestCase
         // The same entry viewed in ITS week: anchor Mon 2026-03-09 local midnight EDT = 04:00 UTC.
         $weekAnchor = CarbonImmutable::parse('2026-03-09 04:00:00', 'UTC');
         $repo = $this->make(TimesheetRepository::class, [
-            'getWeeklyTimesheets' => fn () => [$this->weeklyRow('2026-03-09 04:00:00')],
+            'getWeeklyTimesheets' => fn (): array => [$this->weeklyRow('2026-03-09 04:00:00')],
         ]);
 
         $groups = $this->makeService(timesheetsRepo: $repo)->getWeeklyTimesheets(-1, $weekAnchor, 1);
@@ -957,7 +1095,7 @@ final class TimesheetsServiceTest extends TestCase
         // rounding to the nearest midnight keeps it on Monday.
         $weekAnchor = CarbonImmutable::parse('2026-03-09 04:00:00', 'UTC');
         $repo = $this->make(TimesheetRepository::class, [
-            'getWeeklyTimesheets' => fn () => [$this->weeklyRow('2026-03-09 05:00:00')],
+            'getWeeklyTimesheets' => fn (): array => [$this->weeklyRow('2026-03-09 05:00:00')],
         ]);
 
         $groups = $this->makeService(timesheetsRepo: $repo)->getWeeklyTimesheets(-1, $weekAnchor, 1);
@@ -1001,14 +1139,14 @@ final class TimesheetsServiceTest extends TestCase
     private function timeEntryService(bool $insertsNewRow): TimesheetService
     {
         $repo = $this->make(TimesheetRepository::class, [
-            'addTime' => fn () => $insertsNewRow,
-            'upsertTimesheetEntry' => fn () => $insertsNewRow,
-            'punchIn' => fn () => true,
+            'addTime' => fn (): bool => $insertsNewRow,
+            'upsertTimesheetEntry' => fn (): bool => $insertsNewRow,
+            'punchIn' => fn (): bool => true,
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 1]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 1]),
         ]);
-        $userRepo = $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]);
+        $userRepo = $this->make(UserRepository::class, ['getUser' => fn (): array => ['wage' => 0]]);
 
         return $this->makeService(timesheetsRepo: $repo, userRepo: $userRepo, ticketRepo: $ticketRepo);
     }
@@ -1058,9 +1196,9 @@ final class TimesheetsServiceTest extends TestCase
 
     public function test_punch_out_fires_timer_stopped_with_the_booked_hours(): void
     {
-        $repo = $this->make(TimesheetRepository::class, ['punchOut' => fn () => 1.25]);
+        $repo = $this->make(TimesheetRepository::class, ['punchOut' => fn (): float => 1.25]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 1]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 1]),
         ]);
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo);
 
@@ -1078,9 +1216,9 @@ final class TimesheetsServiceTest extends TestCase
 
     public function test_a_punch_out_that_booked_nothing_does_not_fire_timer_stopped(): void
     {
-        $repo = $this->make(TimesheetRepository::class, ['punchOut' => fn () => false]);
+        $repo = $this->make(TimesheetRepository::class, ['punchOut' => fn (): bool => false]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 1]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 1]),
         ]);
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo);
 
@@ -1117,7 +1255,7 @@ final class TimesheetsServiceTest extends TestCase
             },
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 9]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 9]),
         ]);
         // A project member (tickets.view) with full time rights: only the module says no.
         $service = $this->makeService(
@@ -1149,14 +1287,14 @@ final class TimesheetsServiceTest extends TestCase
     {
         $added = [];
         $repo = $this->make(TimesheetRepository::class, [
-            'addTime' => function (array $values) use (&$added) {
+            'addTime' => function (array $values) use (&$added): bool {
                 $added[] = $values;
 
                 return true;
             },
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 4, 'projectId' => 1]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 4, 'projectId' => 1]),
         ]);
         $service = $this->makeService(
             timesheetsRepo: $repo,
@@ -1165,7 +1303,7 @@ final class TimesheetsServiceTest extends TestCase
             projectModules: $this->timesheetsOffInProject9(),
         );
 
-        $service->addTime(['ticket' => 4, 'hours' => 2]);
+        $service->addTime(['ticket' => 4, 'hours' => 2, 'kind' => 'DEVELOPMENT']);
 
         $this->assertCount(1, $added);
     }
@@ -1177,14 +1315,14 @@ final class TimesheetsServiceTest extends TestCase
             'punchOut' => function (): void {
                 $this->fail('no time may be booked in a project with Timesheets off');
             },
-            'discardPunch' => function ($ticketId) use (&$discarded) {
+            'discardPunch' => function ($ticketId) use (&$discarded): bool {
                 $discarded[] = $ticketId;
 
                 return true;
             },
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 9]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 9]),
         ]);
         $service = $this->makeService(
             timesheetsRepo: $repo,
@@ -1201,13 +1339,13 @@ final class TimesheetsServiceTest extends TestCase
     {
         $deleted = [];
         $repo = $this->make(TimesheetRepository::class, [
-            'getTimesheet' => fn () => ['id' => 7, 'userId' => 1, 'ticketId' => 3],
+            'getTimesheet' => fn (): array => ['id' => 7, 'userId' => 1, 'ticketId' => 3],
             'deleteTime' => function ($id) use (&$deleted): void {
                 $deleted[] = $id;
             },
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn () => new TicketModel(['id' => 3, 'projectId' => 9]),
+            'getTicket' => fn (): TicketModel => new TicketModel(['id' => 3, 'projectId' => 9]),
         ]);
         $service = $this->makeService(
             timesheetsRepo: $repo,
@@ -1242,7 +1380,7 @@ final class TimesheetsServiceTest extends TestCase
             },
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1]),
+            'getTicket' => fn ($id): TicketModel => new TicketModel(['id' => (int) $id, 'projectId' => 1]),
         ]);
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo);
 
@@ -1276,11 +1414,11 @@ final class TimesheetsServiceTest extends TestCase
     public function test_patch_time_leaves_another_users_entry_to_managers(): void
     {
         $repo = $this->make(TimesheetRepository::class, [
-            'getTimesheet' => fn () => ['id' => 50, 'userId' => 2, 'ticketId' => 3, 'invoicedEmpl' => 0, 'paid' => 0],
+            'getTimesheet' => fn (): array => ['id' => 50, 'userId' => 2, 'ticketId' => 3, 'invoicedEmpl' => 0, 'paid' => 0],
             'patchTime' => fn () => $this->fail('an editor must not change another user\'s time'),
         ]);
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1]),
+            'getTicket' => fn ($id): TicketModel => new TicketModel(['id' => (int) $id, 'projectId' => 1]),
         ]);
         $editorKeys = array_merge(self::EDITOR_KEYS, ['tickets.view']);
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo, perms: $this->permissionsGranting($editorKeys));
@@ -1295,11 +1433,11 @@ final class TimesheetsServiceTest extends TestCase
     {
         $deleted = [];
         $repo = $this->make(TimesheetRepository::class, [
-            'getTimesheet' => fn ($id) => ['id' => (int) $id, 'userId' => 1, 'invoicedEmpl' => (int) $id === 51 ? 1 : 0, 'paid' => 0],
+            'getTimesheet' => fn ($id): array => ['id' => (int) $id, 'userId' => 1, 'invoicedEmpl' => (int) $id === 51 ? 1 : 0, 'paid' => 0],
             'deleteTime' => function ($id) use (&$deleted): void {
                 $deleted[] = $id;
             },
-            'deleteTimeIfNotInvoiced' => function ($id) use (&$deleted) {
+            'deleteTimeIfNotInvoiced' => function ($id) use (&$deleted): bool {
                 $deleted[] = $id;
 
                 return true;
@@ -1320,6 +1458,95 @@ final class TimesheetsServiceTest extends TestCase
     }
 
     /**
+     * The edit window refuses hours or a date that are missing or can't be used, instead of keeping
+     * the old ones and reporting success. Nothing is written, and what else was typed stays.
+     */
+    public function test_the_edit_form_refuses_missing_hours_or_date(): void
+    {
+        $saved = [];
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => [
+                'id' => 50, 'userId' => 1, 'ticketId' => -1, 'projectId' => 2, 'workDate' => '2026-12-22 00:00:00', 'kind' => 'TESTING',
+                'hours' => 1, 'description' => 'Stored text', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+                'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+            ],
+            'updateTime' => function (array $values) use (&$saved): void {
+                $saved[] = [(string) $values['date'], $values['hours']];
+            },
+        ]));
+        $save = fn (array $post): array => $service->validateAndUpdateTime(
+            50,
+            $service->applyEditTimePostUpdates($post + ['description' => 'Typed text'], $service->getTimesheetForEdit(50)),
+        );
+
+        $refused = [
+            'time_logged_error_no_hours' => [['hours' => ''], ['hours' => null], ['hours' => '0'], ['hours' => '-1'], ['hours' => 'abc']],
+            'time_logged_error_no_date' => [['date' => ''], ['date' => null], ['date' => 'abc'], ['date' => '2026-02-30']],
+        ];
+        foreach ($refused as $message => $posts) {
+            foreach ($posts as $post) {
+                $result = $save($post);
+                $this->assertSame(['message' => 'notifications.'.$message, 'type' => 'error'], $result['notification'], json_encode($post));
+                $this->assertSame('Typed text', $result['values']['description']);
+            }
+        }
+        $this->assertSame([], $saved, 'nothing is written');
+
+        $this->assertSame('success', $save([])['notification']['type'], 'fields that are not sent keep the stored values');
+        $save(['hours' => '1.5', 'date' => '2026-12-23']);
+        $this->assertSame([['2026-12-22 00:00:00', 1], ['2026-12-23 00:00:00', 1.5]], $saved);
+    }
+
+    /**
+     * A decimal comma is read as one. Hours that only start with a number, and an Invoiced, Approved
+     * or Paid date that can't be read, are asked for again: nothing is written.
+     */
+    public function test_the_edit_form_reads_decimal_commas_and_refuses_what_it_cannot_read(): void
+    {
+        $saved = [];
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => [
+                'id' => 50, 'userId' => 1, 'ticketId' => -1, 'projectId' => 2, 'workDate' => '2026-12-22 00:00:00', 'kind' => 'TESTING',
+                'hours' => 1, 'description' => 'Stored text', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+                'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+            ],
+            'updateTime' => function (array $values) use (&$saved): void {
+                $saved[] = $values;
+            },
+        ]));
+        $save = function (array $post) use ($service): array {
+            $post += ['description' => 'Typed text'];
+            $values = $service->applyEditTimePostUpdates($post, $service->getTimesheetForEdit(50));
+
+            return $service->validateAndUpdateTime(50, $service->processEditTimeInvoiceFields($post, $values));
+        };
+
+        foreach (['1:30', '2h', '1,234.5', '1.234,5', '1,2,3', '1 5', '1e3', ',', ['1']] as $hours) {
+            $result = $save(['hours' => $hours]);
+            $this->assertSame('notifications.time_logged_error_no_hours', $result['notification']['message'], json_encode($hours));
+            $this->assertSame('Typed text', $result['values']['description']);
+        }
+        foreach (['invoicedEmpl', 'invoicedComp', 'paid'] as $field) {
+            foreach (['abc', '2026-02-30'] as $date) {
+                $result = $save([$field => 'on', $field.'Date' => $date, 'hours' => '3']);
+                $this->assertSame(['message' => 'notifications.time_logged_error_no_date', 'type' => 'error'], $result['notification'], $field.' '.$date);
+                $this->assertSame(['Typed text', 3.0, 1], [$result['values']['description'], $result['values']['hours'], $result['values'][$field]]);
+            }
+        }
+        $this->assertSame([], $saved, 'nothing is written');
+
+        foreach (['1,5', '1.5', ' 2 ', '2', ',5', '.5'] as $hours) {
+            $this->assertSame('success', $save(['hours' => $hours])['notification']['type'], $hours);
+        }
+        $this->assertSame([1.5, 1.5, 2.0, 2.0, 0.5, 0.5], array_column($saved, 'hours'));
+
+        $save(['invoicedEmpl' => 'on', 'invoicedEmplDate' => '', 'paid' => 'on', 'paidDate' => '2026-12-23']);
+        $last = end($saved);
+        $this->assertNotSame('', $last['invoicedEmplDate'], 'an empty date means today');
+        $this->assertSame('2026-12-23 00:00:00', $last['paidDate']);
+    }
+
+    /**
      * A day is the user's own day, in their date format: in New York with m/d/Y, Dec 10 is
      * stored as 05:00 UTC that day (local midnight), never as local noon.
      */
@@ -1331,14 +1558,14 @@ final class TimesheetsServiceTest extends TestCase
         try {
             $saved = [];
             $repo = $this->make(TimesheetRepository::class, [
-                'getTimesheet' => fn () => ['id' => 50, 'userId' => 1, 'ticketId' => 3, 'invoicedEmpl' => 0, 'paid' => 0],
+                'getTimesheet' => fn (): array => ['id' => 50, 'userId' => 1, 'ticketId' => 3, 'invoicedEmpl' => 0, 'paid' => 0],
                 'patchTime' => function (int $id, array $fields) use (&$saved): bool {
                     $saved[] = $fields['workDate'];
 
                     return true;
                 },
             ]);
-            $ticketRepo = $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]);
+            $ticketRepo = $this->make(TicketRepository::class, ['getTicket' => fn ($id): TicketModel => new TicketModel(['id' => (int) $id, 'projectId' => 1])]);
             $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo);
 
             $service->patchTime(50, ['date' => '2026-12-10']);
@@ -1357,10 +1584,10 @@ final class TimesheetsServiceTest extends TestCase
     public function test_patch_time_refuses_an_edit_that_collides_with_another_entry(): void
     {
         $repo = $this->make(TimesheetRepository::class, [
-            'getTimesheet' => fn () => ['id' => 50, 'userId' => 1, 'ticketId' => 3, 'invoicedEmpl' => 0, 'paid' => 0],
-            'patchTime' => fn () => throw new QueryException('mysql', 'update zp_timesheets', [], new \PDOException('Duplicate entry', 23000)),
+            'getTimesheet' => fn (): array => ['id' => 50, 'userId' => 1, 'ticketId' => 3, 'invoicedEmpl' => 0, 'paid' => 0],
+            'patchTime' => fn (): never => throw new QueryException('mysql', 'update zp_timesheets', [], new \PDOException('Duplicate entry', 23000)),
         ]);
-        $ticketRepo = $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]);
+        $ticketRepo = $this->make(TicketRepository::class, ['getTicket' => fn ($id): TicketModel => new TicketModel(['id' => (int) $id, 'projectId' => 1])]);
         $service = $this->makeService(timesheetsRepo: $repo, ticketRepo: $ticketRepo);
 
         try {
@@ -1369,6 +1596,19 @@ final class TimesheetsServiceTest extends TestCase
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('date', $e->getErrorData());
         }
+    }
+
+    /** The edit form can empty a description. A form without the field keeps the stored one. */
+    public function test_the_edit_form_takes_the_description_as_it_is_sent(): void
+    {
+        $stored = ['ticket' => 3, 'description' => 'Stored text'];
+        $description = fn (array $post) => $this->makeService()->applyEditTimePostUpdates($post, $stored)['description'];
+
+        $this->assertSame('', $description(['description' => '']), 'emptied');
+        $this->assertSame('', $description(['description' => null]), 'emptied, after the middleware turned it into null');
+        $this->assertSame('0', $description(['description' => '0']));
+        $this->assertSame('New text', $description(['description' => 'New text']));
+        $this->assertSame('Stored text', $description([]), 'not sent');
     }
 
     /**
@@ -1384,9 +1624,9 @@ final class TimesheetsServiceTest extends TestCase
 
                 return ['id' => 50, 'userId' => 1, 'ticketId' => 3, 'invoicedEmpl' => $reads > 1 ? 1 : 0, 'paid' => 0];
             },
-            'patchTime' => fn () => false,
+            'patchTime' => fn (): bool => false,
         ]);
-        $ticketRepo = $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]);
+        $ticketRepo = $this->make(TicketRepository::class, ['getTicket' => fn ($id): TicketModel => new TicketModel(['id' => (int) $id, 'projectId' => 1])]);
 
         $this->expectException(ValidationException::class);
 
@@ -1401,10 +1641,13 @@ final class TimesheetsServiceTest extends TestCase
     {
         $updates = [];
         $repo = $this->make(TimesheetRepository::class, [
-            'getEntriesForInvoicing' => fn (array $ids) => array_values(array_filter([
-                ['id' => 7, 'invoicedEmpl' => null, 'paid' => null, 'projectId' => 1],
-                ['id' => 8, 'invoicedEmpl' => 1, 'paid' => 0, 'projectId' => 1],
-            ], fn ($row) => in_array($row['id'], $ids, true))),
+            'getEntriesForInvoicing' => fn (array $ids): array => array_values(array_filter([
+                ['id' => 7, 'invoicedEmpl' => null, 'paid' => null, 'todoId' => 3, 'projectId' => 1],
+                ['id' => 8, 'invoicedEmpl' => 1, 'paid' => 0, 'todoId' => 3, 'projectId' => 1],
+                // General work: on no to-do, so in no project.
+                ['id' => 9, 'invoicedEmpl' => null, 'paid' => null, 'todoId' => null, 'projectId' => null],
+                ['id' => 10, 'invoicedEmpl' => 1, 'paid' => 0, 'todoId' => null, 'projectId' => null],
+            ], fn ($row): bool => in_array($row['id'], $ids, true))),
             // Like the repository: marks only entries not marked yet and counts them.
             'markWhereUnmarked' => function (array $ids, string $column) use (&$updates) {
                 $updates[] = [$column, $ids];
@@ -1414,8 +1657,13 @@ final class TimesheetsServiceTest extends TestCase
         ]);
         $service = $this->makeService(timesheetsRepo: $repo);
 
-        $this->assertSame(['invoiced' => 1, 'paid' => 2, 'alreadyInvoiced' => 1, 'unknown' => [99]], $service->markInvoiced([7, '8', 99, 7], paid: true));
+        $this->assertSame(['invoiced' => 1, 'paid' => 2, 'alreadyInvoiced' => 1, 'unknown' => [99], 'withoutTodo' => [9]], $service->markInvoiced([9, 7, '8', 99, 7], paid: true));
         $this->assertSame([['invoicedEmpl', [7, 8]], ['paid', [7, 8]]], $updates, 'the counts come from what the update changed');
+
+        $this->assertSame(['invoiced' => 0, 'paid' => 0, 'alreadyInvoiced' => 0, 'unknown' => [], 'withoutTodo' => [9]], $service->markInvoiced([9], paid: true));
+        $this->assertSame(['invoiced' => 0, 'paid' => 0, 'alreadyInvoiced' => 1, 'unknown' => [], 'withoutTodo' => []], $service->markInvoiced([10]), 'invoiced before, so nothing is left to mark');
+        $this->assertSame([10], $service->markInvoiced([10], paid: true)['withoutTodo'], 'invoiced, but not paid yet');
+        $this->assertCount(2, $updates, 'time that isn\'t on a to-do stays as it is');
 
         foreach ([[], ['seven'], [0]] as $bad) {
             try {
@@ -1430,7 +1678,7 @@ final class TimesheetsServiceTest extends TestCase
     public function test_mark_invoiced_needs_access_to_each_entrys_project(): void
     {
         $repo = $this->make(TimesheetRepository::class, [
-            'getEntriesForInvoicing' => fn () => [['id' => 7, 'invoicedEmpl' => 0, 'paid' => 0, 'projectId' => 9]],
+            'getEntriesForInvoicing' => fn (): array => [['id' => 7, 'invoicedEmpl' => 0, 'paid' => 0, 'todoId' => 3, 'projectId' => 9]],
             'markWhereUnmarked' => fn () => $this->fail('nothing may be marked in a project the caller can\'t open'),
         ]);
         $perms = $this->make(PermissionService::class, [
@@ -1439,7 +1687,7 @@ final class TimesheetsServiceTest extends TestCase
                     throw new AuthorizationException;
                 }
             },
-            'currentUserCan' => fn () => true,
+            'currentUserCan' => fn (): bool => true,
         ]);
 
         $this->expectException(AuthorizationException::class);
@@ -1461,7 +1709,7 @@ final class TimesheetsServiceTest extends TestCase
                 return true;
             },
         ]);
-        $users = $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]);
+        $users = $this->make(UserRepository::class, ['getUser' => fn (): array => ['wage' => 0]]);
         $service = $this->makeService(timesheetsRepo: $repo, userRepo: $users);
         $general = TimesheetRepository::GENERAL_WORK_TICKET_ID;
 
@@ -1482,14 +1730,14 @@ final class TimesheetsServiceTest extends TestCase
     {
         $saved = false;
         $repo = $this->make(TimesheetRepository::class, [
-            'hasTimeOfKind' => fn () => false,
+            'hasTimeOfKind' => fn (): false => false,
             'upsertTimesheetEntry' => function () use (&$saved): bool {
                 $saved = true;
 
                 return true;
             },
         ]);
-        $service = $this->makeService(timesheetsRepo: $repo, userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]));
+        $service = $this->makeService(timesheetsRepo: $repo, userRepo: $this->make(UserRepository::class, ['getUser' => fn (): array => ['wage' => 0]]));
 
         $this->expectException(ValidationException::class);
         try {
@@ -1507,16 +1755,165 @@ final class TimesheetsServiceTest extends TestCase
     {
         $saved = [];
         $repo = $this->make(TimesheetRepository::class, [
-            'hasTimeOfKind' => fn (int $userId, int $ticketId, string $kind) => $kind === 'Design',
+            'hasTimeOfKind' => fn (int $userId, int $ticketId, string $kind): bool => $kind === 'Design',
             'upsertTimesheetEntry' => function (array $values) use (&$saved): bool {
                 $saved[] = [$values['kind'], $values['hours']];
 
                 return false;
             },
         ]);
-        $service = $this->makeService(timesheetsRepo: $repo, userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]));
+        $service = $this->makeService(timesheetsRepo: $repo, userRepo: $this->make(UserRepository::class, ['getUser' => fn (): array => ['wage' => 0]]));
 
         $this->assertTrue($service->upsertTime(TimesheetRepository::GENERAL_WORK_TICKET_ID, ['date' => '2026-12-22', 'hours' => 2, 'kind' => 'Design']));
         $this->assertSame([['Design', 2]], $saved);
+    }
+
+    /** A failed save hands back what the person typed, a successful one what is stored now. */
+    public function test_a_failed_edit_keeps_what_the_person_typed(): void
+    {
+        $failure = new QueryException('mysql', 'update zp_timesheets', [], new \PDOException('Duplicate entry', 23000));
+        $stored = [
+            'id' => 50, 'userId' => 1, 'ticketId' => -1, 'projectId' => 2, 'workDate' => '2026-12-22 12:00:00', 'kind' => 'TESTING',
+            'hours' => 1, 'description' => 'Stored text', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+            'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+        ];
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => $stored,
+            'updateTime' => function () use (&$failure): void {
+                if ($failure !== null) {
+                    throw $failure;
+                }
+            },
+        ]));
+        $typed = ['description' => 'Typed text', 'hours' => 2.5, 'kind' => 'DEVELOPMENT', 'date' => '2026-12-23 00:00:00', 'invoicedEmpl' => 1]
+            + $service->getTimesheetForEdit(50);
+
+        $result = $service->validateAndUpdateTime(50, $typed);
+        $this->assertSame('error', $result['notification']['type']);
+        $this->assertSame($typed, $result['values']);
+
+        $failure = null;
+        $result = $service->validateAndUpdateTime(50, $typed);
+        $this->assertSame('success', $result['notification']['type']);
+        $this->assertSame('Stored text', $result['values']['description']);
+    }
+
+    /** addTime (JSON-RPC and the Add Time page) refuses what isn't a type, a label included. */
+    public function test_add_time_refuses_an_unknown_type_of_work(): void
+    {
+        $writes = [];
+        $service = $this->generalWorkService(self::EDITOR_KEYS, $writes);
+        $time = ['ticket' => TimesheetRepository::GENERAL_WORK_TICKET_ID, 'date' => '2026-12-22', 'hours' => 1];
+
+        foreach (['Consulting', 'label.development', '', null, ['DEVELOPMENT']] as $kind) {
+            $this->assertKindRefused(fn () => $service->addTime($time + ['kind' => $kind]));
+        }
+        $this->assertKindRefused(fn () => $service->addTime($time));
+        $this->assertSame([], $writes, 'nothing is saved');
+
+        $service->addTime($time + ['kind' => 'DEVELOPMENT']);
+        $this->assertSame(['DEVELOPMENT'], array_column(array_column($writes, 1), 'kind'));
+    }
+
+    /** updateTime refuses a new unknown type, but an entry that already has one can be sent back with it. */
+    public function test_update_time_refuses_an_unknown_type_the_entry_does_not_have(): void
+    {
+        $saved = [];
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => ['id' => 50, 'userId' => 1, 'ticketId' => -1, 'kind' => 'Consulting'],
+            'updateTime' => function (array $values) use (&$saved): void {
+                $saved[] = $values['kind'];
+            },
+        ]));
+        $time = ['id' => 50, 'ticket' => -1, 'hours' => 2];
+
+        foreach (['Design', 'label.development', null] as $kind) {
+            $this->assertKindRefused(fn () => $service->updateTime($time + ['kind' => $kind]));
+        }
+        $this->assertSame([], $saved, 'nothing is saved');
+
+        $service->updateTime($time + ['kind' => 'Consulting']);
+        $service->updateTime($time + ['kind' => 'TESTING']);
+        $this->assertSame(['Consulting', 'TESTING'], $saved);
+    }
+
+    /** The Add Time page asks for a type instead of failing when it is sent one that isn't in the list. */
+    public function test_validate_and_save_time_asks_for_a_type_when_it_is_unknown(): void
+    {
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'addTime' => fn () => $this->fail('an unknown type must not be saved'),
+        ]));
+        $values = ['ticket' => 3, 'project' => 2, 'date' => '2026-05-29 00:00:00', 'hours' => 1] + $service->getDefaultTimeValues();
+
+        foreach (['Consulting', 'label.development'] as $kind) {
+            $this->assertSame('NO_KIND', $service->validateAndSaveTime(['kind' => $kind] + $values));
+        }
+    }
+
+    /** The edit window starts on the type the lists show, so saving another field doesn't change it. */
+    public function test_the_edit_window_starts_on_the_type_the_lists_show(): void
+    {
+        foreach (['Consulting' => 'GENERAL_BILLABLE', 'label.development' => 'DEVELOPMENT', 'TESTING' => 'TESTING'] as $stored => $shown) {
+            $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+                'getTimesheet' => fn () => [
+                    'id' => 50, 'userId' => 1, 'ticketId' => 3, 'projectId' => 2, 'workDate' => '2026-12-22 12:00:00', 'kind' => $stored,
+                    'hours' => 1, 'description' => '', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+                    'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+                ],
+            ]));
+
+            $this->assertSame($shown, $service->getTimesheetForEdit(50)['kind'], $stored);
+        }
+    }
+
+    /** The edit window says that the person already has an entry of that type, and to change that one. */
+    public function test_an_edit_that_collides_with_another_entry_says_so(): void
+    {
+        $duplicate = new \PDOException("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '1-3-2026-12-22 12:00:00-DEVELOPMENT' for key 'zp_timesheets.Unique'", 23000);
+
+        Log::spy();
+        $result = $this->saveEditFailingWith(new UniqueConstraintViolationException('mysql', 'update zp_timesheets', [], $duplicate));
+
+        $this->assertSame(['message' => 'notifications.time_entry_exists', 'type' => 'error'], $result['notification']);
+        Log::shouldNotHaveReceived('error');
+    }
+
+    /** MySQL gives other broken constraints the same code, 23000: they aren't called a duplicate. */
+    public function test_an_edit_that_fails_for_another_reason_keeps_the_general_message(): void
+    {
+        $missing = new \PDOException("SQLSTATE[23000]: Integrity constraint violation: 1048 Column 'userId' cannot be null", 23000);
+
+        Log::spy();
+        $result = $this->saveEditFailingWith(new QueryException('mysql', 'update zp_timesheets', [], $missing));
+
+        $this->assertSame(['message' => 'notifications.could_not_store_time', 'type' => 'error'], $result['notification']);
+        Log::shouldHaveReceived('error')->once();
+    }
+
+    /** Saves an edit of a "label.development" entry while the database refuses it with this error. */
+    private function saveEditFailingWith(QueryException $error): array
+    {
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => [
+                'id' => 50, 'userId' => 1, 'ticketId' => -1, 'projectId' => 2, 'workDate' => '2026-12-22 12:00:00', 'kind' => 'label.development',
+                'hours' => 1, 'description' => '', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+                'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+            ],
+            'updateTime' => fn () => throw $error,
+        ]));
+
+        return $service->validateAndUpdateTime(50, ['description' => 'Read the draft'] + $service->getTimesheetForEdit(50));
+    }
+
+    private function assertKindRefused(callable $call): void
+    {
+        try {
+            $call();
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('The kind is one of: GENERAL_BILLABLE', $e->getMessage());
+
+            return;
+        }
+        $this->fail('an unknown type must be refused');
     }
 }
