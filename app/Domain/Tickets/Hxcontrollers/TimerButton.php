@@ -4,6 +4,7 @@ namespace Leantime\Domain\Tickets\Hxcontrollers;
 
 use Leantime\Core\Controller\HtmxController;
 use Leantime\Domain\Timesheets\Services\Timesheets;
+use Symfony\Component\HttpFoundation\Response;
 
 class TimerButton extends HtmxController
 {
@@ -33,5 +34,14 @@ class TimerButton extends HtmxController
     {
         $this->getStatus();
         $this->tpl->displayPartial('tickets::partials.timerButton');
+    }
+
+    /** The start / stop button in the title band of the to-do window. */
+    public function getStatusWindow(): Response
+    {
+        $this->getStatus();
+
+        // Returned, because without a response the controller answers with $view, the small button of the lists.
+        return $this->tpl->displayPartial('tickets::partials.todoWindowTimer');
     }
 }
