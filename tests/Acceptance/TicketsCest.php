@@ -208,5 +208,8 @@ class TicketsCest
 
         $open();
         $I->seeInField('#dueTime', '17:00');
+
+        // Other tests look this to-do up by its name.
+        $I->updateInDatabase('zp_tickets', ['headline' => 'Test Ticket'], ['id' => $ticketId]);
     }
 }
