@@ -2541,6 +2541,10 @@ class Projects extends BaseService implements ChecksProjectAccess
                         $milestoneId = $idMap[$item['milestoneId']];
                     }
 
+                    // A goal's "kpi" is the goal it adds up into. The copy is not part of that goal:
+                    // it is linked below, and only when the parent goal was copied too.
+                    $isGoal = ($item['box'] ?? '') === 'goal';
+
                     $canvasItemValues = [
                         'description' => $item['description'] ?? '',
                         'assumptions' => $item['assumptions'] ?? '',
@@ -2558,7 +2562,7 @@ class Projects extends BaseService implements ChecksProjectAccess
                         'parent' => $item['parent'] ?? '',
                         'featured' => $item['featured'] ?? '',
                         'tags' => $item['tags'] ?? '',
-                        'kpi' => $item['kpi'] ?? '',
+                        'kpi' => $isGoal ? '' : ($item['kpi'] ?? ''),
                         'data1' => $item['data1'] ?? '',
                         'data2' => $item['data2'] ?? '',
                         'data3' => $item['data3'] ?? '',
@@ -2580,7 +2584,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
                     $newId = $canvasRepo->addCanvasItem($canvasItemValues);
                     $idMap[$item['id']] = $newId;
-                    $copies[$item['id']] = ['id' => (int) $newId, 'parent' => (int) ($item['parent'] ?? 0)];
+                    $copies[$item['id']] = ['id' => (int) $newId, 'parent' => (int) ($item['parent'] ?? 0), 'parentGoal' => $isGoal ? (int) ($item['kpi'] ?? 0) : 0];
                 }
             }
         }
@@ -2590,6 +2594,9 @@ class Projects extends BaseService implements ChecksProjectAccess
         foreach ($copies as $copy) {
             if (isset($copies[$copy['parent']])) {
                 $canvasRepo->patchCanvasItem($copy['id'], ['parent' => $copies[$copy['parent']]['id']]);
+            }
+            if (isset($copies[$copy['parentGoal']])) {
+                $canvasRepo->patchCanvasItem($copy['id'], ['kpi' => $copies[$copy['parentGoal']]['id']]);
             }
         }
 
