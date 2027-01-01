@@ -7,8 +7,6 @@ use Leantime\Domain\Api\Services\I18n as I18nService;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Class I18n
- *
  * This class handles attaching the language file to JavaScript.
  */
 class I18n extends Controller

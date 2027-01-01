@@ -42,8 +42,6 @@ class Calendar extends RepositoryCore
     private ConnectionInterface $db;
 
     /**
-     * Class constructor.
-     *
      * @param  DbCore  $dbCore  The DbCore object.
      * @param  LanguageCore  $language  The LanguageCore object.
      * @param  Environment  $config  The Environment object.

@@ -13,8 +13,6 @@ use Leantime\Domain\Widgets\Services\Dashboard as DashboardService;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Class MyToDos
- *
  * This class extends the HtmxController class and represents a controller for managing to-do items.
  */
 class MyToDos extends HtmxController

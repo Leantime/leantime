@@ -9,8 +9,6 @@ use Leantime\Core\Language;
 use PHPUnit\Exception;
 
 /**
- * Class Format
- *
  * This class provides various formatting methods for simple data types (strings, ints, floats)
  */
 class Format
