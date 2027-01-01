@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Connector\Services;
 
 use Carbon\CarbonImmutable;
 use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
 use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Domain\Connector\Events\ItemsImported;
@@ -1662,6 +1663,19 @@ final class ConnectorTicketImportTest extends TestCase
         // A blank Id is a new item.
         $connector->importValues([['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Title', 'leantimeField' => 'headline']], [['ID' => ' ', 'Title' => 'New']], 'tickets');
         $this->assertSame(['ticket'], $added);
+    }
+
+    public function test_a_project_row_without_a_name_says_so_and_the_other_rows_are_imported(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'addProject' => fn (array $values) => $values['name'] !== '' ? 40 : throw new ValidationException([], 'no name'),
+        ]);
+
+        $result = $connector->importValues([['sourceField' => 'Name', 'leantimeField' => 'name']], [['Name' => ''], ['Name' => 'Garden']], 'projects');
+
+        $this->assertSame(1, $result->imported);
+        $this->assertSame([['row' => 2, 'message' => 'no name']], $result->failures, 'not that it may have been saved');
     }
 
     public function test_a_to_do_or_milestone_id_must_name_one_of_its_kind(): void

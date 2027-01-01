@@ -217,17 +217,23 @@ class ShowProject extends Controller
                 if ($this->projectService->hasTickets($id) && $values['state'] == 1) {
                     $this->tpl->setNotification($this->language->__('notification.project_has_tickets'), 'error');
                 } else {
-                    $this->projectService->editProjectAndNotify(
-                        $values,
-                        $id,
-                        $project,
-                        CURRENT_URL,
-                        session('userdata.id'),
-                        session('userdata.name')
-                    );
-                    $this->tpl->setNotification($this->language->__('notification.project_saved'), 'success');
+                    try {
+                        $this->projectService->editProjectAndNotify(
+                            $values,
+                            $id,
+                            $project,
+                            CURRENT_URL,
+                            session('userdata.id'),
+                            session('userdata.name')
+                        );
+                        $this->tpl->setNotification($this->language->__('notification.project_saved'), 'success');
 
-                    return Frontcontroller::redirect(BASE_URL.'/projects/showProject/'.$id);
+                        return Frontcontroller::redirect(BASE_URL.'/projects/showProject/'.$id);
+                    } catch (ValidationException $e) {
+                        // The page comes back with what was typed. An emptied title arrives as null: show the stored one.
+                        $this->tpl->setNotification($e->getClientMessage(), 'error');
+                        $project = [...$project, ...$values, 'name' => $values['name'] ?? $project['name']];
+                    }
                 }
             } else {
                 $this->tpl->setNotification($this->language->__('notification.no_project_name'), 'error');

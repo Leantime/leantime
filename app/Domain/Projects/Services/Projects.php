@@ -2167,7 +2167,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      *                         - end: string|null The end date of the project in user format or null.
      * @return int|false The ID of the added project, or false if the project could not be added.
      *
-     * @throws ValidationException When clientId names no client.
+     * @throws ValidationException When the name is missing or empty, or clientId names no client.
      *
      * @api
      */
@@ -2177,6 +2177,8 @@ class Projects extends BaseService implements ChecksProjectAccess
         // Mirrors the attribute in-body: MCP tools and other in-process callers bypass the gate.
         $this->authorize(ProjectsPermissions::CREATE, null, true);
 
+        $values['name'] = $this->requiredName($values['name'] ?? null);
+
         if (empty($values['clientId'])) {
             $values['clientId'] = $this->defaultClientId();
         } else {
@@ -2184,6 +2186,26 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         return $this->createProject($values);
+    }
+
+    /**
+     * The project name without the spaces around it. A project always has one.
+     *
+     * @param  mixed  $name  The name given for the project.
+     * @return string The name to save.
+     *
+     * @throws ValidationException When the name is empty, only spaces or not a text.
+     */
+    private function requiredName(mixed $name): string
+    {
+        $name = is_string($name) || is_int($name) || is_float($name) ? trim((string) $name) : '';
+        if ($name !== '') {
+            return $name;
+        }
+
+        $message = $this->language->__('notification.no_project_name');
+
+        throw new ValidationException(['name' => [$message]], $message);
     }
 
     /**
@@ -2298,11 +2320,14 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  bool  $assignSameUsers  Whether to assign the same users as the original project.
      * @return bool|int Returns true if the project was successfully duplicated, or the ID of the new project if successful.
      *
+     * @throws ValidationException When the name is empty.
+     *
      * @api
      */
     #[RequiresPermission(ProjectsPermissions::CREATE, global: true)]
     public function duplicateProject(int $projectId, int $clientId, string $projectName, string $userStartDate, bool $assignSameUsers): bool|int
     {
+        $projectName = $this->requiredName($projectName);
 
         if (! empty($userStartDate)) {
 
@@ -2617,7 +2642,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  array  $params  Fields to update (only these fields will be changed).
      * @return bool Returns true if the project was successfully updated, false otherwise.
      *
-     * @throws ValidationException When start or end is not a real day.
+     * @throws ValidationException When name is sent empty, or start or end is not a real day.
      *
      * @api
      */
@@ -2626,6 +2651,10 @@ class Projects extends BaseService implements ChecksProjectAccess
     {
         // Mirrors the attribute in-body: MCP tools and other in-process callers bypass the gate.
         $this->authorize(ProjectsPermissions::EDIT, null, true);
+
+        if (array_key_exists('name', $params)) {
+            $params['name'] = $this->requiredName($params['name']);
+        }
 
         $params = $this->rejectCyclicParent((int) $id, $params);
         $params = self::detailsAsHtml($params);
@@ -3349,7 +3378,8 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * Every field is saved at once. A field that isn't in $values keeps its stored value; a field
      * sent empty is saved empty. So the web form (which sends every field) can clear a field,
-     * and a partial edit (MCP, JSON-RPC, imports) changes only what it sends.
+     * and a partial edit (MCP, JSON-RPC, imports) changes only what it sends. The name is the
+     * exception: it can be changed, but not emptied.
      *
      * A plain day for start or end (2026-12-31) is that day in the caller's timezone, from its start
      * or up to its end. An ISO 8601 date and time is that moment, in the caller's timezone unless it
@@ -3359,7 +3389,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  int  $id  The ID of the project to be edited.
      * @return void
      *
-     * @throws ValidationException When clientId names no client, or start or end is not a real day.
+     * @throws ValidationException When name is sent empty, clientId names no client, or start or end is not a real day.
      *
      *  @api
      */
@@ -3383,6 +3413,12 @@ class Projects extends BaseService implements ChecksProjectAccess
         // stored project: a rename must not clear the client, budgets, dates, settings or parent.
         if (is_array($previousProject)) {
             $values += array_intersect_key($previousProject, array_flip(self::EDIT_PROJECT_FIELDS));
+        }
+
+        // A project that already has no name can still be saved as it was read, such as to move it.
+        $nameUnchanged = is_array($previousProject) && ($values['name'] ?? null) === ($previousProject['name'] ?? null);
+        if (! $nameUnchanged) {
+            $values['name'] = $this->requiredName($values['name'] ?? null);
         }
         $values['type'] ??= 'project';
 
