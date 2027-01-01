@@ -34,6 +34,12 @@ class FullImport
     /** The lowest key of a built-in role that can change everything. */
     private const ADMIN = 40;
 
+    /** Columns that say who or what something is. They stay as they are in the file, also when the old address is in them. */
+    private const NO_TEXT = [
+        'username', 'source', 'role', 'projectRole', 'status', 'roleKey', 'baseRole', 'encName', 'extension', 'key', 'type', 'box', 'module',
+        'kind', 'state', 'changeType', 'entityAType', 'entityBType', 'relationship',
+    ];
+
     /** @var array<string, array<int, array<string, mixed>>> Rows that wait to be written, by table. */
     private array $waiting = [];
 
@@ -187,6 +193,8 @@ class FullImport
     private static function nameOf(array $person): string
     {
         $texts = array_map(fn (string $field): string => is_string($person[$field] ?? null) ? trim($person[$field]) : '', ['firstName', 'lastName', 'email']);
+        // Nobody sees control characters, but they can change how the rest looks.
+        $texts = array_map(fn (string $text): string => trim((string) preg_replace('/\p{C}+/u', '', $text)), $texts);
         $name = trim($texts[0].' '.$texts[1]);
 
         // A long name must not push the address out.
@@ -370,7 +378,7 @@ class FullImport
                 // A text was stored as it is. Everything else is read back from JSON.
                 $kind === 'data' => is_string($value) ? $value : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR),
                 ! is_scalar($value) => throw self::refuse('damaged'),
-                is_string($value) => self::moveAddresses($value, $from, $to, $limits[$column] ?? PHP_INT_MAX),
+                is_string($value) && ! in_array($column, self::NO_TEXT, true) => self::moveAddresses($value, $from, $to, $limits[$column] ?? PHP_INT_MAX),
                 default => $value,
             };
         }
@@ -521,7 +529,7 @@ class FullImport
     /** Links to the old Leantime lead to this one, but not those to https://old.test.example or another port. */
     private static function moveAddresses(string $text, string $from, string $to, int $limit): string
     {
-        if ($from === '' || ! str_contains($text, $from)) {
+        if (preg_match('#^https?://[^/\s]#i', $from) !== 1 || ! str_contains($text, $from)) {
             return $text;
         }
 
