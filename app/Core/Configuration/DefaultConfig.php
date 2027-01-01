@@ -399,6 +399,11 @@ class DefaultConfig
     public bool $pluginsReadOnly = false;
 
     /**
+     * @var bool Whether the file of "Export everything" can be imported into this install while it is new.
+     */
+    public bool $fullImport = true;
+
+    /**
      * @var bool Whether the bar with side apps on the right edge shows. Off until it is ready to be released.
      */
     public bool $sideApps = false;

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\UnableToReadFile;
+use Leantime\Domain\Connector\Support\WhenCutOff;
 
 /**
  * Where an import keeps its files between steps: the installation's file storage (S3 when it
@@ -118,6 +119,7 @@ class ImportStorage
      * @return T
      *
      * @throws \RuntimeException When the file is missing or can't be copied here.
+     * @throws \Throwable What $read throws.
      */
     public function withLocalFile(string $key, callable $read): mixed
     {
@@ -137,6 +139,9 @@ class ImportStorage
 
         $path = tempnam(sys_get_temp_dir(), 'lt-import');
         $copy = false;
+        $cutOff = new WhenCutOff(function () use ($path): void {
+            @unlink((string) $path);
+        });
         try {
             $copy = $path !== false ? fopen($path, 'wb') : false;
             if ($copy === false || stream_copy_to_stream($stream, $copy) === false) {
@@ -147,6 +152,7 @@ class ImportStorage
 
             return $read($path);
         } finally {
+            $cutOff->done();
             if ($copy !== false) {
                 fclose($copy);
             }

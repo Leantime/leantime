@@ -17,6 +17,7 @@ use Leantime\Domain\Auth\Services\Auth as AuthService;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Repositories\FullExport as FullExportRepository;
 use Leantime\Domain\Connector\Support\FullExportTables;
+use Leantime\Domain\Connector\Support\WhenCutOff;
 use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
@@ -101,7 +102,7 @@ class FullExport extends BaseService
         }
 
         // PHP skips "finally" when the time or the memory runs out, but not this.
-        register_shutdown_function(self::remove(...), $folder);
+        new WhenCutOff(fn () => self::remove($folder));
 
         try {
             $this->repository->atOneMoment(fn () => $this->writeJson($folder));
