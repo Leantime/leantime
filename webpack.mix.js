@@ -65,7 +65,6 @@ getFilesRecursive('app/Domain', '.js').forEach(file => {
         "./public/assets/js/app/app.js",
         "./public/assets/js/app/core/snippets.js",
         "./public/assets/js/app/core/pagePlace.js",
-        "./public/assets/js/app/core/unsavedText.js",
         "./public/assets/js/app/core/modals.js",
         "./public/assets/js/app/core/tableHandling.js",
         "./public/assets/js/app/core/datePickers.js",
