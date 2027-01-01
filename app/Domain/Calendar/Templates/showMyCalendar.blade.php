@@ -194,10 +194,8 @@
 
                         leantime.calendarController.savingEntry(leantime.rpc('Calendar.Calendar.patch', {
                             id: event.event.extendedProps.enitityId,
-                            params: {
-                                dateFrom: event.event.startStr,
-                                dateTo: event.event.endStr
-                            }
+                            // Fills in the end FullCalendar leaves empty after a drag to or from the all-day row.
+                            params: leantime.calendarController.buildEventValues(event.event, leantime.i18n.__("usersettings.timezone"))
                         })).then(function (success) {
                             // Denied/failed update resolves to false — undo the visual move.
                             if (! success) { event.revert(); }
@@ -246,10 +244,8 @@
 
                         leantime.calendarController.savingEntry(leantime.rpc('Calendar.Calendar.patch', {
                             id: event.event.extendedProps.enitityId,
-                            params: {
-                                dateFrom: event.event.startStr,
-                                dateTo: event.event.endStr
-                            }
+                            // Fills in the end FullCalendar leaves empty after a drag to or from the all-day row.
+                            params: leantime.calendarController.buildEventValues(event.event, leantime.i18n.__("usersettings.timezone"))
                         })).then(function (success) {
                             // Denied/failed update resolves to false — undo the visual move.
                             if (! success) { event.revert(); }

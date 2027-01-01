@@ -96,8 +96,10 @@ class Calendar extends RepositoryCore
 
         // Events that overlap the window, not only those inside it: an event from 23:00 yesterday
         // to 10:00 today, or one spanning the whole month, is on the calendar for that window too.
+        // An event without a usable end (empty or zero) counts as ending when it starts.
         if (! empty($dateFrom)) {
-            $query->where('dateTo', '>=', $dateFrom->formatDateTimeForDb());
+            $from = $dateFrom->formatDateTimeForDb();
+            $query->where(fn ($inner) => $inner->where('dateTo', '>=', $from)->orWhere('dateFrom', '>=', $from));
         }
 
         if (! empty($dateTo)) {

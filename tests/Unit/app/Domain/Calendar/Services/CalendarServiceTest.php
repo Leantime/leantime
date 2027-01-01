@@ -491,6 +491,28 @@ final class CalendarServiceTest extends TestCase
         $this->assertSame(['from' => '2026-11-01 00:00:00', 'until' => '2026-11-30 23:59:59'], $asked);
     }
 
+    public function test_get_calendar_shows_an_event_saved_without_an_end(): void
+    {
+        app()->instance(Tickets::class, $this->make(Tickets::class, [
+            'getOpenUserTicketsThisWeekAndLater' => fn () => [],
+            'getStatusLabels' => fn () => [],
+        ]));
+        $service = new \Leantime\Domain\Calendar\Services\Calendar(
+            calendarRepo: $this->make(CalendarRepository::class, ['getAll' => fn () => [
+                ['id' => 1, 'description' => 'No end', 'allDay' => 'false', 'dateFrom' => '2026-11-10 09:00:00', 'dateTo' => '0000-00-00 00:00:00'],
+                ['id' => 2, 'description' => 'Empty end', 'allDay' => 'true', 'dateFrom' => '2026-11-11 00:00:00', 'dateTo' => null],
+            ]]),
+            language: $this->language,
+            settingsRepo: $this->settingsRepository,
+            config: $this->config,
+            outboundHttpClient: $this->make(OutboundHttpClient::class)
+        );
+
+        $events = $service->getCalendar(1, '2026-11-01T00:00:00Z', '2026-11-30T23:59:59Z');
+
+        $this->assertSame(['2026-11-10 09:00:00', '2026-11-11 00:00:00'], array_column($events, 'dateTo'));
+    }
+
     /** The calendars on the page get the signed-in person's entries, ready for FullCalendar. */
     public function test_the_calendar_view_is_the_signed_in_persons(): void
     {

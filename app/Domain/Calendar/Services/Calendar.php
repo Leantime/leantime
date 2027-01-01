@@ -707,6 +707,8 @@ class Calendar extends BaseService
         $newValues = [];
         foreach ($dbUserEvents as $value) {
             $allDay = filter_var($value['allDay'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            // An event saved without an end stays on the calendar, ending when it starts.
+            $end = dtHelper()->isValidDateString($value['dateTo'] ?? '') ? $value['dateTo'] : ($value['dateFrom'] ?? '');
 
             // Filter events by date range if specified. Use dtHelper()
             // rather than CarbonImmutable::parse directly so the
@@ -719,7 +721,7 @@ class Calendar extends BaseService
             if ($from || $until) {
                 try {
                     $eventStart = dtHelper()->parseDbDateTime($value['dateFrom'] ?? '');
-                    $eventEnd = dtHelper()->parseDbDateTime($value['dateTo'] ?? '');
+                    $eventEnd = dtHelper()->parseDbDateTime($end);
                 } catch (\Exception) {
                     // Invalid stored date — skip this event rather than
                     // killing the feed. SQL audit + cleanup of zero-date
@@ -740,7 +742,7 @@ class Calendar extends BaseService
                 'allDay' => $allDay,
                 'description' => '',
                 'dateFrom' => $value['dateFrom'],
-                'dateTo' => $value['dateTo'],
+                'dateTo' => $end,
                 'id' => $value['id'],
                 'projectId' => '',
                 'eventType' => 'calendar',
