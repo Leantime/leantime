@@ -177,4 +177,30 @@ class TicketsCest
             'description like' => '%Test Description Edited%',
         ]);
     }
+
+    #[Group('ticket')]
+    #[Depends('editTicket')]
+    public function timeTypedWhileTheDateIsSavingIsSavedToo(AcceptanceTester $I): void
+    {
+        $I->wantTo('Type a due time while a slow server still saves the due date');
+
+        $ticketId = $I->grabFromDatabase('zp_tickets', 'id', ['headline' => 'Test Ticket']);
+        $I->amOnPage('/tickets/showKanban#/tickets/showTicket/'.$ticketId);
+        $I->reloadPage();
+        $date = '[data-todo-date="dateToFinish"] input[data-lt-datepicker]';
+        $I->waitForElementClickable($date, 120);
+        $I->wait(2);
+
+        // The first save is answered when answerFirstSave() runs: right after the time is typed. `saves` counts the answers.
+        $I->executeJS('const real = leantime.rpc; const held = new Promise((resolve) => { window.answerFirstSave = resolve; }); window.saves = 0; leantime.rpc = (method, params) => held.then(() => real(method, params)).then((result) => { window.saves++; return result; });');
+        $I->executeJS('const date = document.querySelector(arguments[0]); date.value = "01/20/2027"; jQuery(date).trigger("change"); document.querySelector("[data-todo-date=dateToFinish] [data-todo-add-time]").click();', [$date]);
+        $I->wait(1);
+        $I->executeJS('const time = document.querySelector("#dueTime"); time.value = "17:00"; jQuery(time).trigger("change"); window.answerFirstSave();');
+        $I->waitForJS('return window.saves === 2;', 30);
+
+        $I->amOnPage('/tickets/showKanban#/tickets/showTicket/'.$ticketId);
+        $I->reloadPage();
+        $I->waitForElementVisible('#dueTime', 120);
+        $I->seeInField('#dueTime', '17:00');
+    }
 }
