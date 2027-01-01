@@ -31,9 +31,12 @@
     `btn-secondary` pills with a loose text label beside them.
 
     Props:
-      period  ReportPeriod  REQUIRED. The active period.
+      period  ReportPeriod  REQUIRED. The active period. One that isSoFar reads "This quarter so
+                            far", with a link to the last quarter in front of it.
       url     string        REQUIRED. Page URL — preset links, the custom-range
-                            form action, and the pushed browser URL.
+                            form action, and the pushed browser URL. It may carry
+                            its own query (`?id=5&view=changes`): the picker keeps it
+                            and replaces only preset, from and to. hxUrl works the same.
       hxUrl   string|null   Optional HTMX endpoint rendering the report body.
                             When given, presets swap the body in place and fall
                             back to a full page load without JS. When null the
@@ -140,13 +143,38 @@
     // The pill shows the preset NAME, never a calendar quarter label: Leantime
     // has no fiscal-quarter setting, so "Q3 2026" would be a lie for anyone
     // whose fiscal year isn't calendar-aligned. The literal range sits next to it.
-    $activeName = $presets[$period->preset] ?? __('label.period_custom');
+    $activeName = $period->isSoFar
+        ? __('label.period_this_quarter_so_far')
+        : ($presets[$period->preset] ?? __('label.period_custom'));
 
     // Unique id per instance so two pickers on one page can't toggle each other.
     $pickerId = 'ltPeriodPicker'.substr(md5($url.$period->preset), 0, 8);
+
+    // A URL's own query is kept, without the period's fields, so those are never sent twice. As
+    // name => value pairs, because a GET form drops its action's query and needs hidden fields.
+    $splitUrl = function (?string $target): array {
+        [$path, $queryString] = explode('?', (string) $target, 2) + [1 => ''];
+        parse_str($queryString, $query);
+        unset($query['preset'], $query['from'], $query['to']);
+
+        $pairs = [];
+        foreach (array_filter(explode('&', http_build_query($query))) as $pair) {
+            [$name, $value] = explode('=', $pair, 2);
+            $pairs[urldecode($name)] = urldecode($value);
+        }
+
+        return [$path, $pairs];
+    };
+    [$pagePath, $pageQuery] = $splitUrl($url);
+    [$hxPath, $hxQuery] = $splitUrl($hxUrl);
+    $presetUrl = fn (string $path, array $query, string $preset): string => $path.'?'.http_build_query($query + ['preset' => $preset]);
 @endphp
 
 <div {{ $attributes->merge(['class' => 'lt-periodpicker']) }} id="{{ $pickerId }}" data-lt-periodpicker>
+    {{-- The report didn't open on the last quarter, its usual period: say where that is. --}}
+    @if ($period->isSoFar)
+        <x-global::forms.button tag="a" contentRole="link" class="lt-periodpicker-other" :link="$presetUrl($pagePath, $pageQuery, ReportPeriod::PRESET_LAST_QUARTER)">{{ $presets[ReportPeriod::PRESET_LAST_QUARTER] }}</x-global::forms.button>
+    @endif
     <button type="button" class="lt-periodpicker-btn" aria-haspopup="true" aria-expanded="false">
         <i class="fa fa-calendar" aria-hidden="true"></i>
         <span class="lt-periodpicker-preset">{{ $activeName }}</span>
@@ -156,12 +184,12 @@
 
     <div class="lt-periodpicker-menu" hidden>
         @foreach ($presets as $presetKey => $presetLabel)
-            <a href="{{ $url }}?preset={{ $presetKey }}"
+            <a href="{{ $presetUrl($pagePath, $pageQuery, $presetKey) }}"
                @if ($hxUrl)
-                   hx-get="{{ $hxUrl }}?preset={{ $presetKey }}"
+                   hx-get="{{ $presetUrl($hxPath, $hxQuery, $presetKey) }}"
                    hx-target="{{ $target }}"
                    hx-swap="outerHTML"
-                   hx-push-url="{{ $url }}?preset={{ $presetKey }}"
+                   hx-push-url="{{ $presetUrl($pagePath, $pageQuery, $presetKey) }}"
                @endif
                @if ($period->preset === $presetKey) aria-current="true" @endif
                class="lt-periodpicker-opt @if ($period->preset === $presetKey) on @endif">
@@ -176,7 +204,10 @@
 
         {{-- Custom range always submits a plain GET: the two dates need to travel
              together, so there is nothing to swap until Apply is pressed. --}}
-        <form method="GET" action="{{ $url }}" class="lt-periodpicker-custom">
+        <form method="GET" action="{{ $pagePath }}" class="lt-periodpicker-custom">
+            @foreach ($pageQuery as $queryName => $queryValue)
+                <input type="hidden" name="{{ $queryName }}" value="{{ $queryValue }}" />
+            @endforeach
             <input type="hidden" name="preset" value="{{ ReportPeriod::PRESET_CUSTOM }}" />
             <div class="lt-periodpicker-cl" id="{{ $pickerId }}Custom">{{ __('label.period_custom') }}</div>
             <div class="lt-periodpicker-crow" role="group" aria-labelledby="{{ $pickerId }}Custom">
@@ -201,6 +232,13 @@
         <script>
             (function () {
                 'use strict';
+
+                // This can run again on the same page: when htmx restores it after Back or Forward, and
+                // after a dialog refreshed it. The new listeners replace the ones from before, because
+                // two sets would open and close the menu in one click.
+                if (window.ltPeriodPickerListeners) { window.ltPeriodPickerListeners.abort(); }
+                window.ltPeriodPickerListeners = new AbortController();
+                var listening = { signal: window.ltPeriodPickerListeners.signal };
 
                 function closeAll(except) {
                     document.querySelectorAll('[data-lt-periodpicker]').forEach(function (p) {
@@ -246,7 +284,7 @@
                     if (e.target.closest('.lt-periodpicker-menu')) { return; }
 
                     closeAll();
-                });
+                }, listening);
 
                 // The report swaps in place and this menu stays, so the "current" mark moves to the
                 // chosen period, once its report has loaded.
@@ -258,7 +296,7 @@
                         option.removeAttribute('aria-current');
                     });
                     picked.setAttribute('aria-current', 'true');
-                });
+                }, listening);
 
                 document.addEventListener('keydown', function (e) {
                     if (e.key !== 'Escape') { return; }
@@ -272,7 +310,16 @@
                     // Reset aria-expanded too, or screen readers keep announcing the
                     // trigger as expanded after the menu is gone.
                     closeAll();
-                });
+                }, listening);
+
+                // Before htmx swaps the page for another one from the history: an open calendar would
+                // stay on top of that page.
+                document.addEventListener('htmx:beforeHistorySave', function () {
+                    closeAll();
+                    if (!window.jQuery || !jQuery.datepicker) { return; }
+                    jQuery('.lt-periodpicker-input').filter(function () { return !!jQuery.data(this, 'datepicker'); }).datepicker('hide');
+                    jQuery.datepicker.dpDiv.stop(true, true);
+                }, listening);
 
                 // The calendar variant (and a stepper with a calendarUrl): an inline datepicker in the
                 // menu; picking a day goes to the URL with {date} replaced by that day (Y-m-d).
@@ -306,10 +353,22 @@
                     }
                 }
 
+                // The page htmx restores is a copy: its fields look set up but nothing listens, and its
+                // #ui-datepicker-div is not the one jQuery UI draws in. Removed, so both are made anew.
+                function forgetCopies(elements) {
+                    jQuery('[id="ui-datepicker-div"]').not(jQuery.datepicker.dpDiv).remove();
+                    elements.filter('.hasDatepicker').each(function () {
+                        if (jQuery.data(this, 'datepicker')) { return; }
+                        this.classList.remove('hasDatepicker');
+                        if (this.matches('.lt-periodpicker-cal')) { this.innerHTML = ''; }
+                    });
+                }
+
                 function initCalendar(root) {
                     var cal = root.querySelector('.lt-periodpicker-cal');
-                    if (!cal || cal.dataset.ready || !window.jQuery || !jQuery.fn.datepicker) { return; }
-                    cal.dataset.ready = '1';
+                    if (!cal || !window.jQuery || !jQuery.fn.datepicker) { return; }
+                    forgetCopies(jQuery(cal));
+                    if (cal.classList.contains('hasDatepicker')) { return; }
                     var base = window.leantime && leantime.dateController && leantime.dateController.getBaseDatePickerConfig
                         ? leantime.dateController.getBaseDatePickerConfig()
                         : {};
@@ -349,14 +408,17 @@
 
                 function initDatepickers() {
                     if (!window.jQuery || !jQuery.fn.datepicker) { return; }
-                    jQuery('.lt-periodpicker-input').not('.hasDatepicker').datepicker({
+                    var fields = jQuery('.lt-periodpicker-input');
+                    if (!fields.length) { return; }
+                    forgetCopies(fields);
+                    fields.not('.hasDatepicker').datepicker({
                         dateFormat: window.leantime.dateHelper.getFormatFromSettings('dateformat', 'jquery'),
                     });
                 }
 
                 if (document.readyState !== 'loading') { initDatepickers(); }
-                else { document.addEventListener('DOMContentLoaded', initDatepickers); }
-                if (window.htmx) { window.htmx.onLoad(initDatepickers); }
+                else { document.addEventListener('DOMContentLoaded', initDatepickers, listening); }
+                document.addEventListener('htmx:load', initDatepickers, listening);
             })();
         </script>
     @endpush

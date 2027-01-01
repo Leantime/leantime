@@ -39,7 +39,7 @@ final class NotificationsRepositoryTest extends TestCase
         )');
 
         $this->repo = new NotificationsRepository(
-            $this->make(DbCore::class, ['getConnection' => fn () => $this->connection]),
+            $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]),
         );
     }
 
@@ -179,7 +179,7 @@ final class NotificationsRepositoryTest extends TestCase
         $this->assertTrue($this->repo->addNotifications($notifications));
 
         // One INSERT would need 90,000 placeholders: more than SQLite (32,766), MySQL or PostgreSQL (65,535) take.
-        $inserts = array_filter($this->connection->getQueryLog(), fn (array $q) => str_starts_with(strtolower($q['query']), 'insert'));
+        $inserts = array_filter($this->connection->getQueryLog(), fn (array $q): bool => str_starts_with(strtolower($q['query']), 'insert'));
         $this->assertCount(intdiv(10000, NotificationsRepository::INSERT_CHUNK), $inserts);
         foreach ($inserts as $insert) {
             $this->assertLessThanOrEqual(NotificationsRepository::INSERT_CHUNK * 9, count($insert['bindings']));

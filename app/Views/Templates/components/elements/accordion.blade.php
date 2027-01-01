@@ -28,6 +28,9 @@
                        With a picture in the `title` slot, set `--lt-accordion-lead` on the wrapper
                        to its width plus the gap, so that button lines up with the title.
 
+      lead     string  'tile': the icon sits in a 32px rounded square, the same look and option as
+                       elements.list-item. For a `row` among rows with squares.
+
     Slots:
       default  The content.
       title    Summary with markup.
@@ -47,6 +50,7 @@
     'onPage' => false,
     'size' => 'md',
     'row' => false,
+    'lead' => null,
 ])
 
 @php
@@ -54,7 +58,7 @@
     // The state id (also sent by core/snippets.js when the user toggles) escapes anything outside
     // [A-Za-z0-9_-], so "0.5" and "0" stay different keys; ids without such characters stay as they
     // are, so their saved choices carry over. States live in UiState (one database row each).
-    $stateId = $id === null ? null : preg_replace_callback('/[^A-Za-z0-9_-]/', fn ($m) => '~' . bin2hex($m[0]), (string) $id);
+    $stateId = $id === null ? null : \Leantime\Core\UI\UiState::accordionId((string) $id);
     if ($stateId !== null) {
         $savedState = app(\Leantime\Core\UI\UiState::class)->get('accordion_content-' . $stateId);
         if ($savedState === 'open' || $savedState === 'closed') {
@@ -68,7 +72,7 @@
     $hasSubtitle = trim((string) $subtitle) !== '';
 @endphp
 
-<div {{ $attributes->class(['lt-accordion', 'lt-accordion--card' => $card, 'lt-accordion--on-page' => $onPage, 'lt-accordion--sm' => $size === 'sm', 'lt-accordion--row' => $row]) }}>
+<div {{ $attributes->class(['lt-accordion', 'lt-accordion--card' => $card, 'lt-accordion--on-page' => $onPage, 'lt-accordion--sm' => $size === 'sm', 'lt-accordion--row' => $row, 'lt-accordion--tile' => $lead === 'tile']) }}>
     {{-- Before <details> so focus reaches the actions before the body; CSS places them on the summary row. --}}
     @isset($actions)
         <div class="lt-accordion-actions">{{ $actions }}</div>

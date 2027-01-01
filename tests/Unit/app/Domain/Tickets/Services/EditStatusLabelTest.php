@@ -100,7 +100,7 @@ final class EditStatusLabelTest extends TestCase
                     // What the last change saved, so changes in a row build on each other.
                     return $this->saved !== [] ? end($this->saved) : $this->labels();
                 },
-                'saveStateLabels' => function (int $projectId, array $labels) {
+                'saveStateLabels' => function (int $projectId, array $labels): bool {
                     $this->assertTrue($this->insideLock, 'the statuses are written under the lock');
                     $this->assertSame(12, $projectId);
                     if (! $this->saveWrites) {
@@ -122,7 +122,7 @@ final class EditStatusLabelTest extends TestCase
             ]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
-            projectService: $this->make(ProjectService::class, ['getProject' => fn ($id) => $projectExists ? ['id' => $id] : false]),
+            projectService: $this->make(ProjectService::class, ['getProject' => fn ($id): array|bool => $projectExists ? ['id' => $id] : false]),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
@@ -134,8 +134,8 @@ final class EditStatusLabelTest extends TestCase
         );
 
         $service->setPermissionService($permissions ?? $this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;
@@ -168,7 +168,7 @@ final class EditStatusLabelTest extends TestCase
         $this->assertSame([12, 12, 12, 12], $this->updated, 'boards showing the project refresh after each change');
 
         $stored = end($this->saved);
-        $this->assertEquals([3 => 1, 1 => 2, 4 => 3, 5 => 4, 6 => 5, 0 => 6, -1 => 7], array_map(fn ($label) => $label['sortKey'], $stored), 'numbered 1 to N, Archived last');
+        $this->assertEquals([3 => 1, 1 => 2, 4 => 3, 5 => 4, 6 => 5, 0 => 6, -1 => 7], array_map(fn (array $label) => $label['sortKey'], $stored), 'numbered 1 to N, Archived last');
         $this->assertSame(['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE', 'kanbanCol' => true, 'sortKey' => 6], $stored[0], 'name, group and colour stay as they are');
     }
 
@@ -190,7 +190,7 @@ final class EditStatusLabelTest extends TestCase
         $board = $this->service()->editStatusLabel(12, 3, afterStatusId: 0);
 
         $this->assertSame(['Blocked', 'In Progress', 'Done', 'New', 'Backlog', 'Doing', 'Archived'], array_column($board, 'name'));
-        $this->assertEquals([1 => 1, 4 => 2, 0 => 3, 3 => 4, 5 => 5, 6 => 6], array_intersect_key(array_map(fn ($label) => $label['sortKey'], end($this->saved)), array_flip([1, 4, 0, 3, 5, 6])));
+        $this->assertEquals([1 => 1, 4 => 2, 0 => 3, 3 => 4, 5 => 5, 6 => 6], array_intersect_key(array_map(fn (array $label) => $label['sortKey'], end($this->saved)), array_flip([1, 4, 0, 3, 5, 6])));
     }
 
     public function test_showing_or_hiding_alone_keeps_the_order(): void

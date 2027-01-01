@@ -55,6 +55,11 @@
     `auto` for content width. Don't set pixel widths inline. A leading blank `<option value=""></option>`
     is treated as the placeholder.
 
+    Long lists: print the first options and add `data-lt-search-url` with a route that answers a `term`
+    with <option>s. The search box then asks that route instead of looking through the page. Leave the
+    attribute out (null) when the page has every option. `leantime.selectController.narrow(select, name,
+    value)` sends one more field along, e.g. the project picked next to it.
+
     Setting a value from code: leantime.selectController.setValue(select, value) — works enhanced or
     not, and fires `change` like a user pick. It rewrites the options from the dropdown's own copy, so
     hide/show options AFTER setting the value, not before.

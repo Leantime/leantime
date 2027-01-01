@@ -20,7 +20,7 @@ class RedisServiceProvider extends ServiceProvider
             $this->app['config']->set('redis.cluster', 'redis');
         }
 
-        $this->app->singleton('redis', function ($app) {
+        $this->app->singleton('redis', function ($app): RedisManager {
             // Setting up three different redis stores
             // We are using a slightly different config structure and keep redis at the root level of our config
 

@@ -17,7 +17,7 @@ final class DeleteEventConfirmTest extends TestCase
     public function test_an_event_is_deleted_only_with_confirm(): void
     {
         $deleted = [];
-        $tool = new DeleteCalendarEventTool($this->make(Calendar::class, ['delEvent' => function ($id) use (&$deleted) {
+        $tool = new DeleteCalendarEventTool($this->make(Calendar::class, ['delEvent' => function ($id) use (&$deleted): int {
             $deleted[] = $id;
 
             return 1;

@@ -35,7 +35,7 @@ final class PatchTicketColumnsTest extends TestCase
 
         $builder = Mockery::mock();
         $builder->shouldReceive('where')->andReturnSelf();
-        $builder->shouldReceive('update')->andReturnUsing(function ($payload) use (&$updates) {
+        $builder->shouldReceive('update')->andReturnUsing(function ($payload) use (&$updates): int {
             $updates = $payload;
 
             return 1;

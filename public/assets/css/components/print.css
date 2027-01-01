@@ -101,15 +101,36 @@
 
     /*
      * When a modal (e.g. a single to-do) is open, print only the modal's
-     * content instead of the underlying page. nyroModal appends .nyroModalBg
-     * (overlay) and .nyroModalCont (content) to the body, so we can hide the
-     * rest of the app and let the modal flow onto the page.
+     * content instead of the underlying page. The modal (.nyroModalCont) sits
+     * inside its overlay (.nyroModalBg), so the overlay stays but without its
+     * look, and the modal flows onto the page.
      */
     body:has(.nyroModalCont) .mainwrapper,
-    body:has(.nyroModalCont) .nyroModalBg,
+    body:has(.nyroModalCont) .nyroModalBg:not(:has(.nyroModalCont)),
     .nyroModalCont .nyroModalClose,
-    .nyroModalCont .modalCloseButton {
+    .nyroModalCont .modalCloseButton,
+    .lt-modal-header .lt-modal-close,
+    .lt-modal-header .lt-modal-actions {
         display: none !important;
+    }
+
+    /*
+     * The elements around the modal must not cut it off after one sheet. Sideways they still do:
+     * anything wider than the paper would make the browser print the whole page smaller.
+     */
+    body:has(.nyroModalCont) :has(.nyroModalCont) {
+        overflow: clip visible !important;
+    }
+
+    .nyroModalBg:has(.nyroModalCont) {
+        display: block !important;
+        position: static !important;
+        height: auto !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        background: none !important;
+        backdrop-filter: none !important;
+        opacity: 1 !important;
     }
 
     body:has(.nyroModalCont) .nyroModalCont {

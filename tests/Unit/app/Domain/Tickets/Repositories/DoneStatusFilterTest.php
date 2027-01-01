@@ -38,17 +38,17 @@ final class DoneStatusFilterTest extends TestCase
     {
         session(['userdata' => ['id' => 4, 'clientId' => 2]]);
 
-        $grammar = new MySqlGrammar(new MySqlConnection(fn () => null));
+        $grammar = new MySqlGrammar(new MySqlConnection(fn (): null => null));
         $connection = Mockery::mock(ConnectionInterface::class);
         $connection->shouldReceive('table')->andReturnUsing(fn ($table) => (new Builder($connection, $grammar, new Processor))->from($table));
-        $connection->shouldReceive('raw')->andReturnUsing(fn ($value) => new Expression($value));
+        $connection->shouldReceive('raw')->andReturnUsing(fn ($value): Expression => new Expression($value));
         $connection->shouldReceive('getDatabaseName')->andReturn('leantime');
         $connection->shouldReceive('getTablePrefix')->andReturn('');
-        $connection->shouldReceive('select')->andReturnUsing(function ($sql, $bindings) use ($projectsWithTickets) {
+        $connection->shouldReceive('select')->andReturnUsing(function ($sql, $bindings) use ($projectsWithTickets): array {
             $this->selects[] = ['sql' => $sql, 'bindings' => $bindings];
 
             return str_starts_with($sql, 'select distinct `zp_tickets`.`projectId`')
-                ? array_map(fn ($id) => (object) ['projectId' => $id], $projectsWithTickets)
+                ? array_map(fn ($id): object => (object) ['projectId' => $id], $projectsWithTickets)
                 : [];
         });
 
@@ -56,7 +56,7 @@ final class DoneStatusFilterTest extends TestCase
         $dbHelper->shouldReceive('wrapColumn')->andReturnUsing(fn ($column) => $grammar->wrap($column));
         $dbHelper->shouldReceive('castAs')->andReturnUsing(fn ($column, $type) => $column);
         $dbHelper->shouldReceive('formatDate')->andReturnUsing(fn ($column) => $column);
-        $dbHelper->shouldReceive('findInSet')->andReturnUsing(fn ($needle, $column) => 'FIND_IN_SET('.$needle.', '.$column.')');
+        $dbHelper->shouldReceive('findInSet')->andReturnUsing(fn ($needle, $column): string => 'FIND_IN_SET('.$needle.', '.$column.')');
         $dbHelper->shouldReceive('getDriverName')->andReturn('mysql');
 
         $repo = Mockery::mock(Tickets::class)->makePartial();
@@ -65,6 +65,10 @@ final class DoneStatusFilterTest extends TestCase
             1 => [3 => ['statusType' => 'NEW'], 4 => ['statusType' => 'INPROGRESS'], 0 => ['statusType' => 'DONE'], -1 => ['statusType' => 'DONE']],
             // Project 2: status 4 is repurposed as Done.
             2 => [3 => ['statusType' => 'NEW'], 4 => ['statusType' => 'DONE'], 5 => ['statusType' => 'INPROGRESS']],
+            // Project 3: a "Not counted" status, and archived set to "Not counted".
+            3 => [3 => ['statusType' => 'NEW'], 0 => ['statusType' => 'DONE'], 7 => ['statusType' => 'NONE'], -1 => ['statusType' => 'NONE']],
+            // Project 4: archived set to In progress.
+            4 => [4 => ['statusType' => 'INPROGRESS'], 0 => ['statusType' => 'DONE'], -1 => ['statusType' => 'INPROGRESS']],
         ][$projectId] ?? []);
         (new \ReflectionProperty(Tickets::class, 'connection'))->setValue($repo, $connection);
         (new \ReflectionProperty(Tickets::class, 'dbHelper'))->setValue($repo, $dbHelper);
@@ -94,6 +98,24 @@ final class DoneStatusFilterTest extends TestCase
             '((`zp_tickets`.`projectId` = ? and `zp_tickets`.`status` in (?, ?)) or (`zp_tickets`.`projectId` = ? and `zp_tickets`.`status` in (?)))',
             $final['sql']
         );
+    }
+
+    public function test_archived_is_never_open_and_other_not_counted_statuses_stay_in_the_list(): void
+    {
+        $final = $this->search(['status' => 'not_done', 'currentProject' => 3]);
+
+        $this->assertStringContainsString('(`zp_tickets`.`projectId` = ? and `zp_tickets`.`status` in (?, ?))', $final['sql']);
+        $this->assertContains(7, $final['bindings']);
+        $this->assertNotContains(-1, $final['bindings']);
+    }
+
+    public function test_archived_is_done_for_a_status_type_filter_whatever_its_own_type(): void
+    {
+        $inStatuses = fn (string $list): string => '(`zp_tickets`.`projectId` = ? and `zp_tickets`.`status` in ('.$list.'))';
+
+        // In progress: status 4 only. Done: status 0 and archived.
+        $this->assertStringContainsString($inStatuses('?'), $this->search(['statusType' => 'INPROGRESS', 'currentProject' => 4])['sql']);
+        $this->assertStringContainsString($inStatuses('?, ?'), $this->search(['statusType' => 'DONE', 'currentProject' => 4])['sql']);
     }
 
     public function test_not_done_with_no_matching_projects_finds_nothing(): void

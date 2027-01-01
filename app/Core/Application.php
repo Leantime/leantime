@@ -13,8 +13,6 @@ use Leantime\Core\Http\HttpKernel;
 use Leantime\Core\Http\IncomingRequest;
 
 /**
- * Class Application
- *
  * Represents an application.
  */
 class Application extends \Illuminate\Foundation\Application
@@ -57,8 +55,6 @@ class Application extends \Illuminate\Foundation\Application
     }
 
     /**
-     * Register the base service providers.
-     *
      * This method is used to register the base service providers required for the application.
      *
      * @return void

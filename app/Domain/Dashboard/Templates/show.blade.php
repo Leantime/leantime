@@ -218,7 +218,7 @@
 
                 <x-global::elements.section-header as="h5">{{ __('subtitles.project_updates') }}</x-global::elements.section-header>
 
-                <form method="post" action="{{ BASE_URL }}/dashboard/show" @can('comments.create') data-lt-permitted @endcan>
+                <form method="post" action="{{ BASE_URL }}/dashboard/show" data-lt-save-in-place @can('comments.create') data-lt-permitted @endcan>
                     <input type="hidden" name="comment" value="1" />
                         @can('comments.create')
                             <div id="comment0" class="commentBox tw-hidden">
@@ -376,16 +376,7 @@
 
                                 <li class="ui-state-default" id="milestone_{{ $row->id }}">
 
-                                    <div hx-trigger="load"
-                                         hx-indicator=".htmx-indicator"
-                                         hx-get="<?= BASE_URL ?>/hx/tickets/milestones/showCard?milestoneId=<?= $row->id ?>">
-                                        {{-- As high as a milestone card, so the list doesn't grow while the cards arrive. --}}
-                                        <div style="min-height: 86px;">
-                                            <div class="htmx-indicator">
-                                                <?= $tpl->__('label.loading_milestone') ?>
-                                            </div>
-                                        </div>
-                                    </div>
+                                    <x-tickets::milestone-card-loader :milestone-id="$row->id" :title="$row->headline" />
 
                                 </li>
                             @endforeach

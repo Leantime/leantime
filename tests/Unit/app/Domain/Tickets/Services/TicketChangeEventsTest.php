@@ -64,6 +64,9 @@ final class TicketChangeEventsTest extends TestCase
 
     private ?int $statusBeforeArchive = null;
 
+    /** @var list<bool> Per added to-do: whether it goes into the history as finished now. */
+    private array $addedAsFinished = [];
+
     /** @var array<int, array<string, string>> */
     private array $stateLabels = [
         0 => ['name' => 'Done', 'statusType' => 'DONE'],
@@ -113,6 +116,7 @@ final class TicketChangeEventsTest extends TestCase
         $this->milestonesCreated = [];
         $this->milestonesUpdated = [];
         $this->updateTicketResult = true;
+        $this->addedAsFinished = [];
         EventDispatcher::add_event_listener(TicketCompleted::class, function (TicketCompleted $event): void {
             $this->completed[] = $event;
         });
@@ -160,15 +164,19 @@ final class TicketChangeEventsTest extends TestCase
                 'headline' => 'T'.$id,
                 'status' => $storedStatusByTicket[(int) $id] ?? 3,
             ], $storedFields)),
-            'patchTicket' => function ($id, $values) {
+            'patchTicket' => function ($id, $values): bool {
                 $this->patched[] = [(int) $id, $values];
 
                 return true;
             },
-            'addTicket' => fn () => 42,
-            'updateTicket' => fn () => $this->updateTicketResult,
-            'updateTicketStatus' => fn () => true,
-            'getStateLabels' => fn () => $this->stateLabels,
+            'addTicket' => function (array $values, bool $finishedNow = false): int {
+                $this->addedAsFinished[] = $finishedNow;
+
+                return 42;
+            },
+            'updateTicket' => fn (): bool => $this->updateTicketResult,
+            'updateTicketStatus' => fn (): bool => true,
+            'getStateLabels' => fn (): array => $this->stateLabels,
         ]);
 
         $service = new TicketsService(
@@ -178,12 +186,12 @@ final class TicketChangeEventsTest extends TestCase
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'canHoldTodos' => true,
-                'isUserAssignedToProject' => fn () => true,
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn (): bool => true,
+                'notifyProjectUsers' => fn (): null => null,
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class),
-            ticketHistoryRepo: $this->make(TicketHistory::class, ['getStatusBeforeArchive' => fn () => $this->statusBeforeArchive]),
+            ticketHistoryRepo: $this->make(TicketHistory::class, ['getStatusBeforeArchive' => fn (): ?int => $this->statusBeforeArchive]),
             goalcanvasService: $this->make(Goalcanvas::class),
             dateTimeHelper: $this->make(DateTimeHelper::class, ['userNow' => fn () => CarbonImmutable::now('UTC')]),
             commentService: $this->make(CommentService::class),
@@ -191,8 +199,8 @@ final class TicketChangeEventsTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;
@@ -406,6 +414,36 @@ final class TicketChangeEventsTest extends TestCase
         $this->assertCount(1, $this->assigned);
         $this->assertTrue($this->assigned[0]->assignedToSelf);
         $this->assertNull($this->assigned[0]->previousAssigneeId);
+    }
+
+    public function test_a_to_do_added_in_a_done_status_counts_as_finished_now(): void
+    {
+        $service = $this->buildService([]);
+        $toDo = ['headline' => 'Call the print shop', 'projectId' => 7];
+
+        $service->quickAddTicket($toDo + ['status' => 0]);
+        $service->quickAddTicket($toDo + ['status' => 'Shipped', 'origin' => 'mcp']);
+        $service->addTicket($toDo + ['status' => '0']);
+        $service->addSubtask(5, ['headline' => 'Send the file', 'status' => 0]);
+
+        $this->assertSame([true, true, true, true], $this->addedAsFinished);
+    }
+
+    public function test_open_archived_imported_to_dos_and_milestones_do_not_count_as_finished_now(): void
+    {
+        // Some projects have the archive as a Done-type status.
+        $this->stateLabels[-1]['statusType'] = 'DONE';
+        $service = $this->buildService([]);
+        $toDo = ['headline' => 'Call the print shop', 'projectId' => 7];
+
+        $service->quickAddTicket($toDo);
+        $service->quickAddTicket($toDo + ['status' => 4]);
+        $service->addTicket($toDo + ['status' => -1]);
+        $service->addTicket($toDo + ['status' => 0, 'origin' => 'import']);
+        $service->addTicket($toDo + ['status' => 0, 'type' => 'milestone']);
+        $service->addSubtask(5, ['headline' => 'Send the file']);
+
+        $this->assertSame([false, false, false, false, false, false], $this->addedAsFinished);
     }
 
     public function test_creating_a_milestone_carries_its_origin_and_project(): void

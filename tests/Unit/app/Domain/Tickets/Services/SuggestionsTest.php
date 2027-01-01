@@ -24,6 +24,9 @@ final class SuggestionsTest extends TestCase
     /** @var int[] Projects where the signed-in person's role may view to-dos. */
     private array $viewableProjects = [3];
 
+    /** @var int[] Of those, the projects where it may not edit them. */
+    private array $readOnlyProjects = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -65,7 +68,7 @@ final class SuggestionsTest extends TestCase
 
     public function test_the_default_limit_is_three_and_total_counts_everything(): void
     {
-        $this->open = array_map(fn ($id) => $this->task($id, created: '2026-11-2'.($id % 10).' 10:00:00'), [1, 2, 3, 4, 5]);
+        $this->open = array_map(fn (int $id): array => $this->task($id, created: '2026-11-2'.($id % 10).' 10:00:00'), [1, 2, 3, 4, 5]);
 
         $result = $this->service()->getTasksToConsider();
 
@@ -150,14 +153,73 @@ final class SuggestionsTest extends TestCase
         $this->assertSame(['tasks' => [], 'total' => 0], $this->service()->getTasksToConsider());
     }
 
+    public function test_tomorrow_suggests_open_to_dos_in_the_order_they_matter(): void
+    {
+        // Sunday the 22nd in Los Angeles; tomorrow is Monday the 23rd.
+        $this->open = [
+            $this->task(1),                                                       // nothing set
+            $this->task(2, due: '2026-11-20 07:59:59'),                           // past due
+            $this->task(3, due: '2026-11-27 07:59:59'),                           // Thursday
+            $this->task(4, effort: '1', due: '2026-11-28 07:59:59'),              // small, Friday
+            ['editFrom' => '2026-11-22 08:00:00'] + $this->task(5),               // planned today
+            $this->task(6, due: '2026-11-24 07:59:59'),                           // Monday
+            ['editFrom' => '2026-11-18 08:00:00'] + $this->task(7),               // planned on a past day
+            $this->task(8, due: '2026-12-20 07:59:59'),                           // weeks away
+        ];
+
+        $result = $this->service()->forTomorrow(10);
+
+        $this->assertSame('2026-11-23', $result['day']);
+        $this->assertSame(8, $result['openCount']);
+        $this->assertSame([
+            6 => 'due_tomorrow', 5 => 'left_from_today', 4 => 'quick_win', 3 => 'due_soon',
+            2 => 'from_earlier', 7 => 'from_earlier', 8 => 'other', 1 => 'other',
+        ], array_column($result['suggestions'], 'reason', 'id'));
+        $this->assertSame([6, 5, 4, 3, 2, 7, 8, 1], array_column($result['suggestions'], 'id'));
+        $this->assertCount(5, $this->service()->forTomorrow()['suggestions']);
+    }
+
+    public function test_tomorrow_keeps_what_is_already_planned_apart(): void
+    {
+        $this->open = [
+            ['editFrom' => '2026-11-23 08:00:00'] + $this->task(1),                                    // planned
+            ['editFrom' => '2026-11-23 18:00:00', 'editTo' => '2026-11-23 19:00:00'] + $this->task(2), // 10:00 to 11:00
+            ['editFrom' => '2026-11-23 08:00:00', 'editTo' => '2026-11-26 08:00:00'] + $this->task(3), // three days
+        ];
+
+        $planned = $this->service()->forTomorrow()['planned'];
+
+        $this->assertSame([2 => false, 1 => true, 3 => false], array_column($planned, 'canClear', 'id'), 'set times first');
+        $this->assertSame([2 => true, 1 => false, 3 => false], array_column($planned, 'timeBoxed', 'id'));
+    }
+
+    public function test_tomorrow_never_suggests_a_to_do_whose_plan_it_would_take_over(): void
+    {
+        $this->viewableProjects = [3, 4];
+        $this->readOnlyProjects = [4];
+        $this->open = [
+            ['editFrom' => '2026-11-25 08:00:00'] + $this->task(1),                                    // planned later
+            ['editFrom' => '2026-11-20 18:00:00', 'editTo' => '2026-11-20 19:00:00'] + $this->task(2), // set time
+            $this->task(3, project: 4),                                                                // can't edit
+            ['editorId' => 8] + $this->task(4),                                                        // someone else's
+            $this->task(5),
+        ];
+
+        $result = $this->service()->forTomorrow();
+
+        $this->assertSame([5], array_column($result['suggestions'], 'id'));
+        $this->assertSame(4, $result['openCount'], "a to-do you only collaborate on isn't counted");
+    }
+
     private function service(): Suggestions
     {
         $tickets = $this->createMock(TicketService::class);
-        $tickets->method('getAllOpenUserTickets')->willReturnCallback(fn () => $this->open);
+        $tickets->method('getAllOpenUserTickets')->willReturnCallback(fn (): array => $this->open);
 
         $permissions = $this->createMock(\Leantime\Core\Auth\Permissions\PermissionService::class);
         $permissions->method('currentUserCan')->willReturnCallback(
-            fn (string $permission, ?int $projectId = null) => in_array($projectId, $this->viewableProjects, true)
+            fn (string $permission, ?int $projectId = null): bool => in_array($projectId, $this->viewableProjects, true)
+                && ! ($permission === 'tickets.edit' && in_array($projectId, $this->readOnlyProjects, true))
         );
 
         $suggestions = new Suggestions($tickets);
@@ -178,6 +240,7 @@ final class SuggestionsTest extends TestCase
             'headline' => 'To-do '.$id,
             'projectId' => $project,
             'type' => 'task',
+            'editorId' => 7,
             'status' => 3,
             'date' => $created,
             'priority' => $priority,

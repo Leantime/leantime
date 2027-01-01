@@ -34,7 +34,7 @@ class Run extends Controller
     {
         EventDispatcher::add_event_listener(
             'leantime.core.http.httpkernel.terminate.request_terminated',
-            fn () => $this->cronService->runScheduledTasks()
+            fn (): int => $this->cronService->runScheduledTasks()
         );
 
         return tap(new Response, function ($response): void {

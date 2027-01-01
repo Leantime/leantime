@@ -26,6 +26,8 @@ final class ReportPeriod
         public readonly CarbonImmutable $from,
         public readonly CarbonImmutable $to,
         public readonly string $preset,
+        /** This quarter, because nobody picked a period and nothing was recorded in the last one. */
+        public readonly bool $isSoFar = false,
     ) {}
 
     /**
@@ -77,6 +79,17 @@ final class ReportPeriod
             $now->endOfQuarter()->setToDbTimezone(),
             self::PRESET_THIS_QUARTER,
         );
+    }
+
+    /**
+     * The current quarter as the default of a report whose last quarter is empty. See
+     * {@see \Leantime\Domain\Reports\Services\DefaultReportPeriod}.
+     */
+    public static function thisQuarterSoFar(): self
+    {
+        $quarter = self::thisQuarter();
+
+        return new self($quarter->from, $quarter->to, $quarter->preset, true);
     }
 
     /**

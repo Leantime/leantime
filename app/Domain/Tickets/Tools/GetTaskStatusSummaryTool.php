@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Tickets\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -89,6 +90,21 @@ class GetTaskStatusSummaryTool extends Tool
         } catch (LeantimeExceptionInterface $e) {
             return Response::error($e->getClientMessage());
         }
+
+        foreach ($summary['countsByStatus'] as &$status) {
+            $status['label'] = Str::sanitizeForLLM((string) $status['label'], true);
+        }
+        unset($status);
+
+        foreach ($summary['active'] as &$task) {
+            $task['headline'] = Str::sanitizeForLLM((string) $task['headline'], true);
+            $task['projectName'] = Str::sanitizeForLLM((string) $task['projectName'], true);
+            $task['type'] = Str::sanitizeForLLM((string) $task['type'], true);
+            foreach (['dateToFinish', 'modified'] as $date) {
+                $task[$date] = format($task[$date] ?? null)->isoDateTimeWithOffset() ?: null;
+            }
+        }
+        unset($task);
 
         return Response::text((string) json_encode($summary, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     }

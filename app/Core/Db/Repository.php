@@ -42,8 +42,6 @@ abstract class Repository
             private mixed $db;
 
             /**
-             * constructor
-             *
              * @param  array  $args  - usually the value of func_get_args(), gives events/filters values to work with
              * @param  Repository  $caller_class  - the class object that was called
              */

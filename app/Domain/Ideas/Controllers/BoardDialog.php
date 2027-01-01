@@ -5,6 +5,7 @@ namespace Leantime\Domain\Ideas\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Ideas\Permissions\IdeasPermissions;
 use Leantime\Domain\Ideas\Services\Ideas as IdeaService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
@@ -12,11 +13,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 class BoardDialog extends Controller
 {
-    /**
-     * Constant that must be redefined.
-     */
-    protected const CANVAS_NAME = '??';
-
     private ProjectService $projectService;
 
     private IdeaService $ideaService;
@@ -44,11 +40,11 @@ class BoardDialog extends Controller
         if (isset($params['id'])) {
             $currentCanvasId = (int) $params['id'];
             $canvasTitle = $this->ideaService->getBoardTitle($currentCanvasId);
-            session(['current'.strtoupper(static::CANVAS_NAME).'Canvas' => $currentCanvasId]);
         }
 
         $this->tpl->assign('canvasTitle', $canvasTitle);
         $this->tpl->assign('currentCanvas', $currentCanvasId);
+        $this->tpl->assign('justCreated', $currentCanvasId > 0 && isset($params['created']));
         $this->tpl->assign('canvasname', 'idea');
         $this->tpl->assign('users', $this->projectService->getUsersAssignedToProject(session('currentProject')));
 
@@ -73,7 +69,6 @@ class BoardDialog extends Controller
         if (isset($params['id'])) {
             $currentCanvasId = (int) $params['id'];
             $canvasTitle = $this->ideaService->getBoardTitle($currentCanvasId);
-            session(['current'.strtoupper(static::CANVAS_NAME).'Canvas' => $currentCanvasId]);
         }
 
         if (isset($_POST['newCanvas'])) {
@@ -113,16 +108,23 @@ class BoardDialog extends Controller
             return null;
         }
 
-        $currentCanvasId = $this->ideaService->createBoardFromDialog(
-            $_POST['canvastitle'],
-            (int) session('currentProject'),
-            (int) session('userdata.id')
-        );
+        try {
+            $currentCanvasId = $this->ideaService->createBoardFromDialog(
+                $_POST['canvastitle'],
+                (int) session('currentProject'),
+                (int) session('userdata.id')
+            );
+        } catch (ValidationException $e) {
+            $this->tpl->setNotification($e->getClientMessage(), 'error');
 
-        $this->tpl->setNotification($this->language->__('notification.board_created'), 'success', static::CANVAS_NAME.'board_created');
-        session(['current'.strtoupper(static::CANVAS_NAME).'Canvas' => $currentCanvasId]);
+            return null;
+        }
 
-        return Frontcontroller::redirect(BASE_URL.'/ideas/boardDialog/'.$currentCanvasId);
+        $this->tpl->setNotification($this->language->__('notification.board_created'), 'success', 'ideaboard_created');
+        // The key ShowBoards and AdvancedBoards read: Ideas opens on the new board.
+        session(['currentIdeaCanvas' => $currentCanvasId]);
+
+        return Frontcontroller::redirect(BASE_URL.'/ideas/boardDialog/'.$currentCanvasId.'?created=1');
     }
 
     /**
@@ -136,7 +138,13 @@ class BoardDialog extends Controller
             return null;
         }
 
-        $this->ideaService->updateBoard($currentCanvasId, $_POST['canvastitle']);
+        try {
+            $this->ideaService->updateBoard($currentCanvasId, $_POST['canvastitle']);
+        } catch (ValidationException $e) {
+            $this->tpl->setNotification($e->getClientMessage(), 'error');
+
+            return null;
+        }
 
         $this->tpl->setNotification($this->language->__('notification.board_edited'), 'success');
 

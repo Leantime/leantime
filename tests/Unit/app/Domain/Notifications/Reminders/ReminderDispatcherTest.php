@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Notifications\Reminders;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\CallbackEvent;
+use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Queue;
 use Leantime\Core\Events\EventDispatcher;
@@ -89,15 +90,15 @@ final class ReminderDispatcherTest extends TestCase
     private function dispatcher(?SummaryBuilder $builder = null, ?ReminderRepository $repository = null): ReminderDispatcher
     {
         $settings = $this->make(ReminderSettings::class, [
-            'forUsers' => fn (array $ids) => array_intersect_key($this->userSettings, array_flip($ids)),
-            'workspaceEnabled' => fn () => $this->workspaceEnabled,
+            'forUsers' => fn (array $ids): array => array_intersect_key($this->userSettings, array_flip($ids)),
+            'workspaceEnabled' => fn (): bool => $this->workspaceEnabled,
             'recordHeartbeat' => function (string $now): void {
                 $this->heartbeat = $now;
             },
         ]);
 
         $builder ??= $this->make(SummaryBuilder::class, [
-            'build' => function (int $userId) {
+            'build' => function (int $userId): array {
                 $this->builds++;
                 $empty = $this->empty[$userId] ?? false;
 
@@ -362,7 +363,7 @@ final class ReminderDispatcherTest extends TestCase
             $this->repository(),
             $this->makeEmpty(TicketRepository::class),
             $this->makeEmpty(ProjectRepository::class),
-            $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://pm.example.test']),
+            $this->make(TrustedAppUrl::class, ['forLinks' => fn (): string => 'https://pm.example.test']),
         );
 
         $this->dispatcher($builder)->run($this->clockAt('2026-11-22 08:00:00'));
@@ -380,7 +381,7 @@ final class ReminderDispatcherTest extends TestCase
 
         $this->assertSame(1, $this->dispatcher()->run($this->clockAt('2026-11-22 08:00:00')));
 
-        Queue::assertPushed(SendScheduledSummary::class, fn (SendScheduledSummary $job) => $job->kind === ReminderDispatcher::class
+        Queue::assertPushed(SendScheduledSummary::class, fn (SendScheduledSummary $job): bool => $job->kind === ReminderDispatcher::class
             && $job->userId === 7
             && $job->periodStartUtc === '2026-11-22 00:00:00');
         $this->assertSame(0, $this->builds, 'nothing is built while queueing');
@@ -437,7 +438,7 @@ final class ReminderDispatcherTest extends TestCase
         $registerFile = realpath(APP_ROOT.'/app/Domain/Notifications/register.php');
         $cronListeners = array_filter(
             EventDispatcher::getEventRegistry()['leantime.core.console.consolekernel.schedule.cron'] ?? [],
-            fn (array $entry) => $entry['listener'] instanceof \Closure
+            fn (array $entry): bool => $entry['listener'] instanceof \Closure
                 && realpath((new \ReflectionFunction($entry['listener']))->getFileName()) === $registerFile
         );
         $this->assertCount(1, $cronListeners, 'Notifications/register.php schedules the reminder job');
@@ -445,7 +446,7 @@ final class ReminderDispatcherTest extends TestCase
         $schedule = new Schedule;
         (array_values($cronListeners)[0]['listener'])(['schedule' => $schedule]);
 
-        $events = array_values(array_filter($schedule->events(), fn ($event) => $event->description === 'reminders:dispatch'));
+        $events = array_values(array_filter($schedule->events(), fn (Event $event): bool => $event->description === 'reminders:dispatch'));
         $this->assertCount(1, $events);
         $event = $events[0];
         $this->assertInstanceOf(CallbackEvent::class, $event);
@@ -457,14 +458,14 @@ final class ReminderDispatcherTest extends TestCase
         // Each run queues the weekly summaries first, then the morning ones (see WeeklySummaryDispatcher).
         $runs = [];
         app()->instance(WeeklySummaryDispatcher::class, $this->make(WeeklySummaryDispatcher::class, [
-            'run' => function () use (&$runs) {
+            'run' => function () use (&$runs): int {
                 $runs[] = 'weekly';
 
                 return 0;
             },
         ]));
         app()->instance(ReminderDispatcher::class, $this->make(ReminderDispatcher::class, [
-            'run' => function () use (&$runs) {
+            'run' => function () use (&$runs): int {
                 $runs[] = 'morning';
 
                 return 0;

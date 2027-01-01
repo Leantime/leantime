@@ -19,11 +19,13 @@ final class ApiMethodCalled implements LeantimeEvent
      * @param  string  $channel  'api' or 'mcp'.
      * @param  string|null  $client  The app that made the call, when known (an MCP client's name, e.g. claude-ai).
      * @param  string|null  $clientVersion  That app's version, when known.
+     * @param  string|null  $via  What passed the call on, when it didn't come directly: 'relay' for Leantime's MCP relay.
      */
     public function __construct(
         public readonly string $method,
         public readonly string $channel,
         public readonly ?string $client = null,
         public readonly ?string $clientVersion = null,
+        public readonly ?string $via = null,
     ) {}
 }
