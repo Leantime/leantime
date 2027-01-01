@@ -1,0 +1,255 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Unit\app\Domain\Connector\Services;
+
+use Illuminate\Database\Connection;
+use Illuminate\Database\Connectors\ConnectionFactory;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Leantime\Core\Exceptions\ValidationException;
+use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
+use Leantime\Domain\Connector\Services\FullImport;
+use Leantime\Domain\Install\Services\SchemaBuilder;
+use Leantime\Domain\Setting\Services\SettingCache;
+use Unit\TestCase;
+
+/**
+ * Bringing the rows of a full export into the real, empty tables.
+ */
+final class FullImportTest extends TestCase
+{
+    private const SECTIONS = [
+        'people' => ['table' => 'zp_user', 'fields' => ['id' => 'id', 'email' => 'username', 'firstName' => 'firstname', 'status' => 'status', 'role' => 'role', 'accountType' => 'source']],
+        'projects' => ['table' => 'zp_projects', 'fields' => ['id' => 'id', 'name' => 'name', 'partOf' => 'project:parent', 'options' => 'data:metadata']],
+        'todos' => ['table' => 'zp_tickets', 'fields' => ['id' => 'id', 'title' => 'headline', 'description' => 'description', 'project' => 'project:projectId', 'assignedTo' => 'person:editorId', 'dueDate' => 'date:dateToFinish', 'plannedHours' => 'planHours']],
+        'boards' => ['table' => 'zp_canvas', 'fields' => ['id' => 'id', 'type' => 'type', 'project' => 'project:projectId', 'createdBy' => 'person:author']],
+        'files' => ['table' => 'zp_file', 'fields' => ['id' => 'id', 'name' => 'realName', 'extension' => 'extension', 'storedName' => 'encName']],
+        'settings' => ['table' => 'zp_settings', 'fields' => ['key' => 'key', 'value' => 'data:value']],
+    ];
+
+    private Connection $db;
+
+    private SettingCache $settingCache;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['database.default' => 'import', 'database.connections.import' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
+        $manager = new DatabaseManager(app(), new ConnectionFactory(app()));
+        $this->db = $manager->connection();
+        config(['cache.default' => 'array']);
+        $this->settingCache = new SettingCache;
+        DB::swap($manager);
+        Schema::swap($this->db->getSchemaBuilder());
+        (new \ReflectionClass(SchemaBuilder::class))->newInstanceWithoutConstructor()->createAllTables();
+    }
+
+    public function test_rows_keep_their_ids_links_texts_and_dates(): void
+    {
+        $result = $this->import([
+            ['todos', ['id' => 40, 'title' => 'Plan ✓', 'description' => null, 'projectId' => 7, 'project' => 'Garden', 'assignedToId' => 3, 'assignedTo' => 'Ada', 'dueDate' => '2027-01-04T09:00:00Z', 'plannedHours' => 1.5]],
+            ['projects', ['id' => 7, 'name' => 'Garden', 'partOfId' => null, 'partOf' => null, 'options' => ['modules' => ['wiki' => false]], 'statuses' => []]],
+        ]);
+
+        $this->assertSame(['imported' => ['todos' => 1, 'projects' => 1], 'skipped' => []], $result);
+        $todo = (array) $this->db->table('zp_tickets')->first();
+        $this->assertSame([40, 'Plan ✓', null, 7, '3', '2027-01-04 09:00:00', 1.5], array_map(fn (string $column) => $todo[$column], ['id', 'headline', 'description', 'projectId', 'editorId', 'dateToFinish', 'planHours']));
+        $this->assertSame('{"modules":{"wiki":false}}', $this->db->table('zp_projects')->value('metadata'));
+    }
+
+    public function test_addresses_in_texts_lead_to_the_new_leantime(): void
+    {
+        $text = fn (string $leantime): string => '<img src="'.$leantime.'/files/get?a=1"> <a href="'.$leantime.'">'.$leantime.'#top '.$leantime.'?x=1 See '.$leantime.'. ';
+        $others = 'https://old.test.example/x https://old.test:8080/x https://old.test-shop/ https://older.test/';
+        $this->import([['todos', ['id' => 1, 'description' => $text('https://old.test').$others]]]);
+
+        $this->assertSame($text('https://new.test').$others, $this->db->table('zp_tickets')->value('description'));
+    }
+
+    public function test_nobody_has_a_password_and_api_keys_are_inactive(): void
+    {
+        $this->import([
+            ['people', ['id' => 3, 'email' => 'ada@example.test', 'firstName' => 'Ada', 'status' => 'a', 'role' => '50', 'accountType' => null]],
+            ['people', ['id' => 4, 'email' => null, 'firstName' => 'Sync', 'status' => 'a', 'role' => '20', 'accountType' => 'api']],
+            ['people', ['id' => 5, 'email' => 'left@example.test', 'firstName' => 'Lee', 'status' => '', 'role' => '', 'accountType' => null]],
+        ]);
+
+        $this->assertSame(
+            [['ada@example.test', '', 'a', '50'], ['api-key-4', '', '0', '20'], ['left@example.test', '', '0', '0']],
+            $this->db->table('zp_user')->orderBy('id')->get(['username', 'password', 'status', 'role'])->map(fn (object $row): array => array_values((array) $row))->all(),
+        );
+    }
+
+    public function test_only_known_settings_and_sections_are_imported(): void
+    {
+        $this->db->table('zp_settings')->insert([['key' => 'companysettings.sitename', 'value' => 'New'], ['key' => 'db-version', 'value' => '3.5.44']]);
+
+        $result = $this->import([
+            ['settings', ['key' => 'companysettings.sitename', 'value' => 'Pantry']],
+            ['settings', ['key' => 'companysettings.list', 'value' => ['a' => 1.0]]],
+            ['settings', ['key' => 'db-version', 'value' => '1']],
+            ['plugins', ['id' => 1]],
+        ]);
+
+        $this->assertSame(['imported' => ['settings' => 2], 'skipped' => ['settings' => 1, 'plugins' => 1]], $result);
+        $this->assertEquals(
+            ['companysettings.sitename' => 'Pantry', 'companysettings.list' => '{"a":1.0}', 'db-version' => '3.5.44'],
+            $this->db->table('zp_settings')->pluck('value', 'key')->all(),
+        );
+    }
+
+    public function test_private_notebooks_are_still_marked_as_private(): void
+    {
+        $this->import([
+            ['boards', ['id' => 1, 'type' => 'notes', 'projectId' => null, 'project' => null, 'createdById' => 4]],
+            ['boards', ['id' => 2, 'type' => 'wiki', 'projectId' => 7, 'project' => 'Garden', 'createdById' => 4]],
+        ]);
+
+        $this->assertSame([1 => -1, 2 => 7], $this->db->table('zp_canvas')->pluck('projectId', 'id')->all());
+    }
+
+    public function test_a_title_that_wouldnt_fit_anymore_keeps_the_old_address(): void
+    {
+        $this->db->statement('drop table zp_tickets');
+        $this->db->statement('create table zp_tickets (id integer primary key, headline varchar(30), description text)');
+
+        $this->import([['todos', ['id' => 1, 'title' => 'See https://old.test/tickets/1', 'description' => 'See https://old.test/tickets/1']]], 'https://longer.new.test');
+
+        $row = $this->db->table('zp_tickets')->first();
+        $this->assertSame('See https://old.test/tickets/1', $row->headline);
+        $this->assertSame('See https://longer.new.test/tickets/1', $row->description);
+    }
+
+    public function test_only_a_projects_own_statuses_are_stored(): void
+    {
+        $status = ['id' => 3, 'name' => 'Ideen', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 2];
+        $this->import([
+            ['projects', ['id' => 1, 'name' => 'P', 'ownStatuses' => false, 'statuses' => [$status]]],
+            ['projects', ['id' => 2, 'name' => 'P', 'ownStatuses' => true, 'statuses' => [$status, ['id' => -1, 'name' => 'Old']]]],
+        ]);
+
+        $stored = $this->db->table('zp_settings')->pluck('value', 'key')->all();
+        $this->assertSame(['projectsettings.2.ticketlabels'], array_keys($stored));
+        $this->assertSame([
+            3 => ['name' => 'Ideen', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 2],
+            -1 => ['name' => 'Old', 'class' => 'label-default', 'statusType' => 'NEW', 'kanbanCol' => false, 'sortKey' => 2],
+        ], safe_unserialize($stored['projectsettings.2.ticketlabels']));
+    }
+
+    public function test_no_old_value_stays_in_the_cache(): void
+    {
+        $rows = [
+            ['settings', ['key' => 'companysettings.sitename', 'value' => 'Pantry']],
+            ['projects', ['id' => 2, 'name' => 'P', 'ownStatuses' => true, 'statuses' => [['id' => 3, 'name' => 'Ideas', 'sortKey' => 1]]]],
+        ];
+        foreach ([[], [['todos', ['id' => 1, 'title' => ['broken']]]]] as $broken) {
+            $this->settingCache->set('companysettings.sitename', 'Old');
+            $this->settingCache->set('projectsettings.2.ticketlabels', 'Old');
+            Cache::put('projectsettings.2.ticketlabels', ['Old']);
+
+            $broken === [] ? $this->import($rows) : $this->assertRefused('damaged', [...$rows, ...$broken]);
+
+            $this->assertNull($this->settingCache->get('companysettings.sitename'));
+            $this->assertNull($this->settingCache->get('projectsettings.2.ticketlabels'));
+            $this->assertFalse(Cache::has('projectsettings.2.ticketlabels'));
+            $this->db->table('zp_projects')->delete();
+        }
+    }
+
+    public function test_many_rows_arrive_and_new_ones_continue_after_them(): void
+    {
+        $this->import(array_map(fn (int $id): array => ['todos', ['id' => $id, 'title' => 'To-do '.$id]], range(1, 1201)));
+
+        $this->assertSame(1201, $this->db->table('zp_tickets')->count());
+        $this->assertSame(1202, $this->db->table('zp_tickets')->insertGetId(['headline' => 'Next']));
+    }
+
+    public function test_rows_with_different_fields_keep_their_values_apart(): void
+    {
+        $this->import([
+            ['todos', ['id' => 1, 'title' => 'Only a title']],
+            ['todos', ['id' => 2, 'description' => 'Only a description']],
+            ['todos', ['id' => 3, 'title' => 'Both', 'description' => 'of them']],
+            ['todos', ['id' => 4, 'title' => 'Title again']],
+        ]);
+
+        $this->assertSame(
+            [['Only a title', null], [null, 'Only a description'], ['Both', 'of them'], ['Title again', null]],
+            $this->db->table('zp_tickets')->orderBy('id')->get(['headline', 'description'])->map(fn (object $row): array => array_values((array) $row))->all(),
+        );
+    }
+
+    public function test_nothing_is_written_over_existing_data(): void
+    {
+        $this->db->table('zp_projects')->insert(['name' => 'Already here']);
+
+        $this->assertRefused('not_empty', [['todos', ['id' => 1, 'title' => 'New']]]);
+        $this->assertSame(0, $this->db->table('zp_tickets')->count());
+    }
+
+    /**
+     * @dataProvider brokenRows
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public function test_one_broken_row_leaves_nothing_behind(string $section, array $row): void
+    {
+        $right = array_map(fn (int $id): array => ['todos', ['id' => $id, 'title' => 'Right']], range(1, 600));
+
+        $this->assertRefused('damaged', [...$right, [$section, $row]]);
+        $this->assertSame(0, $this->db->table('zp_tickets')->count());
+    }
+
+    /** @return array<string, array{string, array<string, mixed>}> */
+    public static function brokenRows(): array
+    {
+        return [
+            'a list as a title' => ['todos', ['id' => 700, 'title' => ['x']]],
+            'a date in words' => ['todos', ['id' => 700, 'dueDate' => 'tomorrow']],
+            'a day that does not exist' => ['todos', ['id' => 700, 'dueDate' => '2027-02-30T09:00:00Z']],
+            'a time that does not exist' => ['todos', ['id' => 700, 'dueDate' => '2027-02-20T25:00:00Z']],
+            'statuses that are no list' => ['projects', ['id' => 1, 'name' => 'P', 'statuses' => 'New']],
+            'a stored name that leads elsewhere' => ['files', ['id' => 1, 'storedName' => '../../config/', 'extension' => 'env', 'file' => null]],
+            'another file than the one in the ZIP' => ['files', ['id' => 1, 'storedName' => 'abc', 'extension' => 'png', 'file' => 'files/def.png']],
+            'a status without an id' => ['projects', ['id' => 1, 'name' => 'P', 'ownStatuses' => true, 'statuses' => [['name' => 'New']]]],
+            'a status twice' => ['projects', ['id' => 1, 'name' => 'P', 'ownStatuses' => true, 'statuses' => [['id' => 3, 'name' => 'New'], ['id' => 3, 'name' => 'Newer']]]],
+            'a list in a status' => ['projects', ['id' => 1, 'name' => 'P', 'ownStatuses' => true, 'statuses' => [['id' => 3, 'name' => 'New', 'sortKey' => [1]]]]],
+            'own statuses that are missing' => ['projects', ['id' => 1, 'name' => 'P', 'ownStatuses' => true]],
+        ];
+    }
+
+    /**
+     * @param  array<int, array{string, array<string, mixed>}>  $rows
+     * @return array{imported: array<string, int>, skipped: array<string, int>}
+     */
+    private function import(array $rows, string $to = 'https://new.test/'): array
+    {
+        $repository = (new \ReflectionClass(FullImportRepository::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(FullImportRepository::class, 'connection'))->setValue($repository, $this->db);
+        $read = (function () use ($rows): \Generator {
+            foreach ($rows as [$section, $row]) {
+                yield $section => $row;
+            }
+        })();
+
+        return (new FullImport($repository, $this->settingCache))->bringIn($read, self::SECTIONS, '/^companysettings\.\w+$/', 'https://old.test', $to);
+    }
+
+    /** @param  array<int, array{string, array<string, mixed>}>  $rows */
+    private function assertRefused(string $why, array $rows): void
+    {
+        try {
+            $this->import($rows);
+        } catch (ValidationException $e) {
+            $this->assertSame(['file' => ['notification.full_import_'.$why]], $e->getErrorData());
+
+            return;
+        }
+        $this->fail('The rows were accepted.');
+    }
+}
