@@ -41,7 +41,7 @@
                 <tr>
                     <td>
                         <span class="statusDot" style="background:{{ $goalStatusColors[$goal->status] ?? 'var(--grey)' }};"></span>
-                        <strong>{{ $tpl->escape($goal->title) }}</strong>
+                        <strong>{{ $goal->title }}</strong>
                         @if ($goal->setting === 'linkAndReport')
                             <span class="cellNote"><i class="fa fa-sitemap tw-opacity-60"></i>
                                 @if (!empty($goal->childGoalCount))
@@ -53,7 +53,7 @@
                         @endif
                     </td>
                     @if ($showProjects)
-                        <td class="tw-opacity-70">{{ $tpl->escape($goal->boardProjectName ?? $goal->projectName ?? '') }}</td>
+                        <td class="tw-opacity-70">{{ $goal->boardProjectName ?? $goal->projectName ?? '' }}</td>
                     @endif
                     <td class="numCol">
                         @php
@@ -73,7 +73,7 @@
                         </div>
                     </td>
                     @if ($hasMilestoneLinks)
-                        <td class="tw-opacity-70">{{ $tpl->escape($goal->milestoneHeadline ?? '') }}</td>
+                        <td class="tw-opacity-70">{{ $goal->milestoneHeadline ?? '' }}</td>
                     @endif
                 </tr>
             @endforeach

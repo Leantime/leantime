@@ -180,7 +180,7 @@
                                     @elseif (empty($ticket->projectId) && session('currentProject') == $project['id'])
                                         selected
                                     @endif
-                                >{{ $tpl->escape($project['name']) }}</option>
+                                >{{ $project['name'] }}</option>
                             @endforeach
                         </x-global::forms.select>
                     </x-global::forms.field>
@@ -191,7 +191,7 @@
                             @foreach ($milestones as $milestoneRow)
                                 <option value="{{ $milestoneRow->id }}"
                                     @if ($ticket->milestoneid == $milestoneRow->id) selected='selected' @endif
-                                >{{ $tpl->escape($milestoneRow->headline) }}</option>
+                                >{{ $milestoneRow->headline }}</option>
                             @endforeach
                         </x-global::forms.select>
                     </x-global::forms.field>
