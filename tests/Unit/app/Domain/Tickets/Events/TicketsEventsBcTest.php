@@ -59,7 +59,7 @@ final class TicketsEventsBcTest extends Unit
             $this->assertSame(
                 [$expectedName],
                 $event->legacyHooks(),
-                get_class($event).' must keep firing its audited historical name'
+                $event::class.' must keep firing its audited historical name'
             );
         }
     }

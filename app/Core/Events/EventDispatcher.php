@@ -215,7 +215,7 @@ class EventDispatcher implements Dispatcher
      */
     private static function executeClassEventHandlers(LeantimeEvent $event): void
     {
-        $fqcn = get_class($event);
+        $fqcn = $event::class;
         $legacyHooks = $event->legacyHooks();
 
         foreach ([$fqcn, ...$legacyHooks] as $name) {
@@ -274,7 +274,7 @@ class EventDispatcher implements Dispatcher
      */
     public static function dispatch_class_filter(LeantimeFilter $filter): mixed
     {
-        $fqcn = get_class($filter);
+        $fqcn = $filter::class;
         $legacyHooks = $filter->legacyHooks();
 
         foreach ([$fqcn, ...$legacyHooks] as $name) {
@@ -330,7 +330,7 @@ class EventDispatcher implements Dispatcher
      */
     public static function collect_class_filter(LeantimeFilter $filter): array
     {
-        $fqcn = get_class($filter);
+        $fqcn = $filter::class;
 
         if (! in_array($fqcn, self::$available_hooks['filters'])) {
             self::$available_hooks['filters'][] = $fqcn;
@@ -436,7 +436,7 @@ class EventDispatcher implements Dispatcher
     protected static function parseEventAndPayload($event, $payload)
     {
         if (is_object($event)) {
-            [$payload, $event] = [[$event], get_class($event)];
+            [$payload, $event] = [[$event], $event::class];
         }
 
         return [$event, Arr::wrap($payload)];

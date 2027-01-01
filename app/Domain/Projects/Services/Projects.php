@@ -661,7 +661,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         try {
             $this->webhookService->queueToUsers($notification, $webhookRecipients);
         } catch (\Throwable $e) {
-            Log::warning('Personal webhook dispatch failed', ['exception' => get_class($e)]);
+            Log::warning('Personal webhook dispatch failed', ['exception' => $e::class]);
         }
     }
 
@@ -4359,7 +4359,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('Telegram getUpdates failed', ['exception' => get_class($e)]);
+            Log::warning('Telegram getUpdates failed', ['exception' => $e::class]);
 
             return null;
         }

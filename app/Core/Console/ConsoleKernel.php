@@ -213,7 +213,7 @@ class ConsoleKernel extends Kernel implements ConsoleKernelContract
     // from the original kernel
     protected function shouldDiscoverCommands()
     {
-        return get_class($this) === __CLASS__;
+        return $this::class === __CLASS__;
     }
 
     protected function discoverCommands()

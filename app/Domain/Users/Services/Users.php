@@ -1555,7 +1555,7 @@ class Users extends BaseService
                 || $this->settingsService->getSetting($webhookSettingKey) === $webhookSetting;
         } catch (\Throwable $e) {
             $webhookSaved = false;
-            $webhookSaveException = get_class($e);
+            $webhookSaveException = $e::class;
         }
 
         if (! $webhookSaved) {

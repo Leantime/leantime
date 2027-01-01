@@ -102,7 +102,7 @@ class Queue
                 Log::error('Queue email could not be saved', [
                     'userId' => $userId,
                     'projectId' => $projectId,
-                    'exception' => get_class($e),
+                    'exception' => $e::class,
                     'sqlState' => $e->getCode(),
                 ]);
             }
@@ -213,7 +213,7 @@ class Queue
                 'channel' => $channel->value,
                 'userId' => $userId,
                 'projectId' => $projectId,
-                'exception' => get_class($e),
+                'exception' => $e::class,
                 'sqlState' => $e->getCode(),
             ]);
         }

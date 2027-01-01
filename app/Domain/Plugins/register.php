@@ -9,7 +9,7 @@ use Leantime\Domain\Users\Services\Users as UsersService;
 
 EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedule.cron', function ($params): void {
 
-    if (get_class($params['schedule']) !== Schedule::class) {
+    if ($params['schedule']::class !== Schedule::class) {
         return;
     }
 

@@ -17,7 +17,7 @@ class NotifyProjectMember
         try {
             app()->make(ProjectMemberNotifier::class)->notify($event);
         } catch (\Throwable $e) {
-            Log::warning('Project member notification failed for project #'.$event->projectId.' ('.get_class($e).($e->getCode() ? ' '.$e->getCode() : '').')');
+            Log::warning('Project member notification failed for project #'.$event->projectId.' ('.$e::class.($e->getCode() ? ' '.$e->getCode() : '').')');
         }
     }
 }
