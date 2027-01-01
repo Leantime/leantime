@@ -2917,6 +2917,114 @@ final class ProjectsServiceTest extends TestCase
     }
 
     /**
+     * A project always has a name: every way to save one refuses an empty one, and nothing is saved.
+     *
+     * @dataProvider emptyProjectNames
+     */
+    public function test_an_empty_project_name_is_refused(mixed $name): void
+    {
+        session(['userdata.role' => 'admin']);
+        $writes = 0;
+        $write = function () use (&$writes): bool {
+            $writes++;
+
+            return true;
+        };
+        $service = $this->makeService(projectRepo: $this->make(ProjectRepository::class, [
+            'getProject' => fn () => ['id' => 9, 'name' => 'Grant A', 'type' => 'program', 'state' => 0],
+            'editProject' => function () use ($write): void {
+                $write();
+            },
+            'patch' => $write,
+            'addProject' => function () use ($write): int {
+                $write();
+
+                return 50;
+            },
+        ]));
+        $service->setPermissionService($this->projectPermissions([9], true));
+
+        $attempts = [
+            'editProject' => fn () => $service->editProject(['name' => $name, 'hourBudget' => 7], 9),
+            'patch' => fn () => $service->patch(9, ['name' => $name, 'hourBudget' => 7]),
+            'patchProject' => fn () => $service->patchProject(9, ['name' => $name, 'hourBudget' => 7]),
+            'addProject' => fn () => $service->addProject(['name' => $name]),
+        ];
+        if (is_string($name)) {
+            $attempts['duplicateProject'] = fn () => $service->duplicateProject(9, 3, $name, '', false);
+        }
+        foreach ($attempts as $method => $attempt) {
+            try {
+                $attempt();
+                $this->fail($method.' saved it');
+            } catch (ValidationException $e) {
+                $this->assertSame('notification.no_project_name', $e->getClientMessage(), $method);
+            }
+        }
+        $this->assertSame(0, $writes);
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function emptyProjectNames(): array
+    {
+        return ['empty' => [''], 'only spaces' => ['   '], 'null' => [null], 'a list' => [['Grant A']], 'true' => [true]];
+    }
+
+    public function test_a_new_project_needs_a_name(): void
+    {
+        $service = $this->makeService(projectRepo: $this->make(ProjectRepository::class, ['addProject' => \Codeception\Stub\Expected::never()]));
+        $service->setPermissionService($this->projectPermissions([], true));
+
+        $this->expectException(ValidationException::class);
+
+        $service->addProject(['details' => 'Two years']);
+    }
+
+    public function test_a_project_is_saved_without_the_spaces_around_its_name_and_keeps_a_name_not_sent(): void
+    {
+        $edited = $patched = [];
+        $service = $this->makeService(projectRepo: $this->make(ProjectRepository::class, [
+            'getProject' => fn () => ['id' => 9, 'name' => 'Grant A', 'type' => 'program', 'state' => 0],
+            'editProject' => function ($values) use (&$edited): void {
+                $edited[] = $values['name'];
+            },
+            'patch' => function ($id, $params) use (&$patched): bool {
+                $patched[] = $params;
+
+                return true;
+            },
+        ]));
+        $service->setPermissionService($this->projectPermissions([9], true));
+
+        $service->editProject(['name' => ' Grant B '], 9);
+        $service->editProject(['hourBudget' => 7], 9);
+        $service->patch(9, ['name' => ' Grant B ']);
+        $service->patch(9, ['hourBudget' => 7]);
+
+        $this->assertSame(['Grant B', 'Grant A'], $edited);
+        $this->assertSame([['name' => 'Grant B'], ['hourBudget' => 7]], $patched);
+    }
+
+    /** One that lost its name earlier: moving it to a program sends it back as it was read. */
+    public function test_a_project_without_a_name_can_still_be_changed(): void
+    {
+        $stored = ['id' => 9, 'name' => null, 'type' => 'project', 'state' => 0, 'parent' => null];
+        $parents = [];
+        $service = $this->makeService(projectRepo: $this->make(ProjectRepository::class, [
+            'getProject' => fn ($id) => (int) $id === 9 ? $stored : ['id' => 12, 'name' => 'Literacy', 'type' => 'program', 'parent' => null],
+            'editProject' => function ($values) use (&$parents): void {
+                $parents[] = $values['parent'];
+            },
+        ]));
+        $service->setPermissionService($this->projectPermissions([9, 12], true));
+
+        $service->editProject(['parent' => 12] + $stored, 9);
+        $service->editProject(['parent' => 12], 9);
+
+        $this->assertSame([12, 12], $parents);
+    }
+
+    /**
      * A plain day sent by an assistant or the API is that day where the person is. Saved as sent,
      * December 31 was midnight in UTC, which Leantime shows as December 30 in Los Angeles.
      */
