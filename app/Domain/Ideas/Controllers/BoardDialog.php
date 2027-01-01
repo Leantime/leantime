@@ -5,6 +5,7 @@ namespace Leantime\Domain\Ideas\Controllers;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Ideas\Permissions\IdeasPermissions;
 use Leantime\Domain\Ideas\Services\Ideas as IdeaService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
@@ -107,11 +108,17 @@ class BoardDialog extends Controller
             return null;
         }
 
-        $currentCanvasId = $this->ideaService->createBoardFromDialog(
-            $_POST['canvastitle'],
-            (int) session('currentProject'),
-            (int) session('userdata.id')
-        );
+        try {
+            $currentCanvasId = $this->ideaService->createBoardFromDialog(
+                $_POST['canvastitle'],
+                (int) session('currentProject'),
+                (int) session('userdata.id')
+            );
+        } catch (ValidationException $e) {
+            $this->tpl->setNotification($e->getClientMessage(), 'error');
+
+            return null;
+        }
 
         $this->tpl->setNotification($this->language->__('notification.board_created'), 'success', 'ideaboard_created');
         // The key ShowBoards and AdvancedBoards read: Ideas opens on the new board.
@@ -131,7 +138,13 @@ class BoardDialog extends Controller
             return null;
         }
 
-        $this->ideaService->updateBoard($currentCanvasId, $_POST['canvastitle']);
+        try {
+            $this->ideaService->updateBoard($currentCanvasId, $_POST['canvastitle']);
+        } catch (ValidationException $e) {
+            $this->tpl->setNotification($e->getClientMessage(), 'error');
+
+            return null;
+        }
 
         $this->tpl->setNotification($this->language->__('notification.board_edited'), 'success');
 

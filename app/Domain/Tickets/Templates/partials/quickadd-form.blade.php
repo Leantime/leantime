@@ -48,7 +48,7 @@ $hasError = $isActive && !empty($reopenState['error']);
                 <x-global::forms.select name="quickaddProjectId" class="form-control" required aria-label="{{ __('label.project') }}">
                     <option value="">{{ __('label.project') }}…</option>
                     @foreach ($availableProjects as $quickAddProjectId => $quickAddProjectName)
-                        <option value="{{ $quickAddProjectId }}">{{ $tpl->escape($quickAddProjectName) }}</option>
+                        <option value="{{ $quickAddProjectId }}">{{ $quickAddProjectName }}</option>
                     @endforeach
                 </x-global::forms.select>
             </div>

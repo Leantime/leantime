@@ -64,7 +64,7 @@
                         @foreach ($wikiHeadlines as $parent)
                             @if ($id != $parent->id)
                                 <option value="{{ $parent->id }}"
-                                        {{ ($parent->id == $currentArticle->parent) ? "selected='selected'" : '' }} >{{ $tpl->escape($parent->title) }}</option>
+                                        {{ ($parent->id == $currentArticle->parent) ? "selected='selected'" : '' }} >{{ $parent->title }}</option>
                             @endif
                         @endforeach
                     </x-global::forms.select>

@@ -54,6 +54,9 @@
             >{{ sprintf(__('label.mentions_count'), $totalNewMentions) }}</a>
         </div>
 
+        {{-- "Set a quick plan for tomorrow?", near the end of the work day. Asked for each time the bell opens. --}}
+        <x-global::hx :for="\Leantime\Domain\Notifications\Hxcontrollers\QuickPlan::class" wrapperId="quickPlanBell" trigger="click from:.notificationHandler" loader="none" indicator="#quickPlanBell" />
+
         <div class="scroll-wrapper">
 
             <ul id='notificationsList' class='notificationViewLists'>

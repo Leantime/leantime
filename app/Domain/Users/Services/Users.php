@@ -991,13 +991,7 @@ class Users extends BaseService
         $ownFrequency = EmailFrequency::seconds($this->settingsService->getSetting('usersettings.'.$row['id'].'.messageFrequency'));
         $companyFrequency = EmailFrequency::seconds($this->settingsService->getSetting('companysettings.messageFrequency'));
 
-        $daySchedule = $this->getStoredDaySchedule($userId);
-        try {
-            $workHours = $this->validateWorkHours($daySchedule['workStart'] ?? null, $daySchedule['workEnd'] ?? null);
-        } catch (ValidationException) {
-            // Not set, or 0 to 0, which the old sign-up stored when nothing was picked.
-            $workHours = self::DEFAULT_DAY_SCHEDULE;
-        }
+        $workHours = $this->getWorkHours($userId);
 
         $values = [
             'firstname' => $row['firstname'],
@@ -1036,9 +1030,27 @@ class Users extends BaseService
             'availableFonts' => $this->themeCore->getAvailableFonts(),
             'availableThemes' => $this->themeCore->getAll(),
             'timezoneOptions' => timezone_identifiers_list(),
-            'workStart' => (int) $workHours['workStart'],
-            'workEnd' => (int) $workHours['workEnd'],
+            'workStart' => $workHours['workStart'],
+            'workEnd' => $workHours['workEnd'],
         ];
+    }
+
+    /**
+     * The hours (0-23, in their own timezone) a user's work day starts and ends, or the default ones.
+     *
+     * @return array{workStart: int, workEnd: int}
+     */
+    public function getWorkHours(int $userId): array
+    {
+        $daySchedule = $this->getStoredDaySchedule($userId);
+        try {
+            $workHours = $this->validateWorkHours($daySchedule['workStart'] ?? null, $daySchedule['workEnd'] ?? null);
+        } catch (ValidationException) {
+            // Not set, or 0 to 0, which the old sign-up stored when nothing was picked.
+            $workHours = self::DEFAULT_DAY_SCHEDULE;
+        }
+
+        return ['workStart' => (int) $workHours['workStart'], 'workEnd' => (int) $workHours['workEnd']];
     }
 
     /**

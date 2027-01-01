@@ -18,6 +18,8 @@ use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
  *   usersettings.{id}.reminders.weeklyDay       1 (Monday, default) to 7 (Sunday), ISO days
  *   usersettings.{id}.reminders.weeklyTime      'HH:MM' in their timezone, default 08:00
  *   usersettings.{id}.reminders.weeklyLookBack  '1' (default) / '0': include "last week"
+ *   usersettings.{id}.reminders.quickPlan       '1' on (default) / '0' off: the bell's question
+ *                                               about tomorrow's plan ({@see QuickPlan})
  *
  * The workspace switch companysettings.reminders.enabled can only turn reminders off for
  * everyone ('0'). It never turns anything on or makes reminders louder for anyone.
@@ -141,6 +143,18 @@ class ReminderSettings
                 $this->settings->saveSetting('usersettings.'.$userId.'.reminders.'.$name, $value);
             }
         }
+    }
+
+    /** Whether the bell may ask this person to plan tomorrow. */
+    public function quickPlanOn(int $userId): bool
+    {
+        return (string) $this->settings->getSetting('usersettings.'.$userId.'.reminders.quickPlan') !== '0';
+    }
+
+    /** Switches the bell's question about tomorrow on or off for one person. */
+    public function saveQuickPlan(int $userId, bool $on): void
+    {
+        $this->saveValues($userId, ['quickPlan' => $on ? '1' : '0']);
     }
 
     /** The person's choice for one to-do, or null when they follow their default. */

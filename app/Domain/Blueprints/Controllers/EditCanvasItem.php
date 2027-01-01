@@ -275,7 +275,7 @@ class EditCanvasItem
                     $this->tpl->setNotification($milestoneError ?? $this->language->__('notifications.canvas_item_updates'), $milestoneError === null ? 'success' : 'error');
 
                     $subject = $this->language->__('email_notifications.canvas_board_edited');
-                    $actualLink = BASE_URL.$basePath.'#/editCanvasItem/'.(int) $data['itemId'];
+                    $actualLink = BASE_URL.'/dashboard/home#'.$basePath.'/editCanvasItem/'.(int) $data['itemId'];
                     $message = sprintf(
                         $this->language->__('email_notifications.canvas_item_update_message'),
                         session('userdata.name'),
@@ -340,7 +340,7 @@ class EditCanvasItem
                     );
 
                     $subject = $this->language->__('email_notifications.canvas_board_item_created');
-                    $actualLink = BASE_URL.$basePath.'#/editCanvasItem/'.(int) ($data['itemId'] ?? $id);
+                    $actualLink = BASE_URL.'/dashboard/home#'.$basePath.'/editCanvasItem/'.(int) ($data['itemId'] ?? $id);
                     $message = sprintf(
                         $this->language->__('email_notifications.canvas_item_created_message'),
                         session('userdata.name'),
@@ -408,7 +408,7 @@ class EditCanvasItem
             $values['id'] = $commentId;
 
             $subject = $this->language->__('email_notifications.canvas_board_comment_created');
-            $actualLink = BASE_URL.$basePath.'#/editCanvasItem/'.$itemId;
+            $actualLink = BASE_URL.'/dashboard/home#'.$basePath.'/editCanvasItem/'.$itemId;
             $message = sprintf(
                 $this->language->__('email_notifications.canvas_item__comment_created_message'),
                 session('userdata.name')

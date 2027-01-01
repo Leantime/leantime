@@ -48,7 +48,7 @@
                 <x-global::forms.select name="quickaddProjectId" class="form-control" required style="width:auto;" aria-label="{{ __('label.project') }}">
                     <option value="">{{ __('label.project') }}…</option>
                     @foreach ($availableProjects as $quickAddProjectId => $quickAddProjectName)
-                        <option value="{{ $quickAddProjectId }}">{{ $tpl->escape($quickAddProjectName) }}</option>
+                        <option value="{{ $quickAddProjectId }}">{{ $quickAddProjectName }}</option>
                     @endforeach
                 </x-global::forms.select>
                 <input type="hidden" name="sprint" value="{{ $currentSprint }}" />

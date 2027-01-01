@@ -15,11 +15,11 @@ use Unit\TestCase;
  * Guard for the settings layout building blocks: they are opt-in, so nothing that doesn't ask for them may change.
  *
  * - Every section-tabs set in the app (project switcher, To-Do window and page, New To-Do window and page, Company
- *   settings, My Profile, Client, New project, Project settings) renders byte for byte what the same component
+ *   settings, My Profile, Client, New project) renders byte for byte what the same component
  *   renders with the `layout` prop and its class taken out, with the same props and tabs each page passes. The
  *   baseline is built from the current component file, so other changes to section tabs don't break this check;
  *   only the opt-in part is compared.
- * - No page passes `layout=` to section tabs or uses the menu class yet. A page that switches to the new layout
+ * - Only the pages in MENU_LAYOUT_PAGES pass `layout=` to section tabs. A page that switches to the new layout
  *   has to change this test on purpose.
  * - ListItem and ButtonGroup without the new props render byte for byte what they rendered before.
  * - Every selector in settings-layout.css names one of the new classes, so the stylesheet can't reach existing markup.
@@ -27,6 +27,9 @@ use Unit\TestCase;
 final class SettingsLayoutInertTest extends TestCase
 {
     private const FIXTURES = __DIR__.'/fixtures/settings-layout-inert';
+
+    /** Pages with the menu beside the open section. */
+    private const MENU_LAYOUT_PAGES = ['app/Domain/Projects/Templates/partials/settings/page.blade.php'];
 
     /**
      * Isolated Blade stack (see SectionTabsTest): the app's view factory needs a database.
@@ -128,13 +131,6 @@ final class SettingsLayoutInertTest extends TestCase
                 self::tab('projectdetails', 'Project Details', 'fa-leaf'),
                 ['projectdetails'],
             )],
-            'project-settings' => ['app/Domain/Projects/Templates/showProject.blade.php', $set(
-                'class="projectTabs" label="Project Details" remember="hash"',
-                self::tab('projectdetails', 'Project Details', 'fa-leaf').self::tab('team', 'Team', 'fa-group').self::tab('modules', 'Modules', 'fa-puzzle-piece')
-                    .self::tab('integrations', 'Integrations', 'fa-asterisk').self::tab('todosettings', 'To-Do Statuses', 'fa-list-ul')
-                    ."<li><a href='#aisettings'><span class='fa fa-robot'></span> AI Settings</a></li>",
-                ['projectdetails', 'team', 'modules', 'integrations', 'todosettings', 'aisettings'],
-            )],
         ];
     }
 
@@ -228,7 +224,7 @@ final class SettingsLayoutInertTest extends TestCase
         }
     }
 
-    public function test_no_page_uses_the_menu_layout_yet(): void
+    public function test_only_the_pages_that_moved_use_the_menu_layout(): void
     {
         $setsFound = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(APP_ROOT.'/app/Domain', \FilesystemIterator::SKIP_DOTS));
@@ -238,6 +234,9 @@ final class SettingsLayoutInertTest extends TestCase
             }
             $source = (string) file_get_contents($file->getPathname());
             $relative = substr($file->getPathname(), strlen(APP_ROOT) + 1);
+            if (in_array($relative, self::MENU_LAYOUT_PAGES, true)) {
+                continue;
+            }
 
             $this->assertStringNotContainsString('lt-section-tabs--menu', $source, $relative.' uses the menu layout.');
 
@@ -302,7 +301,7 @@ final class SettingsLayoutInertTest extends TestCase
 
         // Selector lists: the text before each "{", skipping at-rules (@media).
         preg_match_all('/([^{};]+)\{/', $css, $matches);
-        $scopes = '/lt-section-tabs--menu|lt-list-item--tile|lt-list-item--current|lt-list-item--edge|lt-btn-group--radio|lt-settings-section|lt-settings-row/';
+        $scopes = '/lt-section-tabs--menu|lt-list-item--tile|lt-list-item--current|lt-list-item--edge|lt-accordion--tile|lt-btn-group--radio|lt-settings-section|lt-settings-row|lt-settings-page/';
 
         $checked = 0;
         foreach ($matches[1] as $selectorList) {
