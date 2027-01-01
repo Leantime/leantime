@@ -20,6 +20,7 @@ use Leantime\Domain\Calendar\Events\CalendarEventDeleted;
 use Leantime\Domain\Calendar\Events\CalendarEventUpdated;
 use Leantime\Domain\Calendar\Permissions\CalendarPermissions;
 use Leantime\Domain\Calendar\Repositories\Calendar as CalendarRepository;
+use Leantime\Domain\Calendar\Support\FullCalendarSources;
 use Leantime\Domain\Setting\Repositories\Setting;
 use Leantime\Domain\Tickets\Services\Tickets;
 use Leantime\Domain\Tickets\Support\WorkStart;
@@ -680,7 +681,10 @@ class Calendar extends BaseService
 
         // Get tickets and filter by date range
         $ticketService = app()->make(Tickets::class);
-        $dbTickets = $ticketService->getOpenUserTicketsThisWeekAndLater($userId, '', $includeDoneTickets);
+        $dbTickets = $ticketService->getOpenUserTicketsThisWeekAndLater($userId, '', $includeDoneTickets, onCalendar: [
+            'from' => $from?->formatDateTimeForDb(),
+            'until' => $until?->formatDateTimeForDb(),
+        ]);
 
         $tickets = [];
         if (isset($dbTickets['thisWeek']['tickets'])) {
@@ -703,6 +707,8 @@ class Calendar extends BaseService
         $newValues = [];
         foreach ($dbUserEvents as $value) {
             $allDay = filter_var($value['allDay'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            // An event saved without an end stays on the calendar, ending when it starts.
+            $end = dtHelper()->isValidDateString($value['dateTo'] ?? '') ? $value['dateTo'] : ($value['dateFrom'] ?? '');
 
             // Filter events by date range if specified. Use dtHelper()
             // rather than CarbonImmutable::parse directly so the
@@ -715,7 +721,7 @@ class Calendar extends BaseService
             if ($from || $until) {
                 try {
                     $eventStart = dtHelper()->parseDbDateTime($value['dateFrom'] ?? '');
-                    $eventEnd = dtHelper()->parseDbDateTime($value['dateTo'] ?? '');
+                    $eventEnd = dtHelper()->parseDbDateTime($end);
                 } catch (\Exception) {
                     // Invalid stored date — skip this event rather than
                     // killing the feed. SQL audit + cleanup of zero-date
@@ -736,7 +742,7 @@ class Calendar extends BaseService
                 'allDay' => $allDay,
                 'description' => '',
                 'dateFrom' => $value['dateFrom'],
-                'dateTo' => $value['dateTo'],
+                'dateTo' => $end,
                 'id' => $value['id'],
                 'projectId' => '',
                 'eventType' => 'calendar',
@@ -765,20 +771,15 @@ class Calendar extends BaseService
 
                 $backgroundColor = 'var(--accent2)';
 
-                if (dtHelper()->isValidDateString($ticket['dateToFinish'])) {
+                // The due date and the planned time are two entries, each with its own dates: one can
+                // be in the window without the other.
+                $dueDate = dtHelper()->isValidDateString($ticket['dateToFinish'])
+                    ? dtHelper()->parseDbDateTime($ticket['dateToFinish'])
+                    : null;
+
+                if ($dueDate !== null && ! ($from && $dueDate < $from) && ! ($until && $dueDate > $until)) {
 
                     $context = '❕ '.$this->language->__('label.due_todo');
-
-                    $dueDate = dtHelper()->parseDbDateTime($ticket['dateToFinish']);
-                    if ($from || $until) {
-
-                        if ($from && $dueDate < $from) {
-                            continue;
-                        }
-                        if ($until && $dueDate > $until) {
-                            continue;
-                        }
-                    }
 
                     // Detect if the due date has no specific time set (stored as end-of-day 23:59:59).
                     // If so, treat it as an all-day event to avoid timezone boundary issues
@@ -822,14 +823,9 @@ class Calendar extends BaseService
                         ? dtHelper()->parseDbDateTime($ticket['editTo'])
                         : $dateFrom;
 
-                    if ($from || $until) {
-
-                        if ($from && $dateFrom < $from) {
-                            continue;
-                        }
-                        if ($until && $dateTo > $until) {
-                            continue;
-                        }
+                    // Planned time that runs into or out of the window is on the calendar, too.
+                    if (($from && max($dateFrom, $dateTo) < $from) || ($until && $dateFrom > $until)) {
+                        continue;
                     }
 
                     $allDay = $isPlannedDay || $dateFrom->diffInDays($dateTo) >= 1;
@@ -882,6 +878,28 @@ class Calendar extends BaseService
         }
 
         return $this->getCalendar($userId, $from, $until);
+    }
+
+    /**
+     * The signed-in user's calendar between two dates, as FullCalendar events. For the calendars on
+     * the page (calendarController.js, entrySource); getMyCalendar() has the entries themselves.
+     *
+     * @param  string  $from  First moment, ISO 8601.
+     * @param  string  $until  Last moment, ISO 8601.
+     * @param  bool  $hideDone  Whether to leave out done to-dos.
+     * @return array<int, array<string, mixed>> See {@see FullCalendarSources::events()}.
+     *
+     * @api
+     */
+    #[RequiresPermission(CalendarPermissions::VIEW)]
+    public function getMyCalendarView(string $from, string $until, bool $hideDone = false): array
+    {
+        $userId = $this->currentUserId() ?? 0;
+        if ($userId === 0) {
+            return [];
+        }
+
+        return FullCalendarSources::events($this->getCalendar($userId, $from, $until, includeDoneTickets: ! $hideDone));
     }
 
     /**

@@ -19,6 +19,8 @@ final class CalendarGetAllTest extends TestCase
 {
     private Calendar $calendar;
 
+    private SQLiteConnection $connection;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -37,6 +39,7 @@ final class CalendarGetAllTest extends TestCase
             ['id' => 6, 'userId' => 2, 'dateFrom' => '2026-11-11 08:00:00', 'dateTo' => '2026-11-11 09:00:00', 'description' => 'Next day', 'allDay' => 'false'],
         ]);
 
+        $this->connection = $connection;
         $this->calendar = (new \ReflectionClass(Calendar::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(Calendar::class, 'db'))->setValue($this->calendar, $connection);
     }
@@ -67,5 +70,20 @@ final class CalendarGetAllTest extends TestCase
         $events = $this->calendar->getAll(2, new \Carbon\CarbonImmutable('2026-11-10 00:00:00', 'UTC'), new \Carbon\CarbonImmutable('2026-11-10 23:59:59', 'UTC'));
 
         $this->assertSame([5, 1], array_map(intval(...), array_column($events, 'id')));
+    }
+
+    public function test_a_window_keeps_events_saved_without_an_end(): void
+    {
+        $event = ['userId' => 4, 'description' => 'No end', 'allDay' => 'false'];
+        $this->connection->table('zp_calendar')->insert([
+            ['id' => 7, 'dateFrom' => '2026-11-10 09:00:00', 'dateTo' => null] + $event,
+            ['id' => 8, 'dateFrom' => '2026-11-10 10:00:00', 'dateTo' => '0000-00-00 00:00:00'] + $event,
+            ['id' => 9, 'dateFrom' => '2026-11-10 11:00:00', 'dateTo' => ''] + $event,
+            ['id' => 10, 'dateFrom' => '2026-11-09 09:00:00', 'dateTo' => null] + $event,
+        ]);
+
+        $events = $this->calendar->getAll(4, new \Carbon\CarbonImmutable('2026-11-10 00:00:00', 'UTC'), new \Carbon\CarbonImmutable('2026-11-10 23:59:59', 'UTC'));
+
+        $this->assertSame([7, 8, 9], array_map(intval(...), array_column($events, 'id')));
     }
 }
