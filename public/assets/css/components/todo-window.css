@@ -51,11 +51,6 @@
     margin-inline-start: auto;
 }
 
-/* "Your unsaved text is back", under the title of a new to-do. */
-.lt-todo-window .lt-todo-unsaved {
-    margin: 8px 0 0;
-}
-
 /* A long status name ends in "…" and leaves room for the timer. */
 .lt-todo-status,
 .lt-todo-status :is(.dropdown, .dropdown-toggle) {
@@ -102,16 +97,8 @@
     gap: 8px;
 }
 
-.lt-todo-text-actions[hidden] {
-    display: none;
-}
-
 .lt-todo-window .lt-todo-text-actions .btn {
     margin: 0;
-}
-
-.lt-modal-header--band .lt-todo-text-actions {
-    margin-bottom: 14px;
 }
 
 .lt-todo-window .lt-list-item[hidden],
@@ -121,10 +108,6 @@
 
 .lt-todo-window--new .lt-editor-box {
     --lt-editor-box-height: 260px;
-}
-
-.lt-todo-description .lt-todo-text-actions {
-    padding: 10px 0 0;
 }
 
 /* ── Details ───────────────────────────────────────────────────────────────────────────────────────────── */
@@ -643,10 +626,6 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
     /* As high as one line of the title, so the row sits in the middle of it. */
     .lt-todo-band-row {
         min-height: 50px;
-    }
-
-    .lt-todo-band .lt-todo-text-actions {
-        margin: 10px 0 0;
     }
 
     .lt-todo-band--read {

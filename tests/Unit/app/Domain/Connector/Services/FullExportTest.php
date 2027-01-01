@@ -60,7 +60,7 @@ final class FullExportTest extends TestCase
 
         $this->uploads = sys_get_temp_dir().'/lt-uploads-'.bin2hex(random_bytes(4));
         mkdir($this->uploads);
-        session(['userdata.id' => 1, 'userdata.isExternalAuth' => false]);
+        session(['userdata.id' => 1, 'userdata.role' => 'owner', 'userdata.isExternalAuth' => false]);
         $this->fill();
     }
 
@@ -353,6 +353,62 @@ final class FullExportTest extends TestCase
     public static function permissions(): array
     {
         return ['integrations' => [ConnectorPermissions::MANAGE], 'people' => [UsersPermissions::VIEW]];
+    }
+
+    public function test_the_permissions_alone_arent_enough(): void
+    {
+        session(['userdata.role' => 'manager']);
+
+        $this->expectException(AuthorizationException::class);
+        $this->service()->create('right');
+    }
+
+    public function test_what_hung_on_something_deleted_stays_out(): void
+    {
+        $this->db->table('zp_comment')->insert([['id' => 21, 'module' => 'ticket', 'moduleId' => 98, 'text' => self::SECRET], ['id' => 22, 'module' => 'project', 'moduleId' => 98, 'text' => self::SECRET], ['id' => 23, 'module' => 'client', 'moduleId' => 98, 'text' => self::SECRET]]);
+        $this->db->table('zp_tickethistory')->insert([['ticketId' => 98, 'userId' => 1, 'changeType' => 'headline', 'changeValue' => self::SECRET], ['ticketId' => 11, 'userId' => 1, 'changeType' => 'status', 'changeValue' => '3']]);
+        file_put_contents($this->uploads.'/old.txt', self::SECRET);
+        $this->db->table('zp_file')->insert(['id' => 21, 'module' => 'ticket', 'moduleId' => 98, 'realName' => self::SECRET, 'encName' => 'old', 'extension' => 'txt']);
+        $this->db->table('zp_canvas')->insert([['id' => 21, 'title' => self::SECRET, 'type' => 'notes', 'projectId' => -1, 'author' => 98], ['id' => 22, 'title' => 'Mine', 'type' => 'notes', 'projectId' => -1, 'author' => 1]]);
+        $this->db->table('zp_canvas_items')->insert(['id' => 21, 'canvasId' => 21, 'box' => 'notes', 'title' => self::SECRET]);
+        $this->db->table('zp_note')->insert([['userId' => 98, 'title' => self::SECRET, 'description' => self::SECRET], ['userId' => 1, 'title' => 'Own note', 'description' => '']]);
+        $this->db->table('zp_sprints')->insert([['name' => self::SECRET, 'projectId' => 98], ['name' => 'Spring', 'projectId' => 5]]);
+        $this->db->table('zp_timesheets')->insert(['userId' => 1, 'ticketId' => 98, 'hours' => 2]);
+
+        [$data, $json, $zip] = $this->export();
+
+        $this->assertStringNotContainsString(self::SECRET, $json);
+        $this->assertFalse($zip->locateName('files/old.txt'));
+        $this->assertSame([1, 1], [$data['counts']['todoHistory'], $data['counts']['timeEntries']], 'Timesheets still shows the hours');
+        $this->assertContains('Mine', array_column($data['data']['boards'], 'title'));
+        $this->assertStringContainsString('Own note', $json);
+        $this->assertSame(['Spring'], array_column($data['data']['sprints'], 'name'));
+        $this->assertSame([4, 1], [$data['notIncluded']['rowsByTable']['zp_comment'], $data['notIncluded']['rowsByTable']['zp_tickethistory']], 'and the file says so');
+    }
+
+    public function test_a_file_without_a_stored_name_doesnt_stop_the_export(): void
+    {
+        $this->db->table('zp_file')->insert(['id' => 21, 'module' => 'ticket', 'moduleId' => 11, 'realName' => 'broken.pdf', 'encName' => '', 'extension' => '']);
+
+        $this->assertContains('broken.pdf', $this->export()[0]['notIncluded']['missingFiles']);
+    }
+
+    public function test_cleaning_up_doesnt_follow_a_link(): void
+    {
+        $other = $this->uploads.'-other';
+        mkdir($other);
+        file_put_contents($other.'/keep.txt', 'keep');
+        touch($other, time() - 7200);
+        $link = sys_get_temp_dir().'/lt-full-export-link'.bin2hex(random_bytes(4));
+        symlink($other, $link);
+
+        $this->export();
+        $kept = is_file($other.'/keep.txt');
+        unlink($link);
+        @unlink($other.'/keep.txt');
+        rmdir($other);
+
+        $this->assertTrue($kept);
     }
 
     /** @return array{array<string, mixed>, string, \ZipArchive} The content of leantime.json, its text, and the ZIP. */

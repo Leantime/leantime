@@ -24,6 +24,9 @@ use Leantime\Domain\Connector\Support\FullExportFile;
  */
 class FullImportUploads
 {
+    /** How much of the free space an import may use. */
+    private const MAY_FILL = 0.9;
+
     /** @var array<int, string> The files that this import wrote. */
     private array $written = [];
 
@@ -45,6 +48,7 @@ class FullImportUploads
         $this->stored = 0;
         $leftOut = [];
         $disk = $this->storage->disk();
+        self::refuseWithoutSpace($disk, $export->unpackedSize());
 
         try {
             $export->eachUpload(function (string $name, $content) use ($disk, &$leftOut): void {
@@ -65,6 +69,20 @@ class FullImportUploads
         return $leftOut;
     }
 
+    /** A full disk would stop more than the import, such as a database on the same server. */
+    private static function refuseWithoutSpace(Filesystem $disk, int $size): void
+    {
+        if (! $disk instanceof FilesystemAdapter || ! $disk->getAdapter() instanceof LocalFilesystemAdapter) {
+            return;
+        }
+        $folder = $disk->path('');
+        // Some hosts turn the function off.
+        $free = function_exists('disk_free_space') && is_dir($folder) ? @disk_free_space($folder) : false;
+        if ($free !== false && $size > $free * self::MAY_FILL) {
+            throw new ValidationException(['file' => ['notification.full_import_no_space']]);
+        }
+    }
+
     /** How many files the last copy() stored. */
     public function stored(): int
     {
@@ -74,9 +92,15 @@ class FullImportUploads
     /** Whether Leantime refuses this type as an upload: a server might run it, or it can hold scripts. */
     private static function isRefused(string $name): bool
     {
-        $extensions = array_slice(explode('.', strtolower($name)), 1);
+        $extensions = array_map(trim(...), array_slice(explode('.', strtolower($name)), 1));
 
-        return array_intersect($extensions, [...FileManager::DENIED_EXTENSIONS, 'svg', 'svgz']) !== [] || preg_grep('/^php\d+$/', $extensions) !== [];
+        return array_intersect($extensions, [...FileManager::DENIED_EXTENSIONS, 'svg', 'svgz', 'pht', 'phps']) !== [] || preg_grep('/^php\d+$/', $extensions) !== [];
+    }
+
+    /** The import is saved, so takeBack() has nothing to remove anymore. */
+    public function keep(): void
+    {
+        $this->written = [];
     }
 
     /** Removes the files that copy() wrote, and only those. */

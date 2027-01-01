@@ -14,7 +14,10 @@
     __('label.import_everything_boardItems') => number_format($about['counts']['boardItems'] ?? 0),
     __('label.import_everything_comments') => number_format($about['counts']['comments'] ?? 0),
     __('label.import_everything_files') => number_format($about['uploads']),
-]" />
+] + ($about['admins'] === [] ? [] : [__('label.import_everything_admins') => implode(', ', $about['admins'])])" />
+@if ($about['missingRoles'] !== [])
+    <x-global::feedback.alert tone="warning" :title="__('headlines.import_everything_roles')">{{ \Leantime\Domain\Connector\Services\FullImportRun::missingRolesText('text.import_everything_roles', $about['missingRoles']) }}</x-global::feedback.alert>
+@endif
 @if (! empty($about['notIncluded']['missingFiles']) && is_array($about['notIncluded']['missingFiles']))
     <p>{{ sprintf(__('text.import_everything_missing_files'), implode(', ', array_filter($about['notIncluded']['missingFiles'], 'is_string'))) }}</p>
 @endif

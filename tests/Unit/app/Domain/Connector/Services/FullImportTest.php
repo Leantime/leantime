@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\Schema;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
 use Leantime\Domain\Connector\Services\FullImport;
-use Leantime\Domain\Connector\Support\FullExportTables;
 use Leantime\Domain\Install\Services\SchemaBuilder;
 use Leantime\Domain\Setting\Services\SettingCache;
 use Unit\TestCase;
@@ -24,6 +23,10 @@ use Unit\TestCase;
 final class FullImportTest extends TestCase
 {
     private const SECTIONS = [
+        'roles' => ['table' => 'zp_roles', 'fields' => ['id' => 'id', 'key' => 'roleKey', 'name' => 'displayName', 'internalName' => 'name', 'baseRole' => 'baseRole', 'level' => 'level']],
+        'projectMembers' => ['table' => 'zp_relationuserproject', 'fields' => ['id' => 'id', 'project' => 'project:projectId', 'person' => 'person:userId', 'role' => 'projectRole']],
+        'todoHistory' => ['table' => 'zp_tickethistory', 'fields' => ['id' => 'id', 'todoId' => 'ticketId', 'field' => 'changeType', 'value' => 'changeValue']],
+        'links' => ['table' => 'zp_entity_relationship', 'fields' => ['id' => 'id', 'from' => 'entityA', 'fromType' => 'entityAType', 'to' => 'entityB', 'toType' => 'entityBType', 'relationship' => 'relationship']],
         'people' => ['table' => 'zp_user', 'fields' => ['id' => 'id', 'email' => 'username', 'firstName' => 'firstname', 'status' => 'status', 'role' => 'role', 'accountType' => 'source']],
         'projects' => ['table' => 'zp_projects', 'fields' => ['id' => 'id', 'name' => 'name', 'partOf' => 'project:parent', 'options' => 'data:metadata']],
         'todos' => ['table' => 'zp_tickets', 'fields' => ['id' => 'id', 'title' => 'headline', 'description' => 'description', 'project' => 'project:projectId', 'assignedTo' => 'person:editorId', 'dueDate' => 'date:dateToFinish', 'plannedHours' => 'planHours']],
@@ -99,7 +102,7 @@ final class FullImportTest extends TestCase
             ['people', ['id' => 6, 'email' => null, 'status' => 'a', 'role' => '102', 'accountType' => 'api']],
             ['projectMembers', ['id' => 6, 'personId' => 6, 'projectId' => 1, 'role' => '102']],
             ...array_map(fn (int $id, ?string $role): array => ['projectMembers', ['id' => $id, 'personId' => 4, 'projectId' => $id, 'role' => $role]], [1, 2, 3, 4, 5], ['101', '102', '10', '', null]),
-        ], sections: FullExportTables::TABLES);
+        ]);
 
         $this->assertSame([1 => '102', 2 => '5', 3 => '5', 4 => '20', 5 => '5', 6 => '5'], $this->db->table('zp_user')->pluck('role', 'id')->all());
         $this->assertSame([1 => '102', 2 => '5', 3 => '10', 4 => '', 5 => null, 6 => '5'], $this->db->table('zp_relationuserproject')->pluck('projectRole', 'id')->all());
@@ -117,7 +120,7 @@ final class FullImportTest extends TestCase
             $role(102, 'Guest', 'editor', 20),
             ...array_map(fn (int $id, string $own): array => ['people', ['id' => $id, 'email' => $id.'@example.test', 'status' => 'a', 'role' => $own]], [1, 2, 3], ['101', '102', '103']),
             ...array_map(fn (int $id): array => ['projectMembers', ['id' => $id, 'personId' => $id, 'projectId' => 4, 'role' => '30']], [1, 2, 3]),
-        ], sections: FullExportTables::TABLES);
+        ]);
 
         $this->assertSame(['5', '5', '5'], $this->db->table('zp_user')->orderBy('id')->pluck('role')->all());
         $this->assertSame(['5', '30', '5'], $this->db->table('zp_relationuserproject')->orderBy('id')->pluck('projectRole')->all(), 'below manager it counted before');
@@ -206,7 +209,7 @@ final class FullImportTest extends TestCase
         $this->import([
             ['people', ['id' => 3, 'email' => 'ada@example.test', 'status' => 'a', 'role' => '50']],
             [$section, $row],
-        ], sections: FullExportTables::TABLES, settings: FullExportTables::SETTINGS);
+        ], settings: '/^(company|user)settings\.[\w.]+$/');
 
         $this->assertSame([3], $this->db->table('zp_user')->pluck('id')->all());
         $this->assertSame(10, $this->db->table('zp_user')->insertGetId(['username' => 'new@example.test', 'role' => '20', 'status' => 'a']));

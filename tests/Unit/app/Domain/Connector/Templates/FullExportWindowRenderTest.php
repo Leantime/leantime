@@ -41,6 +41,8 @@ final class FullExportWindowRenderTest extends TestCase
 
         $controller = (new \ReflectionClass(FullExport::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty($controller, 'tpl'))->setValue($controller, $tpl);
+        (new \ReflectionProperty(FullExport::class, 'incomingRequest'))->setValue($controller, new \Leantime\Core\Http\IncomingRequest);
+        session(['userdata.role' => 'admin']);
         $controller->init($export);
 
         return (string) $controller->get()->getContent();

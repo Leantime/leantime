@@ -98,7 +98,7 @@ class FullImportRunTest extends TestCase
         $this->service()->run($this->file(), 'https://new.test');
 
         $people = $this->db->table('zp_user')->orderBy('id')->get()->keyBy('id');
-        $this->assertSame(['maya@example.org', 'Maya Old', 'hash', '50', 'code'], [$people[4]->username, $people[4]->firstname, $people[4]->password, $people[4]->role, $people[4]->twoFASecret]);
+        $this->assertSame(['Maya@example.org', 'Maya Old', 'hash', '50', 'code'], [$people[4]->username, $people[4]->firstname, $people[4]->password, $people[4]->role, $people[4]->twoFASecret]);
         $this->assertSame(['ben@example.org', '', '20'], [$people[1]->username, $people[1]->password, $people[1]->role], 'id 1 is someone else now');
         $this->assertCount(3, $people);
     }
@@ -192,7 +192,7 @@ class FullImportRunTest extends TestCase
 
         $this->service()->run($this->file(), 'https://new.test');
 
-        $owner = $this->db->table('zp_user')->where('username', 'maya@example.org')->value('id');
+        $owner = $this->db->table('zp_user')->where('username', 'Maya@example.org')->value('id');
         $this->assertSame([['connector.fullImport', $owner]], $this->db->table('zp_audit')->get()->map(fn (object $row): array => [$row->action, $row->userId])->all());
     }
 
@@ -242,6 +242,123 @@ class FullImportRunTest extends TestCase
     {
         $this->assertSame(['Guest' => [1 => 1]], $this->service()->run($this->file(role: '107'), 'https://new.test')['missingRoles']);
         $this->assertSame([1 => '5', 4 => '50', 9 => '20'], $this->db->table('zp_user')->pluck('role', 'id')->all());
+    }
+
+    public function test_missing_roles_are_known_before_the_import(): void
+    {
+        $file = $this->file(role: '107');
+        $before = $this->everything();
+
+        $this->assertSame(['Guest' => [1 => 1]], $this->service()->check($file)['missingRoles'], 'not the owner, who has it in the file too');
+        $this->assertSame($before, $this->everything(), 'looking changes nothing');
+
+        $this->db->table('zp_roles')->insert(['name' => 'guest', 'displayName' => 'Guest', 'baseRole' => 'editor', 'roleKey' => 131, 'level' => 20]);
+        $this->assertSame([], $this->service()->check($file)['missingRoles']);
+        $this->assertSame([], $this->service()->run($file, 'https://new.test')['missingRoles']);
+        $this->assertSame('131', $this->db->table('zp_user')->where('id', 1)->value('role'));
+    }
+
+    /** @dataProvider apiKeys */
+    public function test_nobody_can_sign_in_with_an_account_the_list_of_people_doesnt_show(string $kind): void
+    {
+        $file = $this->file(morePeople: [['id' => 12, 'email' => 'eve@example.org', 'role' => '50', 'status' => 'a', 'accountType' => $kind]]);
+
+        $this->assertSame([], $this->service()->check($file)['admins']);
+        $this->service()->run($file, 'https://new.test');
+
+        $account = $this->db->table('zp_user')->where('id', 12)->first();
+        $this->assertSame(['api-key-12', '0', ''], [$account->username, $account->status, $account->password]);
+    }
+
+    /** @return array<string, array<int, string>> */
+    public static function apiKeys(): array
+    {
+        return ['as stored' => ['api'], 'upper case' => ['API'], 'a space at the end' => ['api ']];
+    }
+
+    public function test_a_kind_of_account_that_only_looks_like_an_api_key_is_refused(): void
+    {
+        $this->assertRefused('damaged', $this->file(morePeople: [['id' => 12, 'email' => 'eve@example.org', 'role' => '50', 'status' => 'a', 'accountType' => 'ápi']]));
+    }
+
+    public function test_the_owner_sees_who_else_would_be_an_admin(): void
+    {
+        $file = $this->file(morePeople: [['id' => 12, 'email' => 'eve@example.org', 'firstName' => 'Eve', 'lastName' => 'Lund', 'role' => '50', 'status' => 'a'], ['id' => 13, 'email' => 'kim@example.org', 'role' => 40, 'status' => 'i']]);
+
+        $this->assertSame(['Eve Lund (eve@example.org)', 'kim@example.org'], $this->service()->check($file)['admins'], 'not the owner');
+    }
+
+    public function test_an_admin_by_a_custom_role_is_named_too(): void
+    {
+        $this->db->table('zp_roles')->insert(['name' => 'guest', 'displayName' => 'Guest', 'baseRole' => 'editor', 'roleKey' => 131, 'level' => 20]);
+        $this->assertSame([], $this->service()->check($this->file(role: '107'))['admins']);
+
+        $import = new FullImport($repository = $this->createMock(FullImportRepository::class), new SettingCache);
+        $repository->method('customRoles')->willReturn([['key' => 131, 'name' => 'Lead', 'baseRole' => 'admin', 'level' => 20], ['key' => 132, 'name' => 'Head', 'baseRole' => '', 'level' => 40]]);
+        $before = $import->rolesBefore(function (\Closure $look): void {
+            $look('roles', ['id' => 1, 'key' => 107, 'name' => 'Lead', 'baseRole' => 'admin']);
+            $look('roles', ['id' => 2, 'key' => 108, 'name' => 'Head', 'baseRole' => '']);
+            $look('people', ['id' => 5, 'email' => 'ann@example.org', 'role' => '107']);
+            $look('people', ['id' => 6, 'firstName' => str_repeat('x', 400), 'email' => 'eve@example.org', 'role' => '108']);
+        });
+        $this->assertSame([5 => 'ann@example.org', 6 => str_repeat('x', 100).' (eve@example.org)'], $before['admins']);
+    }
+
+    public function test_nobody_becomes_an_owner_of_only_a_project(): void
+    {
+        $import = new FullImport($this->createMock(FullImportRepository::class), new SettingCache);
+        $role = fn (mixed $stored): mixed => (new \ReflectionMethod(FullImport::class, 'withProjectRole'))->invoke($import, ['userId' => 5, 'projectRole' => $stored])['projectRole'];
+
+        $this->assertSame(['', '', 'inherited', 'editor', '20', null], array_map($role, ['owner', ' Admin', 'inherited', 'editor', '20', null]));
+    }
+
+    public function test_uploads_stay_when_something_fails_after_the_import_is_saved(): void
+    {
+        $repository = $this->createPartialMock(FullImportRepository::class, ['allOrNothing']);
+        $repository->method('allOrNothing')->willReturnCallback(function (\Closure $import, ?\Closure $saved = null): mixed {
+            $result = $this->db->transaction($import);
+            if ($saved === null) {
+                return $result;
+            }
+            $saved();
+            throw new \RuntimeException('The connection is gone.');
+        });
+
+        try {
+            $this->service(repository: $repository)->run($this->file(), 'https://new.test');
+            $this->fail('The connection was lost.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('The connection is gone.', $e->getMessage());
+        }
+
+        $this->assertFileExists($this->folder.'/stored/abc.png');
+    }
+
+    public function test_the_owners_access_never_goes_to_an_address_that_only_looks_the_same(): void
+    {
+        // MySQL finds this one for maya@example.org.
+        $repository = $this->createPartialMock(FullImportRepository::class, ['peopleByEmail']);
+        $repository->method('peopleByEmail')->willReturn([12 => 'maya@exämple.org']);
+        $before = $this->everything();
+
+        $this->assertRefused('same_email', $this->file(), $repository);
+        $this->assertSame($before, $this->everything());
+    }
+
+    public function test_two_people_with_the_owners_address_are_refused(): void
+    {
+        $this->assertRefused('same_email', $this->file(morePeople: [['id' => 12, 'email' => 'MAYA@example.org', 'role' => '20', 'status' => 'a']]));
+    }
+
+    public function test_company_colors_cant_bring_css_along(): void
+    {
+        $result = $this->service()->run($this->file(settings: [
+            ['key' => 'companysettings.primarycolor', 'value' => '#fff;} body{display:none'],
+            ['key' => 'companysettings.secondarycolor', 'value' => '#12727d'],
+        ]), 'https://new.test');
+
+        $this->assertSame(['companysettings.secondarycolor' => '#12727d'], $this->db->table('zp_settings')->where('key', 'like', 'companysettings.%')->pluck('value', 'key')->all());
+        $this->assertSame(['settings' => 1], $result['skipped']);
     }
 
     public function test_only_what_changed_is_forgotten(): void
@@ -301,20 +418,20 @@ class FullImportRunTest extends TestCase
         $this->assertSame(1, $this->db->table('zp_projects')->count());
     }
 
-    private function assertRefused(string $why, string $path): void
+    private function assertRefused(string $why, string $path, ?FullImportRepository $repository = null): void
     {
         try {
-            $this->service()->run($path, 'https://new.test');
+            $this->service(repository: $repository)->run($path, 'https://new.test');
             $this->fail('It was imported.');
         } catch (ValidationException $e) {
             $this->assertSame(['file' => ['notification.full_import_'.$why]], $e->getErrorData());
         }
     }
 
-    private function service(?SettingCache $settings = null): FullImportRun
+    private function service(?SettingCache $settings = null, ?FullImportRepository $repository = null): FullImportRun
     {
         config(['filesystems.default' => 'here', 'filesystems.disks.here' => ['driver' => 'local', 'root' => $this->folder.'/stored']]);
-        $repository = (new \ReflectionClass(FullImportRepository::class))->newInstanceWithoutConstructor();
+        $repository ??= (new \ReflectionClass(FullImportRepository::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(FullImportRepository::class, 'connection'))->setValue($repository, $this->db);
         $config = new Environment;
         $config->set('fullImport', $this->turnedOn);
@@ -325,7 +442,7 @@ class FullImportRunTest extends TestCase
         return new FullImportRun($repository, new FullImport($repository, $settings ?? new SettingCache), new FullImportUploads(new FilesystemManager(app())), new AppSettings, $config, $audit);
     }
 
-    private function file(string $created = '2027-01-04T09:00:00Z', string $source = 'https://old.example.org', string $details = '', string $upload = 'abc.png', ?string $role = null): string
+    private function file(string $created = '2027-01-04T09:00:00Z', string $source = 'https://old.example.org', string $details = '', string $upload = 'abc.png', ?string $role = null, array $morePeople = [], array $settings = []): string
     {
         $data = [
             'clients' => [['id' => 3, 'name' => 'Riverside']],
@@ -334,7 +451,9 @@ class FullImportRunTest extends TestCase
                 ['id' => 1, 'email' => 'ben@example.org', 'firstName' => 'Ben', 'role' => $role ?? '20', 'status' => 'a'],
                 ['id' => 4, 'email' => 'maya@example.org', 'firstName' => 'Maya Old', 'role' => $role ?? '40', 'status' => 'a'],
                 ['id' => 9, 'email' => 'invited@example.org', 'firstName' => 'Ada', 'role' => '20', 'status' => 'i'],
+                ...$morePeople,
             ],
+            ...($settings === [] ? [] : ['settings' => $settings]),
             'projects' => [['id' => 7, 'name' => 'Garden', 'description' => $details, 'ownStatuses' => false, 'statuses' => []]],
             'files' => [['id' => 2, 'name' => 'picture.png', 'storedName' => 'abc', 'extension' => pathinfo($upload, PATHINFO_EXTENSION), 'date' => $created, 'file' => 'files/'.$upload]],
         ];

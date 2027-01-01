@@ -31,6 +31,9 @@ class FullImport
     /** The level of a manager. From here on a person's own role counts in every project. */
     private const COUNTS_EVERYWHERE = 30;
 
+    /** The lowest key of a built-in role that can change everything. */
+    private const ADMIN = 40;
+
     /** @var array<string, array<int, array<string, mixed>>> Rows that wait to be written, by table. */
     private array $waiting = [];
 
@@ -76,7 +79,7 @@ class FullImport
     {
         $this->waiting = $this->waitingBytes = [];
         $this->settings = [];
-        $this->roles = $this->missingRoles = $this->foundRoles = $this->readOnlyEverywhere = $this->apiKeys = [];
+        $this->forgetRoles();
 
         try {
             return $this->repository->allOrNothing(fn (): array => $this->write($rows, $sections, $settings, rtrim($from, '/'), rtrim($to, '/')));
@@ -117,6 +120,12 @@ class FullImport
                 continue;
             }
 
+            if ($section === 'settings' && ! self::isSafeColor($row)) {
+                $skipped[$section] = ($skipped[$section] ?? 0) + 1;
+
+                continue;
+            }
+
             $record = self::record($sections[$section]['fields'], $row, $from, $to, $limits[$sections[$section]['table']] ?? []);
             match ($section) {
                 'settings' => $this->saveSetting($record['key'], $record['value'] ?? null),
@@ -139,6 +148,54 @@ class FullImport
         }
 
         return ['imported' => $imported, 'skipped' => $skipped, 'missingRoles' => $this->missingRoles, 'foundRoles' => array_values($this->foundRoles)];
+    }
+
+    /**
+     * Who could do what after an import, so the owner can be told before it. Nothing is written.
+     *
+     * @param  \Closure(\Closure(string, array<string, mixed>): void): void  $read  Calls what it gets with the section and the content of every row.
+     * @return array{missingRoles: array<string, array<int, int>>, admins: array<int, string>} The ids of the people with a custom role that isn't here, by its name. And everyone who would be an admin or owner, by id.
+     */
+    public function rolesBefore(\Closure $read): array
+    {
+        $this->forgetRoles();
+        $admins = [];
+        $rolesHere = $this->repository->customRoles();
+        $adminRoles = array_column(array_filter($rolesHere, fn (array $role): bool => $role['level'] >= self::ADMIN || in_array($role['baseRole'], ['admin', 'owner'], true)), 'key');
+        $read(function (string $section, array $row) use ($rolesHere, $adminRoles, &$admins): void {
+            if ($section === 'people') {
+                $person = $this->withRole(['id' => $row['id'], 'role' => $row['role'] ?? null, 'source' => $row['accountType'] ?? null]);
+                $role = is_scalar($person['role']) ? (int) $person['role'] : 0;
+                if (! isset($this->apiKeys[$row['id']]) && (self::isCustomRole($role) ? in_array($role, $adminRoles) : $role >= self::ADMIN)) {
+                    $admins[$row['id']] = self::nameOf($row);
+                }
+
+                return;
+            }
+
+            match ($section) {
+                'roles' => $this->findRole($row, $rolesHere),
+                'projectMembers' => $this->withProjectRole(['userId' => $row['personId'] ?? null, 'projectRole' => $row['role'] ?? null]),
+                default => null,
+            };
+        });
+
+        return ['missingRoles' => $this->missingRoles, 'admins' => $admins];
+    }
+
+    /** @param  array<string, mixed>  $person  A person of the file. */
+    private static function nameOf(array $person): string
+    {
+        $texts = array_map(fn (string $field): string => is_string($person[$field] ?? null) ? trim($person[$field]) : '', ['firstName', 'lastName', 'email']);
+        $name = trim($texts[0].' '.$texts[1]);
+
+        // A long name must not push the address out.
+        return $name === '' ? $texts[2] : mb_substr($name, 0, 100).' ('.$texts[2].')';
+    }
+
+    private function forgetRoles(): void
+    {
+        $this->roles = $this->missingRoles = $this->foundRoles = $this->readOnlyEverywhere = $this->apiKeys = [];
     }
 
     /**
@@ -173,7 +230,7 @@ class FullImport
     private function withRole(array $person): array
     {
         $id = (int) $person['id'];
-        if (($person['source'] ?? null) === 'api') {
+        if (self::isApiKey($person['source'] ?? null)) {
             $this->apiKeys[$id] = true;
         }
         $stored = $person['role'] ?? null;
@@ -205,6 +262,10 @@ class FullImport
         if (self::isCustomRole($stored)) {
             $member['projectRole'] = $this->roleHere((int) $stored, $person);
         }
+        // Nobody can be an admin or owner of only a project. As a number Leantime ignores it, but not as a name.
+        if (is_string($stored) && in_array(strtolower(trim($stored)), ['admin', 'owner'], true)) {
+            $member['projectRole'] = '';
+        }
 
         return isset($this->readOnlyEverywhere[$person]) ? ['projectRole' => self::READ_ONLY] + $member : $member;
     }
@@ -221,9 +282,32 @@ class FullImport
         return $here ?? self::READ_ONLY;
     }
 
+    /** MySQL compares without upper case, accents and spaces at the end, so nothing may only look like "api". */
+    private static function isApiKey(mixed $source): bool
+    {
+        if (is_string($source) && preg_match('/[^\x20-\x7e]/', $source) === 1) {
+            throw self::refuse('damaged');
+        }
+
+        return is_string($source) && strtolower(trim($source)) === 'api';
+    }
+
     private static function isCustomRole(mixed $key): bool
     {
         return is_numeric($key) && $key > PermissionRepository::CUSTOM_ROLE_KEY_OFFSET;
+    }
+
+    /**
+     * The company colors become a part of the CSS of every page.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private static function isSafeColor(array $row): bool
+    {
+        $value = $row['value'] ?? '';
+
+        return ! in_array(strtolower($row['key']), ['companysettings.primarycolor', 'companysettings.secondarycolor', 'companysettings.maincolor'], true)
+            || $value === '' || (is_scalar($value) && preg_match('/^#?[0-9a-f]{3,8}$/iD', (string) $value) === 1);
     }
 
     /**
@@ -296,14 +380,15 @@ class FullImport
 
     /**
      * API keys come without their login, because it is part of the key. They stay as inactive accounts, so
-     * what they did still has a name.
+     * what they did still has a name. The list of people doesn't show them, so one that says it has a login
+     * must not get it: nobody would see that someone can sign in with it.
      *
      * @param  array<string, mixed>  $record
      * @return array<string, mixed>
      */
     private static function person(array $record): array
     {
-        if (($record['username'] ?? null) === null) {
+        if (($record['username'] ?? null) === null || self::isApiKey($record['source'] ?? null)) {
             $record['username'] = 'api-key-'.$record['id'];
             $record['status'] = '0';
         }

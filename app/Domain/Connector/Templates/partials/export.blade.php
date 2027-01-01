@@ -9,9 +9,11 @@
     </x-slot:action>
 </x-connector::way>
 
+@if (\Leantime\Domain\Connector\Services\FullExport::isForAdmins())
 <x-connector::way :title="__('headlines.export_everything')" image="undraw_image__folder_re_hgp7.svg" :best="__('text.export_everything_best')">
     <p>{{ __('text.export_everything_short') }}</p>
     <x-slot:action>
         <x-global::forms.button tag="a" link="#/connector/fullExport" contentRole="primary">{{ __('buttons.export_everything') }}</x-global::forms.button>
     </x-slot:action>
 </x-connector::way>
+@endif

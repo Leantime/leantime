@@ -45,6 +45,16 @@ class FullImportUploadsTest extends TestCase
         $this->assertEquals($files, $this->stored());
     }
 
+    public function test_nothing_is_written_without_enough_space(): void
+    {
+        $this->assertSame(strlen('{}picture'), $this->export(['a.png' => 'picture'])->unpackedSize());
+        $refuse = new \ReflectionMethod(FullImportUploads::class, 'refuseWithoutSpace');
+        $refuse->invoke(null, $this->disk, 9);
+
+        $this->expectException(ValidationException::class);
+        $refuse->invoke(null, $this->disk, PHP_INT_MAX);
+    }
+
     public function test_a_file_that_is_there_already_is_never_changed(): void
     {
         $this->disk->put('b.png', 'mine');
@@ -96,9 +106,9 @@ class FullImportUploadsTest extends TestCase
 
     public function test_a_type_leantime_refuses_is_left_out_and_named(): void
     {
-        $leftOut = $this->copy(['a.php' => '<?php', 'b.PHTML' => 'x', 'c.php.png' => 'x', 'd.php8' => 'x', 'e.SVG' => '<svg/>', 'graph.png' => 'ok', 'php.txt' => 'ok']);
+        $leftOut = $this->copy(['a.php' => '<?php', 'b.PHTML' => 'x', 'c.php.png' => 'x', 'd.php8' => 'x', 'f.pht' => 'x', 'g.php ' => 'x', 'e.SVG' => '<svg/>', 'graph.png' => 'ok', 'php.txt' => 'ok']);
 
-        $this->assertSame(['a.php', 'b.PHTML', 'c.php.png', 'd.php8', 'e.SVG'], $leftOut);
+        $this->assertSame(['a.php', 'b.PHTML', 'c.php.png', 'd.php8', 'f.pht', 'g.php ', 'e.SVG'], $leftOut);
         $this->assertSame(['graph.png' => 'ok', 'php.txt' => 'ok'], $this->stored());
     }
 

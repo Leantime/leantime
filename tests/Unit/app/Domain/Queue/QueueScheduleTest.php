@@ -67,6 +67,9 @@ final class QueueScheduleTest extends TestCase
 
     public function test_the_queue_work_command_is_available(): void
     {
+        // PHP always sets this on the command line. Tests that open a page replace $_SERVER.
+        $_SERVER['PHP_SELF'] ??= 'bin/leantime';
+
         $this->assertTrue(app(KernelContract::class)->getArtisan()->has('queue:work'));
     }
 }

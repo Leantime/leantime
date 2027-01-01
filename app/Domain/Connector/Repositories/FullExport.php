@@ -16,7 +16,11 @@ class FullExport
     private const BATCH = 500;
 
     /** What comments and files can hang on besides board items, as stored now and by older versions. */
-    private const SHARED_MODULES = ['ticket', 'tickets', 'project', 'projects', 'client', 'clients'];
+    private const SHARED_MODULES = [
+        'zp_tickets' => ['ticket', 'tickets'],
+        'zp_projects' => ['project', 'projects'],
+        'zp_clients' => ['client', 'clients'],
+    ];
 
     private Connection $connection;
 
@@ -109,6 +113,9 @@ class FullExport
     }
 
     /**
+     * Deleting a to-do, project or person leaves rows behind that nobody can open anymore, such as the comments
+     * and files of a to-do. They stay out. Time entries come along, because Timesheets still shows them.
+     *
      * Boards of a project, and private notebooks, which are boards without one, with everything on them.
      * Older versions stored images in docs without saying what they belong to, so files without a module
      * come along. Files of a kind that isn't known here don't.
@@ -119,21 +126,41 @@ class FullExport
 
         return match ($table) {
             'zp_canvas' => $query->where(fn (Builder $board) => $board
-                ->whereNull('projectId')->orWhere('projectId', '<=', 0)
+                ->where(fn (Builder $own) => $own
+                    ->where(fn (Builder $without) => $without->whereNull('projectId')->orWhere('projectId', '<=', 0))
+                    ->where(fn (Builder $by) => $by
+                        ->whereNull('type')->orWhere('type', '!=', 'notes')
+                        ->orWhereNull('author')->orWhereIn('author', $this->connection->table('zp_user')->select('id'))))
                 ->orWhereIn('projectId', $this->connection->table('zp_projects')->select('id'))),
             'zp_canvas_items' => $this->boardItems($query),
             'zp_goal_history' => $query->whereIn('itemId', $this->boardItems($this->connection->table('zp_canvas_items'))->select('id')),
-            'zp_comment' => $query->where(fn (Builder $on) => $on
-                ->whereIn('module', self::SHARED_MODULES)
+            'zp_note' => $query->whereIn('userId', $this->connection->table('zp_user')->select('id')),
+            'zp_sprints' => $query->where(fn (Builder $sprint) => $sprint
+                ->whereNull('projectId')->orWhere('projectId', '<=', 0)
+                ->orWhereIn('projectId', $this->connection->table('zp_projects')->select('id'))),
+            'zp_tickethistory' => $query->whereIn('ticketId', $this->connection->table('zp_tickets')->select('id')),
+            'zp_comment' => $query->where(fn (Builder $on) => $this->onSomethingShared($on)
                 ->orWhere(fn (Builder $onItem) => $onItem
                     ->where(fn (Builder $kind) => $kind->whereIn('module', ['article', 'idea'])->orWhere('module', 'like', '%canvasitem'))
                     ->whereIn('moduleId', $this->boardItems($this->connection->table('zp_canvas_items'))->select('id')))),
-            'zp_file' => $query->where(fn (Builder $on) => $on
-                ->whereIn('module', [...self::SHARED_MODULES, 'wiki', ''])
+            'zp_file' => $query->where(fn (Builder $on) => $this->onSomethingShared($on)
+                ->orWhereIn('module', ['wiki', ''])
                 ->orWhereNull('module')
                 ->orWhereIntegerInRaw('id', $this->profilePictures())),
             default => $query,
         };
+    }
+
+    /** What hangs on a to-do, project or client that is still there. */
+    private function onSomethingShared(Builder $on): Builder
+    {
+        foreach (self::SHARED_MODULES as $table => $modules) {
+            $on->orWhere(fn (Builder $there) => $there
+                ->whereIn('module', $modules)
+                ->whereIn('moduleId', $this->connection->table($table)->select('id')));
+        }
+
+        return $on;
     }
 
     private function boardItems(Builder $query): Builder

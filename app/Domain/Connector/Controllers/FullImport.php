@@ -15,6 +15,7 @@ use Leantime\Domain\Auth\Services\Auth as AuthService;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Connector\Services\FullImportRun;
 use Leantime\Domain\Connector\Services\ImportStorage;
+use Leantime\Domain\Connector\Support\WhenCutOff;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -53,10 +54,16 @@ class FullImport extends Controller
             return $this->withoutFile();
         }
 
+        // A file that is too much for this server would stop this page again on every visit.
+        $cutOff = new WhenCutOff(function () use ($key): void {
+            $this->storage->disk()->delete($key);
+        });
         try {
             $about = $this->storage->withLocalFile($key, $this->import->check(...));
         } catch (ValidationException $e) {
             return $this->refused($e);
+        } finally {
+            $cutOff->done();
         }
 
         $this->tpl->assign('step', 2);

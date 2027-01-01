@@ -31,12 +31,13 @@ class FullImport
      * @template T
      *
      * @param  \Closure(): T  $import
+     * @param  (\Closure(): void)|null  $saved  Called as soon as the rows are saved.
      * @return T
      */
-    public function allOrNothing(\Closure $import): mixed
+    public function allOrNothing(\Closure $import, ?\Closure $saved = null): mixed
     {
         if (! in_array($this->connection->getDriverName(), ['mysql', 'mariadb'], true)) {
-            return $this->connection->transaction($import);
+            return $this->transaction($import, $saved);
         }
 
         // Leantime's connection lets MySQL cut off what doesn't fit. Here that has to be an error.
@@ -44,7 +45,7 @@ class FullImport
         $this->connection->statement('set session sql_mode = ?', [trim($mode.',STRICT_ALL_TABLES', ',')]);
 
         try {
-            return $this->connection->transaction($import);
+            return $this->transaction($import, $saved);
         } finally {
             try {
                 $this->connection->statement('set session sql_mode = ?', [$mode]);
@@ -53,6 +54,16 @@ class FullImport
                 Log::error('The database mode could not be set back after an import.', ['type' => $e::class]);
             }
         }
+    }
+
+    private function transaction(\Closure $import, ?\Closure $saved): mixed
+    {
+        $result = $this->connection->transaction($import);
+        if ($saved !== null) {
+            $saved();
+        }
+
+        return $result;
     }
 
     /** @return array<string, int> How many characters fit in the short text columns of a table. */
@@ -93,11 +104,11 @@ class FullImport
         $this->connection->table($table)->insert($rows);
     }
 
-    /** @return array<int, array{key: int, name: string, baseRole: string}> The roles somebody made in this Leantime. */
+    /** @return array<int, array{key: int, name: string, baseRole: string, level: int}> The roles somebody made in this Leantime. */
     public function customRoles(): array
     {
-        return $this->connection->table('zp_roles')->where('roleKey', '>', PermissionRepository::CUSTOM_ROLE_KEY_OFFSET)->get(['roleKey', 'name', 'displayName', 'baseRole'])
-            ->map(fn (object $role): array => ['key' => (int) $role->roleKey, 'name' => (string) ($role->displayName ?: $role->name), 'baseRole' => (string) $role->baseRole])->all();
+        return $this->connection->table('zp_roles')->where('roleKey', '>', PermissionRepository::CUSTOM_ROLE_KEY_OFFSET)->get(['roleKey', 'name', 'displayName', 'baseRole', 'level'])
+            ->map(fn (object $role): array => ['key' => (int) $role->roleKey, 'name' => (string) ($role->displayName ?: $role->name), 'baseRole' => (string) $role->baseRole, 'level' => (int) $role->level])->all();
     }
 
     /** Stores a setting, over the one that a new Leantime may already have. */
@@ -175,12 +186,16 @@ class FullImport
         return $people->count() === 1 ? (array) $people->first() : null;
     }
 
-    /** The id of the person who signs in with this email address. */
-    public function personByEmail(string $email): ?int
+    /**
+     * Everyone whose email address is the same for this database. MySQL also finds other addresses, such as
+     * "exämple.org" for "example.org".
+     *
+     * @return array<int, string> The addresses by id.
+     */
+    public function peopleByEmail(string $email): array
     {
-        $id = $this->connection->table('zp_user')->whereRaw('LOWER(username) = ?', [mb_strtolower($email)])->value('id');
-
-        return $id === null ? null : (int) $id;
+        return $this->connection->table('zp_user')->where('username', $email)
+            ->orWhereRaw('LOWER(username) = ?', [mb_strtolower($email)])->pluck('username', 'id')->all();
     }
 
     /** @param  array<string, mixed>  $values */

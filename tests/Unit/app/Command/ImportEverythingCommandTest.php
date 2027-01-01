@@ -22,7 +22,7 @@ final class ImportEverythingCommandTest extends TestCase
         parent::setUp();
 
         $this->import = $this->createMock(FullImportRun::class);
-        $this->import->method('check')->willReturn(['counts' => ['projects' => 9], 'unknown' => []]);
+        $this->import->method('check')->willReturn(['counts' => ['projects' => 9], 'unknown' => [], 'missingRoles' => ['Guest' => [3 => 3]], 'admins' => ['Ben']]);
         $this->import->method('replaced')->willReturn(['projects' => 1, 'todos' => 7]);
         app()->instance(FullImportRun::class, $this->import);
         $address = $this->createMock(TrustedAppUrl::class);
@@ -34,6 +34,7 @@ final class ImportEverythingCommandTest extends TestCase
     {
         $command = new ImportEverythingCommand;
         $command->setLaravel(app());
+        $command->setApplication(new \Symfony\Component\Console\Application);
 
         return new CommandTester($command);
     }

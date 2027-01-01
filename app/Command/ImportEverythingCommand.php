@@ -53,6 +53,12 @@ class ImportEverythingCommand extends Command
             if ($about['unknown'] !== []) {
                 $this->warn(OutputFormatter::escape(FullImportRun::unknownText($about['unknown'])));
             }
+            if ($about['admins'] !== []) {
+                $this->line(OutputFormatter::escape(__('label.import_everything_admins').': '.implode(', ', $about['admins'])));
+            }
+            if ($about['missingRoles'] !== []) {
+                $this->warn(OutputFormatter::escape(FullImportRun::missingRolesText('text.import_everything_roles', $about['missingRoles'])));
+            }
             $overwrite = sprintf(__('label.import_everything_confirm'), $replaced['projects'], $replaced['todos']);
             if ($this->option('force')) {
                 $this->line($overwrite);
@@ -60,6 +66,10 @@ class ImportEverythingCommand extends Command
                 return self::FAILURE;
             }
 
+            // Ctrl+C ends like a normal stop, so the clean-up runs.
+            $this->trap(fn (): array => [SIGINT, SIGTERM], function (): void {
+                exit(self::FAILURE);
+            });
             $result = $import->run($path, $address);
         } catch (ValidationException $e) {
             $this->error(__($e->getErrorData()['file'][0] ?? 'notification.full_import_failed'));

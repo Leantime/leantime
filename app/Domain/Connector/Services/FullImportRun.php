@@ -14,6 +14,7 @@ use Leantime\Domain\Audit\Repositories\Audit as AuditRepository;
 use Leantime\Domain\Connector\Repositories\FullImport as FullImportRepository;
 use Leantime\Domain\Connector\Support\FullExportFile;
 use Leantime\Domain\Connector\Support\FullExportTables;
+use Leantime\Domain\Connector\Support\WhenCutOff;
 
 /**
  * The import of a full export from start to end, for the Import & export page and the system:import command.
@@ -92,16 +93,52 @@ class FullImportRun
     /**
      * What is in the file. Nothing is changed.
      *
-     * @return array{leantimeVersion: string, source: string, created: string, counts: array<string, int>, uploads: int, notIncluded: array<string, mixed>, unknown: array<string, int>}
+     * @return array{leantimeVersion: string, source: string, created: string, counts: array<string, int>, uploads: int, notIncluded: array<string, mixed>, unknown: array<string, int>, missingRoles: array<string, array<int, int>>, admins: array<int, string>} "admins" has the names of everyone else who would be an admin or owner.
      *
      * @throws ValidationException When the file can't be used.
      */
     public function check(string $path): array
     {
-        $about = $this->open($path)->check();
+        $file = $this->open($path);
+        $owner = mb_strtolower((string) ($this->repository->onlyPerson()['username'] ?? ''));
+        $ownerId = 0;
+        $roles = $this->import->rolesBefore(function (\Closure $look) use ($file, $owner, &$ownerId, &$about): void {
+            $about = $file->check(function (string $section, array $row) use ($look, $owner, &$ownerId): void {
+                $look($section, $row);
+                if ($section === 'people' && is_string($row['email'] ?? null) && mb_strtolower($row['email']) === $owner) {
+                    $ownerId = $row['id'];
+                }
+            });
+        });
 
-        // A plugin of the other Leantime can add its own.
-        return $about + ['unknown' => array_filter(array_diff_key($about['counts'], FullExportTables::TABLES))];
+        return $about + [
+            // A plugin of the other Leantime can add its own.
+            'unknown' => array_filter(array_diff_key($about['counts'], FullExportTables::TABLES)),
+            'missingRoles' => self::withoutOwner($roles['missingRoles'], $ownerId),
+            'admins' => array_values(array_diff_key($roles['admins'], [$ownerId => true])),
+        ];
+    }
+
+    /**
+     * The owner keeps the role of an owner, so a role that isn't here changes nothing for them.
+     *
+     * @param  array<string, array<int, int>>  $missingRoles
+     * @return array<string, array<int, int>>
+     */
+    private static function withoutOwner(array $missingRoles, int $ownerId): array
+    {
+        return array_filter(array_map(fn (array $people): array => array_diff($people, [$ownerId]), $missingRoles));
+    }
+
+    /**
+     * A text about the custom roles that aren't here.
+     *
+     * @param  string  $text  The language key. It gets the names and the number of people.
+     * @param  array<string, array<int, int>>  $missingRoles
+     */
+    public static function missingRolesText(string $text, array $missingRoles): string
+    {
+        return sprintf(__($text), implode(', ', array_keys($missingRoles)), count(array_unique(array_merge(...array_values($missingRoles)))));
     }
 
     /**
@@ -124,8 +161,7 @@ class FullImportRun
     {
         $lines = [];
         if ($result['missingRoles'] !== []) {
-            $people = array_unique(array_merge(...array_values($result['missingRoles'])));
-            $lines[] = sprintf(__('text.import_everything_missing_roles'), implode(', ', array_keys($result['missingRoles'])), count($people));
+            $lines[] = self::missingRolesText('text.import_everything_missing_roles', $result['missingRoles']);
         }
         if ($result['foundRoles'] !== []) {
             $lines[] = sprintf(__('text.import_everything_found_roles'), implode(', ', $result['foundRoles']));
@@ -162,6 +198,11 @@ class FullImportRun
             throw new ValidationException(['file' => ['notification.full_import_running']]);
         }
 
+        $cutOff = new WhenCutOff(function () use ($lock): void {
+            $this->uploads->takeBack();
+            $lock->release();
+        });
+
         try {
             $this->refuseUnlessNew();
             $file = $this->open($path);
@@ -171,13 +212,14 @@ class FullImportRun
             $leftOut = $this->uploads->copy($file);
 
             try {
-                $result = $this->repository->allOrNothing(fn (): array => $this->replace($file, $source, $address));
+                $result = $this->repository->allOrNothing(fn (): array => $this->replace($file, $source, $address), $this->uploads->keep(...));
             } catch (\Throwable $e) {
                 $this->uploads->takeBack();
 
                 throw $e;
             }
         } finally {
+            $cutOff->done();
             self::afterwards(fn (): bool => $lock->release());
         }
 
@@ -234,8 +276,7 @@ class FullImportRun
             $this->import->saveSetting('user.'.$id.'.firstLoginCompleted', '1');
         }
 
-        // The owner keeps the role of an owner, so nothing changes for them.
-        $result['missingRoles'] = array_filter(array_map(fn (array $people): array => array_diff($people, [$ownerId]), $result['missingRoles']));
+        $result['missingRoles'] = self::withoutOwner($result['missingRoles'], $ownerId);
 
         return $result + ['owner' => $ownerId];
     }
@@ -248,10 +289,17 @@ class FullImportRun
      */
     private function keepOwner(array $owner): int
     {
-        $access = array_intersect_key($owner, array_flip(['password', 'role', 'status', 'twoFAEnabled', 'twoFASecret', 'lastpwd_change', 'source']));
-        $id = $this->repository->personByEmail((string) $owner['username']);
+        $access = array_intersect_key($owner, array_flip(['password', 'role', 'status', 'twoFAEnabled', 'twoFASecret', 'lastpwd_change', 'source', 'username']));
+        $address = mb_strtolower(trim((string) $owner['username']));
+        $same = $this->repository->peopleByEmail((string) $owner['username']);
 
-        if ($id !== null) {
+        // Signing in compares like this. An address that only looks the same belongs to someone else, and with two
+        // that are the same, nobody can say which one is the owner.
+        if (count($same) > 1 || array_filter($same, fn (string $email): bool => mb_strtolower(trim($email)) !== $address) !== []) {
+            throw new ValidationException(['file' => ['notification.full_import_same_email']]);
+        }
+        if ($same !== []) {
+            $id = (int) array_key_first($same);
             $this->repository->updatePerson($id, $access);
 
             return $id;
