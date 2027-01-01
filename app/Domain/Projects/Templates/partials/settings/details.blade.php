@@ -13,7 +13,7 @@
 <form action="" method="post" class="lt-settings-panel">
     <x-global::layout.title-area>
         <x-slot:eyebrow>{{ $clientName }}</x-slot:eyebrow>
-        <x-global::forms.title-field name="name" id="name" :value="$project['name']" :aria-label="__('label.name')" :placeholder="__('input.placeholders.enter_title_of_project')" />
+        <x-global::forms.title-field name="name" id="name" :value="$project['name']" required :aria-label="__('label.name')" :placeholder="__('input.placeholders.enter_title_of_project')" />
         <x-slot:below>
             <x-global::forms.button-group name="projectState" :label="__('label.project_state')" aria-describedby="projectState-help">
                 <x-global::forms.button-group.option value="0" :checked="! $isClosed">{!! __('label.open') !!}</x-global::forms.button-group.option>
