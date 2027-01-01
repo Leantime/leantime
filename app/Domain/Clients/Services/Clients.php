@@ -390,6 +390,6 @@ class Clients extends BaseService
             return $website;
         }
 
-        return preg_match('~^[\pL\pN-]+(\.[\pL\pN-]+)+(:\d+)?([/?\#]|$)~u', $website) === 1 ? 'https://'.$website : '';
+        return preg_match('~^[\pL\pM\pN-]+(\.[\pL\pM\pN-]+)+(:\d+)?([/?\#]|$)~u', $website) === 1 ? 'https://'.$website : '';
     }
 }

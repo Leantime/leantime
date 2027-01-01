@@ -254,6 +254,7 @@ final class ClientsServiceTest extends TestCase
             [' www.acme.com ', 'https://www.acme.com'],
             ['acme.com:8080/a?b#c', 'https://acme.com:8080/a?b#c'],
             ['müller.de', 'https://müller.de'],
+            ['भारत.भारत', 'https://भारत.भारत'],
             ['', ''],
             [null, ''],
             ['none yet', ''],
