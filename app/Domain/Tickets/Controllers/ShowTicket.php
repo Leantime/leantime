@@ -7,6 +7,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Files\Services\Files as FileService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Sprints\Services\Sprints as SprintService;
@@ -17,6 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class ShowTicket extends Controller
 {
+    use SavesCommentEdits;
+
     private ProjectService $projectService;
 
     private TicketService $ticketService;
@@ -87,7 +90,9 @@ class ShowTicket extends Controller
         }
 
         $this->tpl->assign('ticket', $ticket);
-        $this->tpl->assign('ticketParents', $this->ticketService->getAllPossibleParents($ticket, (string) $ticketProjectId));
+        $parents = $this->ticketService->getParentChoices($ticket, $ticketProjectId);
+        $this->tpl->assign('ticketParents', $parents['choices']);
+        $this->tpl->assign('moreTicketParents', $parents['more']);
         $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels($ticketProjectId));
         $this->tpl->assign('ticketTypes', $this->ticketService->getTicketTypes());
         $this->tpl->assign('ticketTypeIcons', $this->ticketService->getTypeIcons());
@@ -200,12 +205,7 @@ class ShowTicket extends Controller
         }
 
         // Add or edit a comment
-        if (isset($params['comment']) && isset($params['text']) && $params['text'] != '' && isset($params['edit-comment-helper']) && $params['edit-comment-helper'] !== '') {
-            if ($this->commentService->editComment($_POST, (int) $params['edit-comment-helper'])) {
-                $this->tpl->setNotification($this->language->__('notifications.comment_edited_success'), 'success');
-            } else {
-                $this->tpl->setNotification($this->language->__('notifications.comment_edit_error'), 'error');
-            }
+        if ($this->saveCommentEdit($params)) {
             $tab = '#comment';
         } elseif (isset($params['comment']) && isset($params['text']) && $params['text'] != '') {
             if ($this->commentService->addComment($_POST, 'ticket', $id, $ticket)) {

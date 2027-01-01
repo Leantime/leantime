@@ -73,6 +73,7 @@ final class LogTimeOnTicketTest extends TestCase
         $ticket = new TicketModel(['id' => 137, 'projectId' => 4, 'type' => 'task']);
         $tickets = $this->createMock(TicketService::class);
         $tickets->method('getTicket')->willReturn($ticket);
+        $tickets->method('getParentChoices')->willReturn(['choices' => [], 'more' => false]);
         $comments = $this->createMock(CommentService::class);
         $comments->method('getComments')->willReturn([]);
         $files = $this->createMock(FileService::class);

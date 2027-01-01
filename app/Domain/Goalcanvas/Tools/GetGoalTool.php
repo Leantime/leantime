@@ -90,7 +90,7 @@ class GetGoalTool extends Tool
             'parentGoalId' => (int) ($goal['kpi'] ?? 0) ?: 'None',
             'childLinking' => Str::sanitizeForLLM((string) ($goal['setting'] ?? '')) ?: 'None',
             'author' => $goal['authorFirstname'].' '.$goal['authorLastname'],
-            'created' => $goal['created'],
+            'created' => format($goal['created'])->isoDateTimeWithOffset(),
         ];
         $response .= Str::toMarkdown($result)."\n";
 

@@ -26,11 +26,12 @@
     $overdueMoreCount = max(0, count($report['needsAttention']['overdueMilestones'] ?? []) - 5);
 
     // Denominator counts for KPI context — a raw "3 overdue" doesn't say
-    // "out of how many". Total milestones = completed + inFlight + overdue +
-    // upcoming; open = the not-yet-done subset (inFlight + overdue + upcoming).
+    // "out of how many". Total milestones = completed + open; open = the
+    // not-yet-done subset (inFlight + upcoming). inFlight already holds the
+    // overdue ones, so adding them again would count them twice.
     $inFlightCount = (int) ($stats['inFlight'] ?? 0);
     $upcomingCount = (int) ($stats['upcoming'] ?? 0);
-    $openMsCount = $inFlightCount + $overdueCount + $upcomingCount;
+    $openMsCount = $inFlightCount + $upcomingCount;
     $totalMsCount = $completedCount + $openMsCount;
     // Drill on "Goals on track" lists the ON-TRACK goals (the number the cell
     // represents). The count ($goalsOnTrack) comes from $stats, which the engine
@@ -431,9 +432,9 @@
     $moreNotes = max(0, count($narrativeNotes) - 6);
     $narrativeNotes = array_slice($narrativeNotes, 0, 6);
 
-    $fmtNoteDate = function (string $iso) {
-        if ($iso === '') return '';
-        try { return (new \DateTimeImmutable(substr($iso, 0, 19)))->format('M j'); }
+    $fmtNoteDate = function (string $dbDate) {
+        if ($dbDate === '') return '';
+        try { return dtHelper()->parseDbDateTime(substr($dbDate, 0, 19))->formatDateForUser(); }
         catch (\Exception $e) { return ''; }
     };
 @endphp
@@ -633,11 +634,13 @@
                     @endforeach
                 </div>
             @endif
-        @else
+        @elseif ($unassessed === 0)
             <div class="calm-line">
                 <i class="fa fa-check-circle"></i>
                 {{ __('stakeholder.overview.theory_all_ok') }}
             </div>
+        @elseif ($solid === 0)
+            <div class="calm-line">{{ __('stakeholder.overview.theory_none_assessed') }}</div>
         @endif
     </x-global::elements.card>
 @endif

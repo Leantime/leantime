@@ -79,7 +79,7 @@ class GetAllProjectCommentsTool extends Tool
                 'id' => $comment['id'],
                 'status' => $statusIndicator.($comment['status'] ?: 'None'),
                 'text' => PeopleText::wrap($comment['text']),
-                'date' => $comment['date'],
+                'date' => format($comment['date'])->isoDateTimeWithOffset(),
                 'author' => $comment['firstname'].' '.$comment['lastname'],
             ];
             $response .= Str::toMarkdown($result)."\n";

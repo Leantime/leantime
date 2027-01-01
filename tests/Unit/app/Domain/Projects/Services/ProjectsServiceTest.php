@@ -13,6 +13,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\Avatarcreator;
 use Leantime\Core\Support\CarbonMacros;
+use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Files\Services\Files as FileService;
@@ -2850,6 +2851,61 @@ final class ProjectsServiceTest extends TestCase
     }
 
     /**
+     * A plain day sent by an assistant or the API is that day where the person is. Saved as sent,
+     * December 31 was midnight in UTC, which Leantime shows as December 30 in Los Angeles.
+     */
+    public function test_a_project_day_is_stored_as_that_day_for_the_person(): void
+    {
+        $saved = [];
+        $service = $this->makeService(projectRepo: $this->make(ProjectRepository::class, [
+            'getProject' => fn () => ['id' => 9, 'name' => 'Grant A', 'start' => '2026-01-01 08:00:00', 'end' => null],
+            'editProject' => function ($values) use (&$saved): void {
+                $saved[] = $values;
+            },
+            'patch' => function ($id, $values) use (&$saved): bool {
+                $saved[] = $values;
+
+                return true;
+            },
+        ]));
+        $service->setPermissionService($this->projectPermissions([9], true));
+
+        session(['usersettings.timezone' => 'America/Los_Angeles', 'usersettings.date_format' => 'm/d/Y']);
+        app()->forgetInstance(DateTimeHelper::class);
+
+        try {
+            $day = ['start' => '2026-12-01', 'end' => '2026-12-31'];
+            $service->patch(9, $day);
+            $service->editProject($day, 9);
+            $service->patch(9, ['end' => '2026-12-31T17:00:00-08:00']);
+            $service->patch(9, ['start' => '2026-12-01 08:00:00', 'end' => '']);
+            $service->patch(9, ['name' => 'Grant B']);
+            $service->editProject(['name' => 'Grant B'], 9);
+
+            foreach (['someday', '2026-02-31'] as $notADay) {
+                try {
+                    $service->patch(9, ['end' => $notADay]);
+                    $this->fail("{$notADay} was saved.");
+                } catch (ValidationException) {
+                }
+            }
+        } finally {
+            session()->forget(['usersettings.timezone', 'usersettings.date_format']);
+            app()->forgetInstance(DateTimeHelper::class);
+        }
+
+        foreach ([0, 1] as $write) {
+            $this->assertSame('2026-12-01 08:00:00', $saved[$write]['start']);
+            $this->assertSame('2027-01-01 07:59:59', $saved[$write]['end'], 'up to the end of December 31 in Los Angeles');
+        }
+        $this->assertSame('2027-01-01 01:00:00', $saved[2]['end'], 'a time with an offset is that moment');
+        $this->assertSame(['start' => '2026-12-01 08:00:00', 'end' => ''], $saved[3], 'a stored date stays, an empty one clears');
+        $this->assertSame(['name' => 'Grant B'], $saved[4], 'dates that are not sent are not touched');
+        $this->assertSame('2026-01-01 08:00:00', $saved[5]['start']);
+        $this->assertCount(6, $saved, 'nothing is saved for a day that does not exist');
+    }
+
+    /**
      * The same edit through the real repository: fields stored as NULL (a new project's state,
      * no client, no budget) stay NULL when an edit leaves them out.
      */
@@ -2956,5 +3012,92 @@ final class ProjectsServiceTest extends TestCase
         $this->assertSame([['id' => 1], ['id' => 3]], $service->whereAllowed([['id' => 1], ['id' => 2], ['id' => 3], ['id' => 4]], 'tickets.create'));
         $this->assertSame([1, 2], $checked);
         $this->assertSame([], $service->whereAllowed([], 'tickets.create'));
+    }
+
+    /**
+     * @dataProvider estimates
+     */
+    public function test_the_completion_estimate_waits_for_something_to_go_by(string $state, string $text, int $days, int $finished, bool $finishedLately = true, ?int $createdDaysAgo = null, bool $closed = false, int $total = 26): void
+    {
+        $service = $this->makeService(
+            projectRepo: $this->make(ProjectRepository::class, [
+                'getFinishActivity' => fn () => [
+                    'closed' => $closed,
+                    'created' => $createdDaysAgo === null ? null : gmdate('Y-m-d H:i:s', strtotime("-{$createdDaysAgo} days")),
+                    'finishedSince' => $finishedLately,
+                ],
+            ]),
+            ticketRepo: $this->make(TicketRepository::class, [
+                'getAverageTodoSize' => fn () => null,
+                'getFirstTicket' => fn () => (object) ['date' => date('Y-m-d H:i:s', strtotime("-{$days} days -1 hour"))],
+                'getProjectProgressAggregates' => fn () => ['closedCount' => $finished, 'allCount' => $total, 'closedEffort' => 0.0, 'allEffort' => 0.0],
+                'getStateLabels' => fn () => [0 => ['statusType' => 'DONE'], 3 => ['statusType' => 'NEW']],
+            ]),
+        );
+
+        $progress = $service->getProjectProgress(5);
+
+        $this->assertSame($state, $progress['estimatedCompletionState']);
+        $this->assertMatchesRegularExpression('/^'.$text.'$/', $progress['estimatedCompletionDate']);
+        $this->assertSame(['percent', 'estimatedCompletionDate', 'estimatedCompletionState', 'plannedCompletionDate'], array_keys($progress));
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public static function estimates(): array
+    {
+        $tooEarly = 'label\.too_early_to_estimate';
+
+        return [
+            'first day' => ['needs_more_data', $tooEarly, 0, 15],
+            'not two weeks old' => ['needs_more_data', $tooEarly, 13, 15],
+            'few finished to-dos' => ['needs_more_data', $tooEarly, 30, 4],
+            'new project with older to-dos moved in' => ['needs_more_data', $tooEarly, 300, 15, true, 3],
+            'nothing finished lately' => ['needs_more_data', 'label\.estimate_no_recent_progress', 30, 15, false],
+            'enough to go by' => ['ready', 'label\.estimate_(early|mid|late)_month', 14, 5, true, 14],
+            'at a very slow pace' => ['ready', 'label\.estimate_over_five_years', 1000, 5],
+            'all done' => ['complete', 'label\.project_complete_onto_next', 0, 26],
+            'one to-do, done' => ['complete', 'label\.project_complete_onto_next', 0, 1, false, null, false, 1],
+            'closed project with open to-dos' => ['needs_more_data', '', 30, 15, true, null, true],
+            'closed project, nothing finished lately' => ['needs_more_data', '', 3, 2, false, null, true],
+            'only milestones, no to-dos' => ['needs_more_data', '', 30, 0, false, null, false, 0],
+        ];
+    }
+
+    /**
+     * @dataProvider partsOfMonth
+     */
+    public function test_an_estimate_names_a_part_of_a_month(string $language, string $expected, string $date): void
+    {
+        $words = app(LanguageCore::class);
+        $words->setLanguage($language);
+        $describe = new \ReflectionMethod(ProjectService::class, 'describePartOfMonth');
+        $now = CarbonImmutable::parse('2026-12-20');
+
+        try {
+            $this->assertSame($expected, $describe->invoke(
+                $this->makeService(language: $words),
+                $now,
+                CarbonImmutable::parse($date)->locale(str_replace('-', '_', $language))
+            ));
+        } finally {
+            $words->setLanguage('en-US');
+        }
+    }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function partsOfMonth(): array
+    {
+        return [
+            'this year' => ['en-US', 'Around late December at the current pace', '2026-12-28'],
+            'next year' => ['en-US', 'Around mid-March 2027 at the current pace', '2027-03-14'],
+            'early' => ['en-US', 'Around early March 2027 at the current pace', '2027-03-10'],
+            'Spanish' => ['es-ES', 'Hacia mediados de marzo de 2027 al ritmo actual', '2027-03-14'],
+            'Polish, month in the genitive' => ['pl-PL', 'W obecnym tempie około połowy marca 2027', '2027-03-14'],
+            'Japanese, year first' => ['ja-JP', '現在のペースで2027年3月中旬ごろ', '2027-03-14'],
+        ];
     }
 }

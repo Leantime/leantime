@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Goalcanvas\Services;
 
 use Codeception\Stub\Expected;
+use Leantime\Core\Auth\Permissions\GuardedServices;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Modules\Contracts\StoresProjectModules;
@@ -1088,6 +1089,55 @@ final class GoalcanvasServiceTest extends TestCase
         $this->assertEqualsWithDelta(13.0, $service->getChildGoalsForReporting(1), 0.01);
     }
 
+    public function test_linked_goal_sums_match_the_single_sums_in_one_read(): void
+    {
+        $row = fn (int $parent, int $id, string $setting, float $value, int $projectId = 6, ?float $childValue = null, ?int $childProjectId = null) => [
+            'kpi' => $parent, 'id' => $id, 'setting' => $setting, 'currentValue' => $value, 'projectId' => $projectId,
+            'childCurrentValue' => $childValue, 'childProjectId' => $childProjectId,
+        ];
+        $rows = [
+            1 => [$row(1, 2, 'linkonly', 10), $row(1, 2, 'linkonly', 10), $row(1, 3, 'linkonly', 100, 5), $row(1, 4, 'linkAndReport', 0, 6, 3, 6)],
+            7 => [$row(7, 8, 'linkonly', 2.5)],
+        ];
+        $reads = [];
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getCanvasItemProjectId' => fn () => 6,
+            'getCanvasItemsByKPI' => fn ($id) => $rows[$id] ?? [],
+            'getCanvasItemsByKPIs' => function (array $ids) use (&$reads, $rows) {
+                $reads[] = $ids;
+
+                return array_merge(...array_map(fn ($id) => $rows[$id] ?? [], $ids));
+            },
+        ]);
+        $service = new GoalcanvasService($repo, $this->projectsWithAccess([5, 6]), $this->goalsOffInProject5());
+        $service->setPermissionService($this->allowingPermissions());
+
+        $sums = $service->getLinkedGoalSums([1 => 6, 7 => 6, 9 => 6]);
+
+        $this->assertSame([[1, 7, 9]], $reads);
+        $this->assertEquals([1 => 13, 7 => 2.5, 9 => 0], $sums);
+        foreach ($sums as $goalId => $sum) {
+            $this->assertEquals($service->getChildGoalsForReporting($goalId), $sum);
+        }
+    }
+
+    public function test_linked_goal_sums_are_zero_where_goals_may_not_be_seen(): void
+    {
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getCanvasItemsByKPIs' => function (array $ids) {
+                $this->assertSame([1], $ids);
+
+                return [['kpi' => 1, 'id' => 2, 'setting' => 'linkonly', 'currentValue' => 10.0, 'projectId' => 6, 'childCurrentValue' => null, 'childProjectId' => null]];
+            },
+        ]);
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('currentUserCan')->willReturnCallback(fn (string $permission, ?int $projectId = null) => $projectId === 6);
+        $service = new GoalcanvasService($repo, $this->projectsWithAccess([5, 6]), $this->goalsOffInProject5());
+        $service->setPermissionService($permissions);
+
+        $this->assertEquals([1 => 10.0, 9 => 0], $service->getLinkedGoalSums([1 => 6, 9 => 7]));
+    }
+
     public function test_goal_lists_carry_the_progress_the_board_shows(): void
     {
         // getAllGoals (MCP) and JSON-RPC callers read pollGoals: progress must match the board,
@@ -1134,5 +1184,64 @@ final class GoalcanvasServiceTest extends TestCase
         $linkedValue = 6;
         $after = $this->service($repo)->pollForUpdatedGoals(5)[2]['id'];
         $this->assertNotSame($before, $after, 'a watcher sees the rolled-up change');
+    }
+
+    /**
+     * Goal boards are listed with their goal counts, empty ones too, and only for a project the
+     * caller may view goals in.
+     */
+    public function test_goal_boards_are_listed_for_a_viewable_project_only(): void
+    {
+        $asked = [];
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getAllCanvas' => function (int $projectId, string $type) use (&$asked): array {
+                $asked[] = [$projectId, $type];
+
+                return [['id' => 3, 'title' => 'Q1 targets', 'boxItems' => 0]];
+            },
+        ]);
+
+        $this->assertSame([['id' => 3, 'title' => 'Q1 targets', 'boxItems' => 0]], $this->service($repo)->getGoalBoards(9));
+        $this->assertSame([[9, 'goalcanvas']], $asked);
+
+        $this->assertSame([], $this->service($repo, $this->denyingPermissions())->getGoalBoards(9));
+        $this->assertSame([], $this->service($repo)->getGoalBoards(0));
+        $this->assertCount(1, $asked, 'nothing is read without access or a project');
+    }
+
+    /**
+     * Through the API's guard (JSON-RPC, MCP), a project with Goals switched off or without
+     * goals.view answers with the empty list, not an authorization error.
+     */
+    public function test_guarded_goal_boards_answer_empty_without_access(): void
+    {
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getAllCanvas' => fn () => [['id' => 3, 'title' => 'Q1 targets', 'boxItems' => 0]],
+        ]);
+        $guardedClass = GuardedServices::guardedClass(GoalcanvasService::class);
+        $guarded = fn (PermissionService $perms): GoalcanvasService => tap(
+            new $guardedClass($repo, $this->projectsWithAccess([]), $this->goalsOffInProject5()),
+            function (GoalcanvasService $service) use ($perms): void {
+                app()->instance(PermissionService::class, $perms);
+                $service->setPermissionService($perms);
+            }
+        );
+
+        // As in PermissionService, a switched-off module denies the module's permissions there.
+        $goalsOffIn5 = $this->make(PermissionService::class, [
+            'authorize' => fn () => null,
+            'currentUserCan' => fn (string $permission, ?int $projectId = null): bool => $projectId !== 5,
+        ]);
+        $enforce = config('permissions.enforce');
+        config(['permissions.enforce' => true]);
+
+        try {
+            $this->assertSame([], GuardedServices::scope(fn () => $guarded($goalsOffIn5)->getGoalBoards(5)), 'Goals switched off');
+            $this->assertSame([], GuardedServices::scope(fn () => $guarded($this->denyingPermissions())->getGoalBoards(9)), 'no goals.view');
+            $this->assertCount(1, GuardedServices::scope(fn () => $guarded($goalsOffIn5)->getGoalBoards(9)));
+        } finally {
+            config(['permissions.enforce' => $enforce]);
+            app()->forgetInstance(PermissionService::class);
+        }
     }
 }
