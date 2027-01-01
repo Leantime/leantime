@@ -14,11 +14,14 @@ use Leantime\Domain\Blueprints\Permissions\BlueprintsPermissions;
 use Leantime\Domain\Blueprints\Services\Blueprints as BlueprintsService;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Notifications\Models\Notification as NotificationModel;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 
 class EditCanvasComment extends Controller
 {
+    use SavesCommentEdits;
+
     /**
      * Constant that must be redefined
      */
@@ -247,6 +250,10 @@ class EditCanvasComment extends Controller
                     $this->tpl->setNotification($this->language->__('notification.please_enter_title'), 'error');
                 }
             }
+        }
+
+        if ($this->saveCommentEdit($params)) {
+            return Frontcontroller::redirect(BASE_URL.'/'.static::CANVAS_NAME.'canvas/editCanvasComment/'.(int) ($_GET['id'] ?? 0));
         }
 
         if (isset($params['comment'])) {

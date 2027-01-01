@@ -16,6 +16,7 @@ use Leantime\Domain\Blueprints\Services\Blueprints as BlueprintsService;
 use Leantime\Domain\Blueprints\Services\TemplateRegistry;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Notifications\Models\Notification as NotificationModel;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
@@ -34,6 +35,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EditCanvasItem
 {
+    use SavesCommentEdits;
+
     private readonly string $canvasSlug;
 
     private readonly ?CanvasTemplate $template;
@@ -377,6 +380,10 @@ class EditCanvasItem
                     $this->tpl->setNotification($this->language->__('notification.please_enter_title'), 'error');
                 }
             }
+        }
+
+        if ($this->saveCommentEdit($data)) {
+            return Frontcontroller::redirect(BASE_URL.$basePath.'/editCanvasItem/'.(int) ($data['id'] ?? 0));
         }
 
         if (isset($data['comment']) && isset($data['id'])) {

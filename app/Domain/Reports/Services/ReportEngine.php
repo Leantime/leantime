@@ -252,10 +252,13 @@ class ReportEngine extends BaseService
             array_map(static fn ($goal) => (int) $goal->id, $goals)
         );
 
-        foreach ($goals as $goal) {
-            if ($goal->setting === 'linkAndReport') {
-                $goal->currentValue = $this->goalService->getChildGoalsForReporting((int) $goal->id);
-            }
+        // The values of goals that sum up others, also read for all goals at once.
+        $reporting = array_filter($goals, static fn ($goal): bool => $goal->setting === 'linkAndReport');
+        $linkedSums = $reporting === [] ? [] : $this->goalService->getLinkedGoalSums(
+            array_map(intval(...), array_column($reporting, 'projectId', 'id'))
+        );
+        foreach ($reporting as $goal) {
+            $goal->currentValue = $linkedSums[(int) $goal->id];
         }
         $this->readAtPeriodEnd($goals, $period);
 

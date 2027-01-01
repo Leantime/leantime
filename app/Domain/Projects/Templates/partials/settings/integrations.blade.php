@@ -48,7 +48,7 @@
                 </x-slot:actions>
                 <div class="lt-settings-integration">
                     <p>{!! __($howTo) !!}</p>
-                    <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post">
+                    <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#integrations" method="post" data-lt-save-in-place>
                         @foreach ($fields as $field => [$label, $value, $placeholder])
                             <x-global::forms.field :for="$field" :label="$label">
                                 <x-global::forms.text-input width="full" name="{{ $field }}" id="{{ $field }}" placeholder="{{ $placeholder }}" value="{{ $value }}" />

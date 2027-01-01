@@ -56,7 +56,7 @@ leantime.canvasController = (function () {
                 jQuery(".showDialogOnLoad").show();
                 if (closeModal == true) {
                     closeModal = false;
-                    location.reload();
+                    leantime.modals.closeModal();
                 }
             },
             afterShowCont: function () {
@@ -65,7 +65,7 @@ leantime.canvasController = (function () {
 
             },
             beforeClose: function () {
-                location.reload();
+                leantime.modals.refreshAfterModalClose();
             }
         },
         titleFromIframe: true

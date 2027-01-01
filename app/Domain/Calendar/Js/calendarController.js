@@ -388,7 +388,7 @@ leantime.calendarController = (function () {
                     jQuery(".formModal").nyroModal(exportModalConfig);
                 },
                 beforeClose: function () {
-                    location.reload();
+                    leantime.modals.refreshAfterModalClose();
                 }
 
 
