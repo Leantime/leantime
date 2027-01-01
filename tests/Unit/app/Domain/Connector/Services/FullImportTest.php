@@ -89,6 +89,36 @@ final class FullImportTest extends TestCase
         );
     }
 
+    /** @dataProvider oldAddresses */
+    public function test_only_texts_get_the_new_address(string $old): void
+    {
+        $this->import([
+            ['people', ['id' => 4, 'email' => 'sync-api-20', 'firstName' => 'Sync', 'status' => 'a', 'role' => '20', 'accountType' => 'api']],
+            ['people', ['id' => 5, 'email' => 'https://old.test', 'status' => 'a', 'role' => '20', 'accountType' => 'https://old.test']],
+        ], from: $old);
+
+        $this->assertSame(
+            [['api-key-4', 'api', '0', '20'], ['https://old.test', 'https://old.test', 'a', '20']],
+            $this->db->table('zp_user')->orderBy('id')->get(['username', 'source', 'status', 'role'])->map(fn (object $row): array => array_values((array) $row))->all(),
+        );
+    }
+
+    /** @return array<string, array{string}> */
+    public static function oldAddresses(): array
+    {
+        return ['an address' => ['https://old.test'], 'a word' => ['api'], 'a number' => ['20'], 'a letter' => ['a']];
+    }
+
+    public function test_names_are_shown_without_signs_nobody_can_see(): void
+    {
+        $import = new FullImport($this->createMock(FullImportRepository::class), new SettingCache);
+        $before = $import->rolesBefore(function (callable $look): void {
+            $look('people', ['id' => 5, 'firstName' => "Eve\x1b[2K\n\u{202e}", 'email' => "eve\x07@example.test", 'role' => '50']);
+        });
+
+        $this->assertSame([5 => 'Eve[2K (eve@example.test)'], $before['admins']);
+    }
+
     public function test_a_custom_role_is_found_by_its_name_and_not_by_its_number(): void
     {
         $this->rolesHere([['Approver', 'manager', 101], ['Volunteer', 'commenter', 102], ['Auditor', 'admin', 103]]);
@@ -334,7 +364,7 @@ final class FullImportTest extends TestCase
      * @param  array<int, array{string, array<string, mixed>}>  $rows
      * @return array{imported: array<string, int>, skipped: array<string, int>}
      */
-    private function import(array $rows, string $to = 'https://new.test/', array $sections = self::SECTIONS, string $settings = '/^companysettings\.\w+$/'): array
+    private function import(array $rows, string $to = 'https://new.test/', array $sections = self::SECTIONS, string $settings = '/^companysettings\.\w+$/', string $from = 'https://old.test'): array
     {
         $repository = (new \ReflectionClass(FullImportRepository::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(FullImportRepository::class, 'connection'))->setValue($repository, $this->db);
@@ -344,7 +374,7 @@ final class FullImportTest extends TestCase
             }
         })();
 
-        return (new FullImport($repository, $this->settingCache))->bringIn($read, $sections, $settings, 'https://old.test', $to);
+        return (new FullImport($repository, $this->settingCache))->bringIn($read, $sections, $settings, $from, $to);
     }
 
     /** @param  array<int, array{string, array<string, mixed>}>  $rows */
