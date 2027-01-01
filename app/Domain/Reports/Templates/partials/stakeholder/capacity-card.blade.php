@@ -11,7 +11,9 @@
 
 @php
     $compactOnly = $compactOnly ?? false;
-    $vLabel = $verdictLabels[$c['verdict']] ?? $c['verdict'];
+    // Open work without planned hours or effort asks for 0 hours too, but it isn't "no work".
+    $isUnestimated = $c['verdict'] === 'no_work' && $c['openTicketCount'] > 0;
+    $vLabel = $isUnestimated ? __('stakeholder.rc.cap.v_no_estimates') : ($verdictLabels[$c['verdict']] ?? $c['verdict']);
     $showFull = ! $compactOnly && in_array($c['verdict'], ['critical', 'tight', 'no_capacity'], true);
 @endphp
 
@@ -178,7 +180,9 @@
         </span>
         <div class="name">{{ $c['name'] }}</div>
         <div class="summary">
-            @if ($c['verdict'] === 'no_work')
+            @if ($isUnestimated)
+                {{-- The label says it all: open work, but no hours to compare. --}}
+            @elseif ($c['verdict'] === 'no_work')
                 {{ __('stakeholder.rc.cap.summary_no_work') }}
             @else
                 <span class="unit-h" data-hours="{{ round($c['referenceDemand']) }}">{{ round($c['referenceDemand']) }}h</span> {{ __('stakeholder.rc.cap.summary_needed') }}
