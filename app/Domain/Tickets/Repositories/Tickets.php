@@ -258,10 +258,10 @@ class Tickets
 
                 return $work();
             });
-        } catch (LockTimeoutException) {
+        } catch (LockTimeoutException $e) {
             $message = 'Someone is changing this project\'s statuses right now. Try again in a moment.';
 
-            throw new ValidationException(['projectId' => [$message]], $message);
+            throw new ValidationException(['projectId' => [$message]], $message, $e);
         }
     }
 

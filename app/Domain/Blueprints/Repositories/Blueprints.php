@@ -631,10 +631,10 @@ class Blueprints extends Repository
     {
         try {
             return Cache::lock('blueprints.create.'.$projectId.'.'.$canvasType, 10)->block(5, $work);
-        } catch (LockTimeoutException) {
+        } catch (LockTimeoutException $e) {
             $message = 'Someone is creating a board of this type in this project right now. Try again in a moment.';
 
-            throw new ValidationException(['title' => [$message]], $message);
+            throw new ValidationException(['title' => [$message]], $message, $e);
         }
     }
 

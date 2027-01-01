@@ -1238,10 +1238,10 @@ class Tickets extends BaseService
 
             try {
                 $searchCriteria[$dateFilter] = dtHelper()->parseUserDateTime((string) $searchCriteria[$dateFilter])->formatDateTimeForDb();
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
                 $message = "{$dateFilter} must be an ISO 8601 datetime (e.g. 2026-07-27T00:00:00Z).";
 
-                throw new ValidationException([$dateFilter => [$message]], $message);
+                throw new ValidationException([$dateFilter => [$message]], $message, $e);
             }
         }
 
@@ -1264,10 +1264,10 @@ class Tickets extends BaseService
                     throw new \InvalidArgumentException('Impossible day');
                 }
                 $searchCriteria['dueBefore'] = dtHelper()->parseUserDateTime((string) $searchCriteria['dueBefore'])->formatDateTimeForDb();
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
                 $message = 'dueBefore must be an ISO 8601 datetime (e.g. 2026-07-27T00:00:00Z).';
 
-                throw new ValidationException(['dueBefore' => [$message]], $message);
+                throw new ValidationException(['dueBefore' => [$message]], $message, $e);
             }
         }
 
