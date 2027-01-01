@@ -471,14 +471,14 @@ class Timesheets extends Repository
             'pgsql' => "EXTRACT(YEAR FROM zp_timesheets.{$wrappedWorkDate}),
                         TO_CHAR(zp_timesheets.{$wrappedWorkDate}, 'YYYY-MM-DD'),
                         TO_CHAR(zp_timesheets.{$wrappedWorkDate}, 'Month'),
-                        TO_CHAR(zp_timesheets.{$wrappedWorkDate}, 'MM'),
-                        zp_timesheets.{$wrappedWorkDate}",
+                        TO_CHAR(zp_timesheets.{$wrappedWorkDate}, 'MM')",
             default => "DATE_FORMAT(zp_timesheets.{$wrappedWorkDate}, '%Y-%m-%d')",
         };
 
         $results = $this->db->table('zp_timesheets')
             ->selectRaw($dateFormatYearSql)
-            ->addSelect('zp_timesheets.workDate AS workdate')
+            // One row per day: grouping by the full time as well would give a day several rows, and only one is kept below.
+            ->selectRaw("MIN(zp_timesheets.{$wrappedWorkDate}) AS workdate")
             ->selectRaw('SUM(ROUND(CAST(zp_timesheets.hours AS DECIMAL(10,2)), 2)) AS summe')
             ->where('zp_timesheets.ticketId', $ticketId)
             ->whereNotNull('zp_timesheets.workDate')
