@@ -50,7 +50,7 @@ class GetAllGoalsTool extends Tool
 
     public function description(): string
     {
-        return 'Gets all goals for a specific project, each with its progress towards the target (from its start, current and target values, as on the goal board) and its linked milestones.';
+        return 'Lists a project\'s goal boards, empty ones too, with how many goals each has, then its goals, each with its progress towards the target (from its start, current and target values, as on the goal board) and its linked milestones. Check the boards before making a new one with createGoalboard.';
     }
 
     /**
@@ -63,10 +63,23 @@ class GetAllGoalsTool extends Tool
         $projectId = (int) ($arguments['projectId'] ?? 0);
         $boardId = ($arguments['boardId'] ?? null);
 
+        $boards = $projectId > 0 ? $this->goalcanvasService->getGoalBoards($projectId) : [];
         $goals = $this->goalcanvasService->pollGoals($projectId, $boardId);
 
+        // The boards come first, empty ones too: without them an assistant sees "no goals" on a
+        // project with an empty board and makes a second one.
+        $response = "## Goal boards\n";
+        foreach ($boards as $board) {
+            $count = (int) ($board['boxItems'] ?? 0);
+            $response .= '- Board '.(int) $board['id'].': '.Str::sanitizeForLLM((string) $board['title'], true)
+                .' ('.$count.' '.($count === 1 ? 'goal' : 'goals').")\n";
+        }
+        if ($boards === []) {
+            $response .= "No goal boards in project {$projectId}.\n";
+        }
+
         if (empty($goals)) {
-            return Response::text("No goals found for project ID: {$projectId}");
+            return Response::text($response."\n## Goals\nNo goals found for project ID: {$projectId}");
         }
 
         // Milestone links come from the tracked_by edge model (many-to-many),
@@ -76,7 +89,7 @@ class GetAllGoalsTool extends Tool
             array_map(static fn ($g) => (int) $g['id'], $goals)
         );
 
-        $response = "## Goals\n";
+        $response .= "\n## Goals\n";
         foreach ($goals as $goal) {
             $milestones = array_map(
                 static fn (array $m) => ($m['headline'] ?? '').' ('.((int) ($m['percentDone'] ?? 0)).'%)',
