@@ -2501,7 +2501,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     private function duplicateCanvas(string $repository, int $originalProjectId, int $newProjectId, string $canvasTypeName = ''): bool
     {
 
-        $canvasIdList = [];
+        // Source item id => its copy. Kept across boards, so a parent on another board is found.
+        $copies = [];
         $canvasRepo = app()->make($repository);
         $canvasBoards = $canvasRepo->getAllCanvas($originalProjectId, $canvasTypeName);
 
@@ -2523,7 +2524,6 @@ class Projects extends BaseService implements ChecksProjectAccess
             ];
 
             $newCanvasId = $canvasRepo->addCanvas($canvasValues, $canvasTypeName);
-            $canvasIdList[$canvas['id']] = $newCanvasId;
 
             $canvasItems = $commentModule === null
                 ? $canvasRepo->getCanvasItemsById($canvas['id'])
@@ -2580,21 +2580,16 @@ class Projects extends BaseService implements ChecksProjectAccess
 
                     $newId = $canvasRepo->addCanvasItem($canvasItemValues);
                     $idMap[$item['id']] = $newId;
+                    $copies[$item['id']] = ['id' => (int) $newId, 'parent' => (int) ($item['parent'] ?? 0)];
                 }
+            }
+        }
 
-                // Now fix relates to and parent relationships
-                $newCanvasItems = $commentModule === null
-                    ? $canvasRepo->getCanvasItemsById($newCanvasId)
-                    : $canvasRepo->getCanvasItemsById($newCanvasId, $commentModule);
-                foreach ($canvasItems as $newItem) {
-                    $newCanvasItemValues = [
-                        'relates' => ($newItem['relates'] ?? false) ? ($idMap[$newItem['relates']] ?? '') : '',
-                        'parent' => ($newItem['relates'] ?? false) ? ($idMap[$newItem['parent']] ?? '') : '',
-
-                    ];
-
-                    $canvasRepo->patchCanvasItem($newItem['id'], $newCanvasItemValues);
-                }
+        // Point each copy at the copy of its parent. The originals are never written: patching
+        // them here blanked their parent and relates values.
+        foreach ($copies as $copy) {
+            if (isset($copies[$copy['parent']])) {
+                $canvasRepo->patchCanvasItem($copy['id'], ['parent' => $copies[$copy['parent']]['id']]);
             }
         }
 
