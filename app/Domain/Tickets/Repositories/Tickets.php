@@ -1725,6 +1725,38 @@ class Tickets
             ->sum('hours');
     }
 
+    /**
+     * Hours logged on each milestone and on its to-dos in the same project, in one query. Milestones
+     * without hours are missing from the result.
+     *
+     * @param  array<int, int>  $milestoneIds  Milestone ids (callers authorize them first)
+     * @return array<int, float> Hours by milestone id
+     */
+    public function sumLoggedHoursByMilestone(array $milestoneIds): array
+    {
+        if ($milestoneIds === []) {
+            return [];
+        }
+
+        // A milestone can depend on another one through the same column: its hours stay its own.
+        $milestoneId = "CASE WHEN LOWER(zp_tickets.type) = 'milestone' THEN zp_tickets.id ELSE zp_tickets.milestoneid END";
+
+        return $this->connection->table('zp_timesheets')
+            ->join('zp_tickets', 'zp_timesheets.ticketId', '=', 'zp_tickets.id')
+            ->leftJoin('zp_tickets as milestone', 'zp_tickets.milestoneid', '=', 'milestone.id')
+            ->where(fn ($query) => $query
+                ->whereIntegerInRaw('zp_tickets.id', $milestoneIds)
+                ->orWhere(fn ($query) => $query
+                    ->whereIntegerInRaw('zp_tickets.milestoneid', $milestoneIds)
+                    ->whereColumn('zp_tickets.projectId', 'milestone.projectId')))
+            ->whereNotNull('zp_timesheets.workDate')
+            ->groupByRaw($milestoneId)
+            ->selectRaw($milestoneId.' AS milestone_id, SUM(zp_timesheets.hours) AS hours')
+            ->pluck('hours', 'milestone_id')
+            ->map(fn ($hours): float => (float) $hours)
+            ->all();
+    }
+
     public function getAllSubtasks($id): false|array
     {
         $dateFormatSql = match ($this->dbHelper->getDriverName()) {
