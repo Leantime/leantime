@@ -65,7 +65,7 @@ final class MyToDosUpdateDueDateTest extends TestCase
         $response = $this->controllerFor(['id' => '125', 'date' => ''], $patches, $notes)->updateDueDate();
 
         $this->assertInstanceOf(Response::class, $response);
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame('', $response->getContent());
         $this->assertSame([[125, ['dateToFinish' => '']]], $patches->getArrayCopy());
         $this->assertSame([['short_notifications.date_updated', 'success']], $notes->getArrayCopy());

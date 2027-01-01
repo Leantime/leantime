@@ -81,7 +81,7 @@ final class PluginCrashBreakerTest extends TestCase
         $this->assertTrue($breaker->counts(new \TypeError('bad call')));
         // Auth::authOrRedirect() and friends throw a redirect on purpose: not a fault.
         $this->assertFalse($breaker->counts(new HttpResponseException(new RedirectResponse('/auth/login'))));
-        $this->assertTrue($breaker->counts(new HttpResponseException(new Response('down', 503))));
+        $this->assertTrue($breaker->counts(new HttpResponseException(new Response('down', Response::HTTP_SERVICE_UNAVAILABLE))));
     }
 
     public function test_plugin_is_disabled_at_the_threshold_not_before(): void

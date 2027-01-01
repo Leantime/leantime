@@ -38,7 +38,7 @@ class I18n extends Controller
     {
         $payload = $this->i18nService->buildJsDictionary();
 
-        $response = new Response($payload, 200);
+        $response = new Response($payload, Response::HTTP_OK);
 
         $response->headers->set('Content-Type', 'application/javascript');
         $response->headers->set('Pragma', 'public');

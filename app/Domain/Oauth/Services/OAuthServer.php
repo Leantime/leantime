@@ -514,7 +514,7 @@ class OAuthServer
             'state' => $authRequest->getState(),
         ], fn ($value): bool => $value !== null && $value !== '');
 
-        return $this->withIssuer(new Response('', 302, [
+        return $this->withIssuer(new Response('', Response::HTTP_FOUND, [
             'Location' => $this->appendQuery((string) $this->redirectUriOf($authRequest), $parameters),
         ]));
     }

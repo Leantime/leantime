@@ -111,7 +111,7 @@ final class ShowOpenByIdTest extends TestCase
         $reload = $this->open('/wiki/show/223');
 
         $this->assertSame([], $this->switched);
-        $this->assertSame(200, $reload->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $reload->getStatusCode());
         $this->assertSame('wiki.show', $reload->getContent());
         $this->assertSame(self::DOC_ID, $this->assigned['currentArticle']->id);
         $this->assertSame(['spaces:4', 'headlines:8', 'space:8', 'comments:223', 'milestones:4'], $this->reads);
@@ -164,7 +164,7 @@ final class ShowOpenByIdTest extends TestCase
         $response = $this->open('/wiki/show/223', server: ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
 
         $this->assertSame([], $this->switched);
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame(['spaces:4', 'headlines:8', 'space:8', 'comments:223', 'milestones:4'], $this->reads);
     }
 
@@ -188,7 +188,7 @@ final class ShowOpenByIdTest extends TestCase
         $response = $this->open('/wiki/show/223');
 
         $this->assertSame([], $this->switched);
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame(self::DOC_ID, (int) session('lastArticle'));
         $this->assertSame(self::SPACE_ID, (int) session('currentWiki'));
     }

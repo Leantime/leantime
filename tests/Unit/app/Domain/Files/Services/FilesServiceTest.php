@@ -714,7 +714,7 @@ final class FilesServiceTest extends TestCase
         $service = $this->makeService($repo, $fileManager, $this->denyingPermissions());
 
         $response = $service->getFileForUser('abc123', 1);
-        $this->assertSame(403, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
     }
 
     public function test_get_file_for_user_allows_member(): void
@@ -726,13 +726,13 @@ final class FilesServiceTest extends TestCase
             ],
         ]);
         $fileManager = $this->make(FileManager::class, [
-            'getFile' => fn (): Response => new Response('bytes', 200),
+            'getFile' => fn (): Response => new Response('bytes', Response::HTTP_OK),
         ]);
 
         $service = $this->makeService($repo, $fileManager, $this->allowingPermissions());
 
         $response = $service->getFileForUser('abc123', 1);
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
     }
 
     public function test_get_file_for_user_owner_restricted_uses_session_user_not_arg(): void
@@ -752,7 +752,7 @@ final class FilesServiceTest extends TestCase
         $service = $this->makeService($repo, $fileManager, $this->allowingPermissions());
 
         $response = $service->getFileForUser('enc', 2);
-        $this->assertSame(403, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
     }
 
     public function test_get_file_for_user_missing_returns_404(): void
@@ -763,7 +763,7 @@ final class FilesServiceTest extends TestCase
 
         $service = $this->makeService($repo, null, $this->allowingPermissions());
 
-        $this->assertSame(404, $service->getFileForUser('missing', 1)->getStatusCode());
+        $this->assertSame(Response::HTTP_NOT_FOUND, $service->getFileForUser('missing', 1)->getStatusCode());
     }
 
     public function test_get_file_for_user_denies_orphaned_project_file(): void
@@ -783,7 +783,7 @@ final class FilesServiceTest extends TestCase
 
         $service = $this->makeService($repo, $fileManager, $this->allowingPermissions());
 
-        $this->assertSame(403, $service->getFileForUser('enc', 1)->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $service->getFileForUser('enc', 1)->getStatusCode());
     }
 
     public function test_get_file_for_user_client_file_requires_clients_view(): void
@@ -793,11 +793,11 @@ final class FilesServiceTest extends TestCase
             'module' => 'client', 'moduleId' => 3, 'userId' => 1,
         ];
         $repo = $this->make(FileRepository::class, ['getFileByEncName' => fn () => $record]);
-        $fileManager = $this->make(FileManager::class, ['getFile' => fn (): Response => new Response('bytes', 200)]);
+        $fileManager = $this->make(FileManager::class, ['getFile' => fn (): Response => new Response('bytes', Response::HTTP_OK)]);
 
         // Even the uploader needs clients.view to read a client file.
-        $this->assertSame(403, $this->makeService($repo, $fileManager, $this->denyingPermissions())->getFileForUser('enc', 1)->getStatusCode());
-        $this->assertSame(200, $this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileForUser('enc', 1)->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $this->makeService($repo, $fileManager, $this->denyingPermissions())->getFileForUser('enc', 1)->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileForUser('enc', 1)->getStatusCode());
     }
 
     public function test_get_file_for_user_odd_cased_project_file_is_authorized(): void
@@ -816,7 +816,7 @@ final class FilesServiceTest extends TestCase
 
         $service = $this->makeService($repo, $fileManager, $this->denyingPermissions());
 
-        $this->assertSame(403, $service->getFileForUser('enc', 1)->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $service->getFileForUser('enc', 1)->getStatusCode());
     }
 
     public function test_get_file_for_user_unknown_module_is_limited_to_the_uploader(): void
@@ -825,13 +825,13 @@ final class FilesServiceTest extends TestCase
             'id' => 17, 'realName' => 'a.png', 'extension' => 'png',
             'module' => 'comments', 'moduleId' => 4, 'userId' => $owner,
         ];
-        $fileManager = $this->make(FileManager::class, ['getFile' => fn (): Response => new Response('bytes', 200)]);
+        $fileManager = $this->make(FileManager::class, ['getFile' => fn (): Response => new Response('bytes', Response::HTTP_OK)]);
 
         $otherUsersFile = $this->make(FileRepository::class, ['getFileByEncName' => fn () => $record(2)]);
-        $this->assertSame(403, $this->makeService($otherUsersFile, $fileManager, $this->allowingPermissions())->getFileForUser('enc', 1)->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $this->makeService($otherUsersFile, $fileManager, $this->allowingPermissions())->getFileForUser('enc', 1)->getStatusCode());
 
         $ownFile = $this->make(FileRepository::class, ['getFileByEncName' => fn () => $record(1)]);
-        $this->assertSame(200, $this->makeService($ownFile, $fileManager, $this->allowingPermissions())->getFileForUser('enc', 1)->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $this->makeService($ownFile, $fileManager, $this->allowingPermissions())->getFileForUser('enc', 1)->getStatusCode());
     }
 
     public function test_get_file_for_user_legacy_empty_module_stays_readable_by_authenticated_users(): void
@@ -843,13 +843,13 @@ final class FilesServiceTest extends TestCase
                 'module' => '', 'moduleId' => 44, 'userId' => 2,
             ],
         ]);
-        $fileManager = $this->make(FileManager::class, ['getFile' => fn (): Response => new Response('bytes', 200)]);
+        $fileManager = $this->make(FileManager::class, ['getFile' => fn (): Response => new Response('bytes', Response::HTTP_OK)]);
 
-        $this->assertSame(200, $this->makeService($repo, $fileManager, $this->denyingPermissions())->getFileForUser('enc', 1)->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $this->makeService($repo, $fileManager, $this->denyingPermissions())->getFileForUser('enc', 1)->getStatusCode());
 
         // ...but never without a session user.
         session(['userdata.id' => null]);
-        $this->assertSame(403, $this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileForUser('enc', 0)->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileForUser('enc', 0)->getStatusCode());
     }
 
     public function test_legacy_empty_module_stays_strict_for_list_upload_and_delete(): void
@@ -950,10 +950,10 @@ final class FilesServiceTest extends TestCase
             ],
             'getProjectIdForWikiArticle' => fn (): int => 7,
         ]);
-        $fileManager = $this->make(FileManager::class, ['getFile' => fn (): Response => new Response('bytes', 200)]);
+        $fileManager = $this->make(FileManager::class, ['getFile' => fn (): Response => new Response('bytes', Response::HTTP_OK)]);
 
-        $this->assertSame(403, $this->makeService($repo, $fileManager, $this->denyingPermissions())->getFileForUser('enc', 1)->getStatusCode());
-        $this->assertSame(200, $this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileForUser('enc', 1)->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $this->makeService($repo, $fileManager, $this->denyingPermissions())->getFileForUser('enc', 1)->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileForUser('enc', 1)->getStatusCode());
     }
 
     public function test_delete_file_client_file_requires_clients_edit_even_for_uploader(): void

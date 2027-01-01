@@ -40,7 +40,7 @@ class StaticAsset extends Controller
         $asset = $this->apiService->resolveStaticAsset($this->incomingRequest->getPathInfo(), $debug);
 
         if ($asset === false) {
-            return new Response('', 404);
+            return new Response('', Response::HTTP_NOT_FOUND);
         }
 
         /** @var StaticAssetType $type */

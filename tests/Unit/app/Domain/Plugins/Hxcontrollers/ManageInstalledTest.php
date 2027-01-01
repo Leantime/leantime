@@ -67,7 +67,7 @@ final class ManageInstalledTest extends TestCase
     public function test_nothing_is_said_while_it_is_being_installed(): void
     {
         // Its files can be there already: not before the other request is done with it.
-        $this->assertSame(204, $this->ask(['isBeingInstalled' => true, 'installedFolder' => 'Notes'])->getStatusCode());
+        $this->assertSame(Response::HTTP_NO_CONTENT, $this->ask(['isBeingInstalled' => true, 'installedFolder' => 'Notes'])->getStatusCode());
     }
 
     public function test_a_plugin_that_is_not_there_says_so_by_name(): void
@@ -87,7 +87,7 @@ final class ManageInstalledTest extends TestCase
             ['installWithKey' => fn () => throw new \RuntimeException($message)]
         )->install();
 
-        $this->assertSame(204, $install(__('notification.plugin_update_busy'))->getStatusCode());
+        $this->assertSame(Response::HTTP_NO_CONTENT, $install(__('notification.plugin_update_busy'))->getStatusCode());
         $this->assertStringEndsWith('availableRow', (string) $install('Something else')->getContent());
     }
 

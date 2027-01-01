@@ -96,7 +96,7 @@ final class ArticleContentTest extends TestCase
             return $this->article();
         });
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertTrue(json_decode((string) $response->getContent(), true)['success']);
         $this->assertSame([42], $requested);
         $this->assertCount(1, $this->saved);
@@ -119,7 +119,7 @@ final class ArticleContentTest extends TestCase
     {
         $response = $this->save(fn (): bool => false);
 
-        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
         $this->assertFalse(json_decode((string) $response->getContent(), true)['success']);
         $this->assertSame([], $this->saved);
     }
@@ -130,7 +130,7 @@ final class ArticleContentTest extends TestCase
             throw new AuthorizationException;
         });
 
-        $this->assertSame(403, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
         $this->assertFalse(json_decode((string) $response->getContent(), true)['success']);
         $this->assertSame([], $this->saved);
     }

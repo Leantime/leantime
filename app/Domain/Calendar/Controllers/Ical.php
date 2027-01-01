@@ -42,7 +42,7 @@ class Ical extends Controller
                 $params['act'] ?? ''
             );
 
-            return new Response($calendar->get(), 200, [
+            return new Response($calendar->get(), Response::HTTP_OK, [
                 'Content-Type' => 'text/calendar; charset=utf-8',
                 'Content-Disposition' => 'attachment; filename="leantime-calendar.ics"',
             ]);

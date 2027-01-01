@@ -11,6 +11,7 @@ use Leantime\Core\Middleware\AuthCheck;
 use Leantime\Domain\Api\Services\Api;
 use Leantime\Domain\Auth\Guards\WebGuard;
 use Leantime\Domain\Users\Services\Users;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Guards the Bearer-auth regression (3.9.0): the permission engine reads the user's id + role from
@@ -251,7 +252,7 @@ final class AuthCheckTest extends \Unit\TestCase
             $this->fail('a non-canonical API path must never reach the next middleware');
         });
 
-        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
     }
 
     public function test_pending_two_factor_session_does_not_waive_the_limiter_for_token_guesses(): void
@@ -311,7 +312,7 @@ final class AuthCheckTest extends \Unit\TestCase
     {
         $response = $this->signedOutWidgetRequest(BASE_URL.'/dashboard/home?tab=1#/tickets/showTicket/5');
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame(BASE_URL.'/auth/login?redirect=dashboard%2Fhome%3Ftab%3D1', $response->headers->get('HX-Redirect'));
         $this->assertFalse($response->headers->has('Location'), 'the browser would follow it and put the sign-in page in the widget');
     }
@@ -327,7 +328,7 @@ final class AuthCheckTest extends \Unit\TestCase
     {
         $response = $this->signedOutWidgetRequest(BASE_URL.'/auth/login?redirect=dashboard%2Fhome');
 
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
         $this->assertFalse($response->headers->has('HX-Redirect'));
     }
 

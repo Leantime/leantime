@@ -4,6 +4,7 @@ namespace Unit\app\Core\Http\Responses;
 
 use Leantime\Core\Http\Responses\Contracts\LeantimeResponseInterface;
 use Leantime\Core\Http\Responses\JsonRpcResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
 
 /**
@@ -41,7 +42,7 @@ final class JsonRpcResponseTest extends TestCase
         // A JSON-RPC notification (no id) MUST NOT be responded to.
         $response = (new JsonRpcResponse('ignored', null))->toResponse(null);
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame('', $response->getContent());
     }
 }

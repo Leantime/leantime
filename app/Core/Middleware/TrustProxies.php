@@ -80,7 +80,7 @@ class TrustProxies
     {
         // Trusted proxies config is set in LoadConfig
         if ($this->restrictToTrustedProxies && ! $request->isFromTrustedProxy()) {
-            return new Response(json_encode(['error' => 'Not a trusted proxy']), 403);
+            return new Response(json_encode(['error' => 'Not a trusted proxy']), Response::HTTP_FORBIDDEN);
         }
 
         return $next($request);

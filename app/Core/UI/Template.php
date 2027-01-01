@@ -375,7 +375,7 @@ class Template
      */
     public function displayJson(array|object|string $jsonContent, int $statusCode = 200): Response
     {
-        $response = new Response(json_encode(['error' => 'Invalid Json']), 500, $this->responseHeaders());
+        $response = new Response(json_encode(['error' => 'Invalid Json']), Response::HTTP_INTERNAL_SERVER_ERROR, $this->responseHeaders());
         $response->headers->set('Content-Type', 'application/json; charset=utf-8');
 
         if (is_array($jsonContent) || is_object($jsonContent)) {
@@ -405,7 +405,7 @@ class Template
      */
     public function displayRaw(string $content, int $statusCode = 200): Response
     {
-        $response = new Response($content, 200, $this->responseHeaders());
+        $response = new Response($content, Response::HTTP_OK, $this->responseHeaders());
         $response->headers->set('Content-Type', 'text/plain; charset=utf-8');
 
         $response = $response->setStatusCode($statusCode);
@@ -445,7 +445,7 @@ class Template
 
         $this->setHookContext(['module' => $viewPathExplode[0], 'path' => $viewPathExplode[1] ?? ''], $path);
 
-        return new Response($view->fragmentIf(! empty($fragment), $fragment), 200, $this->responseHeaders());
+        return new Response($view->fragmentIf(! empty($fragment), $fragment), Response::HTTP_OK, $this->responseHeaders());
     }
 
     /**

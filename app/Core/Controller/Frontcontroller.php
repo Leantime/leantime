@@ -523,7 +523,7 @@ class Frontcontroller
         // We'll just return an empty response with a few headers
         return new Response(
             'redirecting...',
-            200, // Anything else than 200 will fail.
+            Response::HTTP_OK, // Anything else than 200 will fail.
         );
     }
 

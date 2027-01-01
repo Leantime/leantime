@@ -46,7 +46,7 @@ class ArticleContent extends HtmxController
         $parent = $this->incomingRequest->request->get('parent');
 
         if (! $articleId) {
-            return new Response('Article ID required', 400);
+            return new Response('Article ID required', Response::HTTP_BAD_REQUEST);
         }
 
         // Load the article by its id from its own project, with edit rights checked there. Not
@@ -83,7 +83,7 @@ class ArticleContent extends HtmxController
                 'timestamp' => dtHelper()->userNow()->formatDateTimeForDb(),
                 'title' => $article->title,
                 'status' => $article->status,
-            ], JSON_THROW_ON_ERROR), 200, ['Content-Type' => 'application/json']);
+            ], JSON_THROW_ON_ERROR), Response::HTTP_OK, ['Content-Type' => 'application/json']);
         }
 
         return $this->saveFailed(500);
@@ -111,7 +111,7 @@ class ArticleContent extends HtmxController
     {
         $currentWiki = session('currentWiki');
         if (! $currentWiki) {
-            return new Response('No wiki selected', 400);
+            return new Response('No wiki selected', Response::HTTP_BAD_REQUEST);
         }
 
         // Create new article with defaults
@@ -128,12 +128,12 @@ class ArticleContent extends HtmxController
         $id = $this->wikiService->createArticle($article);
 
         if ($id) {
-            $response = new Response('', 200);
+            $response = new Response('', Response::HTTP_OK);
             $response->headers->set('HX-Redirect', BASE_URL.'/wiki/show/'.$id);
 
             return $response;
         }
 
-        return new Response($this->language->__('notification.article_create_failed'), 500);
+        return new Response($this->language->__('notification.article_create_failed'), Response::HTTP_INTERNAL_SERVER_ERROR);
     }
 }

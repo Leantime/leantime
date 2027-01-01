@@ -9,6 +9,7 @@ use Leantime\Core\Bootstrap\SetRequestForConsole;
 use Leantime\Core\Language;
 use Leantime\Core\UI\Template;
 use Leantime\Domain\Api\Controllers\Jsonrpc;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The controller now builds its envelopes through the JsonRpcResponse / JsonRpcErrorResponse
@@ -267,7 +268,7 @@ final class JsonrpcTest extends \Unit\TestCase
 
         $response = $this->controller->post($params);
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame('', $response->getContent());
     }
 

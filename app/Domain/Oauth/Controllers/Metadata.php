@@ -4,6 +4,7 @@ namespace Leantime\Domain\Oauth\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Leantime\Domain\Oauth\Services\OAuthServer;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * OAuth discovery documents (public). MCP clients start here after /mcp answers 401.
@@ -24,7 +25,7 @@ class Metadata
         $metadata = $this->oauthServer->protectedResourceMetadata($path);
 
         if ($metadata === null) {
-            return new JsonResponse(['error' => 'not_found'], 404);
+            return new JsonResponse(['error' => 'not_found'], Response::HTTP_NOT_FOUND);
         }
 
         return $this->publicJson($metadata);
@@ -44,6 +45,6 @@ class Metadata
      */
     private function publicJson(array $data): JsonResponse
     {
-        return new JsonResponse($data, 200, ['Cache-Control' => 'public, max-age=3600'], JSON_UNESCAPED_SLASHES);
+        return new JsonResponse($data, Response::HTTP_OK, ['Cache-Control' => 'public, max-age=3600'], JSON_UNESCAPED_SLASHES);
     }
 }
