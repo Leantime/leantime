@@ -1,13 +1,11 @@
 /**
  * The to-do window (tickets::submodules.todoWindow).
  *
- * Editing: details save as soon as they're picked (chips save themselves, core/chips.js; fields marked
- * [data-todo-save-field], dates [data-todo-date] and tags save here). Title and description have their own
- * Save and Cancel, which show while there is unsaved text. Comments, logged time, files, subtasks and plugin
- * parts save on their own, and only their part of the window is replaced ([data-todo-section]), so text someone
- * is typing elsewhere stays.
- * Adding: one form, nothing is saved before Save. Its chips use the adapter 'todo-draft', which only fills
- * in the form.
+ * Nothing typed or picked is saved before Save: the title, the description, the status and everything in Details
+ * (chips use the adapter 'todo-draft', core/chips.js; the other fields are marked [data-todo-save-field] or
+ * [data-todo-date]). Comments, logged time, files, subtasks and plugin parts save on their own, and only their
+ * part of the window is replaced ([data-todo-section]), so what someone is typing elsewhere stays.
+ * A new to-do is one form that is sent as a whole. Of a saved one, only what changed is sent.
  *
  * In the List view a to-do shows beside the list instead of in a pop-up (#ticketContent), and a second one can
  * open in a pop-up over it. So each has its own state.
@@ -29,13 +27,12 @@ leantime.todoWindow = (function () {
         var ticketId = root.getAttribute('data-todo-window');
         var isNew = ticketId === 'new';
 
-        // The last saved title and description, to know what is unsaved and what Cancel goes back to.
+        // The last saved title and description, to know what is unsaved.
         var saved = { headline: '', description: '' };
         // A new to-do's fields, and the fields of plugin forms, as they were when they were shown.
         var pluginForms = new WeakMap();
         var PLUGIN_FORMS = '[data-todo-plugins] form, .lt-todo-after-dates form';
         var uploader = null;
-        var dateTimer = null;
 
         var find = function (selector) {
             return root.querySelector(selector);
@@ -95,66 +92,10 @@ leantime.todoWindow = (function () {
             }
         };
 
-        var showTextActions = function () {
-            all('[data-todo-text]').forEach(function (form) {
-                form.querySelectorAll('[data-todo-text-actions]').forEach(function (actions) {
-                    actions.hidden = !isUnsaved(form.getAttribute('data-todo-text'));
-                });
-            });
-        };
-
-        // updateTicket (not patchTicket, which the details use): it also tells people who are @mentioned.
-        var saveText = function (field) {
-            var value = current(field);
-            if (field === 'headline' && value === '') {
-                titleField().focus();
-                titleField().reportValidity();
-                return Promise.resolve(false);
-            }
-            var values = { id: ticketId };
-            values[field] = value;
-
-            return leantime.rpc('Tickets.Tickets.updateTicket', { values: values })
-                .then(function (result) {
-                    if (result !== true) {
-                        throw new Error(translated((result && result.msg) || 'short_notifications.not_saved'));
-                    }
-                    saved[field] = value;
-                    if (field === 'headline' && find('[data-todo-title-text]')) {
-                        find('[data-todo-title-text]').textContent = value;
-                    }
-                    showTextActions();
-                    growl(translated('notifications.ticket_saved'));
-                    return true;
-                })
-                .catch(function (error) {
-                    showError(error);
-                    return false;
-                });
-        };
-
-        var cancelText = function (field) {
-            if (field === 'headline') {
-                titleField().value = saved.headline;
-                fitTitle();
-                titleField().focus();
-            } else if (editor()) {
-                editor().commands.setContent(saved.description);
-                editor().commands.focus();
-            }
-            showTextActions();
-        };
-
         // --- Details --------------------------------------------------------------------------------
 
-        var patch = function (values) {
-            return leantime.rpc('Tickets.Tickets.patchTicket', { id: ticketId, values: values }).then(function (result) {
-                if (result === false) {
-                    throw new Error(translated('short_notifications.not_saved'));
-                }
-                return result;
-            });
-        };
+        var FIELDS = '[data-todo-save-field], .lt-tags > input[type="hidden"]';
+        var CHIPS = '[data-lt-chip="todo-draft"]';
 
         var valueOf = function (field) {
             return field.multiple
@@ -162,47 +103,16 @@ leantime.todoWindow = (function () {
                 : field.value.trim();
         };
 
-        // What is stored in each field: a change event without a change (a select that re-renders itself)
-        // saves nothing, and a refused change goes back.
+        // What is stored in each field, to know what changed.
         var rememberFields = function (scope) {
-            scope.querySelectorAll('[data-todo-save-field], .lt-tags > input[type="hidden"]').forEach(function (field) {
+            scope.querySelectorAll(FIELDS).forEach(function (field) {
                 field.ltSaved = JSON.stringify(valueOf(field));
+            });
+            scope.querySelectorAll(CHIPS).forEach(function (chip) {
+                chip.ltSaved = chip.getAttribute('data-current-value');
             });
             scope.querySelectorAll('[data-todo-date]').forEach(function (group) {
                 group.ltSaved = dateValue(group);
-            });
-        };
-
-        var saveField = function (field) {
-            var value = valueOf(field);
-            if (JSON.stringify(value) === field.ltSaved) {
-                return;
-            }
-            var name = field.name.replace('[]', '');
-            var before = field.ltSaved;
-            var values = {};
-            values[name] = value;
-            field.ltSaved = JSON.stringify(value);
-
-            patch(values).then(function () {
-                growl(translated('short_notifications.' + (field.getAttribute('data-saved-text') || 'todo') + '_updated'));
-                if (name === 'projectId') {
-                    // Another project has its own people, statuses, milestones and sprints.
-                    refresh(['crumb', 'status', 'timer', 'details']);
-                    refreshSubtasks();
-                } else if (name === 'dependingTicketId' || name === 'type') {
-                    refresh(['crumb']);
-                } else if (name === 'planHours' || name === 'hourRemaining') {
-                    refresh(['hours', 'logged']);
-                }
-            }).catch(function (error) {
-                showError(error);
-                field.ltSaved = before;
-                if (field.tagName === 'SELECT') {
-                    leantime.selectController.setValue(field, JSON.parse(before));
-                } else if (field.type !== 'hidden') {
-                    field.value = JSON.parse(before);
-                }
             });
         };
 
@@ -212,8 +122,7 @@ leantime.todoWindow = (function () {
             return ('0' + number).slice(-2);
         };
 
-        // "2026-12-24" or "2026-12-24 17:00" in the person's own time zone (the server stores UTC), '' without a
-        // date, null when the typed text is no date.
+        // "2026-12-24" or "2026-12-24 17:00", '' without a date, null when the typed text is no date.
         function dateValue(group) {
             var input = group.querySelector('input[data-lt-datepicker]');
             var time = group.querySelector('input[type="time"]');
@@ -245,54 +154,49 @@ leantime.todoWindow = (function () {
             group.querySelector('[data-todo-add-time]').hidden = !hasDate || !time.hidden;
         };
 
-        var saveDates = function () {
-            clearTimeout(dateTimer);
-            dateTimer = null;
-            if (isNew || !isOpen()) {
-                return;
-            }
-            var values = {};
-            var groups = all('[data-todo-date]').filter(function (group) {
-                var value = dateValue(group);
-                if (value === null) {
-                    growl(root.getAttribute('data-todo-bad-date'), 'error');
-                    group.querySelector('input[data-lt-datepicker]').value = group.ltShown || '';
-                    return false;
-                }
-                if (value === group.ltSaved) {
-                    return false;
-                }
-                values[group.getAttribute('data-todo-date')] = value === '' ? null : value;
-                return true;
-            });
-            if (!groups.length) {
-                return;
-            }
-            // Remember what is sent, not what the fields hold when the answer comes: someone may have typed a time since.
-            var sent = groups.map(function (group) {
-                var before = { group: group, saved: group.ltSaved, shown: group.ltShown, value: dateValue(group) };
-                group.ltSaved = before.value;
-                group.ltShown = group.querySelector('input[data-lt-datepicker]').value;
-                return before;
-            });
-            patch(values).then(function () {
-                growl(translated('short_notifications.' + ('dateToFinish' in values ? 'duedate_updated' : 'date_updated')));
-            }).catch(function (error) {
-                // Not saved: the next change sends it again.
-                sent.forEach(function (before) {
-                    if (before.group.ltSaved === before.value) {
-                        before.group.ltSaved = before.saved;
-                        before.group.ltShown = before.shown;
-                    }
-                });
-                showError(error);
-            });
-        };
+        // --- What changed -----------------------------------------------------------------------------
 
-        // A time is typed in steps (hour, minute, AM/PM), and "from" fills an empty "to": save them together.
-        var saveDatesSoon = function (wait) {
-            clearTimeout(dateTimer);
-            dateTimer = setTimeout(saveDates, wait);
+        // Everything that isn't saved yet: the values to send, and how to mark each as saved.
+        var changes = function () {
+            var values = {};
+            var marks = [];
+            var add = function (name, value, mark) {
+                values[name] = value;
+                marks.push(mark);
+            };
+            ['headline', 'description'].filter(isUnsaved).forEach(function (name) {
+                var value = current(name);
+                add(name, value, function () { saved[name] = value; });
+            });
+            all(FIELDS).forEach(function (field) {
+                var value = valueOf(field);
+                var text = JSON.stringify(value);
+                if (text !== field.ltSaved) {
+                    add(field.name.replace('[]', ''), value, function () { field.ltSaved = text; });
+                }
+            });
+            all(CHIPS).forEach(function (chip) {
+                var value = chip.getAttribute('data-current-value');
+                if (value !== chip.ltSaved) {
+                    add(chip.getAttribute('data-field'), value, function () {
+                        chip.ltSaved = value;
+                        // The board behind the window and the timer follow a saved pick (ticketsController.js).
+                        chip.dispatchEvent(new CustomEvent('lt:chip:changed', {
+                            bubbles: true,
+                            detail: { adapter: 'ticket', type: chip.getAttribute('data-chip-type'), field: chip.getAttribute('data-field'), entityId: ticketId, value: value, element: chip }
+                        }));
+                    });
+                }
+            });
+            all('[data-todo-date]').forEach(function (group) {
+                var value = dateValue(group);
+                if (value !== group.ltSaved) {
+                    var time = group.querySelector('input[type="time"]');
+                    add(group.getAttribute('data-todo-date'), group.querySelector('input[data-lt-datepicker]').value.trim(), function () { group.ltSaved = value; });
+                    values[time.name] = time.value;
+                }
+            });
+            return { values: values, names: Object.keys(values), saved: function () { marks.forEach(function (mark) { mark(); }); } };
         };
 
         // --- Parts of the window --------------------------------------------------------------------
@@ -307,6 +211,10 @@ leantime.todoWindow = (function () {
                 }
                 var node = document.importNode(fresh, true);
                 var hadFocus = old.contains(document.activeElement);
+                // Adding hours shows this part again: planned hours someone typed there aren't saved yet.
+                var typed = name === 'hours' ? Array.prototype.filter.call(old.querySelectorAll(FIELDS), function (field) {
+                    return JSON.stringify(valueOf(field)) !== field.ltSaved;
+                }) : [];
                 if (name === 'hours') {
                     // Rows someone opened with "+ …" stay open.
                     node.hidden = node.hidden && old.hidden;
@@ -318,6 +226,9 @@ leantime.todoWindow = (function () {
                 jQuery(old).replaceWith(node);
                 leantime.initLoadedContent(node);
                 setUp(node);
+                typed.forEach(function (field) {
+                    node.querySelector('[name="' + CSS.escape(field.name) + '"]').value = field.value;
+                });
                 if (hadFocus) {
                     node.setAttribute('tabindex', '-1');
                     node.focus({ preventScroll: true });
@@ -333,9 +244,10 @@ leantime.todoWindow = (function () {
             return new DOMParser().parseFromString(html, 'text/html');
         };
 
-        var refresh = function (names) {
+        // Show the named parts as they are stored now. `may` is asked again when the answer is there.
+        var refresh = function (names, may) {
             return jQuery.ajax({ url: url, type: 'get', dataType: 'html' }).then(function (html) {
-                if (isOpen()) {
+                if (isOpen() && (!may || may())) {
                     replaceSections(asPage(html), names);
                 }
             });
@@ -541,23 +453,76 @@ leantime.todoWindow = (function () {
             return until(function () { return changedPluginForms().length === 0; }, function () { return false; });
         };
 
-        // The window's Save: whatever text isn't saved yet, one after the other.
-        var saveAll = function () {
-            var steps = ['headline', 'description'].filter(isUnsaved).map(function (field) {
-                return function () { return saveText(field); };
-            });
-            if (hasComment()) {
-                steps.push(postComment);
+        // The to-do itself: everything that changed in one go.
+        var saveTodo = function () {
+            var changed = changes();
+            if (!changed.names.length) {
+                return Promise.resolve(true);
             }
+            // updateTicket (not patchTicket): it also tells people who are @mentioned.
+            return leantime.rpc('Tickets.Tickets.updateTicket', { values: Object.assign({ id: ticketId }, changed.values) })
+                .then(function (result) {
+                    if (result !== true) {
+                        throw new Error(translated((result && result.msg) || 'short_notifications.not_saved'));
+                    }
+                    changed.saved();
+                    find('[data-todo-title-text]').textContent = saved.headline;
+                    if (changed.names.some(function (name) { return name !== 'headline' && name !== 'description'; })) {
+                        showSaved('projectId' in changed.values);
+                    }
+                    return true;
+                })
+                .catch(function (error) {
+                    showError(error);
+                    return false;
+                });
+        };
+
+        // Show Details as they are stored now: another project has its own people, statuses, milestones and sprints.
+        // Unless someone is already changing the next thing.
+        var showSaved = function (moved) {
+            refresh(['crumb', 'status', 'timer', 'details'], function () {
+                return !changes().names.length && !changedPluginForms().length;
+            });
+            if (moved) {
+                refreshSubtasks();
+            }
+        };
+
+        // A title is needed, and a date has to be one. Goes to the field that isn't right.
+        var isComplete = function () {
+            if (current('headline') === '') {
+                titleField().focus();
+                titleField().reportValidity();
+                return false;
+            }
+            var wrong = all('[data-todo-date]').filter(function (group) { return dateValue(group) === null; })[0];
+            if (wrong) {
+                growl(root.getAttribute('data-todo-bad-date'), 'error');
+                wrong.querySelector('input[data-lt-datepicker]').focus();
+            }
+            return !wrong;
+        };
+
+        // The window's Save: whatever isn't saved yet, one after the other. The to-do comes last, because its
+        // answer shows Details again.
+        var saveAll = function () {
+            if (!isComplete()) {
+                return Promise.resolve(false);
+            }
+            var steps = hasComment() ? [postComment] : [];
             changedPluginForms().forEach(function (form) {
                 steps.push(function () { return savePluginForm(form); });
             });
-            if (!steps.length) {
-                growl(translated('notifications.ticket_saved'));
-            }
+            steps.push(saveTodo);
             return steps.reduce(function (before, step) {
                 return before.then(function (ok) { return ok ? step() : false; });
-            }, Promise.resolve(true));
+            }, Promise.resolve(true)).then(function (ok) {
+                if (ok) {
+                    growl(translated('notifications.ticket_saved'));
+                }
+                return ok;
+            });
         };
 
         // --- Set-up ---------------------------------------------------------------------------------
@@ -580,9 +545,6 @@ leantime.todoWindow = (function () {
         // For the whole window and for every part that is replaced later.
         var setUp = function (scope) {
             rememberFields(scope);
-            scope.querySelectorAll('[data-todo-date]').forEach(function (group) {
-                group.ltShown = group.querySelector('input[data-lt-datepicker]').value;
-            });
             var files = scope.matches('[data-todo-upload]') ? scope : scope.querySelector('[data-todo-upload]');
             if (files) {
                 setUpFiles(files);
@@ -599,17 +561,8 @@ leantime.todoWindow = (function () {
             // jQuery's change: the date picker triggers it through jQuery, selects and typing natively.
             jQuery(root).on('change', function (event) {
                 var field = event.target;
-                var group = field.closest('[data-todo-date]');
-                if (group) {
+                if (field.closest('[data-todo-date]')) {
                     all('[data-todo-date]').forEach(showTimeControls);
-                    saveDatesSoon(field.type === 'time' ? 1200 : 0);
-                    return;
-                }
-                if (isNew) {
-                    return;
-                }
-                if (field.matches('[data-todo-save-field], .lt-tags > input[type="hidden"]')) {
-                    saveField(field);
                 } else if (field.matches('[data-todo-subtask]')) {
                     leantime.rpc('Tickets.Tickets.' + (field.checked ? 'markTicketDone' : 'markTicketReopen'), { id: field.getAttribute('data-todo-subtask') })
                         .then(function (result) {
@@ -629,12 +582,6 @@ leantime.todoWindow = (function () {
                 }
             });
 
-            jQuery(root).on('focusout', '[data-todo-date] input[type="time"]', function () {
-                if (dateTimer) {
-                    saveDatesSoon(0);
-                }
-            });
-
             // The title wraps onto more lines when the window gets narrower.
             if (titleField()) {
                 new ResizeObserver(fitTitle).observe(titleField().parentElement);
@@ -643,7 +590,6 @@ leantime.todoWindow = (function () {
             root.addEventListener('input', function (event) {
                 if (event.target.matches('[data-todo-title]')) {
                     fitTitle();
-                    showTextActions();
                 }
             });
 
@@ -651,16 +597,12 @@ leantime.todoWindow = (function () {
                 // The title is one line that wraps: Enter saves it.
                 if (event.target.matches('[data-todo-title]') && event.key === 'Enter' && !event.isComposing) {
                     event.preventDefault();
-                    event.target.form.requestSubmit(isNew ? find('.saveTicketBtn') : undefined);
+                    find('.saveTicketBtn').click();
                 }
                 // Adding: from the title straight on to the description. Status and Details come after.
                 if (isNew && event.key === 'Tab' && !event.shiftKey && event.target.matches('[data-todo-title]') && editor()) {
                     event.preventDefault();
                     editor().view.focus();
-                }
-                // Escape closes the window without leaving the field first: save a time that was just typed.
-                if (event.key === 'Escape' && dateTimer) {
-                    saveDates();
                 }
                 // Links that act as buttons.
                 if (event.key === ' ' && event.target.matches('a[role="button"][data-todo-assign-me], a[role="button"][data-todo-toggle-time], a[role="button"][data-todo-toggle-hours], a[role="button"][data-todo-add-file], a[role="button"][data-todo-capture]')) {
@@ -671,10 +613,7 @@ leantime.todoWindow = (function () {
 
             root.addEventListener('submit', function (event) {
                 var form = event.target;
-                if (form.matches('[data-todo-text]')) {
-                    event.preventDefault();
-                    saveText(form.getAttribute('data-todo-text'));
-                } else if (form.matches('[data-todo-post]')) {
+                if (form.matches('[data-todo-post]')) {
                     event.preventDefault();
                     var button = form.querySelector('[type="submit"]');
                     button.disabled = true;
@@ -690,9 +629,7 @@ leantime.todoWindow = (function () {
             root.addEventListener('click', function (event) {
                 var hit = function (selector) { return event.target.closest(selector); };
                 var target;
-                if ((target = hit('[data-todo-text-cancel]'))) {
-                    cancelText(target.closest('[data-todo-text]').getAttribute('data-todo-text'));
-                } else if ((target = hit('[data-todo-save]'))) {
+                if ((target = hit('[data-todo-save]'))) {
                     target.disabled = true;
                     var close = target.getAttribute('data-todo-save') === 'close';
                     saveAll().then(function (ok) {
@@ -741,7 +678,7 @@ leantime.todoWindow = (function () {
             root.addEventListener('lt:chip:changed', function (event) {
                 if (event.target.closest('#ticketSubtasks')) {
                     refreshSubtasks();
-                } else if (event.detail.field === 'editorId') {
+                } else if (event.detail.adapter === 'todo-draft' && event.detail.field === 'editorId') {
                     var assignMe = find('[data-todo-assign-me]');
                     if (assignMe) {
                         assignMe.hidden = event.detail.value === assignMe.getAttribute('data-todo-assign-me');
@@ -800,9 +737,6 @@ leantime.todoWindow = (function () {
 
         saved.headline = isNew ? '' : current('headline');
         saved.description = current('description');
-        if (editor()) {
-            editor().on('update', showTextActions);
-        }
         setUp(root);
         fitTitle();
         bind();
@@ -824,7 +758,6 @@ leantime.todoWindow = (function () {
                 find('input[type="hidden"][name="' + CSS.escape(field) + '"]').value = value;
             },
             end: function () {
-                clearTimeout(dateTimer);
                 if (uploader) {
                     uploader.close();
                 }
@@ -897,8 +830,11 @@ leantime.todoWindow = (function () {
         return !!front() && front().openTimeForm(intro, commentId);
     };
 
+    // A pick that waits for Save. In a saved to-do, Save reads the chip itself.
     leantime.chipController.registerAdapter('todo-draft', function (chip, value) {
-        openWindows().filter(function (item) { return item.isNew; })[0].fill(chip.field, value);
+        if (chip.entityId === 'new') {
+            openWindows().filter(function (item) { return item.isNew; })[0].fill(chip.field, value);
+        }
         return { quiet: true };
     });
 
