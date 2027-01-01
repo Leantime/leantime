@@ -38,9 +38,9 @@ class ScheduleDayTool extends Tool
                 ->description('Array of events to schedule. Each should have title, duration (in minutes), and optional priority (1-20).')
                 ->required(),
             'workingHoursStart' => $schema->string()
-                ->description('Start of working hours in 24-hour format (HH:MM), if none available use 09:00.'),
+                ->description('Start of working hours in 24-hour format (HH:MM). Left out: the start of the person\'s work hours in their profile, or 09:00 when they have none.'),
             'workingHoursEnd' => $schema->string()
-                ->description('End of working hours in 24-hour format (HH:MM), if none available use 18:00.'),
+                ->description('End of working hours in 24-hour format (HH:MM). Left out: the end of the person\'s work hours in their profile, or 18:00 when they have none.'),
             'taskIds' => $schema->array()->items($schema->integer())
                 ->description('Array of task IDs to schedule instead of creating events. If provided, these tasks will be scheduled rather than creating new events.'),
         ];
@@ -70,8 +70,9 @@ class ScheduleDayTool extends Tool
 
         $date = $arguments['date'];
         $events = ($arguments['events'] ?? []);
-        $workingHoursStart = ($arguments['workingHoursStart'] ?? '') ?: '09:00';
-        $workingHoursEnd = ($arguments['workingHoursEnd'] ?? '') ?: '18:00';
+        // Left out: planInFreeTime() uses the person's profile hours.
+        $workingHoursStart = ($arguments['workingHoursStart'] ?? '') ?: null;
+        $workingHoursEnd = ($arguments['workingHoursEnd'] ?? '') ?: null;
         $taskIds = ($arguments['taskIds'] ?? []);
 
         // The whole working day counts, whatever time the date carries.
@@ -105,7 +106,7 @@ class ScheduleDayTool extends Tool
                 }
             }
 
-            return Response::text("Day scheduling completed for {$date}.\n\nTask scheduling: Success: {$successCount}, Failed: {$failureCount}".$this->notFitted($plan['unscheduled']));
+            return Response::text("Day scheduling completed for {$date}.\n{$plan['workday']['note']}\n\nTask scheduling: Success: {$successCount}, Failed: {$failureCount}".$this->notFitted($plan['unscheduled']));
         }
 
         $plan = $this->calendarService->planInFreeTime($events, $day, $day->endOfDay(), false, $workingHoursStart, $workingHoursEnd);
@@ -129,7 +130,7 @@ class ScheduleDayTool extends Tool
             }
         }
 
-        return Response::text("Day scheduling completed for {$date}.\n\nEvent creation: Success: {$successCount}, Failed: {$failureCount}".$this->notFitted($plan['unscheduled']));
+        return Response::text("Day scheduling completed for {$date}.\n{$plan['workday']['note']}\n\nEvent creation: Success: {$successCount}, Failed: {$failureCount}".$this->notFitted($plan['unscheduled']));
     }
 
     /**

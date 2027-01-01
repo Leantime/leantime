@@ -72,7 +72,7 @@ jQuery(document).ready(function(){
             setDates(this);
             selectCurrentWeek();
             jQuery(this).change();
-            jQuery("#timesheetList").submit();
+            document.getElementById("timesheetList").requestSubmit();
         },
         beforeShowDay: function (date) {
             var cssClass = '';
@@ -109,7 +109,7 @@ jQuery(document).ready(function(){
 
         jQuery('#startDate').val(jQuery.datepicker.formatDate(dateFormat, startDate, inst.settings));
         jQuery('#endDate').val(jQuery.datepicker.formatDate(dateFormat, endDate, inst.settings));
-        jQuery("#timesheetList").submit();
+        document.getElementById("timesheetList").requestSubmit();
     });
 
     jQuery("#prevWeek").click(function() {
@@ -122,7 +122,7 @@ jQuery(document).ready(function(){
         var dateFormat = inst.settings.dateFormat || jQuery.datepicker._defaults.dateFormat;
         jQuery('#startDate').val(jQuery.datepicker.formatDate(dateFormat, startDate, inst.settings));
         jQuery('#endDate').val(jQuery.datepicker.formatDate(dateFormat, endDate, inst.settings));
-        jQuery("#timesheetList").submit();
+        document.getElementById("timesheetList").requestSubmit();
     });
 
     jQuery(".timesheetTable input").change(function(){
@@ -132,7 +132,7 @@ jQuery(document).ready(function(){
         jQuery(".timesheetRow").each(function(i){
             var rowSum = 0;
             jQuery(this).find("input.hourCell").each(function(){
-                var currentValue = parseFloat(jQuery(this).val());
+                var currentValue = parseFloat(jQuery(this).val().replace(',', '.'));
                 rowSum = Math.round((rowSum + currentValue)*100)/100;
                 var currentClass = jQuery(this).parent().attr('class');
                 if(currentClass.indexOf("rowday1") > -1){ colSum1 = colSum1 + currentValue; }
@@ -189,7 +189,7 @@ jQuery(document).ready(function(){
     <x-global::layout.content-box>
         {!! $tpl->displayNotification() !!}
 
-        <form action="{{ BASE_URL }}/timesheets/showMy" method="post" id="timesheetList">
+        <form action="{{ BASE_URL }}/timesheets/showMy" method="post" id="timesheetList" data-lt-save-in-place>
             <div class="tw-overflow-x-auto">
             <table cellpadding="0" width="100%" class="table table-bordered display timesheetTable" id="dyntableX">
                 <colgroup>
@@ -269,7 +269,7 @@ jQuery(document).ready(function(){
                                             />
 
                                             @if (! empty($timeRow[$dayKey]['description']))
-                                                <i class="fa fa-circle-info" data-tippy-content="{{ $tpl->escape($timeRow[$dayKey]['description']) }}"></i>
+                                                <i class="fa fa-circle-info" data-tippy-content="{{ $timeRow[$dayKey]['description'] }}"></i>
                                             @endif
                                         </td>
                                 @endif
@@ -343,7 +343,7 @@ jQuery(document).ready(function(){
                                 @php
                                     $dayTimestamp = $dateFrom->addDays($i)->getTimestamp();
                                     $unsavedHours = $unsavedRow['hours'][$dayTimestamp] ?? '0';
-                                    $colSum['day'.($i + 1)] += (float) $unsavedHours;
+                                    $colSum['day'.($i + 1)] += (float) str_replace(',', '.', $unsavedHours);
                                 @endphp
                                 <td width="7%" class="rowday{{ $i + 1 }}@if ($dateFrom->addDays($i)->setToUserTimezone()->isToday()) active @endif">
                                     <input type="text" class="hourCell" name="new|GENERAL_BILLABLE|{{ $dateFrom->addDays($i)->formatDateForUser() }}|{{ $dayTimestamp }}" value="{{ $unsavedHours }}" />

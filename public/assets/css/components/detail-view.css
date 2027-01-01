@@ -130,17 +130,17 @@
 }
 
 /* ── Title field ───────────────────────────────────────────────────────────────────────────────────────── */
-/* The letters line up with the text above and below; the box reaches past them. */
+/* The box starts and ends where the text above and below does. */
 .lt-title-field {
     display: flex;
     align-items: flex-start;
     gap: 10px;
     box-sizing: border-box;
-    width: calc(100% + 26px);
-    margin: 6px -13px 12px;
+    width: 100%;
+    margin: 6px 0 12px;
     padding: 0 14px 0 12px;
-    border: 1px solid color-mix(in srgb, var(--primary-font-color) 35%, transparent);
-    border-radius: var(--box-radius-small);
+    border: 1px solid color-mix(in srgb, var(--primary-font-color) 60%, transparent);
+    border-radius: var(--box-radius);
     background: var(--secondary-background);
     color: var(--accent1-text, var(--accent1));
     cursor: text;
@@ -157,7 +157,7 @@
 
 .lt-title-field:focus-within,
 .lt-editor-box .tiptap-wrapper:focus-within {
-    border-color: var(--accent1);
+    border-color: var(--accent1-text, var(--accent1));
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent1) 25%, transparent);
 }
 
@@ -203,13 +203,14 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     box-sizing: border-box;
     width: 100%;
     min-height: var(--lt-editor-box-height, 210px);
-    border: 1px solid color-mix(in srgb, var(--primary-font-color) 35%, transparent);
-    border-radius: var(--box-radius-small);
+    border: 1px solid color-mix(in srgb, var(--primary-font-color) 60%, transparent);
+    border-radius: var(--box-radius);
     background: var(--secondary-background);
     cursor: text;
 }
 
-.lt-editor-box .tiptap-editor {
+/* Three classes: dark mode gives the editor its own background, which would cover the round corners. */
+.lt-editor-box .tiptap-wrapper .tiptap-editor {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
@@ -236,7 +237,7 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     bottom: 0;
     order: 2;
     margin: 0;
-    border-radius: 0 0 var(--box-radius-small) var(--box-radius-small);
+    border-radius: 0 0 var(--box-radius) var(--box-radius);
 }
 
 .lt-editor-box:not(:focus-within, :has(.tiptap-source-active)) .tiptap-toolbar {
@@ -343,9 +344,11 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
 .lt-detail-side .lt-list > .lt-list-item .ss-main {
     justify-content: flex-end;
     width: auto;
-    max-width: 100%;
+    max-width: calc(100% + 2px);
     min-height: 28px;
+    /* The arrow's own edge is empty: this puts the arrow itself at the end of the line. */
     margin: 0;
+    margin-inline-end: -2px;
     padding: 0;
     border-color: transparent;
     background: transparent;
@@ -353,6 +356,7 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
 }
 
 .lt-detail-side .lt-list > .lt-list-item .ss-main .ss-values {
+    align-items: center;
     justify-content: flex-end;
     min-width: 0;
     text-align: end;
@@ -360,9 +364,11 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
 
 .lt-detail-side .lt-list > .lt-list-item .ss-main .ss-values :is(.ss-single, .ss-placeholder) {
     flex: 0 1 auto;
+    align-self: center;
     width: auto;
     margin: 0;
-    padding: 0 4px;
+    padding: 0;
+    padding-inline: 4px 8px;
 }
 
 .lt-detail-side .lt-list > .lt-list-item .ss-main .ss-arrow {
@@ -384,6 +390,11 @@ body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]) {
     text-align: end;
 }
 
+/* The value ends where the line does; the box around it, seen when pointed at, reaches past it. */
+body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]):not(:has(~ :is(input, button, a):not([type=hidden], [hidden]))) {
+    margin-inline-end: -5px;
+}
+
 body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]):hover {
     border-color: var(--main-border-color-hover);
 }
@@ -399,9 +410,8 @@ body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]):focu
     }
 
     .lt-title-field {
-        width: calc(100% + 16px);
-        margin-inline: -8px;
-        padding-inline: 7px 10px;
+        gap: 4px;
+        padding-inline: 8px;
     }
 
     .lt-detail-body {

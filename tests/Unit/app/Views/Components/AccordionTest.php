@@ -132,6 +132,15 @@ final class AccordionTest extends TestCase
         }
     }
 
+    public function test_the_icon_square_adds_only_its_class(): void
+    {
+        $row = '<x-global::elements.accordion row size="sm" title="Slack" icon="fa fa-hashtag">Body</x-global::elements.accordion>';
+        $tile = $this->render(str_replace(' row ', ' row lead="tile" ', $row));
+
+        $this->assertTrue($this->wrapperHasClasses($tile, ['lt-accordion--row', 'lt-accordion--tile']));
+        $this->assertSame($this->render($row), str_replace(' lt-accordion--tile', '', $tile));
+    }
+
     public function test_the_subtitle_renders_escaped_under_the_title(): void
     {
         $html = $this->render('<x-global::elements.accordion title="Launch" :subtitle="$subtitle">Body</x-global::elements.accordion>', [

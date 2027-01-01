@@ -662,6 +662,115 @@ final class TimesheetsServiceTest extends TestCase
         $this->assertSame(['kind' => '', 'hours' => []], $service->getUnsavedNewEntryRow(['ticketId' => '12'] + $typed));
     }
 
+    /**
+     * The weekly timesheet reads "1,5" as 1.5 in existing and new rows. Cells it can't read aren't
+     * saved and are listed in the last message, the one the page shows; the other cells are saved.
+     */
+    public function test_weekly_save_lists_the_hours_it_cannot_read_and_saves_the_rest(): void
+    {
+        app()->instance(LanguageCore::class, $this->make(LanguageCore::class, ['__' => fn (string $key): string => $key === 'notifications.hours_not_saved' ? 'Not saved: %s.' : $key]));
+
+        $written = [];
+        $service = $this->makeService(
+            timesheetsRepo: $this->make(TimesheetRepository::class, ['upsertTimesheetEntry' => function (array $values) use (&$written): bool {
+                $written[] = [$values['ticket'], $values['kind'], $values['hours']];
+
+                return true;
+            }]),
+            userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]),
+            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]),
+        );
+        $cell = fn (string $row, int $day): string => $row.'|GENERAL_BILLABLE|x|'.(1767571200 + $day * 86400);
+
+        $messages = $service->saveWeeklyTimesheetEntries([
+            $cell('12', 0) => '1,5', $cell('12', 1) => '1:30', $cell('12', 2) => '0', $cell('12', 3) => '2',
+            $cell('new', 0) => '0,5', $cell('new', 1) => '<b>2h</b>', $cell('new', 2) => '',
+            'ticketId' => '13', 'kindId' => 'TESTING',
+        ]);
+        $this->assertSame([[12, 'GENERAL_BILLABLE', 1.5], [12, 'GENERAL_BILLABLE', 0.0], [12, 'GENERAL_BILLABLE', 2.0], [13, 'TESTING', 0.5]], $written);
+        $this->assertSame(['type' => 'error', 'message' => 'Not saved: 1:30 (2026-01-06), &lt;b&gt;2h&lt;/b&gt; (2026-01-06).'], end($messages));
+
+        // Without a to-do the new row isn't saved either. Both problems are in the one message shown.
+        $written = [];
+        $messages = $service->saveWeeklyTimesheetEntries([$cell('12', 0) => 'abc', $cell('new', 0) => '1,5', 'ticketId' => '', 'kindId' => 'TESTING']);
+        $this->assertSame([], $written);
+        $this->assertSame([['type' => 'error', 'message' => 'notifications.task_id_required_new_entries Not saved: abc (2026-01-05).']], $messages);
+
+        $this->assertSame(['success', 'success'], array_column($service->saveWeeklyTimesheetEntries([$cell('12', 0) => '1.5', $cell('12', 1) => '1.19209E-8']), 'type'));
+    }
+
+    /**
+     * A cell whose save fails is named in the last message too, once, with its error as plain text.
+     * The other cells are saved.
+     */
+    public function test_weekly_save_names_failed_cells_next_to_unreadable_ones(): void
+    {
+        $written = [];
+        $service = $this->makeService(
+            timesheetsRepo: $this->make(TimesheetRepository::class, ['upsertTimesheetEntry' => function (array $values) use (&$written): bool {
+                if ($values['ticket'] === 13) {
+                    throw new \RuntimeException('<b>No</b>');
+                }
+                $written[] = [$values['ticket'], $values['hours']];
+
+                return true;
+            }]),
+            userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]),
+            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]),
+        );
+        app()->instance(LanguageCore::class, $this->make(LanguageCore::class, ['__' => fn (string $key): string => match ($key) {
+            'notifications.hours_not_saved' => 'Not saved: %s.',
+            'notifications.error_logging_time' => 'Error: %s.',
+            default => $key,
+        }]));
+        $save = function (array $cells) use ($service): array {
+            $messages = $service->saveWeeklyTimesheetEntries($cells);
+
+            return end($messages);
+        };
+
+        $this->assertSame(
+            ['type' => 'error', 'message' => 'Error: &lt;b&gt;No&lt;/b&gt;. Not saved: abc (2026-01-05).'],
+            $save(['13|TESTING|x|1767571200' => '1', '13|TESTING|x|1767657600' => '1', '12|TESTING|x|1767571200' => 'abc', '12|TESTING|x|1767657600' => '2']),
+        );
+        $this->assertSame([[12, 2.0]], $written);
+
+    }
+
+    /**
+     * An emptied cell arrives as null and keeps its hours. Only then a short hint says how to remove
+     * them, after any other problem. An emptied cell without hours says nothing.
+     */
+    public function test_weekly_save_says_how_to_remove_the_hours_of_an_emptied_cell(): void
+    {
+        app()->instance(LanguageCore::class, $this->make(LanguageCore::class, ['__' => fn (string $key): string => $key]));
+        $written = [];
+        $service = $this->makeService(
+            timesheetsRepo: $this->make(TimesheetRepository::class, [
+                'hasHours' => fn (int $userId, int $ticketId, string $workDate, string $kind): bool => [$ticketId, $workDate, $kind] === [12, '2026-01-05 00:00:00', 'TESTING'],
+                'upsertTimesheetEntry' => function (array $values) use (&$written): bool {
+                    $written[] = $values['hours'];
+
+                    return true;
+                },
+            ]),
+            userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]),
+            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]),
+        );
+        $save = function (mixed $monday, mixed $tuesday) use ($service): array {
+            $messages = $service->saveWeeklyTimesheetEntries(['12|TESTING|x|1767571200' => $monday, '12|TESTING|x|1767657600' => $tuesday]);
+
+            return end($messages);
+        };
+        $hint = 'notifications.enter_zero_to_remove_hours';
+
+        $this->assertSame(['type' => 'info', 'message' => $hint], $save(null, '3'));
+        $this->assertSame(['type' => 'error', 'message' => 'notifications.hours_not_saved '.$hint], $save(null, 'abc'));
+        $this->assertSame('success', $save('2', null)['type'], 'nothing was stored on Tuesday');
+        $this->assertSame('success', $save('0', '3')['type'], 'a 0 removes the hours');
+        $this->assertSame([3.0, 2.0, 0.0, 3.0], $written);
+    }
+
     public function test_time_writes_reject_a_missing_or_malformed_ticket(): void
     {
         $ticketRepo = $this->make(TicketRepository::class, [
@@ -856,7 +965,7 @@ final class TimesheetsServiceTest extends TestCase
 
         $this->assertCount(1, $writes);
         $this->assertSame(-1, $writes[0][1]['ticket']);
-        $this->assertSame('2', $writes[0][1]['hours']);
+        $this->assertSame(2.0, $writes[0][1]['hours']);
     }
 
     /** @param  array<string, callable>  $calls  Calls that must all be refused, by name. */
@@ -1362,6 +1471,55 @@ final class TimesheetsServiceTest extends TestCase
     }
 
     /**
+     * A decimal comma is read as one. Hours that only start with a number, and an Invoiced, Approved
+     * or Paid date that can't be read, are asked for again: nothing is written.
+     */
+    public function test_the_edit_form_reads_decimal_commas_and_refuses_what_it_cannot_read(): void
+    {
+        $saved = [];
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => [
+                'id' => 50, 'userId' => 1, 'ticketId' => -1, 'projectId' => 2, 'workDate' => '2026-12-22 00:00:00', 'kind' => 'TESTING',
+                'hours' => 1, 'description' => 'Stored text', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+                'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+            ],
+            'updateTime' => function (array $values) use (&$saved): void {
+                $saved[] = $values;
+            },
+        ]));
+        $save = function (array $post) use ($service): array {
+            $post += ['description' => 'Typed text'];
+            $values = $service->applyEditTimePostUpdates($post, $service->getTimesheetForEdit(50));
+
+            return $service->validateAndUpdateTime(50, $service->processEditTimeInvoiceFields($post, $values));
+        };
+
+        foreach (['1:30', '2h', '1,234.5', '1.234,5', '1,2,3', '1 5', '1e3', ',', ['1']] as $hours) {
+            $result = $save(['hours' => $hours]);
+            $this->assertSame('notifications.time_logged_error_no_hours', $result['notification']['message'], json_encode($hours));
+            $this->assertSame('Typed text', $result['values']['description']);
+        }
+        foreach (['invoicedEmpl', 'invoicedComp', 'paid'] as $field) {
+            foreach (['abc', '2026-02-30'] as $date) {
+                $result = $save([$field => 'on', $field.'Date' => $date, 'hours' => '3']);
+                $this->assertSame(['message' => 'notifications.time_logged_error_no_date', 'type' => 'error'], $result['notification'], $field.' '.$date);
+                $this->assertSame(['Typed text', 3.0, 1], [$result['values']['description'], $result['values']['hours'], $result['values'][$field]]);
+            }
+        }
+        $this->assertSame([], $saved, 'nothing is written');
+
+        foreach (['1,5', '1.5', ' 2 ', '2', ',5', '.5'] as $hours) {
+            $this->assertSame('success', $save(['hours' => $hours])['notification']['type'], $hours);
+        }
+        $this->assertSame([1.5, 1.5, 2.0, 2.0, 0.5, 0.5], array_column($saved, 'hours'));
+
+        $save(['invoicedEmpl' => 'on', 'invoicedEmplDate' => '', 'paid' => 'on', 'paidDate' => '2026-12-23']);
+        $last = end($saved);
+        $this->assertNotSame('', $last['invoicedEmplDate'], 'an empty date means today');
+        $this->assertSame('2026-12-23 00:00:00', $last['paidDate']);
+    }
+
+    /**
      * A day is the user's own day, in their date format: in New York with m/d/Y, Dec 10 is
      * stored as 05:00 UTC that day (local midnight), never as local noon.
      */
@@ -1581,6 +1739,36 @@ final class TimesheetsServiceTest extends TestCase
 
         $this->assertTrue($service->upsertTime(TimesheetRepository::GENERAL_WORK_TICKET_ID, ['date' => '2026-12-22', 'hours' => 2, 'kind' => 'Design']));
         $this->assertSame([['Design', 2]], $saved);
+    }
+
+    /** A failed save hands back what the person typed, a successful one what is stored now. */
+    public function test_a_failed_edit_keeps_what_the_person_typed(): void
+    {
+        $failure = new QueryException('mysql', 'update zp_timesheets', [], new \PDOException('Duplicate entry', 23000));
+        $stored = [
+            'id' => 50, 'userId' => 1, 'ticketId' => -1, 'projectId' => 2, 'workDate' => '2026-12-22 12:00:00', 'kind' => 'TESTING',
+            'hours' => 1, 'description' => 'Stored text', 'invoicedEmpl' => 0, 'invoicedComp' => 0, 'paid' => 0,
+            'invoicedEmplDate' => null, 'invoicedCompDate' => null, 'paidDate' => null,
+        ];
+        $service = $this->makeService(timesheetsRepo: $this->make(TimesheetRepository::class, [
+            'getTimesheet' => fn () => $stored,
+            'updateTime' => function () use (&$failure): void {
+                if ($failure !== null) {
+                    throw $failure;
+                }
+            },
+        ]));
+        $typed = ['description' => 'Typed text', 'hours' => 2.5, 'kind' => 'DEVELOPMENT', 'date' => '2026-12-23 00:00:00', 'invoicedEmpl' => 1]
+            + $service->getTimesheetForEdit(50);
+
+        $result = $service->validateAndUpdateTime(50, $typed);
+        $this->assertSame('error', $result['notification']['type']);
+        $this->assertSame($typed, $result['values']);
+
+        $failure = null;
+        $result = $service->validateAndUpdateTime(50, $typed);
+        $this->assertSame('success', $result['notification']['type']);
+        $this->assertSame('Stored text', $result['values']['description']);
     }
 
     /** addTime (JSON-RPC and the Add Time page) refuses what isn't a type, a label included. */

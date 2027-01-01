@@ -73,7 +73,8 @@ class AddTaskTool extends Tool
             'planHours' => $schema->number()
                 ->description('Planned hours, for example 0.5 for 30 minutes.'),
             'projectId' => $schema->integer()
-                ->description('Project ID.'),
+                ->description('ID of the project to add the task to.')
+                ->required(),
             'editorId' => $schema->integer()
                 ->description('Assigned user ID. Must be on the project team (see getUsersAssignedToProject).'),
             'userId' => $schema->integer()
@@ -100,6 +101,11 @@ class AddTaskTool extends Tool
     {
         $arguments = $request->all();
 
+        // quickAddTicket() falls back on the project the person has open, which the assistant can't see.
+        if (! Tickets::isProjectId($arguments['projectId'] ?? null)) {
+            return Response::error('projectId must be the ID of the project to add the task to.');
+        }
+
         $params = [
             'headline' => $arguments['headline'],
             'description' => (string) ($arguments['description'] ?? ''),
@@ -108,7 +114,7 @@ class AddTaskTool extends Tool
             'priority' => ($arguments['priority'] ?? null),
             'storypoints' => ($arguments['storypoints'] ?? null),
             'planHours' => ($arguments['planHours'] ?? null),
-            'projectId' => ($arguments['projectId'] ?? null),
+            'projectId' => $arguments['projectId'],
             'editorId' => ($arguments['editorId'] ?? null),
             'userId' => ($arguments['userId'] ?? null),
             'dateToFinish' => ($arguments['dateToFinish'] ?? null),

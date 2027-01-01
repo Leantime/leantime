@@ -2,13 +2,12 @@
 
 namespace Leantime\Domain\Goalcanvas\Services;
 
-use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Modules\ProjectModules;
+use Leantime\Core\Support\DateFields;
 use Leantime\Domain\Blueprints\Events\CanvasCreated;
 use Leantime\Domain\Blueprints\Events\CanvasItemCreated;
 use Leantime\Domain\Goalcanvas\Events\GoalProgressUpdated;
@@ -34,6 +33,9 @@ class Goalcanvas extends BaseService
 {
     /** Database canvas type for goal boards (CANVAS_NAME "goal" + "canvas"). */
     private const CANVAS_TYPE = 'goalcanvas';
+
+    /** The edge of the day a plain day means, per date field. */
+    private const DATE_EDGES = ['startDate' => 'start', 'endDate' => 'end'];
 
     private readonly GoalcanvaRepository $goalRepository;
 
@@ -285,6 +287,37 @@ class Goalcanvas extends BaseService
         }
 
         return array_intersect_key($values, array_flip(array_column($goals, 'id')));
+    }
+
+    /**
+     * The sums getChildGoalsForReporting() gives, for many goals in one query. A goal in a project
+     * where the person may not see goals gets 0, as there.
+     *
+     * @param  array<int, int>  $projectIdByGoal  Goal id => id of the project its board belongs to
+     * @return array<int, int|float> By goal id, one for each goal asked for
+     */
+    public function getLinkedGoalSums(array $projectIdByGoal): array
+    {
+        $canView = [];
+        foreach (array_unique($projectIdByGoal) as $projectId) {
+            $canView[$projectId] = $this->can(GoalcanvasPermissions::VIEW, $projectId);
+        }
+        $goalIds = array_keys(array_filter($projectIdByGoal, fn (int $projectId): bool => $canView[$projectId]));
+
+        $rows = $this->goalRepository->getCanvasItemsByKPIs($goalIds);
+        $this->projectModules->preload(array_merge(array_column($rows, 'projectId'), array_column($rows, 'childProjectId')));
+
+        $linkedByParent = [];
+        foreach ($rows as $row) {
+            $linkedByParent[(int) $row['kpi']][] = $row;
+        }
+
+        $sums = array_fill_keys(array_keys($projectIdByGoal), 0);
+        foreach ($linkedByParent as $goalId => $linked) {
+            $sums[$goalId] = $this->sumLinkedGoalValues($linked);
+        }
+
+        return $sums;
     }
 
     /**
@@ -922,7 +955,7 @@ class Goalcanvas extends BaseService
     /**
      * Create a goal item, authorized for CREATE against the target board's real project.
      * startDate and endDate are in the caller's timezone and stored in UTC
-     * (see {@see goalDatesForDb()}).
+     * (see {@see DateFields::forDb()}).
      *
      * @param  array<string, mixed>  $values  Item values (must include `canvasId`)
      * @return false|string New item id, or false on insert failure
@@ -941,7 +974,7 @@ class Goalcanvas extends BaseService
         }
         $this->authorize(GoalcanvasPermissions::CREATE, $projectId);
 
-        $values = self::goalDatesForDb($values);
+        $values = DateFields::forDb($values, self::DATE_EDGES);
 
         $newId = $this->goalRepository->createGoal($values);
 
@@ -1077,7 +1110,7 @@ class Goalcanvas extends BaseService
     /**
      * Patch allowlisted columns of a goal item, authorized for EDIT against the item's real
      * project. startDate and endDate are in the caller's timezone and stored in UTC
-     * (see {@see goalDatesForDb()}).
+     * (see {@see DateFields::forDb()}).
      *
      * @param  int  $id  Goal item id
      * @param  array<string, mixed>  $params  Fields to patch (allowlisted in the repository)
@@ -1097,7 +1130,7 @@ class Goalcanvas extends BaseService
         }
         $this->authorize(GoalcanvasPermissions::EDIT, $projectId);
 
-        $params = self::goalDatesForDb($params);
+        $params = DateFields::forDb($params, self::DATE_EDGES);
 
         $goalBefore = array_key_exists('currentValue', $params) ? $this->goalRepository->getSingleCanvasItem($id) : null;
 
@@ -1115,54 +1148,6 @@ class Goalcanvas extends BaseService
         }
 
         return $result;
-    }
-
-    /**
-     * Goal start and end dates as stored: in UTC. They arrive in the caller's timezone, as a
-     * plain day (that day in the caller's timezone; read as the start of the day for startDate
-     * and the end for endDate) or as a date and time, with or without an offset. An empty value
-     * clears the date and is passed on as it is.
-     *
-     * @param  array<string, mixed>  $values  Goal values that may hold startDate and endDate.
-     * @return array<string, mixed> The values with those dates in the database format.
-     *
-     * @throws ValidationException When a date can't be read.
-     */
-    private static function goalDatesForDb(array $values): array
-    {
-        foreach (['startDate' => 'start', 'endDate' => 'end'] as $field => $edge) {
-            $value = $values[$field] ?? null;
-            if ($value === null || $value === '') {
-                continue;
-            }
-
-            if ($value instanceof CarbonInterface) {
-                $values[$field] = $value->toImmutable()->formatDateTimeForDb();
-
-                continue;
-            }
-
-            try {
-                if (! is_string($value)) {
-                    throw new \InvalidArgumentException('Not a string.');
-                }
-                $parsed = dtHelper()->parseUserDateTime(trim($value), $edge);
-            } catch (\Throwable) {
-                $message = "{$field} is not a date. Use YYYY-MM-DD or ISO 8601.";
-                throw new ValidationException([$field => [$message]], $message);
-            }
-
-            // The parser rolls a day that doesn't exist (Feb 31) over to another day and only
-            // warns about it; refuse it rather than save a day nobody asked for.
-            if ((CarbonImmutable::getLastErrors()['warning_count'] ?? 0) > 0) {
-                $message = "{$field} is not a real day: {$value}.";
-                throw new ValidationException([$field => [$message]], $message);
-            }
-
-            $values[$field] = $parsed->formatDateTimeForDb();
-        }
-
-        return $values;
     }
 
     /**

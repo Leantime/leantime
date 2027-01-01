@@ -16,6 +16,7 @@ use Leantime\Domain\Blueprints\Services\Blueprints as BlueprintsService;
 use Leantime\Domain\Blueprints\Services\TemplateRegistry;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Notifications\Models\Notification as NotificationModel;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
@@ -34,6 +35,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EditCanvasItem
 {
+    use SavesCommentEdits;
+
     private readonly string $canvasSlug;
 
     private readonly ?CanvasTemplate $template;
@@ -275,7 +278,7 @@ class EditCanvasItem
                     $this->tpl->setNotification($milestoneError ?? $this->language->__('notifications.canvas_item_updates'), $milestoneError === null ? 'success' : 'error');
 
                     $subject = $this->language->__('email_notifications.canvas_board_edited');
-                    $actualLink = BASE_URL.$basePath.'#/editCanvasItem/'.(int) $data['itemId'];
+                    $actualLink = BASE_URL.'/dashboard/home#'.$basePath.'/editCanvasItem/'.(int) $data['itemId'];
                     $message = sprintf(
                         $this->language->__('email_notifications.canvas_item_update_message'),
                         session('userdata.name'),
@@ -340,7 +343,7 @@ class EditCanvasItem
                     );
 
                     $subject = $this->language->__('email_notifications.canvas_board_item_created');
-                    $actualLink = BASE_URL.$basePath.'#/editCanvasItem/'.(int) ($data['itemId'] ?? $id);
+                    $actualLink = BASE_URL.'/dashboard/home#'.$basePath.'/editCanvasItem/'.(int) ($data['itemId'] ?? $id);
                     $message = sprintf(
                         $this->language->__('email_notifications.canvas_item_created_message'),
                         session('userdata.name'),
@@ -379,6 +382,10 @@ class EditCanvasItem
             }
         }
 
+        if ($this->saveCommentEdit($data)) {
+            return Frontcontroller::redirect(BASE_URL.$basePath.'/editCanvasItem/'.(int) ($data['id'] ?? 0));
+        }
+
         if (isset($data['comment']) && isset($data['id'])) {
             $itemId = (int) $data['id'];
 
@@ -408,7 +415,7 @@ class EditCanvasItem
             $values['id'] = $commentId;
 
             $subject = $this->language->__('email_notifications.canvas_board_comment_created');
-            $actualLink = BASE_URL.$basePath.'#/editCanvasItem/'.$itemId;
+            $actualLink = BASE_URL.'/dashboard/home#'.$basePath.'/editCanvasItem/'.$itemId;
             $message = sprintf(
                 $this->language->__('email_notifications.canvas_item__comment_created_message'),
                 session('userdata.name')

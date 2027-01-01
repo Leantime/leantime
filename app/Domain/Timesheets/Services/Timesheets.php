@@ -11,6 +11,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
@@ -740,7 +741,9 @@ class Timesheets extends BaseService
      * Process and save weekly timesheet entries from the weekly view form.
      *
      * Parses pipe-delimited form keys (ticketId|kind|date|timestamp) and upserts
-     * each time entry. Returns an array of notification messages.
+     * each time entry. Returns an array of notification messages. Hours that can't be read aren't
+     * saved; the last message lists them, because the page shows only that one. An emptied cell keeps
+     * its hours, and the last message then says how to remove them.
      *
      * @param  array  $postData  The raw POST data from the weekly timesheet form
      * @return array{type: string, message: string}[] Notification messages
@@ -750,6 +753,9 @@ class Timesheets extends BaseService
     public function saveWeeklyTimesheetEntries(array $postData): array
     {
         $notifications = [];
+        $problems = [];
+        $notSaved = [];
+        $emptiedHours = false;
 
         foreach ($postData as $key => $dateEntry) {
             $tempData = explode('|', $key);
@@ -762,7 +768,20 @@ class Timesheets extends BaseService
             $kind = $tempData[1];
             $date = $tempData[2];
             $timestamp = $tempData[3];
-            $hours = $dateEntry;
+            // An emptied cell (null) stays empty. Any number is taken as it is: a stored remainder can
+            // print as "1.19209E-8".
+            $hours = match (true) {
+                blank($dateEntry) => $dateEntry,
+                is_numeric($dateEntry) => (float) $dateEntry,
+                default => self::typedHours($dateEntry),
+            };
+
+            if ($hours === '' && ! blank($dateEntry)) {
+                $day = CarbonImmutable::createFromTimestamp((int) $timestamp, 'UTC')->formatDateForUser();
+                $notSaved[] = e((is_string($dateEntry) ? Str::limit($dateEntry, 20) : '').' ('.$day.')');
+
+                continue;
+            }
 
             // $ticketId comes from explode('|', ...) so it's always a string; compare
             // as strings. The placeholder row is keyed "new|...", but treat a "0"/empty
@@ -772,9 +791,7 @@ class Timesheets extends BaseService
             // The weekly grid includes an "add new task" placeholder row whose
             // day cells are submitted empty. There's nothing to log for that row
             // when no hours were entered, so skip it instead of pushing empty
-            // values through upsertTime. Existing-ticket cells are intentionally
-            // left alone here so clearing a previously logged value still works
-            // (an emptied cell falls through and is cleaned up downstream). (#3210)
+            // values through upsertTime. (#3210)
             if ($isNewEntryRow && ! is_numeric($hours)) {
                 continue;
             }
@@ -784,9 +801,9 @@ class Timesheets extends BaseService
                 $kind = $postData['kindId'];
 
                 if ($ticketId == 0 && $hours > 0) {
-                    $notifications[] = ['type' => 'error', 'message' => __('notifications.task_id_required_new_entries')];
+                    $problems[] = __('notifications.task_id_required_new_entries');
 
-                    return $notifications;
+                    break;
                 }
             }
 
@@ -810,13 +827,39 @@ class Timesheets extends BaseService
                 continue;
             }
 
+            if (blank($hours)) {
+                $emptiedHours = $emptiedHours || $this->timesheetsRepo->hasHours(
+                    (int) $values['userId'],
+                    (int) $ticketId,
+                    CarbonImmutable::createFromTimestamp((int) $timestamp, 'UTC')->format('Y-m-d H:i:s'),
+                    $kind,
+                );
+
+                continue;
+            }
+
             try {
                 $this->upsertTime((int) $ticketId, $values);
                 $notifications[] = ['type' => 'success', 'message' => __('notifications.timesheet_saved_successfully')];
             } catch (\Exception $e) {
-                $notifications[] = ['type' => 'error', 'message' => sprintf(__('notifications.error_logging_time'), $e->getMessage())];
+                $problems[] = e(sprintf(__('notifications.error_logging_time'), $e->getMessage()));
                 report($e);
             }
+        }
+
+        if ($notSaved !== []) {
+            $problems[] = sprintf(__('notifications.hours_not_saved'), implode(', ', $notSaved));
+        }
+
+        if ($emptiedHours) {
+            $notifications[] = ['type' => 'info', 'message' => __('notifications.enter_zero_to_remove_hours')];
+        }
+
+        if ($problems !== []) {
+            if ($emptiedHours) {
+                $problems[] = __('notifications.enter_zero_to_remove_hours');
+            }
+            $notifications[] = ['type' => 'error', 'message' => implode(' ', array_unique($problems))];
         }
 
         return $notifications;
@@ -1473,7 +1516,7 @@ class Timesheets extends BaseService
         }
 
         if (array_key_exists('hours', $post)) {
-            $values['hours'] = ($post['hours'] ?? '') === '' ? '' : (float) $post['hours'];
+            $values['hours'] = self::typedHours($post['hours']);
         }
 
         // Sent empty (null after the middleware) means emptied. Not sent keeps the stored text.
@@ -1498,8 +1541,20 @@ class Timesheets extends BaseService
     }
 
     /**
+     * Hours typed into a form, with a decimal point or a decimal comma ("1.5", "1,5"). Empty for
+     * anything that isn't a plain number, like "1:30", "2h" or "1,234.5": the form then says so.
+     */
+    public static function typedHours(mixed $typed): float|string
+    {
+        $hours = is_scalar($typed) ? str_replace(',', '.', trim((string) $typed)) : '';
+
+        return preg_match('/^-?(\d+\.?\d*|\.\d+)$/', $hours) === 1 ? (float) $hours : '';
+    }
+
+    /**
      * Processes the manager-gated invoice and payment fields from the edit-time
-     * form, applying the on/off toggles and default-now date fallbacks.
+     * form, applying the on/off toggles and default-now date fallbacks. A date
+     * that can't be read becomes empty: validateAndUpdateTime() refuses it.
      *
      * @param  array  $post  The raw POST data
      * @param  array  $values  The current values array
@@ -1516,7 +1571,7 @@ class Timesheets extends BaseService
                 $values['invoicedEmpl'] = 1;
             }
             $values['invoicedEmplDate'] = ! empty($post['invoicedEmplDate'])
-                ? dtHelper()->parseUserDateTime($post['invoicedEmplDate'], 'start')->formatDateTimeForDb()
+                ? $this->editedDateForDb((string) $post['invoicedEmplDate'])
                 : dtHelper()->userNow()->formatDateTimeForDb();
         } else {
             $values['invoicedEmpl'] = 0;
@@ -1528,7 +1583,7 @@ class Timesheets extends BaseService
                 $values['invoicedComp'] = 1;
             }
             $values['invoicedCompDate'] = ! empty($post['invoicedCompDate'])
-                ? dtHelper()->parseUserDateTime($post['invoicedCompDate'], 'start')->formatDateTimeForDb()
+                ? $this->editedDateForDb((string) $post['invoicedCompDate'])
                 : dtHelper()->userNow()->formatDateTimeForDb();
         } else {
             $values['invoicedComp'] = 0;
@@ -1540,7 +1595,7 @@ class Timesheets extends BaseService
                 $values['paid'] = 1;
             }
             if (! empty($post['paidDate'])) {
-                $values['paidDate'] = dtHelper()->parseUserDateTime($post['paidDate'], 'start')->formatDateTimeForDb();
+                $values['paidDate'] = $this->editedDateForDb((string) $post['paidDate']);
             } else {
                 $values['paidDate'] = dtHelper()->userNow()->formatDateTimeForDb();
             }
@@ -1556,7 +1611,9 @@ class Timesheets extends BaseService
      * Validates the edit-time values and, when valid, updates the entry.
      *
      * Returns a result describing the outcome: a notification message key and
-     * type, plus the values reloaded from the database after the save, also when it failed.
+     * type, plus the refreshed values reloaded from the database on success.
+     * After a failed save the values are the ones passed in, so the form keeps
+     * what the person typed.
      *
      * @param  int  $id  The timesheet entry ID
      * @param  array  $values  The parsed time entry values
@@ -1572,7 +1629,12 @@ class Timesheets extends BaseService
             return ['notification' => ['message' => 'notifications.time_logged_error_no_kind', 'type' => 'error'], 'values' => $values];
         }
 
-        if ($values['date'] == '') {
+        // Without a typed date these are set to today, so an empty one is a date that can't be read.
+        $unreadableDate = ($values['invoicedEmpl'] && $values['invoicedEmplDate'] == '')
+            || ($values['invoicedComp'] && $values['invoicedCompDate'] == '')
+            || ($values['paid'] && $values['paidDate'] == '');
+
+        if ($values['date'] == '' || $unreadableDate) {
             return ['notification' => ['message' => 'notifications.time_logged_error_no_date', 'type' => 'error'], 'values' => $values];
         }
 
@@ -1592,7 +1654,7 @@ class Timesheets extends BaseService
             $notification = ['message' => 'notifications.could_not_store_time', 'type' => 'error'];
         }
 
-        $refreshed = $this->getTimesheetForEdit($id);
+        $refreshed = $notification['type'] === 'success' ? $this->getTimesheetForEdit($id) : null;
         if ($refreshed !== null) {
             $values = $refreshed;
         }

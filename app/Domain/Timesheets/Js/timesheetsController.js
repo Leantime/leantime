@@ -89,6 +89,40 @@ leantime.timesheetsController = (function () {
         ];
     };
 
+    /** Ids of the boxes ticked on table pages that are not on screen (those rows are not in the document), by name. */
+    var ticksOnOtherPages = function (table) {
+        var ticks = {};
+        table.$('input:checked').toArray().forEach(function (box) {
+            if (!box.isConnected) {
+                (ticks[box.name] = ticks[box.name] || []).push(box.value);
+            }
+        });
+
+        return ticks;
+    };
+
+    /** Save sends the ticks of every table page, and "Select all" shows the page on screen. */
+    var keepTicksAcrossPages = function (table) {
+        var form = jQuery('#allTimesheetsTable').closest('form');
+
+        form.on('submit', function () {
+            form.find('.tickOnOtherPage').remove();
+            // One field for all ids: PHP drops the fields of a request after the first 1000 (max_input_vars).
+            jQuery.each(ticksOnOtherPages(table), function (name, ids) {
+                jQuery('<input type="hidden" class="tickOnOtherPage" />')
+                    .attr('name', 'otherPages[' + name.replace('[]', '') + ']').val(ids.join(',')).appendTo(form);
+            });
+        });
+
+        jQuery('#allTimesheetsTable').on('draw.dt', function () {
+            var body = jQuery(this).find('tbody');
+            jQuery.each({ checkAllEmpl: 'invoicedEmpl', checkAllComp: 'invoicedComp', checkAllPaid: 'paid' }, function (selectAll, name) {
+                var boxes = body.find('input.' + name);
+                jQuery('#' + selectAll).prop('checked', boxes.length > 0 && boxes.not(':checked').length === 0);
+            });
+        });
+    };
+
     var initTimesheetsTable = function (groupBy) {
         jQuery(document).ready(function () {
             var rowsSource = document.getElementById('allTimesheetsRows');
@@ -134,6 +168,8 @@ leantime.timesheetsController = (function () {
                 "displayLength":100,
 
             }));
+
+            keepTicksAcrossPages(allTimesheets);
 
             var buttons = new jQuery.fn.dataTable.Buttons(allTimesheets, {
                 buttons: [
@@ -183,14 +219,14 @@ leantime.timesheetsController = (function () {
                     jQuery(".showDialogOnLoad").show();
                     if (closeModal === true) {
                         closeModal = false;
-                        location.reload();
+                        leantime.modals.closeModal();
                     }
                 },
                 afterShowCont: function () {
                     jQuery(".editTimeModal").nyroModal(canvasoptions);
                 },
                 beforeClose: function () {
-                    location.reload();
+                    leantime.modals.refreshAfterModalClose();
                 }
             },
             titleFromIframe: true
@@ -235,7 +271,7 @@ leantime.timesheetsController = (function () {
         var table = jQuery(tableSelector);
 
         table.find("input.hourCell").each(function () {
-            jQuery(this).attr("title", formatHoursMinutes(jQuery(this).val()));
+            jQuery(this).attr("title", formatHoursMinutes(jQuery(this).val().replace(',', '.')));
         });
 
         table.find(".rowSum strong").each(function () {
@@ -298,6 +334,7 @@ leantime.timesheetsController = (function () {
     return {
         initProjectTicketSync:initProjectTicketSync,
         initTimesheetsTable:initTimesheetsTable,
+        keepTicksAcrossPages:keepTicksAcrossPages,
         initEditTimeModal:initEditTimeModal,
         formatHoursMinutes:formatHoursMinutes,
         refreshHoursMinutesTitles:refreshHoursMinutesTitles,

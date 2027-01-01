@@ -24,7 +24,7 @@ enum HtmxUiEvents: string implements HtmxEvent
     /** Open a modal for the current url hash. */
     case ModalOpen = 'lt:ui:modal.open';
 
-    /** Refresh the main page url in the background. */
+    /** Fetch the page again and show its new content in place (modals.js softReload), instead of HX-Refresh. */
     case UrlRefresh = 'lt:ui:url.refresh';
 
     /**

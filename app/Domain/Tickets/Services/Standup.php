@@ -23,9 +23,9 @@ use Leantime\Domain\Timesheets\Services\Timesheets as TimesheetService;
 /**
  * Everything a project's standup or weekly summary needs, in one read.
  *
- * - Done: to-dos whose last status change within the period moved them into a Done status
- *   (from the status history, so a to-do finished earlier and only edited in the period doesn't
- *   count, and one reopened later in the period doesn't either), with who closed it.
+ * - Done: to-dos whose last status change within the period moved them into a Done status, or that
+ *   were added in one (from the status history, so a to-do finished earlier and only edited in the
+ *   period doesn't count, and one reopened later in the period doesn't either), with who closed it.
  * - Open: to-dos in an in-progress status (Blocked, In Progress, Waiting for Approval by default),
  *   grouped by status name, with the assignee, the hours logged on each and its latest comment.
  * - Coming up and overdue: open to-dos due within the next 7 days, and those past due.

@@ -92,11 +92,11 @@
     </x-global::forms.field>
 
     <x-global::forms.field for="milestoneEditFrom" :label="__('label.planned_start_date')">
-        <input type="text" name="editFrom" class="field-width-sm" autocomplete="off" value="{{ format($currentMilestone->editFrom)->date() }}" placeholder="{{ __('language.dateformat') }}" id="milestoneEditFrom" />
+        <x-global::forms.date-picker name="editFrom" id="milestoneEditFrom" range="from" rangeGroup="milestone" :value="format($currentMilestone->editFrom)->date()" />
     </x-global::forms.field>
 
     <x-global::forms.field for="milestoneEditTo" :label="__('label.planned_end_date')">
-        <input type="text" name="editTo" class="field-width-sm" autocomplete="off" value="{{ format($currentMilestone->editTo)->date() }}"  placeholder="{{ __('language.dateformat') }}" id="milestoneEditTo" />
+        <x-global::forms.date-picker name="editTo" id="milestoneEditTo" range="to" rangeGroup="milestone" :value="format($currentMilestone->editTo)->date()" />
     </x-global::forms.field>
 
     <x-global::forms.field for="milestoneOutcome" :label="__('label.outcome_impact')">
@@ -116,6 +116,8 @@
 </form>
 
     @if (isset($currentMilestone->id) && $currentMilestone->id !== '')
+    {{-- For plugins: what they know about this milestone, between its fields and its comments. --}}
+    @dispatchEvent('afterMilestoneForm', ['milestone' => $currentMilestone])
     <br />
     <input type="hidden" name="comment" value="1" />
 
@@ -131,7 +133,6 @@
         @endif
 
         leantime.ticketsController.initSimpleColorPicker();
-        leantime.ticketsController.initMilestoneDates();
 
         @cannot(empty($currentMilestone->id) ? 'tickets.create' : 'tickets.edit', $currentMilestone->projectId ?? null)
             leantime.authController.makeInputReadonly(".nyroModalCont");
