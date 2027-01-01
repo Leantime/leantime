@@ -87,7 +87,7 @@ class PollCommentsTool extends Tool
                 'moduleId' => $comment['moduleId'],
                 'status' => $comment['status'] ? $statusIndicator.$comment['status'] : 'None',
                 'text' => PeopleText::wrap($comment['text']),
-                'date' => $comment['date'],
+                'date' => format($comment['date'])->isoDateTimeWithOffset(),
                 'projectId' => $comment['projectId'],
             ];
             $response .= Str::toMarkdown($result)."\n";

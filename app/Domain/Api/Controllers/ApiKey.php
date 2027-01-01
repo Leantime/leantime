@@ -6,6 +6,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Support\FormToken;
 use Leantime\Domain\Api\Permissions\ApiPermissions;
 use Leantime\Domain\Api\Services\Api as ApiService;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
@@ -81,7 +82,7 @@ class ApiKey extends Controller
         }
 
         if (isset($_POST['save'])) {
-            if (isset($_POST[session('formTokenName')]) && $_POST[session('formTokenName')] == session('formTokenValue')) {
+            if (FormToken::matches($_POST)) {
                 try {
                     $this->apiService->updateApiKey($id, $_POST, $_POST['projects'] ?? null);
 

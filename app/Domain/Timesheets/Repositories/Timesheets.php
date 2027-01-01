@@ -875,6 +875,14 @@ class Timesheets extends Repository
     }
 
     /**
+     * Whether the user's entry for this ticket, time and type of work has hours.
+     */
+    public function hasHours(int $userId, int $ticketId, string $workDate, string $kind): bool
+    {
+        return (float) ($this->findTimesheetRow($userId, $ticketId, $workDate, $kind)->hours ?? 0) !== 0.0;
+    }
+
+    /**
      * findTimesheetRow - Look up a single timesheet entry by its natural unique key
      * (userId, ticketId, workDate, kind), used by the portable upsert paths.
      */

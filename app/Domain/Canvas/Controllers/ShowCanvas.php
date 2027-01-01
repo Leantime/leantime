@@ -236,7 +236,7 @@ class ShowCanvas extends Controller
             return null;
         }
 
-        if ($this->canvasRepo->existCanvas(session('currentProject'), $_POST['canvastitle'])) {
+        if ($this->blueprintsService->isTitleOfAnotherBoard($currentCanvasId, $_POST['canvastitle'], static::CANVAS_NAME.'canvas')) {
             $this->tpl->setNotification($this->language->__('notification.board_exists'), 'error');
 
             return null;

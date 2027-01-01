@@ -42,12 +42,8 @@
             </div>
 
             @if($type != "simple")
-                <div id="projectProgressBox-{{ $project['id'] }}"
-                    hx-get="{{ BASE_URL }}/hx/projects/projectCardProgress/getProgress?pId={{ $project['id'] }}"
-                    hx-trigger="load"
-                    hx-swap="innerHTML"
-                    hx-target="#projectProgressBox-{{ $project['id'] }}"
-                    hx-indicator=".htmx-indicator">
+                <x-global::hx near indicator="find .htmx-indicator" :wrapperId="'projectProgressBox-'.$project['id']" :target="'#projectProgressBox-'.$project['id']"
+                              :endpoint="'projects/projectCardProgress/getProgress?pId='.$project['id']">
                     {{-- As high as the progress of a team that fits on one row, so the cards don't grow when it
                          arrives. The loading shape is taller on narrow screens and is cut off here. --}}
                     <div style="height: 97px; overflow: hidden;">
@@ -55,7 +51,7 @@
                             <x-global::loadingText type="card" count="1" />
                         </div>
                     </div>
-                </div>
+                </x-global::hx>
             @endif
 
         </div>

@@ -132,7 +132,7 @@ jQuery(document).ready(function(){
         jQuery(".timesheetRow").each(function(i){
             var rowSum = 0;
             jQuery(this).find("input.hourCell").each(function(){
-                var currentValue = parseFloat(jQuery(this).val());
+                var currentValue = parseFloat(jQuery(this).val().replace(',', '.'));
                 rowSum = Math.round((rowSum + currentValue)*100)/100;
                 var currentClass = jQuery(this).parent().attr('class');
                 if(currentClass.indexOf("rowday1") > -1){ colSum1 = colSum1 + currentValue; }
@@ -269,7 +269,7 @@ jQuery(document).ready(function(){
                                             />
 
                                             @if (! empty($timeRow[$dayKey]['description']))
-                                                <i class="fa fa-circle-info" data-tippy-content="{{ $tpl->escape($timeRow[$dayKey]['description']) }}"></i>
+                                                <i class="fa fa-circle-info" data-tippy-content="{{ $timeRow[$dayKey]['description'] }}"></i>
                                             @endif
                                         </td>
                                 @endif
@@ -343,7 +343,7 @@ jQuery(document).ready(function(){
                                 @php
                                     $dayTimestamp = $dateFrom->addDays($i)->getTimestamp();
                                     $unsavedHours = $unsavedRow['hours'][$dayTimestamp] ?? '0';
-                                    $colSum['day'.($i + 1)] += (float) $unsavedHours;
+                                    $colSum['day'.($i + 1)] += (float) str_replace(',', '.', $unsavedHours);
                                 @endphp
                                 <td width="7%" class="rowday{{ $i + 1 }}@if ($dateFrom->addDays($i)->setToUserTimezone()->isToday()) active @endif">
                                     <input type="text" class="hourCell" name="new|GENERAL_BILLABLE|{{ $dateFrom->addDays($i)->formatDateForUser() }}|{{ $dayTimestamp }}" value="{{ $unsavedHours }}" />

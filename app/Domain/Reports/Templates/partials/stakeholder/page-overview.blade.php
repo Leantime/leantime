@@ -431,9 +431,9 @@
     $moreNotes = max(0, count($narrativeNotes) - 6);
     $narrativeNotes = array_slice($narrativeNotes, 0, 6);
 
-    $fmtNoteDate = function (string $iso) {
-        if ($iso === '') return '';
-        try { return (new \DateTimeImmutable(substr($iso, 0, 19)))->format('M j'); }
+    $fmtNoteDate = function (string $dbDate) {
+        if ($dbDate === '') return '';
+        try { return dtHelper()->parseDbDateTime(substr($dbDate, 0, 19))->formatDateForUser(); }
         catch (\Exception $e) { return ''; }
     };
 @endphp
@@ -633,11 +633,13 @@
                     @endforeach
                 </div>
             @endif
-        @else
+        @elseif ($unassessed === 0)
             <div class="calm-line">
                 <i class="fa fa-check-circle"></i>
                 {{ __('stakeholder.overview.theory_all_ok') }}
             </div>
+        @elseif ($solid === 0)
+            <div class="calm-line">{{ __('stakeholder.overview.theory_none_assessed') }}</div>
         @endif
     </x-global::elements.card>
 @endif

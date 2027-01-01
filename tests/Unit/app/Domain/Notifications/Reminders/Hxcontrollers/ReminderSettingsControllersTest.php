@@ -95,7 +95,13 @@ final class ReminderSettingsControllersTest extends TestCase
             $reflection->setValue($controller, $value);
         }
         if ($class === SummarySettings::class) {
-            $controller->init($this->reminders(), $this->make(ReminderSettings::class, ['timeFormat' => fn (int $userId) => 'h:i A']));
+            $controller->init($this->reminders(), $this->make(ReminderSettings::class, [
+                'timeFormat' => fn (int $userId) => 'h:i A',
+                'quickPlanOn' => true,
+                'saveQuickPlan' => function (int $userId, bool $on): void {
+                    $this->changes[] = ['saveQuickPlan', $userId, $on];
+                },
+            ]));
         } else {
             $controller->init($this->reminders());
         }
@@ -179,6 +185,21 @@ final class ReminderSettingsControllersTest extends TestCase
         $this->assertSame('reminders.settings_not_saved', $this->assigned['errorMessage']);
     }
 
+    public function test_the_quick_plan_switch_saves_for_the_signed_in_person(): void
+    {
+        session(['userdata' => ['id' => 7]]);
+        $form = ['summary' => '1', 'summaryTime' => '08:00', 'taskPreset' => 'default', 'section' => 'quickPlan'];
+
+        $this->controller(SummarySettings::class, 'POST', $form + ['quickPlan' => '0'])->save();
+        $this->assertContains(['saveQuickPlan', 7, false], $this->changes);
+        $this->assertSame('quickPlan', $this->assigned['section']);
+
+        // A settings page still open from before the switch existed leaves the choice alone.
+        $this->changes = [];
+        $this->controller(SummarySettings::class, 'POST', $form)->save();
+        $this->assertNotContains('saveQuickPlan', array_column($this->changes, 0));
+    }
+
     public function test_the_scheduler_warning_shows_only_to_company_settings_people_and_only_when_stopped(): void
     {
         $this->controller(SummarySettings::class, 'GET')->get();
@@ -229,6 +250,7 @@ final class ReminderSettingsControllersTest extends TestCase
             'presets' => ['default', 'more', 'less', 'off'],
             'weekDays' => [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'],
             'showSchedulerWarning' => false,
+            'quickPlanOn' => true,
             'morningTime' => '8:02 AM',
         ])->fragment($fragment);
     }
@@ -247,13 +269,13 @@ final class ReminderSettingsControllersTest extends TestCase
     {
         $html = $this->renderSettings('form');
 
-        $this->assertSame(3, preg_match_all('/hx-trigger="change" hx-swap="none"/', $html), 'morning, weekly and to-do reminders each save on change, without replacing the fields');
-        $this->assertSame(3, preg_match_all('/hx-sync="#reminderSettingsForm:queue last"/', $html), 'the sections share one queue, so the last save carries the latest choices');
-        foreach (['morning', 'weekly', 'reminders'] as $section) {
+        $this->assertSame(4, preg_match_all('/hx-trigger="change" hx-swap="none"/', $html), 'morning, weekly, quick plan and to-do reminders each save on change, without replacing the fields');
+        $this->assertSame(4, preg_match_all('/hx-sync="#reminderSettingsForm:queue last"/', $html), 'the sections share one queue, so the last save carries the latest choices');
+        foreach (['morning', 'weekly', 'quickPlan', 'reminders'] as $section) {
             $this->assertStringContainsString('hx-vals=\'{"section": "'.$section.'"}\'', $html);
         }
         $this->assertStringNotContainsString('type="submit"', $html, 'no second Save under the notifications form');
-        $this->assertSame(3, preg_match_all('/class="lt-summary-status"[^>]*role="status"/', $html), 'a status line per section');
+        $this->assertSame(4, preg_match_all('/class="lt-summary-status"[^>]*role="status"/', $html), 'a status line per section');
         $this->assertMatchesRegularExpression('/id="reminderWeeklyWithMorning">[^<]*8:02 AM/', $html, 'the note names the morning time the week comes with');
     }
 
