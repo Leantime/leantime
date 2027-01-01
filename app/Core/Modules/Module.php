@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
  *  - {@see \Leantime\Core\Auth\Permissions\PermissionService} denies project-scoped
  *    permissions of {@see $permissionDomain} in that project (this covers JSON-RPC and MCP).
  */
-final class Module
+final readonly class Module
 {
     /**
      * @param  string  $id  Unique module id. Must match the `module` key of its menu items.
@@ -37,15 +37,15 @@ final class Module
      *                                             module check to that.
      */
     public function __construct(
-        public readonly string $id,
-        public readonly string $title,
-        public readonly string $description = '',
-        public readonly string $icon = 'fa fa-puzzle-piece',
-        public readonly bool $enabledByDefault = true,
-        public readonly array $routes = [],
-        public readonly ?string $permissionDomain = null,
-        public readonly ?string $source = null,
-        public readonly array $itemRoutes = [],
+        public string $id,
+        public string $title,
+        public string $description = '',
+        public string $icon = 'fa fa-puzzle-piece',
+        public bool $enabledByDefault = true,
+        public array $routes = [],
+        public ?string $permissionDomain = null,
+        public ?string $source = null,
+        public array $itemRoutes = [],
     ) {}
 
     /**

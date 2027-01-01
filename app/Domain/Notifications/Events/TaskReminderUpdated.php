@@ -14,15 +14,15 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  * the to-do), so every other "Remind me" menu already loaded for that to-do redraws with the new
  * choice. The menu that made the change already shows it.
  */
-final class TaskReminderUpdated implements EmitsClientEvent, LeantimeEvent
+final readonly class TaskReminderUpdated implements EmitsClientEvent, LeantimeEvent
 {
     use InteractsWithClientEvents, InteractsWithEvents;
 
     public const CLIENT_EVENT = 'lt:notifications:reminder.updated';
 
     public function __construct(
-        public readonly int $ticketId,
-        public readonly int $userId,
+        public int $ticketId,
+        public int $userId,
     ) {}
 
     /**

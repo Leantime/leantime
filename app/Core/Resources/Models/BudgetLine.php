@@ -13,14 +13,14 @@ namespace Leantime\Core\Resources\Models;
  * caller); providers that need to expose an "actuals unavailable" state
  * should surface it via their own domain, not through a nullable here.
  */
-final class BudgetLine
+final readonly class BudgetLine
 {
     public function __construct(
-        public readonly int $itemId,
-        public readonly int $projectId,
-        public readonly string $label,
-        public readonly float $budgeted,
-        public readonly float $spent,
-        public readonly ?string $color,
+        public int $itemId,
+        public int $projectId,
+        public string $label,
+        public float $budgeted,
+        public float $spent,
+        public ?string $color,
     ) {}
 }

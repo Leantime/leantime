@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class TicketScheduled implements LeantimeEvent
+final readonly class TicketScheduled implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -22,10 +22,10 @@ final class TicketScheduled implements LeantimeEvent
      * @param  bool  $rescheduled  True when the ticket already had a start or end before this write.
      */
     public function __construct(
-        public readonly int $ticketId,
-        public readonly ?int $projectId,
-        public readonly ?string $editFrom,
-        public readonly ?string $editTo,
-        public readonly bool $rescheduled,
+        public int $ticketId,
+        public ?int $projectId,
+        public ?string $editFrom,
+        public ?string $editTo,
+        public bool $rescheduled,
     ) {}
 }

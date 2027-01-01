@@ -8,7 +8,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
 /**
  * Fired when a milestone is created.
  */
-final class MilestoneCreated implements LeantimeEvent
+final readonly class MilestoneCreated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -26,10 +26,10 @@ final class MilestoneCreated implements LeantimeEvent
      * @param  string|null  $legacyHook  TEMPORARY (migration window): the emitting method name.
      */
     public function __construct(
-        public readonly ?int $milestoneId = null,
-        public readonly ?string $origin = null,
-        public readonly ?int $projectId = null,
-        private readonly ?string $legacyHook = null,
+        public ?int $milestoneId = null,
+        public ?string $origin = null,
+        public ?int $projectId = null,
+        private ?string $legacyHook = null,
     ) {}
 
     /**

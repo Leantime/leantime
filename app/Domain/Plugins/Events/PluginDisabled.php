@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class PluginDisabled implements LeantimeEvent
+final readonly class PluginDisabled implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -18,6 +18,6 @@ final class PluginDisabled implements LeantimeEvent
      * @param  string  $plugin  The plugin identifier (folder name).
      */
     public function __construct(
-        public readonly string $plugin,
+        public string $plugin,
     ) {}
 }

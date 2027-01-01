@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class DashboardWidgetAdded implements LeantimeEvent
+final readonly class DashboardWidgetAdded implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -18,6 +18,6 @@ final class DashboardWidgetAdded implements LeantimeEvent
      * @param  string  $widgetId  The widget id.
      */
     public function __construct(
-        public readonly string $widgetId,
+        public string $widgetId,
     ) {}
 }

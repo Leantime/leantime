@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class CanvasItemCreated implements LeantimeEvent
+final readonly class CanvasItemCreated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -20,8 +20,8 @@ final class CanvasItemCreated implements LeantimeEvent
      * @param  int|null  $projectId  The item's project id, when known.
      */
     public function __construct(
-        public readonly int $canvasItemId,
-        public readonly string $type,
-        public readonly ?int $projectId,
+        public int $canvasItemId,
+        public string $type,
+        public ?int $projectId,
     ) {}
 }

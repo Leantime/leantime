@@ -12,13 +12,13 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  * summary). On htmx requests it also tells the browser (lt:notifications:reminderdefaults.updated), so every
  * loaded "Remind me" menu redraws: what a to-do inherits may have changed.
  */
-final class ReminderDefaultsUpdated implements EmitsClientEvent, LeantimeEvent
+final readonly class ReminderDefaultsUpdated implements EmitsClientEvent, LeantimeEvent
 {
     use InteractsWithClientEvents, InteractsWithEvents;
 
     public const CLIENT_EVENT = 'lt:notifications:reminderdefaults.updated';
 
     public function __construct(
-        public readonly int $userId,
+        public int $userId,
     ) {}
 }

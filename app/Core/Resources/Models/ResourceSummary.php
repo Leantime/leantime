@@ -18,7 +18,7 @@ namespace Leantime\Core\Resources\Models;
  * are legitimate design states — the caller decides which affordance to
  * render.
  */
-final class ResourceSummary
+final readonly class ResourceSummary
 {
     /**
      * @param  int[]  $projectIds  The projects this summary aggregates over.
@@ -42,16 +42,16 @@ final class ResourceSummary
      *                                               this week. Same window as $totalActual.
      */
     public function __construct(
-        public readonly array $projectIds,
-        public readonly array $people,
-        public readonly array $budget,
-        public readonly array $dependencies,
-        public readonly float $totalCapacity,
-        public readonly float $totalAllocated,
-        public readonly float $totalBudgeted,
-        public readonly float $totalSpent,
-        public readonly float $totalActual = 0.0,
-        public readonly array $actualsByProject = [],
+        public array $projectIds,
+        public array $people,
+        public array $budget,
+        public array $dependencies,
+        public float $totalCapacity,
+        public float $totalAllocated,
+        public float $totalBudgeted,
+        public float $totalSpent,
+        public float $totalActual = 0.0,
+        public array $actualsByProject = [],
     ) {}
 
     /**

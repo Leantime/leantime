@@ -12,7 +12,7 @@ use Carbon\CarbonImmutable;
  * All boundaries are held in UTC (db timezone). Quarter presets are resolved against the
  * user's timezone so "this quarter" matches the user's calendar, then converted to UTC.
  */
-final class ReportPeriod
+final readonly class ReportPeriod
 {
     public const PRESET_LAST_QUARTER = 'lastQuarter';
 
@@ -23,11 +23,11 @@ final class ReportPeriod
     public const PRESET_CUSTOM = 'custom';
 
     private function __construct(
-        public readonly CarbonImmutable $from,
-        public readonly CarbonImmutable $to,
-        public readonly string $preset,
+        public CarbonImmutable $from,
+        public CarbonImmutable $to,
+        public string $preset,
         /** This quarter, because nobody picked a period and nothing was recorded in the last one. */
-        public readonly bool $isSoFar = false,
+        public bool $isSoFar = false,
     ) {}
 
     /**

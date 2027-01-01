@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class WikiArticleCreated implements LeantimeEvent
+final readonly class WikiArticleCreated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -19,7 +19,7 @@ final class WikiArticleCreated implements LeantimeEvent
      * @param  int|null  $projectId  The wiki's project id, when known.
      */
     public function __construct(
-        public readonly int $articleId,
-        public readonly ?int $projectId,
+        public int $articleId,
+        public ?int $projectId,
     ) {}
 }

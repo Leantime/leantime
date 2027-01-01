@@ -6,7 +6,7 @@ namespace Leantime\Domain\Search\Models;
  * Where a search result opens. The Open controller authorizes against $projectId,
  * switches the session project when needed and redirects to $url.
  */
-final class SearchTarget
+final readonly class SearchTarget
 {
     /**
      * @param  string  $url  Path relative to BASE_URL, e.g. "/dashboard/home#/tickets/showTicket/12".
@@ -14,7 +14,7 @@ final class SearchTarget
      *                               target URL performs its own authorization (project links).
      */
     public function __construct(
-        public readonly string $url,
-        public readonly ?int $projectId = null,
+        public string $url,
+        public ?int $projectId = null,
     ) {}
 }

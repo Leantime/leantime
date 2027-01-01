@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class ProjectArchived implements LeantimeEvent
+final readonly class ProjectArchived implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -18,6 +18,6 @@ final class ProjectArchived implements LeantimeEvent
      * @param  int  $projectId  The id of the archived project.
      */
     public function __construct(
-        public readonly int $projectId,
+        public int $projectId,
     ) {}
 }

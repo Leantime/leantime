@@ -11,7 +11,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  * Fired after someone changed what their calendars show ("Hide done to-dos"). On htmx requests it
  * also tells the browser (lt:calendar:display.updated), so another calendar on the page follows.
  */
-final class CalendarDisplayUpdated implements EmitsClientEvent, LeantimeEvent
+final readonly class CalendarDisplayUpdated implements EmitsClientEvent, LeantimeEvent
 {
     use InteractsWithClientEvents, InteractsWithEvents;
 
@@ -21,6 +21,6 @@ final class CalendarDisplayUpdated implements EmitsClientEvent, LeantimeEvent
      * @param  int  $userId  Whose calendars changed.
      */
     public function __construct(
-        public readonly int $userId,
+        public int $userId,
     ) {}
 }

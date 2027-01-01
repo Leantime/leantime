@@ -12,7 +12,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * On htmx requests it tells the browser lt:projects:favorite.removed, so project lists re-sort their favorites.
  */
-final class ProjectFavoriteRemoved implements EmitsClientEvent, LeantimeEvent
+final readonly class ProjectFavoriteRemoved implements EmitsClientEvent, LeantimeEvent
 {
     use InteractsWithClientEvents, InteractsWithEvents;
 
@@ -23,8 +23,8 @@ final class ProjectFavoriteRemoved implements EmitsClientEvent, LeantimeEvent
      * @param  int  $userId  The user whose favorites changed.
      */
     public function __construct(
-        public readonly int $projectId,
-        public readonly int $userId,
+        public int $projectId,
+        public int $userId,
     ) {}
 
     /**

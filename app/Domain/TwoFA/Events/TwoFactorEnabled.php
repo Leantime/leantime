@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class TwoFactorEnabled implements LeantimeEvent
+final readonly class TwoFactorEnabled implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -18,6 +18,6 @@ final class TwoFactorEnabled implements LeantimeEvent
      * @param  int  $userId  The user who enabled 2FA.
      */
     public function __construct(
-        public readonly int $userId,
+        public int $userId,
     ) {}
 }

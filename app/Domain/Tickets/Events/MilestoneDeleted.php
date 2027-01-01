@@ -8,7 +8,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
 /**
  * Fired after a milestone was deleted.
  */
-final class MilestoneDeleted implements LeantimeEvent
+final readonly class MilestoneDeleted implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -19,8 +19,8 @@ final class MilestoneDeleted implements LeantimeEvent
      *                                   string name this site fired under for plugin listeners.
      */
     public function __construct(
-        public readonly int $milestoneId,
-        private readonly ?string $legacyHook = null,
+        public int $milestoneId,
+        private ?string $legacyHook = null,
     ) {}
 
     /**

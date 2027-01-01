@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class CommentAdded implements LeantimeEvent
+final readonly class CommentAdded implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -23,11 +23,11 @@ final class CommentAdded implements LeantimeEvent
      * @param  bool  $hasMention  Whether the comment @mentions a user.
      */
     public function __construct(
-        public readonly int $commentId,
-        public readonly string $module,
-        public readonly int $moduleId,
-        public readonly ?int $projectId,
-        public readonly bool $isReply = false,
-        public readonly bool $hasMention = false,
+        public int $commentId,
+        public string $module,
+        public int $moduleId,
+        public ?int $projectId,
+        public bool $isReply = false,
+        public bool $hasMention = false,
     ) {}
 }

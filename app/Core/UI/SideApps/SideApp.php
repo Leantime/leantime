@@ -10,7 +10,7 @@ namespace Leantime\Core\UI\SideApps;
  * every full page load, so an app has to restore itself from the server (or localStorage) each
  * time it is rendered; it can't keep state in memory across pages.
  */
-final class SideApp
+final readonly class SideApp
 {
     /**
      * @param  string  $id  Unique id (letters, digits, dash, underscore). "closed" is reserved.
@@ -26,15 +26,15 @@ final class SideApp
      *                                              permission (e.g. an assistant that needs a model set up first).
      */
     public function __construct(
-        public readonly string $id,
-        public readonly string $title,
-        public readonly string $icon,
-        public readonly string $endpoint,
-        public readonly int $order = 100,
-        public readonly ?string $permission = null,
-        public readonly array $refreshOn = [],
-        public readonly ?string $href = null,
-        public readonly ?\Closure $visibleWhen = null,
+        public string $id,
+        public string $title,
+        public string $icon,
+        public string $endpoint,
+        public int $order = 100,
+        public ?string $permission = null,
+        public array $refreshOn = [],
+        public ?string $href = null,
+        public ?\Closure $visibleWhen = null,
     ) {
         if (preg_match('/^[A-Za-z0-9_-]+$/', $id) !== 1) {
             throw new \InvalidArgumentException('A side app id may only contain letters, digits, dashes and underscores: '.$id);

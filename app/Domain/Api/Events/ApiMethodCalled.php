@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class ApiMethodCalled implements LeantimeEvent
+final readonly class ApiMethodCalled implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -22,10 +22,10 @@ final class ApiMethodCalled implements LeantimeEvent
      * @param  string|null  $via  What passed the call on, when it didn't come directly: 'relay' for Leantime's MCP relay.
      */
     public function __construct(
-        public readonly string $method,
-        public readonly string $channel,
-        public readonly ?string $client = null,
-        public readonly ?string $clientVersion = null,
-        public readonly ?string $via = null,
+        public string $method,
+        public string $channel,
+        public ?string $client = null,
+        public ?string $clientVersion = null,
+        public ?string $via = null,
     ) {}
 }

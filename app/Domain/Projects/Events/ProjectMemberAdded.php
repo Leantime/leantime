@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class ProjectMemberAdded implements LeantimeEvent
+final readonly class ProjectMemberAdded implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -19,7 +19,7 @@ final class ProjectMemberAdded implements LeantimeEvent
      * @param  int  $userId  The user who was added.
      */
     public function __construct(
-        public readonly int $projectId,
-        public readonly int $userId,
+        public int $projectId,
+        public int $userId,
     ) {}
 }

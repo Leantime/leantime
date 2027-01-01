@@ -13,7 +13,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  * On htmx requests it also tells the browser (lt:tickets:ticket.updated, plus the
  * ticket-scoped name when a single ticket changed).
  */
-final class TicketUpdated implements EmitsClientEvent, LeantimeEvent
+final readonly class TicketUpdated implements EmitsClientEvent, LeantimeEvent
 {
     use InteractsWithClientEvents, InteractsWithEvents;
 
@@ -27,8 +27,8 @@ final class TicketUpdated implements EmitsClientEvent, LeantimeEvent
      *                                   string name this site fired under for plugin listeners.
      */
     public function __construct(
-        public readonly ?int $ticketId = null,
-        private readonly ?string $legacyHook = null,
+        public ?int $ticketId = null,
+        private ?string $legacyHook = null,
     ) {}
 
     /**

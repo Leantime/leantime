@@ -8,7 +8,7 @@ namespace Leantime\Domain\Plugins\Models;
  * The marketplace leaves out a size it has no single price for. So a price is only shown for the size
  * that fits when the marketplace sent exactly that one: the next bigger size would be a guess.
  */
-final class PluginPrices
+final readonly class PluginPrices
 {
     /** The team sizes the marketplace sells. */
     private const SIZES = [3, 10, 25, 50, 100, 250];
@@ -19,9 +19,9 @@ final class PluginPrices
      * @param  bool  $renewsYearly  The price is for a year.
      */
     private function __construct(
-        public readonly array $sizes,
-        public readonly bool $isFree,
-        public readonly bool $renewsYearly,
+        public array $sizes,
+        public bool $isFree,
+        public bool $renewsYearly,
     ) {}
 
     /**

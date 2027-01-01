@@ -31,7 +31,7 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketsRepo;
  * low), the analyzer says so. A resourcing decision shouldn't hinge on
  * numbers the team hasn't kept clean.
  */
-final class CapacityAnalyzer
+final readonly class CapacityAnalyzer
 {
     /**
      * Rough hours per fibonacci story point. A half-day-per-point default:
@@ -55,7 +55,7 @@ final class CapacityAnalyzer
     private const DIVERGENCE_THRESHOLD = 0.4;
 
     public function __construct(
-        private readonly TicketsRepo $ticketsRepo,
+        private TicketsRepo $ticketsRepo,
     ) {}
 
     /**

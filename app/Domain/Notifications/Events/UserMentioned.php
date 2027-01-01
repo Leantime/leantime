@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class UserMentioned implements LeantimeEvent
+final readonly class UserMentioned implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -21,9 +21,9 @@ final class UserMentioned implements LeantimeEvent
      * @param  int|null  $projectId  The project of the notification, when known.
      */
     public function __construct(
-        public readonly int $mentionedUserId,
-        public readonly string $module,
-        public readonly ?int $moduleId,
-        public readonly ?int $projectId,
+        public int $mentionedUserId,
+        public string $module,
+        public ?int $moduleId,
+        public ?int $projectId,
     ) {}
 }

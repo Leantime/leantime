@@ -20,7 +20,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  * "definitely changed", so listeners must still no-op when the field they
  * mirror is actually unchanged.
  */
-final class CanvasItemUpdated implements LeantimeEvent
+final readonly class CanvasItemUpdated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -33,9 +33,9 @@ final class CanvasItemUpdated implements LeantimeEvent
      *                                   name for legacy string-based listeners.
      */
     public function __construct(
-        public readonly int $canvasItemId,
-        public readonly array $changedFields = [],
-        private readonly ?string $legacyHook = null,
+        public int $canvasItemId,
+        public array $changedFields = [],
+        private ?string $legacyHook = null,
     ) {}
 
     /**

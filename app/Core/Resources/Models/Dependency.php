@@ -17,16 +17,16 @@ namespace Leantime\Core\Resources\Models;
  * canvas items without these fields still hydrate cleanly (they just
  * render without owner/due-date/notes annotations).
  */
-final class Dependency
+final readonly class Dependency
 {
     public function __construct(
-        public readonly int $itemId,
-        public readonly string $partnerName,
-        public readonly string $type,
-        public readonly bool $confirmed,
-        public readonly ?string $owner = null,
-        public readonly ?string $dueDate = null,
-        public readonly ?string $notes = null,
-        public readonly ?string $lastModified = null,
+        public int $itemId,
+        public string $partnerName,
+        public string $type,
+        public bool $confirmed,
+        public ?string $owner = null,
+        public ?string $dueDate = null,
+        public ?string $notes = null,
+        public ?string $lastModified = null,
     ) {}
 }

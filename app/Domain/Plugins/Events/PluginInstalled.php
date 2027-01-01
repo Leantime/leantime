@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class PluginInstalled implements LeantimeEvent
+final readonly class PluginInstalled implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -19,7 +19,7 @@ final class PluginInstalled implements LeantimeEvent
      * @param  string  $format  How the plugin is delivered: 'folder' or 'phar'.
      */
     public function __construct(
-        public readonly string $plugin,
-        public readonly string $format,
+        public string $plugin,
+        public string $format,
     ) {}
 }

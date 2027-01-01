@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class PushDeviceRegistered implements LeantimeEvent
+final readonly class PushDeviceRegistered implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -19,7 +19,7 @@ final class PushDeviceRegistered implements LeantimeEvent
      * @param  string  $platform  'ios' or 'android'.
      */
     public function __construct(
-        public readonly int $userId,
-        public readonly string $platform,
+        public int $userId,
+        public string $platform,
     ) {}
 }

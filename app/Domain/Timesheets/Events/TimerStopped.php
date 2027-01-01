@@ -13,7 +13,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  * Introduced with the class-based event system, so it has no legacy string name.
  * On htmx requests it tells the browser lt:timesheets:timer.stopped, so timer buttons and the header stopwatch refresh.
  */
-final class TimerStopped implements EmitsClientEvent, LeantimeEvent
+final readonly class TimerStopped implements EmitsClientEvent, LeantimeEvent
 {
     use InteractsWithClientEvents, InteractsWithEvents;
 
@@ -25,8 +25,8 @@ final class TimerStopped implements EmitsClientEvent, LeantimeEvent
      * @param  bool  $automatic  True when the timer was stopped automatically because the ticket was completed.
      */
     public function __construct(
-        public readonly int $ticketId,
-        public readonly float $hours,
-        public readonly bool $automatic,
+        public int $ticketId,
+        public float $hours,
+        public bool $automatic,
     ) {}
 }

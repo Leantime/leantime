@@ -10,7 +10,7 @@ namespace Leantime\Core\Support;
  * format a date for someone else, e.g. each reader of an email built in a background job:
  * `$date->formatDateForUser($reader)`. Build it with {@see UserLocales::forUser()}.
  */
-final class UserLocale
+final readonly class UserLocale
 {
     /**
      * @param  string  $timezone  An identifier PHP accepts, e.g. 'Europe/Berlin'.
@@ -19,10 +19,10 @@ final class UserLocale
      * @param  string  $timeFormat  A PHP date format, e.g. 'H:i'.
      */
     public function __construct(
-        public readonly string $timezone,
-        public readonly string $language,
-        public readonly string $dateFormat,
-        public readonly string $timeFormat,
+        public string $timezone,
+        public string $language,
+        public string $dateFormat,
+        public string $timeFormat,
     ) {}
 
     /** The language in the form Carbon's translations use: 'de-DE' → 'de_DE'. */

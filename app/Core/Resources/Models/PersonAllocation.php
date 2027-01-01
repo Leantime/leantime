@@ -11,17 +11,17 @@ namespace Leantime\Core\Resources\Models;
  * provider is responsible for keeping keys and hours in sync with its own
  * canvas storage. Consumers only read.
  */
-final class PersonAllocation
+final readonly class PersonAllocation
 {
     /**
      * @param  array<int, float>  $allocations  projectId => weekly hours
      */
     public function __construct(
-        public readonly int $itemId,
-        public readonly ?int $userId,
-        public readonly string $displayName,
-        public readonly float $capacity,
-        public readonly array $allocations,
+        public int $itemId,
+        public ?int $userId,
+        public string $displayName,
+        public float $capacity,
+        public array $allocations,
     ) {}
 
     /**

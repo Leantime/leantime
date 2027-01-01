@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class GoalProgressUpdated implements LeantimeEvent
+final readonly class GoalProgressUpdated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -23,11 +23,11 @@ final class GoalProgressUpdated implements LeantimeEvent
      * @param  bool  $targetReached  True when this update crossed the target: reached now (>= endValue, or <= endValue for a decreasing goal whose endValue is below its startValue) and not reached before.
      */
     public function __construct(
-        public readonly int $goalId,
-        public readonly ?int $projectId,
-        public readonly ?float $previousValue,
-        public readonly ?float $currentValue,
-        public readonly ?float $endValue,
-        public readonly bool $targetReached,
+        public int $goalId,
+        public ?int $projectId,
+        public ?float $previousValue,
+        public ?float $currentValue,
+        public ?float $endValue,
+        public bool $targetReached,
     ) {}
 }

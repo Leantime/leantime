@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class AppearanceUpdated implements LeantimeEvent
+final readonly class AppearanceUpdated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -22,10 +22,10 @@ final class AppearanceUpdated implements LeantimeEvent
      * @param  string|null  $font  The saved font.
      */
     public function __construct(
-        public readonly int $userId,
-        public readonly ?string $theme,
-        public readonly ?string $colorMode,
-        public readonly ?string $colorScheme,
-        public readonly ?string $font,
+        public int $userId,
+        public ?string $theme,
+        public ?string $colorMode,
+        public ?string $colorScheme,
+        public ?string $font,
     ) {}
 }

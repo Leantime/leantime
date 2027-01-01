@@ -8,7 +8,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
 /**
  * Fired after a project's ticket status labels were saved.
  */
-final class StatusLabelsUpdated implements LeantimeEvent
+final readonly class StatusLabelsUpdated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -19,8 +19,8 @@ final class StatusLabelsUpdated implements LeantimeEvent
      *                                   string name this site fired under for plugin listeners.
      */
     public function __construct(
-        public readonly ?int $projectId = null,
-        private readonly ?string $legacyHook = null,
+        public ?int $projectId = null,
+        private ?string $legacyHook = null,
     ) {}
 
     /**
