@@ -2245,43 +2245,62 @@ class Tickets
     }
 
     /**
-     * addTicket - add a Ticket with postback test
+     * Adds a to-do or milestone.
+     *
+     * @param  array<string, mixed>  $values  The zp_tickets values, and `collaborators` (user ids).
+     * @param  bool  $finishedNow  Whether its status goes into the history as set now. For a to-do that is
+     *                             added as finished: reports of finished work read the history. Leave it off
+     *                             for copies and imports, whose to-dos were finished earlier.
+     * @return bool|int The new id.
      */
-    public function addTicket(array $values): bool|int
+    public function addTicket(array $values, bool $finishedNow = false): bool|int
     {
-        $ticketId = $this->connection->table('zp_tickets')->insertGetId([
-            'headline' => $values['headline'],
-            'type' => $values['type'],
-            'description' => $values['description'],
-            'date' => $values['date'],
-            'dateToFinish' => $values['dateToFinish'],
-            'projectId' => $values['projectId'],
-            'status' => $values['status'],
-            'userId' => $values['userId'],
-            'tags' => $values['tags'],
-            'sprint' => $values['sprint'],
-            'storypoints' => $values['storypoints'],
-            'priority' => self::normalizePriority($values['priority'] ?? '') ?? '',
-            'hourRemaining' => $values['hourRemaining'],
-            'planHours' => $values['planHours'],
-            'acceptanceCriteria' => $values['acceptanceCriteria'],
-            'outcomeImpact' => $values['outcomeImpact'] ?? null,
-            'editFrom' => $values['editFrom'],
-            'editTo' => $values['editTo'],
-            'editorId' => $values['editorId'],
-            'dependingTicketId' => $values['dependingTicketId'] ?? null,
-            'milestoneid' => $values['milestoneid'] ?? null,
-            'sortindex' => $values['sortIndex'] ?? null,
-            'kanbanSortIndex' => 0,
-            'modified' => dtHelper()->userNow()->formatDateTimeForDb(),
-        ]);
+        // One transaction: a to-do without its history row would be missing from those reports.
+        return $this->connection->transaction(function () use ($values, $finishedNow): int {
+            $ticketId = $this->connection->table('zp_tickets')->insertGetId([
+                'headline' => $values['headline'],
+                'type' => $values['type'],
+                'description' => $values['description'],
+                'date' => $values['date'],
+                'dateToFinish' => $values['dateToFinish'],
+                'projectId' => $values['projectId'],
+                'status' => $values['status'],
+                'userId' => $values['userId'],
+                'tags' => $values['tags'],
+                'sprint' => $values['sprint'],
+                'storypoints' => $values['storypoints'],
+                'priority' => self::normalizePriority($values['priority'] ?? '') ?? '',
+                'hourRemaining' => $values['hourRemaining'],
+                'planHours' => $values['planHours'],
+                'acceptanceCriteria' => $values['acceptanceCriteria'],
+                'outcomeImpact' => $values['outcomeImpact'] ?? null,
+                'editFrom' => $values['editFrom'],
+                'editTo' => $values['editTo'],
+                'editorId' => $values['editorId'],
+                'dependingTicketId' => $values['dependingTicketId'] ?? null,
+                'milestoneid' => $values['milestoneid'] ?? null,
+                'sortindex' => $values['sortIndex'] ?? null,
+                'kanbanSortIndex' => 0,
+                'modified' => dtHelper()->userNow()->formatDateTimeForDb(),
+            ]);
 
-        $collaborators = $this->normalizeCollaborators($values['collaborators'] ?? [], $values['editorId'] ?? null);
-        if ($collaborators !== []) {
-            $this->addCollaborators($ticketId, $collaborators, $values['userId']);
-        }
+            $collaborators = $this->normalizeCollaborators($values['collaborators'] ?? [], $values['editorId'] ?? null);
+            if ($collaborators !== []) {
+                $this->addCollaborators($ticketId, $collaborators, $values['userId']);
+            }
 
-        return $ticketId;
+            if ($finishedNow) {
+                $this->connection->table('zp_tickethistory')->insert([
+                    'userId' => $values['userId'],
+                    'ticketId' => $ticketId,
+                    'changeType' => 'status',
+                    'changeValue' => $values['status'],
+                    'dateModified' => dtHelper()->dbNow()->formatDateTimeForDb(),
+                ]);
+            }
+
+            return $ticketId;
+        });
     }
 
     /**
