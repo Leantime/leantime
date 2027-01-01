@@ -280,7 +280,7 @@ final class UserRoleCeilingTest extends TestCase
         $this->actAs('manager', clientId: 3);
         $service = $this->makeService([
             'usernameExist' => fn (): bool => false,
-            'addUser' => fn () => $this->fail('no account may be created'),
+            'addUser' => fn (): never => $this->fail('no account may be created'),
         ], grantedKeys: [UsersPermissions::CREATE]);
         $service->setPermissionService($this->make(PermissionService::class, [
             'currentUserCan' => fn (string $key): bool => $key === UsersPermissions::CREATE,

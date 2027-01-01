@@ -41,8 +41,8 @@ final class ManageInstalledTest extends TestCase
             'assign' => function (string $name, mixed $value): void {
                 $this->assigned[$name] = $value;
             },
-            'displayPartial' => fn (string $view) => new Response($view),
-            'emptyResponse' => fn (int $code = 200) => new Response('', $code),
+            'displayPartial' => fn (string $view): Response => new Response($view),
+            'emptyResponse' => fn (int $code = 200): Response => new Response('', $code),
         ]);
         (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, $request);
         $controller->init(
@@ -84,7 +84,7 @@ final class ManageInstalledTest extends TestCase
     {
         $install = fn (string $message): Response => $this->controller(
             IncomingRequest::create('/hx/plugins/manage/install', 'POST', ['identifier' => 'acme_notes', 'license' => 'MADE-UP-KEY-1234']),
-            ['installWithKey' => fn () => throw new \RuntimeException($message)]
+            ['installWithKey' => fn (): never => throw new \RuntimeException($message)]
         )->install();
 
         $this->assertSame(204, $install(__('notification.plugin_update_busy'))->getStatusCode());

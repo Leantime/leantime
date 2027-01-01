@@ -466,7 +466,7 @@ final class TicketsServiceTest extends TestCase
     {
         session(['userdata' => ['id' => 1, 'role' => 'editor']]);
 
-        $group = fn (int $projectId, int $status, string $type = 'task') => ['projectId' => $projectId, 'status' => $status, 'type' => $type, 'milestoneid' => 0, 'count' => 1];
+        $group = fn (int $projectId, int $status, string $type = 'task'): array => ['projectId' => $projectId, 'status' => $status, 'type' => $type, 'milestoneid' => 0, 'count' => 1];
         $asked = null;
         $ticketRepository = $this->make(TicketRepository::class, [
             'countTicketGroups' => [
@@ -474,7 +474,7 @@ final class TicketsServiceTest extends TestCase
                 $group(5, 0), $group(5, -1), $group(5, 99),        // and new in 5; archived; a removed status
                 $group(6, 0),                                      // all done today, but one could be reopened meanwhile
             ],
-            'getStateLabels' => fn ($projectId) => [
+            'getStateLabels' => fn ($projectId): array => [
                 3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW'],
                 0 => ['name' => 'Zero', 'class' => 'label-success', 'statusType' => $projectId === 5 ? 'NEW' : 'DONE'],
                 -1 => ['name' => 'Archived', 'class' => 'label-default', 'statusType' => 'DONE'],
@@ -1915,7 +1915,7 @@ final class TicketsServiceTest extends TestCase
             ticketRepository: $this->make(TicketRepository::class, [
                 // getAllSubtasks() is fenced on the parent being visible to the caller.
                 'getTicket' => fn ($id) => $this->make(TicketModel::class, ['id' => (int) $id, 'projectId' => 5]),
-                'getAllSubtasks' => fn () => $subtasks,
+                'getAllSubtasks' => fn (): false|array => $subtasks,
                 'sumLoggedHoursForTickets' => function (array $ticketIds) use ($summedIds, $loggedSum): float {
                     $summedIds->append($ticketIds);
 

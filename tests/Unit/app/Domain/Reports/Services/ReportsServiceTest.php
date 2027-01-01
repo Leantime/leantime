@@ -59,7 +59,7 @@ final class ReportsServiceTest extends TestCase
                 },
             ]),
             'isTelemetryEnabled' => true,
-            'getAnonymousTelemetry' => fn () => $this->fail('nothing may be collected'),
+            'getAnonymousTelemetry' => fn (): never => $this->fail('nothing may be collected'),
         ]);
 
         $this->assertFalse($reports->sendAnonymousTelemetry());
@@ -280,7 +280,7 @@ final class ReportsServiceTest extends TestCase
             $this->make(ProjectRepository::class),
             $this->make(SprintRepository::class),
             $this->make(ReportRepository::class, [
-                'runTicketReport' => fn () => $report,
+                'runTicketReport' => fn (): array|bool => $report,
             ]),
             $this->make(SettingsService::class),
             $this->make(TicketRepository::class),

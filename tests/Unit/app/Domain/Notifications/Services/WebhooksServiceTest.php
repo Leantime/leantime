@@ -461,7 +461,7 @@ namespace Unit\app\Domain\Notifications\Services {
         {
             $settingLookups = 0;
             $webhooks = new Webhooks(
-                $this->make(WebhookTransport::class, ['post' => fn () => $this->fail('No recipients means no post')]),
+                $this->make(WebhookTransport::class, ['post' => fn (): never => $this->fail('No recipients means no post')]),
                 $this->make(SettingRepository::class, [
                     'getSettingsForKeys' => function () use (&$settingLookups): array {
                         $settingLookups++;

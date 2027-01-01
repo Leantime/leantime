@@ -809,7 +809,7 @@ class Plugins
      */
     private function markNeverTurnedOn(int $id): void
     {
-        rescue(fn () => $this->settingsService->saveSetting(self::NEVER_TURNED_ON.$id, '1'));
+        rescue(fn (): bool => $this->settingsService->saveSetting(self::NEVER_TURNED_ON.$id, '1'));
     }
 
     /** From now on it is off because someone wanted that, or it is gone. */
@@ -830,9 +830,9 @@ class Plugins
     public function neverTurnedOn(array $ids): array
     {
         // Not from the cache: someone else may have just turned one on.
-        $marked = $this->settingsService->getSettingsRepo()->getSettingsForKeys(array_map(fn (int $id) => self::NEVER_TURNED_ON.$id, $ids), useCache: false);
+        $marked = $this->settingsService->getSettingsRepo()->getSettingsForKeys(array_map(fn (int $id): string => self::NEVER_TURNED_ON.$id, $ids), useCache: false);
 
-        return array_values(array_filter($ids, fn (int $id) => isset($marked[self::NEVER_TURNED_ON.$id])));
+        return array_values(array_filter($ids, fn (int $id): bool => isset($marked[self::NEVER_TURNED_ON.$id])));
     }
 
     /**

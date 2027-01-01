@@ -76,7 +76,7 @@ final class BlueprintsServiceTest extends TestCase
             'label.assumptions' => 'Assumptions',
         ];
         $language = $this->make(LanguageCore::class, [
-            '__' => fn (string $index, string $default = '') => $knownStrings[$index] ?? ($default !== '' ? $default : $index),
+            '__' => fn (string $index, string $default = ''): string => $knownStrings[$index] ?? ($default !== '' ? $default : $index),
         ]);
         $service = new BlueprintsService(
             $this->make(BlueprintsRepository::class),
@@ -252,8 +252,8 @@ final class BlueprintsServiceTest extends TestCase
         // getBoardsOverview now self-calls getLastUpdatedCanvas()/getBoardProgress(),
         // so partial-mock just those two and exercise the real assembly logic.
         $service = $this->make(BlueprintsService::class, [
-            'getLastUpdatedCanvas' => fn () => $recentlyUpdated,
-            'getBoardProgress' => fn () => $progress,
+            'getLastUpdatedCanvas' => fn (): array => $recentlyUpdated,
+            'getBoardProgress' => fn (): array => $progress,
         ]);
 
         $overview = $service->getBoardsOverview(7);

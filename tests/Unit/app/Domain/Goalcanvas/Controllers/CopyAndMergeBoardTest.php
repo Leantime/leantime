@@ -34,7 +34,7 @@ class CopyAndMergeBoardTest extends TestCase
 
         $this->goals = $this->createMock(GoalcanvasService::class);
         $this->goals->method('getSingleCanvas')->willReturnCallback(
-            fn ($id) => $id === 7 ? ['id' => 7, 'title' => 'Reach', 'projectId' => 3] : false
+            fn ($id): array|false => $id === 7 ? ['id' => 7, 'title' => 'Reach', 'projectId' => 3] : false
         );
         $this->goals->method('getGoalBoards')->with(3)->willReturn([
             ['id' => 7, 'title' => 'Reach', 'boxItems' => 2],
@@ -166,8 +166,8 @@ class CopyAndMergeBoardTest extends TestCase
         $tpl->method('setNotification')->willReturnCallback(function (string $note): void {
             $this->notes[] = $note;
         });
-        $tpl->method('display')->willReturnCallback(fn ($template, $layout = 'app', $responseCode = 200) => new Response('', $responseCode));
-        $tpl->method('displayPartial')->willReturnCallback(fn ($template, $responseCode = 200) => new Response('', $responseCode));
+        $tpl->method('display')->willReturnCallback(fn ($template, $layout = 'app', $responseCode = 200): Response => new Response('', $responseCode));
+        $tpl->method('displayPartial')->willReturnCallback(fn ($template, $responseCode = 200): Response => new Response('', $responseCode));
 
         $controller = (new \ReflectionClass($class))->newInstanceWithoutConstructor();
         foreach (['tpl' => $tpl, 'language' => $language] as $name => $value) {

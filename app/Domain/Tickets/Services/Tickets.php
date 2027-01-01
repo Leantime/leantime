@@ -1400,7 +1400,7 @@ class Tickets extends BaseService
             // All of its open statuses, not only the ones in use: someone can move a to-do meanwhile.
             $openStatuses[$projectId] = array_keys(array_filter(
                 $projectStatusLabels[$projectId],
-                fn (array $label) => $label['statusType'] !== 'DONE',
+                fn (array $label): bool => $label['statusType'] !== 'DONE',
             ));
         }
 

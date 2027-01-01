@@ -217,7 +217,7 @@ final class ClientsServiceTest extends TestCase
     {
         $service = $this->makeService(clientRepo: $this->make(ClientRepository::class, [
             'clientNameExists' => fn (): bool => true,
-            'addClient' => fn () => $this->fail('a name in use must not be added'),
+            'addClient' => fn (): never => $this->fail('a name in use must not be added'),
         ]));
 
         $this->expectException(EntityExistsException::class);
@@ -228,7 +228,7 @@ final class ClientsServiceTest extends TestCase
     public function test_create_client_checks_the_permission_itself(): void
     {
         $service = $this->makeService(clientRepo: $this->make(ClientRepository::class, [
-            'addClient' => fn () => $this->fail('nothing may be added without permission'),
+            'addClient' => fn (): never => $this->fail('nothing may be added without permission'),
         ]));
         $service->setPermissionService($this->make(PermissionService::class, [
             'authorize' => fn (): never => throw new AuthorizationException,

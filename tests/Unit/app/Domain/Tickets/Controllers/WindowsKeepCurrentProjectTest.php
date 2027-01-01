@@ -222,7 +222,7 @@ final class WindowsKeepCurrentProjectTest extends TestCase
 
         $tpl = $this->createMock(Template::class);
         $tpl->expects($this->once())->method($display)->with('errors.error403')
-            ->willReturnCallback(fn (string $template, mixed ...$options) => new Response($template, (int) max(array_filter($options, 'is_int'))));
+            ->willReturnCallback(fn (string $template, mixed ...$options): Response => new Response($template, (int) max(array_filter($options, 'is_int'))));
 
         $controller = $this->controller(ShowTicket::class, $window, $this->showTicketServices($tickets, $projects));
         (new \ReflectionProperty($controller, 'tpl'))->setValue($controller, $tpl);

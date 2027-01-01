@@ -48,7 +48,7 @@ class PluginList
     {
         $plugins = $this->withPlainText($this->plugins->withDisplayNames($this->plugins->getAllPlugins() ?: []));
 
-        $new = $this->plugins->neverTurnedOn(array_values(array_filter(array_map(fn (InstalledPlugin $plugin) => (int) ($plugin->id ?? 0), $plugins))));
+        $new = $this->plugins->neverTurnedOn(array_values(array_filter(array_map(fn (InstalledPlugin $plugin): int => (int) ($plugin->id ?? 0), $plugins))));
 
         foreach ($plugins as $plugin) {
             $plugin->filesMissing = $this->plugins->areFilesMissing($plugin);
@@ -110,7 +110,7 @@ class PluginList
             'byHand' => $this->withPlainText($byHand),
             // By name, and what no bundle includes comes last.
             'store' => collect($this->withPlainText($listings === null ? [] : $listings->except([...$installedIdentifiers, ...array_map($identifier, $byHand)])->all()))
-                ->sortBy(fn (MarketplacePlugin $plugin) => self::isNeverInBundles((string) $plugin->identifier))
+                ->sortBy(fn (MarketplacePlugin $plugin): bool => self::isNeverInBundles((string) $plugin->identifier))
                 ->values()
                 ->all(),
             'unreadable' => $unreadable,
@@ -133,7 +133,7 @@ class PluginList
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function canUseBundleKey(): bool
     {
-        $listings = collect($this->plugins->knownListings())->reject(fn (MarketplacePlugin $plugin) => $this->plugins->isBundle($plugin));
+        $listings = collect($this->plugins->knownListings())->reject(fn (MarketplacePlugin $plugin): bool => $this->plugins->isBundle($plugin));
         $installed = array_map(fn (InstalledPlugin $plugin): string => Str::lower($this->plugins->marketplaceIdentifier($plugin)), $this->plugins->getAllPlugins() ?: []);
 
         return ! $this->plugins->isPluginFolderReadOnly() && ($listings->isEmpty() || $listings->except($installed)->count() > 1);

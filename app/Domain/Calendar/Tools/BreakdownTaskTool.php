@@ -140,7 +140,7 @@ class BreakdownTaskTool extends Tool
             $scheduledResults[] = "Subtask {$id}: {$planned['dateFrom']} to {$planned['dateTo']}";
         }
 
-        $notScheduled = array_values(array_filter(array_map(fn (array $planned) => $subtaskIds[$planned['step']] ?? null, $plan['unscheduled'])));
+        $notScheduled = array_values(array_filter(array_map(fn (array $planned): false|int|null => $subtaskIds[$planned['step']] ?? null, $plan['unscheduled'])));
         if ($notScheduled !== []) {
             $scheduledResults[] = 'Not scheduled (no free time left in working hours before the end date): subtask(s) '
                 .implode(', ', $notScheduled)

@@ -81,7 +81,7 @@ final class AccessTokenTest extends TestCase
     {
         $this->grantPermissions([]);
         $repo = $this->make(AccessTokenRepository::class, [
-            'createToken' => fn () => $this->fail('no token may be created for another user'),
+            'createToken' => fn (): never => $this->fail('no token may be created for another user'),
         ]);
 
         $this->assertFalse($this->makeAccessToken($repo)->createToken(2, 'ci'));
@@ -140,9 +140,9 @@ final class AccessTokenTest extends TestCase
     {
         $this->grantPermissions([UsersPermissions::EDIT]);
         $repo = $this->make(AccessTokenRepository::class, [
-            'createToken' => fn () => $this->fail('no token may be created for an owner account'),
+            'createToken' => fn (): never => $this->fail('no token may be created for an owner account'),
             'findTokenById' => fn (): array => ['id' => 9, 'tokenable_id' => 3],
-            'deleteToken' => fn () => $this->fail('an owner token must not be revoked'),
+            'deleteToken' => fn (): never => $this->fail('an owner token must not be revoked'),
         ]);
 
         $this->assertFalse($this->makeAccessToken($repo)->createToken(3, 'ci'));
@@ -155,7 +155,7 @@ final class AccessTokenTest extends TestCase
     {
         $this->grantPermissions([UsersPermissions::EDIT]);
         $repo = $this->make(AccessTokenRepository::class, [
-            'createToken' => fn () => $this->fail('no token may be created for a missing account'),
+            'createToken' => fn (): never => $this->fail('no token may be created for a missing account'),
         ]);
 
         $this->assertFalse($this->makeAccessToken($repo)->createToken(404, 'ci'));
@@ -166,7 +166,7 @@ final class AccessTokenTest extends TestCase
         $this->grantPermissions([]);
         $repo = $this->make(AccessTokenRepository::class, [
             'findTokenById' => fn (): null => null,
-            'deleteToken' => fn () => $this->fail('nothing to delete'),
+            'deleteToken' => fn (): never => $this->fail('nothing to delete'),
         ]);
 
         $this->assertFalse($this->makeAccessToken($repo)->deleteToken(5));

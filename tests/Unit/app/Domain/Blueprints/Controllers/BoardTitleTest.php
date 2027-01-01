@@ -66,24 +66,24 @@ final class BoardTitleTest extends TestCase
         $repository = $this->make(BlueprintsRepository::class, [
             'connection' => $this->connection,
             'dbHelper' => new DatabaseHelper($this->connection),
-            'getCanvasItemsById' => fn () => [],
-            'getAllCanvas' => fn () => $this->connection->table('zp_canvas')->where('projectId', 3)->where('type', 'swotcanvas')->get()->map(fn (object $row) => (array) $row)->all(),
+            'getCanvasItemsById' => fn (): array => [],
+            'getAllCanvas' => fn () => $this->connection->table('zp_canvas')->where('projectId', 3)->where('type', 'swotcanvas')->get()->map(fn (object $row): array => (array) $row)->all(),
         ]);
-        $language = $this->make(Language::class, ['__' => fn (string $key) => $key]);
+        $language = $this->make(Language::class, ['__' => fn (string $key): string => $key]);
         $service = new BlueprintsService($repository, new TemplateRegistry, $language, new ContentTemplateRegistry, $this->allModulesOn());
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null, 'currentUserCan' => fn () => true]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null, 'currentUserCan' => fn (): true => true]));
 
         $input = ['editCanvas' => (string) $boardId, 'canvastitle' => $title];
         // IncomingRequest has its own method(), so stubs go through expects().
         $request = $this->createMock(IncomingRequest::class);
         $request->expects($this->any())->method('route')->willReturn('swot');
-        $request->expects($this->any())->method('has')->willReturnCallback(fn (string $key) => isset($input[$key]));
-        $request->expects($this->any())->method('input')->willReturnCallback(fn (string $key) => $input[$key] ?? null);
+        $request->expects($this->any())->method('has')->willReturnCallback(fn (string $key): bool => isset($input[$key]));
+        $request->expects($this->any())->method('input')->willReturnCallback(fn (string $key): ?string => $input[$key] ?? null);
         $request->expects($this->any())->method('getRequestParams')->willReturn($input);
 
         $tpl = $this->createMock(Template::class);
-        $tpl->method('displayPartial')->willReturnCallback(fn (string $template) => new Response($template));
-        $tpl->method('display')->willReturnCallback(fn (string $template) => new Response($template));
+        $tpl->method('displayPartial')->willReturnCallback(fn (string $template): Response => new Response($template));
+        $tpl->method('display')->willReturnCallback(fn (string $template): Response => new Response($template));
         $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type): void {
             $this->notifications[] = [$message, $type];
         });

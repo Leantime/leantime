@@ -368,7 +368,7 @@ final class DashboardServiceTest extends TestCase
 
     public function test_the_widget_knows_whether_the_person_has_their_own_order(): void
     {
-        $tickets = $this->make(TicketService::class, ['getToDoWidgetHierarchicalAssignments' => fn () => ['tickets' => []]]);
+        $tickets = $this->make(TicketService::class, ['getToDoWidgetHierarchicalAssignments' => fn (): array => ['tickets' => []]]);
         $ownOrder = function (string|false $saved) use ($tickets): array {
             $settings = $this->make(SettingService::class, ['getSetting' => $saved]);
             $service = $this->makeService(['tickets' => $tickets, 'settings' => $settings]);

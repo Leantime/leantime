@@ -901,7 +901,7 @@ final class UsersServiceTest extends TestCase
         ];
 
         $repo = $this->make(UserRepository::class, [
-            'getUser' => fn () => $fullRow,
+            'getUser' => fn (): array => $fullRow,
         ]);
 
         $user = $this->makeService($repo)->getUser(5);

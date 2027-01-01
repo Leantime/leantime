@@ -74,7 +74,7 @@ final class IdeaBoardTitleTest extends TestCase
 
     private function language(): Language
     {
-        return $this->make(Language::class, ['__' => fn (string $key) => $key === 'notification.board_exists' ? self::TAKEN : $key]);
+        return $this->make(Language::class, ['__' => fn (string $key): string => $key === 'notification.board_exists' ? self::TAKEN : $key]);
     }
 
     private function service(): IdeaService
@@ -84,17 +84,17 @@ final class IdeaBoardTitleTest extends TestCase
 
         $service = new IdeaService(
             new IdeasRepository(
-                $this->make(DbCore::class, ['getConnection' => fn () => $this->connection]),
+                $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]),
                 $this->language(),
                 $this->make(DatabaseHelper::class),
             ),
             $this->make(CommentRepository::class),
-            $this->make(ProjectService::class, ['getProject' => fn () => ['id' => 3]]),
+            $this->make(ProjectService::class, ['getProject' => fn (): array => ['id' => 3]]),
             $this->make(TicketService::class),
             $this->language(),
             $this->allModulesOn(),
         );
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null, 'currentUserCan' => fn () => true]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null, 'currentUserCan' => fn (): true => true]));
 
         return $service;
     }
@@ -108,7 +108,7 @@ final class IdeaBoardTitleTest extends TestCase
         app()->instance(ProjectService::class, $this->createMock(ProjectService::class));
 
         $tpl = $this->createMock(Template::class);
-        $tpl->method('displayPartial')->willReturnCallback(fn (string $template) => new Response($template));
+        $tpl->method('displayPartial')->willReturnCallback(fn (string $template): Response => new Response($template));
         $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type): void {
             $this->notifications[] = [$message, $type];
         });
@@ -156,8 +156,8 @@ final class IdeaBoardTitleTest extends TestCase
         $before = $this->titles();
 
         foreach ([
-            fn () => $service->createBoard('Summer', 3, 2),
-            fn () => $service->createBoardFromDialog('Summer', 3, 2),
+            fn (): int => $service->createBoard('Summer', 3, 2),
+            fn (): int => $service->createBoardFromDialog('Summer', 3, 2),
             fn () => $service->updateBoard(10, 'Summer'),
         ] as $save) {
             $this->assertSame(self::TAKEN, $this->refusal($save)->getClientMessage());
@@ -212,7 +212,7 @@ final class IdeaBoardTitleTest extends TestCase
 
     public function test_the_api_is_told_why(): void
     {
-        $refusal = $this->refusal(fn () => $this->service()->createBoard('Summer', 3, 2));
+        $refusal = $this->refusal(fn (): int => $this->service()->createBoard('Summer', 3, 2));
         $error = json_decode(JsonRpcErrorResponse::fromException($refusal, 1)->toResponse(null)->getContent(), true)['error'];
 
         $this->assertSame(['code' => -32602, 'message' => self::TAKEN, 'data' => ['title' => [self::TAKEN]]], $error);

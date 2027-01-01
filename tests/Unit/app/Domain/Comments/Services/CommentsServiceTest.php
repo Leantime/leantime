@@ -535,8 +535,8 @@ final class CommentsServiceTest extends TestCase
     {
         $stored = [];
         $repo = $this->make(CommentRepository::class, [
-            'getComment' => fn () => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
-            'resolveModuleProjectId' => fn () => 9,
+            'getComment' => fn (): array => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
+            'resolveModuleProjectId' => fn (): int => 9,
             'editComment' => function (string $text, int $id) use (&$stored): bool {
                 $stored[] = [$text, $id];
 
@@ -559,9 +559,9 @@ See the plan.'], '99'));
     public function test_a_malformed_comment_id_edits_and_deletes_nothing(): void
     {
         $repo = $this->make(CommentRepository::class, [
-            'getComment' => fn () => $this->fail('no comment may be read'),
-            'editComment' => fn () => $this->fail('nothing may be written'),
-            'deleteComment' => fn () => $this->fail('nothing may be deleted'),
+            'getComment' => fn (): never => $this->fail('no comment may be read'),
+            'editComment' => fn (): never => $this->fail('nothing may be written'),
+            'deleteComment' => fn (): never => $this->fail('nothing may be deleted'),
         ]);
         $service = $this->makeService($this->noopReactions(), $repo, $this->grantingOnly(['comments.create']));
 
@@ -577,9 +577,9 @@ See the plan.'], '99'));
     public function test_edit_comment_without_text_changes_nothing(): void
     {
         $repo = $this->make(CommentRepository::class, [
-            'getComment' => fn () => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
-            'resolveModuleProjectId' => fn () => 9,
-            'editComment' => fn () => $this->fail('nothing may be written'),
+            'getComment' => fn (): array => ['id' => 99, 'userId' => self::SESSION_USER, 'module' => 'ticket', 'moduleId' => 1],
+            'resolveModuleProjectId' => fn (): int => 9,
+            'editComment' => fn (): never => $this->fail('nothing may be written'),
         ]);
         $service = $this->makeService($this->noopReactions(), $repo, $this->grantingOnly(['comments.create']));
 
@@ -919,13 +919,13 @@ See the plan.'], '99'));
     {
         $this->articlesAreVisible(false);
         $repo = $this->articleCommentRepo([
-            'editComment' => fn () => $this->fail('edit must not run'),
-            'deleteComment' => fn () => $this->fail('delete must not run'),
+            'editComment' => fn (): never => $this->fail('edit must not run'),
+            'deleteComment' => fn (): never => $this->fail('delete must not run'),
         ]);
         $reactions = $this->make(ReactionsService::class, [
             'getReactionType' => fn (): string => 'positive',
-            'addReaction' => fn () => $this->fail('reaction must not be added'),
-            'getEntityReactionsWithUsers' => fn () => $this->fail('reactions must not be read'),
+            'addReaction' => fn (): never => $this->fail('reaction must not be added'),
+            'getEntityReactionsWithUsers' => fn (): never => $this->fail('reactions must not be read'),
         ]);
         $service = $this->makeService($reactions, $repo);
 

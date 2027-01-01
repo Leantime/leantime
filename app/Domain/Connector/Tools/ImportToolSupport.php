@@ -164,7 +164,7 @@ trait ImportToolSupport
                 'choice' => ($structure['sprintChoice'] ?? '') !== '' ? $structure['sprintChoice'] : 'not chosen yet: pass newSprints "create" or "leave"',
             ],
             // Milestone names the project has no milestone for, or more than one: those to-dos aren't linked.
-            'milestonesNotLinked' => $unlinked === [] ? null : array_map(fn (array $milestone) => [
+            'milestonesNotLinked' => $unlinked === [] ? null : array_map(fn (array $milestone): array => [
                 'name' => LLMStringSanitizer::sanitizeForLLM($milestone['name'], true),
                 'project' => LLMStringSanitizer::sanitizeForLLM($milestone['project'], true),
                 'toDos' => $milestone['rows'],

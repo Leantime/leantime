@@ -152,7 +152,7 @@ class EditCanvasItem extends Controller
 
         $fields = array_intersect_key($params, array_flip(['box', 'status', 'relates', 'assumptions', 'data', 'conclusion']));
 
-        return array_map(fn ($value) => (string) $value, array_filter($fields, fn ($value) => ! is_array($value)))
+        return array_map(fn ($value): string => (string) $value, array_filter($fields, fn ($value): bool => ! is_array($value)))
             + $this->extraItemValues($params);
     }
 

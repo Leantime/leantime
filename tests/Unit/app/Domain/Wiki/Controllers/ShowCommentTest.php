@@ -129,7 +129,7 @@ final class ShowCommentTest extends TestCase
         $article->id = 42;
         $article->projectId = 9;
 
-        $this->postComment(fn () => $article, ['comment' => '1', 'text' => 'Friday', 'father' => '12', 'edit-comment-helper' => '14']);
+        $this->postComment(fn (): Article => $article, ['comment' => '1', 'text' => 'Friday', 'father' => '12', 'edit-comment-helper' => '14']);
 
         $this->assertSame([['Friday', 14]], $this->edited);
         $this->assertSame([], $this->comments);

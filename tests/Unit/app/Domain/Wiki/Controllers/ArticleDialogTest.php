@@ -182,7 +182,7 @@ final class ArticleDialogTest extends TestCase
         $this->mayViewSessionProject = false;
         $controller = $this->controller(fn (): bool => false);
 
-        foreach ([fn () => $controller->get([]), fn () => $controller->post($this->form())] as $request) {
+        foreach ([fn (): Response => $controller->get([]), fn (): Response => $controller->post($this->form())] as $request) {
             try {
                 $request();
                 $this->fail('A new article must be refused without docs rights in the current project.');

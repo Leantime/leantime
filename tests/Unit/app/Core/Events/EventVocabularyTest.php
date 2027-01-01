@@ -68,7 +68,7 @@ final class EventVocabularyTest extends Unit
 
     public function test_client_event_names_follow_the_wire_convention(): void
     {
-        $verbs = implode('|', array_map(fn (EventVerb $verb) => $verb->value, EventVerb::cases()));
+        $verbs = implode('|', array_map(fn (EventVerb $verb): string => $verb->value, EventVerb::cases()));
         $pattern = '/^lt:[a-z]+:[a-z]+\.('.$verbs.')$/';
 
         $clientEventClasses = array_values(array_filter(

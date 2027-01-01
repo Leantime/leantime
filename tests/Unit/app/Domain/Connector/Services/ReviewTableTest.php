@@ -37,7 +37,7 @@ final class ReviewTableTest extends TestCase
                 'getStatusLabels' => fn (): array => [3 => ['name' => 'New'], 4 => ['name' => 'In Progress']],
             ]),
             $this->make(Projects::class, ['getProject' => fn (int $id): array => ['id' => $id, 'name' => 'Website']]),
-            $this->make(Language::class, ['__' => fn (string $key) => $texts[$key] ?? $key]),
+            $this->make(Language::class, ['__' => fn (string $key): string => $texts[$key] ?? $key]),
         );
     }
 

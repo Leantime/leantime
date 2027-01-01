@@ -39,7 +39,7 @@ final class RecentBoardsGuardTest extends TestCase
         $blueprints = $this->guardedBlueprints();
 
         foreach ([null, 0, 9] as $projectId) {
-            $this->assertSame([], GuardedServices::scope(fn () => $blueprints->getLastUpdatedCanvas($projectId)), 'project '.var_export($projectId, true));
+            $this->assertSame([], GuardedServices::scope(fn (): array => $blueprints->getLastUpdatedCanvas($projectId)), 'project '.var_export($projectId, true));
         }
 
         $this->assertSame([['blueprints.view', 9]], $this->asked, 'only project 9 is checked, never the session project');

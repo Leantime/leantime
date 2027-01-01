@@ -26,8 +26,8 @@ final class MyToDosClearSortingTest extends TestCase
         $properties = [
             'incomingRequest' => IncomingRequest::create('/widgets/myToDos/clearSorting', $method, ['projectFilter' => '4', 'groupBy' => 'priority', 'limit' => '150']),
             'tpl' => $this->make(Template::class, [
-                'assign' => fn () => null,
-                'emptyResponse' => fn (int $status = 200) => new Response('', $status),
+                'assign' => fn (): null => null,
+                'emptyResponse' => fn (int $status = 200): Response => new Response('', $status),
             ]),
         ];
 

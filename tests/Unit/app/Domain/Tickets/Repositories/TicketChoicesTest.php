@@ -59,7 +59,7 @@ final class TicketChoicesTest extends TestCase
             ]);
         }
 
-        app()->instance(Users::class, $this->make(Users::class, ['getUser' => fn ($id) => ['id' => $id, 'clientId' => 3]]));
+        app()->instance(Users::class, $this->make(Users::class, ['getUser' => fn ($id): array => ['id' => $id, 'clientId' => 3]]));
 
         $this->repository = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(Tickets::class, 'connection'))->setValue($this->repository, $this->connection);

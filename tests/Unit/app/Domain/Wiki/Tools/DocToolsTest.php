@@ -75,7 +75,7 @@ final class DocToolsTest extends TestCase
     {
         $wiki = $this->make(Wiki::class, [
             'getWiki' => fn (): WikiModel => $this->notebookIn(3, projectId: 12),
-            'createArticle' => fn () => $this->fail('nothing may be created in another project'),
+            'createArticle' => fn (): never => $this->fail('nothing may be created in another project'),
         ]);
 
         $response = (new CreateDocTool($wiki))->handle(new Request(['projectId' => 9, 'notebookId' => 3, 'title' => 'Guest list']));

@@ -39,11 +39,11 @@ final class DefaultReportPeriodTest extends TestCase
 
         $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
         $schema = $this->connection->getSchemaBuilder();
-        $schema->create('zp_projects', fn (Blueprint $table) => [$table->integer('id'), $table->integer('parent')->nullable()]);
-        $schema->create('zp_tickets', fn (Blueprint $table) => [$table->integer('id'), $table->integer('projectId'), $table->string('type')->default('task'), $table->integer('status')->nullable()->default(3), $table->dateTime('editTo')->nullable(), $table->dateTime('modified')->nullable()]);
-        $schema->create('zp_tickethistory', fn (Blueprint $table) => [$table->increments('id'), $table->integer('ticketId'), $table->string('changeType'), $table->string('changeValue')->nullable(), $table->dateTime('dateModified')]);
-        $schema->create('zp_timesheets', fn (Blueprint $table) => [$table->integer('ticketId'), $table->float('hours'), $table->dateTime('workDate')]);
-        $schema->create('zp_comment', fn (Blueprint $table) => [$table->string('module'), $table->integer('moduleId'), $table->dateTime('date'), $table->string('status')->nullable()]);
+        $schema->create('zp_projects', fn (Blueprint $table): array => [$table->integer('id'), $table->integer('parent')->nullable()]);
+        $schema->create('zp_tickets', fn (Blueprint $table): array => [$table->integer('id'), $table->integer('projectId'), $table->string('type')->default('task'), $table->integer('status')->nullable()->default(3), $table->dateTime('editTo')->nullable(), $table->dateTime('modified')->nullable()]);
+        $schema->create('zp_tickethistory', fn (Blueprint $table): array => [$table->increments('id'), $table->integer('ticketId'), $table->string('changeType'), $table->string('changeValue')->nullable(), $table->dateTime('dateModified')]);
+        $schema->create('zp_timesheets', fn (Blueprint $table): array => [$table->integer('ticketId'), $table->float('hours'), $table->dateTime('workDate')]);
+        $schema->create('zp_comment', fn (Blueprint $table): array => [$table->string('module'), $table->integer('moduleId'), $table->dateTime('date'), $table->string('status')->nullable()]);
 
         $this->connection->table('zp_projects')->insert([
             ['id' => self::STRATEGY, 'parent' => null], ['id' => 5, 'parent' => self::STRATEGY], ['id' => self::PROJECT, 'parent' => 5], ['id' => self::REPORTS_OFF, 'parent' => self::STRATEGY], ['id' => 99, 'parent' => null],

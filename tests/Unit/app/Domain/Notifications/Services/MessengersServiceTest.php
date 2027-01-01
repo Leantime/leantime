@@ -191,7 +191,7 @@ final class MessengersServiceTest extends TestCase
         $webhookUrl = 'https://1.1.1.1/hooks/abcdefghijklmnopqrstuvwxyz';
 
         $settingRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn ($key) => $key === 'projectsettings.1.mattermostWebhookURL' ? $webhookUrl : false,
+            'getSetting' => fn ($key): string|false => $key === 'projectsettings.1.mattermostWebhookURL' ? $webhookUrl : false,
         ]);
 
         $language = $this->make(LanguageCore::class, [

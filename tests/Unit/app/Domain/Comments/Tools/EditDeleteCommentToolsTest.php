@@ -37,7 +37,7 @@ final class EditDeleteCommentToolsTest extends TestCase
 
     public function test_edit_refuses_empty_text_and_a_bad_id_before_the_service(): void
     {
-        $comments = $this->make(Comments::class, ['editComment' => fn () => $this->fail('nothing reaches the service')]);
+        $comments = $this->make(Comments::class, ['editComment' => fn (): never => $this->fail('nothing reaches the service')]);
         $tool = new EditCommentTool($comments);
 
         $this->assertStringContainsString('The new comment text is empty', (string) $tool->handle(new Request(['id' => 41, 'text' => '  ']))->content());
@@ -50,7 +50,7 @@ final class EditDeleteCommentToolsTest extends TestCase
 
     public function test_a_comment_the_person_cant_change_reads_like_a_missing_one(): void
     {
-        $comments = $this->make(Comments::class, ['editComment' => fn () => false, 'deleteComment' => fn () => false]);
+        $comments = $this->make(Comments::class, ['editComment' => fn (): false => false, 'deleteComment' => fn (): false => false]);
 
         foreach ([
             (new EditCommentTool($comments))->handle(new Request(['id' => 41, 'text' => 'x'])),

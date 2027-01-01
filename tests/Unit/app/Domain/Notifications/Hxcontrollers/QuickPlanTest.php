@@ -161,7 +161,7 @@ final class QuickPlanTest extends TestCase
     {
         $service = $this->make(QuickPlanService::class, [
             'getPanel' => self::PANEL,
-            'isTomorrow' => fn (string $day) => $day === '2026-11-25',
+            'isTomorrow' => fn (string $day): bool => $day === '2026-11-25',
             'add' => function (int $taskId): void {
                 $this->calls[] = ['add', $taskId];
                 if ($taskId === 0) {
@@ -179,14 +179,14 @@ final class QuickPlanTest extends TestCase
             },
         ]);
         $tpl = $this->make(Template::class, [
-            'emptyResponse' => fn ($code = 200) => new Response('', $code),
+            'emptyResponse' => fn ($code = 200): Response => new Response('', $code),
             'assign' => function ($name, $value): void {
                 $this->assigned[$name] = $value;
             },
         ]);
 
         $controller = (new \ReflectionClass(QuickPlan::class))->newInstanceWithoutConstructor();
-        foreach (['incomingRequest' => IncomingRequest::create('/hx/notifications/quickPlan/x', $method, $parameters + ['day' => '2026-11-25']), 'tpl' => $tpl, 'language' => $this->make(Language::class, ['__' => fn (string $key) => $key])] as $property => $value) {
+        foreach (['incomingRequest' => IncomingRequest::create('/hx/notifications/quickPlan/x', $method, $parameters + ['day' => '2026-11-25']), 'tpl' => $tpl, 'language' => $this->make(Language::class, ['__' => fn (string $key): string => $key])] as $property => $value) {
             (new \ReflectionProperty(QuickPlan::class, $property))->setValue($controller, $value);
         }
         $controller->init($service);

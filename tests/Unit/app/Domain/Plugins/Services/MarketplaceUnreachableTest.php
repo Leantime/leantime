@@ -140,7 +140,7 @@ final class MarketplaceUnreachableTest extends TestCase
         $plugin->identifier = 'acme_planner';
         $plugin->license = 'key-123';
 
-        foreach ([fn () => $service->installMarketplacePlugin($plugin, '1.0.0'), fn () => $service->updatePlugin(3)] as $action) {
+        foreach ([fn () => $service->installMarketplacePlugin($plugin, '1.0.0'), fn (): bool => $service->updatePlugin(3)] as $action) {
             try {
                 $action();
                 $this->fail('Must fail without the marketplace');

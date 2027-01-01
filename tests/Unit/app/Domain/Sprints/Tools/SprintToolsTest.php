@@ -76,8 +76,8 @@ final class SprintToolsTest extends TestCase
         $this->assertStringEndsWith('on track.', SprintText::progress($running, $burndown));
 
         $tool = new GetSprintTool($this->make(Sprints::class, [
-            'getSprint' => fn (int $id) => $id === 2 ? $running : false,
-            'getSprintBurndown' => fn () => $burndown,
+            'getSprint' => fn (int $id): Sprint|false => $id === 2 ? $running : false,
+            'getSprintBurndown' => fn (): array => $burndown,
         ]));
         $text = (string) $tool->handle(new Request(['id' => 2]))->content();
         $this->assertStringContainsString('#2 Now', $text);

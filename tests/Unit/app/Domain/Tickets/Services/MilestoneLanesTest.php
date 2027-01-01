@@ -124,7 +124,7 @@ final class MilestoneLanesTest extends TestCase
         return new Tickets(
             language: $this->make(Language::class, ['__' => fn ($key) => $key]),
             ticketRepository: $this->make(TicketRepository::class, [
-                'getAllBySearchCriteria' => fn () => $tickets,
+                'getAllBySearchCriteria' => fn (): array => $tickets,
                 'getTicket' => $milestone,
                 'getStateLabels' => [],
             ]),

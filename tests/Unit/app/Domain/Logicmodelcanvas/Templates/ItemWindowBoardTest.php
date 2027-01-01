@@ -62,7 +62,7 @@ final class ItemWindowBoardTest extends TestCase
             },
             'dispatchTplFilter' => fn ($name, $payload) => $payload,
             '__' => fn ($key) => $key,
-            'get' => fn ($key) => $data[$key] ?? null,
+            'get' => fn ($key): int|array|null => $data[$key] ?? null,
         ]);
         view()->share('tpl', $tpl);
 

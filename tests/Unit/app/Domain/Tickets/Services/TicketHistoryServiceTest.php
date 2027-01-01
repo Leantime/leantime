@@ -326,7 +326,7 @@ final class TicketHistoryServiceTest extends TestCase
         ?\Closure $getLatestChangeBefore = null,
     ): TicketHistoryService {
         $ticketRepository = $this->make(TicketRepository::class, [
-            'getTicket' => $getTicket ?? fn () => $ticket,
+            'getTicket' => $getTicket ?? fn (): TicketModel|false => $ticket,
             'getStateLabels' => fn ($projectId = null): array => match ((int) $projectId) {
                 7 => [3 => ['name' => 'New'], 4 => ['name' => 'In Progress'], 0 => ['name' => 'Done']],
                 9 => [3 => ['name' => 'Backlog (P9)'], 0 => ['name' => 'Shipped (P9)']],

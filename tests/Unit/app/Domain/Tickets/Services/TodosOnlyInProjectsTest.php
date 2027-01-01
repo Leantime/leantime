@@ -119,8 +119,8 @@ final class TodosOnlyInProjectsTest extends TestCase
     {
         $service = $this->buildService();
 
-        $this->assertRefused(fn () => $service->addTicket(['headline' => 'Call donors', 'projectId' => 8]));
-        $this->assertRefused(fn () => $service->quickAddMilestone(['headline' => 'Launch', 'projectId' => 9]));
+        $this->assertRefused(fn (): array|int|bool => $service->addTicket(['headline' => 'Call donors', 'projectId' => 8]));
+        $this->assertRefused(fn (): array|bool|int => $service->quickAddMilestone(['headline' => 'Launch', 'projectId' => 9]));
         $this->assertSame([], $this->writes);
     }
 
@@ -139,9 +139,9 @@ final class TodosOnlyInProjectsTest extends TestCase
     {
         $service = $this->buildService();
 
-        $this->assertRefused(fn () => $service->addSubtask(6, ['headline' => 'Draft the email']));
+        $this->assertRefused(fn (): int|false => $service->addSubtask(6, ['headline' => 'Draft the email']));
         // The ticket modal and the My ToDos widget add subtasks through upsertSubtask().
-        $this->assertRefused(fn () => $service->upsertSubtask(['headline' => 'Draft the email'], 6));
+        $this->assertRefused(fn (): bool => $service->upsertSubtask(['headline' => 'Draft the email'], 6));
         $this->assertSame([], $this->writes);
     }
 
@@ -149,9 +149,9 @@ final class TodosOnlyInProjectsTest extends TestCase
     {
         $service = $this->buildService();
 
-        $this->assertRefused(fn () => $service->patch(5, ['projectId' => 8]));
-        $this->assertRefused(fn () => $service->moveTicket(5, 9));
-        $this->assertRefused(fn () => $service->updateTicket(['id' => 5, 'headline' => 'T5', 'projectId' => 9]));
+        $this->assertRefused(fn (): bool => $service->patch(5, ['projectId' => 8]));
+        $this->assertRefused(fn (): bool => $service->moveTicket(5, 9));
+        $this->assertRefused(fn (): array|bool => $service->updateTicket(['id' => 5, 'headline' => 'T5', 'projectId' => 9]));
         $this->assertSame([], $this->writes);
     }
 

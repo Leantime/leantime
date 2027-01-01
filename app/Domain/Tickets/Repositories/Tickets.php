@@ -1284,7 +1284,7 @@ class Tickets
             }
         }
 
-        $tickets = array_map(fn ($item) => (array) $item, $query->get()->toArray());
+        $tickets = array_map(fn ($item): array => (array) $item, $query->get()->toArray());
 
         return $this->withHoursAndCounts($tickets, (bool) $includeCounts);
     }

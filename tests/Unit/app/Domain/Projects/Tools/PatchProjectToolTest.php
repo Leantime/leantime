@@ -24,7 +24,7 @@ final class PatchProjectToolTest extends TestCase
     private function runTool(mixed $params, bool $programs = true): Response
     {
         $projects = $this->make(Projects::class, [
-            'getProject' => fn ($id) => (int) $id === 9 ? ['id' => 9, 'name' => 'Grant A'] : false,
+            'getProject' => fn ($id): array|false => (int) $id === 9 ? ['id' => 9, 'name' => 'Grant A'] : false,
             'patch' => function ($id, $params): bool {
                 if (($params['end'] ?? null) === 'someday') {
                     throw new ValidationException([], 'end is not a date. Use YYYY-MM-DD or ISO 8601.');
@@ -34,7 +34,7 @@ final class PatchProjectToolTest extends TestCase
                 return true;
             },
         ]);
-        $modules = $this->make(Modulemanager::class, ['isModuleAvailable' => fn () => $programs]);
+        $modules = $this->make(Modulemanager::class, ['isModuleAvailable' => fn (): bool => $programs]);
 
         return (new PatchProjectTool($projects, $modules))->handle(new Request(['id' => 9, 'params' => $params]));
     }

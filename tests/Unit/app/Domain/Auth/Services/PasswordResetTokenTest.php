@@ -96,9 +96,9 @@ final class PasswordResetTokenTest extends TestCase
     {
         $reset = $sentTo = null;
         app()->instance(MailerCore::class, $this->make(MailerCore::class, [
-            'setContext' => fn () => null,
-            'setSubject' => fn () => null,
-            'setHtml' => fn () => null,
+            'setContext' => fn (): null => null,
+            'setSubject' => fn (): null => null,
+            'setHtml' => fn (): null => null,
             'sendMail' => function (array $to) use (&$sentTo): bool {
                 $sentTo = $to;
 
@@ -115,7 +115,7 @@ final class PasswordResetTokenTest extends TestCase
             },
         ]);
         $userRepo = $this->make(UserRepository::class, [
-            'getUserByEmail' => fn () => ['id' => 3, 'username' => 'jane@example.com', 'pwResetCount' => 0],
+            'getUserByEmail' => fn (): array => ['id' => 3, 'username' => 'jane@example.com', 'pwResetCount' => 0],
         ]);
 
         $this->assertTrue($this->makeService($authRepo, $userRepo)->generateLinkAndSendEmail('Jane@Example.com'));

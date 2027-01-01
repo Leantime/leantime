@@ -52,7 +52,7 @@ class SideAppTest extends TestCase
         $event = ['id' => 5, 'eventType' => 'calendar', 'title' => 'Dentist', 'dateFrom' => '2026-12-24 09:00:00'];
         $doneTodo = ['id' => 9, 'eventType' => 'ticket', 'title' => 'Finished to-do', 'dateFrom' => '2026-12-24 11:00:00'];
         $calendar = $this->make(Calendar::class, [
-            'getCalendar' => fn (int $userId, $from = null, $until = null, bool $includeDoneTickets = true) => match (true) {
+            'getCalendar' => fn (int $userId, $from = null, $until = null, bool $includeDoneTickets = true): array => match (true) {
                 $userId !== 7 => [],
                 $includeDoneTickets => [$event, $doneTodo],
                 default => [$event],

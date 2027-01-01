@@ -52,7 +52,7 @@ final class PlanInFreeTimeTest extends TestCase
             'getScheduledTasks' => fn (): array => ['totalTasks' => $this->scheduledTasks, 'doneTasks' => []],
         ]));
         app()->instance(Users::class, $this->make(Users::class, [
-            'getMyWorkHours' => fn () => $this->workHours,
+            'getMyWorkHours' => fn (): ?array => $this->workHours,
         ]));
     }
 

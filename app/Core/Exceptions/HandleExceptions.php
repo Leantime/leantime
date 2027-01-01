@@ -350,7 +350,7 @@ class HandleExceptions
 
             // The closure is rebound to $instance (PHPUnit's ErrorHandler, which has $enabled) via
             // ->call(). The PHPStan error about it is ignored in .phpstan/phpstan.neon.
-            if ((fn () => $this->enabled ?? false)->call($instance)) {
+            if ((fn (): bool => $this->enabled ?? false)->call($instance)) {
                 $instance->disable();
                 $instance->enable();
             }

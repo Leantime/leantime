@@ -26,7 +26,7 @@ final class SearchTermTest extends TestCase
     /** @dataProvider searches */
     public function test_postgres_ignores_capital_letters(string $search): void
     {
-        $query = $this->queryOf($search, new PostgresConnection(fn () => null, config: ['driver' => 'pgsql']));
+        $query = $this->queryOf($search, new PostgresConnection(fn (): null => null, config: ['driver' => 'pgsql']));
 
         $this->assertStringContainsString(
             "(LOWER(?) = ANY(STRING_TO_ARRAY(LOWER(zp_tickets.tags), ','))"
@@ -41,7 +41,7 @@ final class SearchTermTest extends TestCase
     /** @dataProvider searches */
     public function test_mysql_searches_the_same_fields(string $search): void
     {
-        $query = $this->queryOf($search, new MySqlConnection(fn () => null, config: ['driver' => 'mysql']));
+        $query = $this->queryOf($search, new MySqlConnection(fn (): null => null, config: ['driver' => 'mysql']));
 
         $this->assertStringContainsString(
             '(FIND_IN_SET(LOWER(?), LOWER(zp_tickets.tags))'
@@ -75,7 +75,7 @@ final class SearchTermTest extends TestCase
         $grammar = $driver->getQueryGrammar();
         $connection = Mockery::mock(ConnectionInterface::class);
         $connection->shouldReceive('table')->andReturnUsing(fn ($table) => (new Builder($connection, $grammar, new Processor))->from($table));
-        $connection->shouldReceive('raw')->andReturnUsing(fn ($value) => new Expression($value));
+        $connection->shouldReceive('raw')->andReturnUsing(fn ($value): Expression => new Expression($value));
         $connection->shouldReceive('getDriverName')->andReturn($driver->getDriverName());
         $connection->shouldReceive('getQueryGrammar')->andReturn($grammar);
         $connection->shouldReceive('getDatabaseName')->andReturn('leantime');

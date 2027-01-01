@@ -62,7 +62,7 @@ final class ConsoleKernelScheduleTest extends \Unit\TestCase
 
         app()->instance(SettingRepository::class, $this->makeEmpty(SettingRepository::class, [
             'checkIfInstalled' => $installed,
-            'getSetting' => fn (string $key) => $key === 'db-version' ? $dbVersion : false,
+            'getSetting' => fn (string $key): string|false => $key === 'db-version' ? $dbVersion : false,
         ]));
 
         $schedule = new Schedule;

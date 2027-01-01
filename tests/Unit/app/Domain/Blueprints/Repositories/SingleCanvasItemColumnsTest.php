@@ -69,7 +69,7 @@ final class SingleCanvasItemColumnsTest extends TestCase
         $tickets = \Mockery::mock(Tickets::class)->makePartial();
         $tickets->shouldReceive('getStateLabels')->andReturnUsing($labels);
         $repository = new BlueprintsRepository(
-            $this->make(Db::class, ['getConnection' => fn () => $connection]),
+            $this->make(Db::class, ['getConnection' => fn (): SQLiteConnection => $connection]),
             $tickets,
             $this->make(DatabaseHelper::class, [
                 'wrapColumn' => fn (string $column): string => $connection->getQueryGrammar()->wrap($column),

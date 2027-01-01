@@ -158,8 +158,8 @@ class TrelloBoard
                 $this->linkCards++;
                 $description = trim($name);
             }
-            $cardMembers = array_values(array_filter(array_map(fn ($id) => $members[(string) $id] ?? '', (array) ($card['idMembers'] ?? [])), self::filled(...)));
-            $cardLabels = array_values(array_filter(array_map(fn ($id) => $labels[(string) $id] ?? '', (array) ($card['idLabels'] ?? [])), self::filled(...)));
+            $cardMembers = array_values(array_filter(array_map(fn ($id): string => $members[(string) $id] ?? '', (array) ($card['idMembers'] ?? [])), self::filled(...)));
+            $cardLabels = array_values(array_filter(array_map(fn ($id): string => $labels[(string) $id] ?? '', (array) ($card['idLabels'] ?? [])), self::filled(...)));
             $mostLabels = max($mostLabels, count($cardLabels));
 
             $fields = [];

@@ -214,7 +214,7 @@ final class ProjectsServiceTest extends TestCase
         $team = array_map(fn (int $userId) => $users[$userId], [1, 2, 3, 4, 5]);
 
         $projectRepo = $this->make(ProjectRepository::class, [
-            'getUsersAssignedToProject' => fn () => $team,
+            'getUsersAssignedToProject' => fn (): array => $team,
             'getProject' => fn ($projectId): array|bool => $projectId == 5 ? ['id' => 5, 'name' => 'Acme', 'psettings' => 'restricted', 'clientId' => 3] : false,
             'isUserAssignedToProject' => fn ($userId, $projectId): bool => $projectId == 5 && in_array((int) $userId, $usersWithProjectAccess, true),
             // The stored people of a task/milestone or a board item, by id (none unless a test says so).
@@ -935,8 +935,8 @@ final class ProjectsServiceTest extends TestCase
         $service->setPermissionService($this->projectPermissions([5], false));
 
         $calls = [
-            'addProject' => fn () => $service->addProject(['name' => 'X', 'clientId' => 1]),
-            'patch' => fn () => $service->patch(5, ['name' => 'X']),
+            'addProject' => fn (): int|false => $service->addProject(['name' => 'X', 'clientId' => 1]),
+            'patch' => fn (): bool => $service->patch(5, ['name' => 'X']),
             'editProject' => fn () => $service->editProject(['name' => 'X', 'type' => 'project'], 5),
         ];
 
@@ -970,7 +970,7 @@ final class ProjectsServiceTest extends TestCase
             },
         ]);
         $settingsRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn ($key) => $key === 'user.1.onboardingProjectId' ? $onboardingProjectId : false,
+            'getSetting' => fn ($key): int|false => $key === 'user.1.onboardingProjectId' ? $onboardingProjectId : false,
         ]);
 
         $service = $this->makeService(projectRepo: $projectRepo, settingsRepo: $settingsRepo);
@@ -1144,7 +1144,7 @@ final class ProjectsServiceTest extends TestCase
         $service->saveSlackWebhook(5, 'https://hooks.example.com/a');
 
         foreach ([
-            fn () => $service->getProjectIntegrationSettings(6),
+            fn (): array => $service->getProjectIntegrationSettings(6),
             fn () => $service->saveSlackWebhook(6, 'https://hooks.example.com/b'),
             fn () => $service->saveDiscordWebhooks(6, []),
         ] as $i => $call) {
@@ -1309,7 +1309,7 @@ final class ProjectsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $storedHook = serialize(['zulipURL' => 'https://z.example.com', 'zulipTopic' => 't']);
         $settingsRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn ($key) => str_ends_with($key, 'zulipHook') ? $storedHook : '',
+            'getSetting' => fn ($key): string => str_ends_with($key, 'zulipHook') ? $storedHook : '',
         ]);
 
         $settings = $this->makeService(settingsRepo: $settingsRepo)->getProjectIntegrationSettings(5);
@@ -1523,7 +1523,7 @@ final class ProjectsServiceTest extends TestCase
         session(['userdata' => ['id' => 1, 'role' => 'admin']]);
         $storedHook = serialize(['telegramBotToken' => 'tok', 'telegramChatId' => '123', 'telegramTopicId' => '1']);
         $settingsRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn ($key) => str_ends_with($key, 'telegramHook') ? $storedHook : '',
+            'getSetting' => fn ($key): string => str_ends_with($key, 'telegramHook') ? $storedHook : '',
         ]);
 
         $settings = $this->makeService(settingsRepo: $settingsRepo)->getProjectIntegrationSettings(5);
@@ -1721,7 +1721,7 @@ final class ProjectsServiceTest extends TestCase
         $nextCopyId = 100;
         $patches = [];
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getAllByProjectId' => fn () => $sourceTickets,
+            'getAllByProjectId' => fn (): array => $sourceTickets,
             'addTicket' => function () use (&$nextCopyId) {
                 return $nextCopyId++;
             },
@@ -1891,7 +1891,7 @@ final class ProjectsServiceTest extends TestCase
 
         $copies = [];
         $ticketRepo = $this->make(TicketRepository::class, [
-            'getAllByProjectId' => fn () => $sourceTickets,
+            'getAllByProjectId' => fn (): array => $sourceTickets,
             'addTicket' => function (array $values) use (&$copies) {
                 $copies[] = [$values['dateToFinish'], $values['editFrom'], $values['editTo']];
 
@@ -1913,7 +1913,7 @@ final class ProjectsServiceTest extends TestCase
 
         $service = $this->makeService(projectRepo: $projectRepo, ticketRepo: $ticketRepo, settingsRepo: $settingsRepo);
 
-        $copyId = CarbonImmutable::withTestNow('2026-12-15 12:00:00 UTC', fn () => $service->duplicateProject(5, 3, 'Copy', '2027-06-01', false));
+        $copyId = CarbonImmutable::withTestNow('2026-12-15 12:00:00 UTC', fn (): bool|int => $service->duplicateProject(5, 3, 'Copy', '2027-06-01', false));
 
         $this->assertSame(50, $copyId);
 
@@ -2216,8 +2216,8 @@ final class ProjectsServiceTest extends TestCase
         ]);
 
         $tripwire = $this->make(\Leantime\Core\Auth\Permissions\PermissionService::class, [
-            'currentUserCan' => fn () => $this->fail('isUserAssignedToProject/getProjectRole must NOT call the permission engine (infinite-recursion guard).'),
-            'authorize' => fn () => $this->fail('access-resolution methods must NOT authorize in-body (infinite-recursion guard).'),
+            'currentUserCan' => fn (): never => $this->fail('isUserAssignedToProject/getProjectRole must NOT call the permission engine (infinite-recursion guard).'),
+            'authorize' => fn (): never => $this->fail('access-resolution methods must NOT authorize in-body (infinite-recursion guard).'),
         ]);
 
         $service = $this->makeService(projectRepo: $projectRepo);
@@ -2240,7 +2240,7 @@ final class ProjectsServiceTest extends TestCase
     {
         $relation = $stored === '__none__' ? [] : [['projectRole' => $stored]];
         $projectRepo = $this->make(ProjectRepository::class, [
-            'getUserProjectRelation' => fn () => $relation,
+            'getUserProjectRelation' => fn (): array => $relation,
         ]);
 
         $service = $this->makeService(projectRepo: $projectRepo);
@@ -2717,7 +2717,7 @@ final class ProjectsServiceTest extends TestCase
         $projectRepo = $this->makeEmpty(ProjectRepository::class, ['addProject' => fn (): int => 12]);
         $service = $this->makeService($projectRepo);
 
-        $added = $this->membersAddedDuring(fn () => $service->createProject([
+        $added = $this->membersAddedDuring(fn (): int|false => $service->createProject([
             'name' => 'Launch',
             'clientId' => 0,
             'type' => 'project',
@@ -2807,16 +2807,16 @@ final class ProjectsServiceTest extends TestCase
      */
     public function test_new_project_defaults_take_the_client_of_the_parent(): void
     {
-        app()->instance(SettingService::class, $this->make(SettingService::class, ['getDefaultClientId' => fn () => 3]));
+        app()->instance(SettingService::class, $this->make(SettingService::class, ['getDefaultClientId' => fn (): int => 3]));
         $service = $this->makeService(
             projectRepo: $this->make(ProjectRepository::class, [
-                'getProject' => fn ($id) => [
+                'getProject' => fn ($id): array|false => [
                     8 => ['id' => 8, 'type' => 'program', 'clientId' => 7],
                     9 => ['id' => 9, 'type' => 'strategy', 'clientId' => null],
                     10 => ['id' => 10, 'type' => 'project', 'clientId' => 7],
                 ][$id] ?? false,
             ]),
-            clientRepo: $this->make(ClientRepository::class, ['getClient' => fn ($id) => ['id' => (int) $id]]),
+            clientRepo: $this->make(ClientRepository::class, ['getClient' => fn ($id): array => ['id' => (int) $id]]),
         );
         $service->setPermissionService($this->projectPermissions([8, 9, 10], true));
 
@@ -2883,12 +2883,12 @@ final class ProjectsServiceTest extends TestCase
         $service->setPermissionService($this->projectPermissions([], true));
 
         $refused = [
-            fn () => $service->addProject(['name' => 'Enmotiv', 'clientId' => 99]),
+            fn (): int|false => $service->addProject(['name' => 'Enmotiv', 'clientId' => 99]),
             fn () => $service->editProject(['clientId' => 99], 9),
             // Not ids: read as 1 or 7 they would pass the check and save the raw value.
-            fn () => $service->addProject(['name' => 'Enmotiv', 'clientId' => '1oops']),
+            fn (): int|false => $service->addProject(['name' => 'Enmotiv', 'clientId' => '1oops']),
             fn () => $service->editProject(['clientId' => [7]], 9),
-            fn () => $service->addProject(['name' => 'Enmotiv', 'clientId' => '7.0']),
+            fn (): int|false => $service->addProject(['name' => 'Enmotiv', 'clientId' => '7.0']),
         ];
         foreach ($refused as $save) {
             try {
@@ -2941,7 +2941,7 @@ final class ProjectsServiceTest extends TestCase
         ];
         $saved = [];
         $projectRepo = $this->make(ProjectRepository::class, [
-            'getProject' => fn () => $stored,
+            'getProject' => fn (): array => $stored,
             'editProject' => function ($values) use (&$saved): void {
                 $saved[] = $values;
             },
@@ -3083,7 +3083,7 @@ final class ProjectsServiceTest extends TestCase
     {
         $saved = [];
         $service = $this->makeService(projectRepo: $this->make(ProjectRepository::class, [
-            'getProject' => fn () => ['id' => 9, 'name' => 'Grant A', 'start' => '2026-01-01 08:00:00', 'end' => null],
+            'getProject' => fn (): array => ['id' => 9, 'name' => 'Grant A', 'start' => '2026-01-01 08:00:00', 'end' => null],
             'editProject' => function ($values) use (&$saved): void {
                 $saved[] = $values;
             },
@@ -3246,17 +3246,17 @@ final class ProjectsServiceTest extends TestCase
     {
         $service = $this->makeService(
             projectRepo: $this->make(ProjectRepository::class, [
-                'getFinishActivity' => fn () => [
+                'getFinishActivity' => fn (): array => [
                     'closed' => $closed,
                     'created' => $createdDaysAgo === null ? null : gmdate('Y-m-d H:i:s', strtotime("-{$createdDaysAgo} days")),
                     'finishedSince' => $finishedLately,
                 ],
             ]),
             ticketRepo: $this->make(TicketRepository::class, [
-                'getAverageTodoSize' => fn () => null,
-                'getFirstTicket' => fn () => (object) ['date' => date('Y-m-d H:i:s', strtotime("-{$days} days -1 hour"))],
-                'getProjectProgressAggregates' => fn () => ['closedCount' => $finished, 'allCount' => $total, 'closedEffort' => 0.0, 'allEffort' => 0.0],
-                'getStateLabels' => fn () => [0 => ['statusType' => 'DONE'], 3 => ['statusType' => 'NEW']],
+                'getAverageTodoSize' => fn (): null => null,
+                'getFirstTicket' => fn (): \stdClass => (object) ['date' => date('Y-m-d H:i:s', strtotime("-{$days} days -1 hour"))],
+                'getProjectProgressAggregates' => fn (): array => ['closedCount' => $finished, 'allCount' => $total, 'closedEffort' => 0.0, 'allEffort' => 0.0],
+                'getStateLabels' => fn (): array => [0 => ['statusType' => 'DONE'], 3 => ['statusType' => 'NEW']],
             ]),
         );
 

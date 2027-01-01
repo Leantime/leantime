@@ -288,7 +288,7 @@ final class DeletePluginTest extends TestCase
         $this->row(9, ['enabled' => 1, 'foldername' => 'Store', 'format' => 'phar', 'license' => 'MADE-UP-KEY-1234', 'activatedInstallId' => 'install-1']);
 
         // The real signature check throws without an archive, or makes an empty one.
-        $service = $this->service(['pharSignature' => fn () => $this->fail('there is no archive to read')]);
+        $service = $this->service(['pharSignature' => fn (): never => $this->fail('there is no archive to read')]);
         $this->assertTrue($service->disablePlugin(9));
         $this->assertNull($this->database->table('zp_plugins')->where('id', 9)->value('activatedInstallId'), 'released');
 

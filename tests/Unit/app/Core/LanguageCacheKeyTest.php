@@ -187,7 +187,7 @@ final class LanguageCacheKeyTest extends TestCase
         \Illuminate\Support\Facades\Cache::shouldReceive('store')->with('installation')->andReturn($store);
         EventDispatcher::addFilterListener(
             'leantime.core.language.readIni.language_resources',
-            fn (array $strings) => $strings + ['added' => 'by a listener']
+            fn (array $strings): array => $strings + ['added' => 'by a listener']
         );
 
         $language = (new \ReflectionClass(Language::class))->newInstanceWithoutConstructor();

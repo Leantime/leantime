@@ -34,7 +34,7 @@ final class StatusTypeFilterTest extends TestCase
         ];
 
         $repo = Mockery::mock(Tickets::class)->makePartial();
-        $repo->shouldReceive('getStateLabels')->andReturnUsing(fn ($projectId) => $labelsByProject[$projectId] ?? []);
+        $repo->shouldReceive('getStateLabels')->andReturnUsing(fn ($projectId): array => $labelsByProject[$projectId] ?? []);
 
         $method = new \ReflectionMethod(Tickets::class, 'applyStatusTypeFilter');
         $method->invoke($repo, $query, $projectIds, $statusTypes);

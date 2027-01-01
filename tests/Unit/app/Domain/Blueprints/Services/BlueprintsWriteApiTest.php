@@ -68,8 +68,8 @@ final class BlueprintsWriteApiTest extends TestCase
         $repo = $this->make(BlueprintsRepository::class, $repoMethods + [
             'getCanvasType' => fn (int $id) => self::BOARDS[$id][1] ?? null,
             'getCanvasProjectId' => fn (int $id, ?string $type = null) => isset(self::BOARDS[$id]) && ($type === null || $type === self::BOARDS[$id][1]) ? self::BOARDS[$id][0] : null,
-            'getCanvasItemBoardId' => fn (int $id) => [40 => 12, 41 => 22, 42 => 30, 43 => 20][$id] ?? null,
-            'getCanvasItemProjectId' => fn (int $id, ?string $type = null) => [40 => 5, 41 => 8][$id] ?? null,
+            'getCanvasItemBoardId' => fn (int $id): ?int => [40 => 12, 41 => 22, 42 => 30, 43 => 20][$id] ?? null,
+            'getCanvasItemProjectId' => fn (int $id, ?string $type = null): ?int => [40 => 5, 41 => 8][$id] ?? null,
             'getCanvasItemText' => fn (int $id): string => 'Loyal members',
             'withBoardCreateLock' => function (int $projectId, string $type, callable $work) {
                 $this->locks[] = [$projectId, $type];

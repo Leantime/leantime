@@ -698,7 +698,7 @@ class Goalcanvas extends BaseService
         // A milestone in a "Not counted" status is still listed with the goal, but not in its numbers.
         $milestones = array_values(array_filter(
             $this->filterAccessibleMilestones($this->goalRepository->getMilestonesForGoals([$goalId])[$goalId] ?? []),
-            fn (array $milestone) => ($milestone['statusType'] ?? 'NEW') !== 'NONE'
+            fn (array $milestone): bool => ($milestone['statusType'] ?? 'NEW') !== 'NONE'
         ));
         if ($milestones === []) {
             return $empty;

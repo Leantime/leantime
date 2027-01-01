@@ -393,7 +393,7 @@ final class PresetsTest extends TestCase
             }
         };
         $steps = ['text.import_from_acme-new' => 'Acme steps', 'text.import_from_trello' => 'Trello JSON steps', 'text.import_from_trello-csv' => 'Trello CSV steps', 'text.import_from_monday' => 'monday steps', 'text.import_from_jira' => 'Jira steps'];
-        $language = $this->make(Language::class, ['__' => fn (string $key, string $default = '') => $steps[$key] ?? ($default !== '' ? $default : $key)]);
+        $language = $this->make(Language::class, ['__' => fn (string $key, string $default = ''): string => $steps[$key] ?? ($default !== '' ? $default : $key)]);
 
         $this->assertSame([
             'acme' => ['name' => 'Acme', 'steps' => 'Acme steps'],

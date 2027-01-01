@@ -26,7 +26,7 @@ final class FileManagerReadStartTest extends TestCase
         $storage->method('exists')->willReturn($content !== null);
         $storage->method('size')->willReturn(strlen((string) $content));
         $storage->method('mimeType')->willReturn('text/plain');
-        $storage->method('get')->willReturnCallback(fn () => $this->fail('the whole file must not be read'));
+        $storage->method('get')->willReturnCallback(fn (): never => $this->fail('the whole file must not be read'));
         $storage->method('readStream')->willReturnCallback(function () use ($content) {
             $stream = fopen('php://memory', 'r+');
             fwrite($stream, (string) $content);

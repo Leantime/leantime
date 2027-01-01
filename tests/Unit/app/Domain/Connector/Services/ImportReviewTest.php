@@ -670,7 +670,7 @@ final class ImportReviewTest extends TestCase
             'reviewProblems' => fn (): array => ['cells' => [], 'general' => [], 'fixable' => []],
             'reviewedValues' => fn (): array => [],
         ]);
-        (new ImportReview($connector, new Presets, $this->make(ReviewFixes::class, ['apply' => fn () => $skipped, 'choices' => fn (): array => ['open' => [], 'applied' => []]]), $this->make(ReviewTable::class, ['build' => fn (): array => []]), $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]), $this->make(Language::class, ['__' => fn (string $key): string => $key])))
+        (new ImportReview($connector, new Presets, $this->make(ReviewFixes::class, ['apply' => fn (): array => $skipped, 'choices' => fn (): array => ['open' => [], 'applied' => []]]), $this->make(ReviewTable::class, ['build' => fn (): array => []]), $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]), $this->make(Language::class, ['__' => fn (string $key): string => $key])))
             ->review([$this->asanaRow('1', 'Fix the fence', completedAt: '2026-08-03'), $this->asanaRow('2', 'Plan party')], $fields, 'tickets', 9, [], '');
         $this->assertSame(['kind:done', 'Assignee Email', ['Assignee Email' => 'zed@example.com']], [$parsed[0]['Section/Column'], $parsed[0][Connector::SKIPPED], $parsed[0][Connector::SKIPPED_FROM]], 'other skipped columns stay skipped');
         $this->assertSame(['kind:new', 'Section/Column'], [$parsed[1]['Section/Column'], $parsed[1][Connector::SKIPPED]], 'an open row keeps its skip');
@@ -710,7 +710,7 @@ final class ImportReviewTest extends TestCase
         ]);
         $review = new ImportReview(
             $connector,
-            $this->make(Presets::class, ['recognise' => fn () => $tool]),
+            $this->make(Presets::class, ['recognise' => fn (): array => $tool]),
             $this->make(ReviewFixes::class, ['apply' => fn ($values) => $values, 'choices' => fn (): array => ['open' => [], 'applied' => []]]),
             $this->make(ReviewTable::class, ['build' => fn (): array => []]),
             $this->make(Integrations::class, ['getEntityFields' => fn (): array => []]),
@@ -845,7 +845,7 @@ final class ImportReviewTest extends TestCase
         $review = new ImportReview(
             $this->make(Connector::class),
             new Presets,
-            $this->make(ReviewFixes::class, ['firstKnownPeople' => fn (string $entity) => $entity === 'tickets' ? $pick : []]),
+            $this->make(ReviewFixes::class, ['firstKnownPeople' => fn (string $entity): array => $entity === 'tickets' ? $pick : []]),
             $this->make(ReviewTable::class),
             $this->make(Integrations::class),
             $this->make(Language::class),

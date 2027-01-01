@@ -32,7 +32,7 @@ final class ProjectBudgetToolsTest extends TestCase
     {
         $saved = null;
         $projects = $this->make(Projects::class, [
-            'getProject' => fn ($id) => (int) $id === 9 ? self::STORED : false,
+            'getProject' => fn ($id): array|false => (int) $id === 9 ? self::STORED : false,
             'editProject' => function ($values, $id) use (&$saved): void {
                 $saved = [$values, $id];
             },
@@ -48,8 +48,8 @@ final class ProjectBudgetToolsTest extends TestCase
     public function test_edit_without_changes_saves_nothing(): void
     {
         $projects = $this->make(Projects::class, [
-            'getProject' => fn () => self::STORED,
-            'editProject' => fn () => $this->fail('nothing to save'),
+            'getProject' => fn (): array => self::STORED,
+            'editProject' => fn (): never => $this->fail('nothing to save'),
         ]);
 
         $result = (new EditProjectTool($projects, $this->modules()))->handle(new Request(['id' => 9]));

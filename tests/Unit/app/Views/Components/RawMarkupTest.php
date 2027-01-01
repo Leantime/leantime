@@ -220,7 +220,7 @@ class RawMarkupTest extends Unit
                 $entries = preg_replace(['/^\(\s*\[|\]\s*\)$/', $nestedBrackets], '', $directive[2]);
                 preg_match_all('/(?:^|,)\s*('.$string.')/s', (string) $entries, $names);
 
-                return ' class="'.implode(' ', array_map(fn (string $name) => substr($name, 1, -1), $names[1])).'" ';
+                return ' class="'.implode(' ', array_map(fn (string $name): string => substr($name, 1, -1), $names[1])).'" ';
             },
             $source
         ) ?? throw new \RuntimeException(preg_last_error_msg());

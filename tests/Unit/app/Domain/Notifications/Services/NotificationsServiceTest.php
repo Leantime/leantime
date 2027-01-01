@@ -233,7 +233,7 @@ final class NotificationsServiceTest extends TestCase
         $added = [];
         $notified = [8 => [['id' => 1, 'type' => 'mention']], 9 => []];
         $repository = $this->make(NotificationRepository::class, [
-            'getAllNotifications' => fn (int $userId) => $notified[$userId] ?? [],
+            'getAllNotifications' => fn (int $userId): array => $notified[$userId] ?? [],
             'mentionedItems' => function (string $module, array $userIds, array $moduleIds) use (&$recordLookups): array {
                 $recordLookups++;
 

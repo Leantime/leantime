@@ -51,11 +51,11 @@ final class OidcUserInfoClaimsTest extends \Unit\TestCase
 
         $oidc = new Oidc(
             $this->make(Environment::class, ['get' => fn ($name, $default = null) => $settings[$name] ?? $default]),
-            $this->make(Language::class, ['__' => fn (string $index) => $index]),
+            $this->make(Language::class, ['__' => fn (string $index): string => $index]),
             $this->make(AuthService::class, [
-                'setUserSession' => fn () => null,
-                'learnTrustedAppUrl' => fn () => null,
-                'dispatchLoginSucceeded' => fn () => null,
+                'setUserSession' => fn (): null => null,
+                'learnTrustedAppUrl' => fn (): null => null,
+                'dispatchLoginSucceeded' => fn (): null => null,
             ]),
             $this->make(UserRepository::class, [
                 'getUserByEmail' => function (string $email): array {
@@ -114,7 +114,7 @@ final class OidcUserInfoClaimsTest extends \Unit\TestCase
         $this->assertSame('ada@example.com', $this->lookedUpEmail);
         $this->assertSame('Ada', $this->savedUser['firstname']);
         $this->assertSame('Lovelace', $this->savedUser['lastname']);
-        Http::assertSent(fn (Request $request) => $request->url() === 'https://idp.example.com/userinfo'
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://idp.example.com/userinfo'
             && $request->hasHeader('Authorization', 'Bearer the-access-token'));
     }
 
@@ -123,7 +123,7 @@ final class OidcUserInfoClaimsTest extends \Unit\TestCase
         $this->signIn(self::COMPLETE, Http::response([], 500));
 
         $this->assertSame('ada@example.com', $this->lookedUpEmail);
-        Http::assertNotSent(fn (Request $request) => $request->url() === 'https://idp.example.com/userinfo');
+        Http::assertNotSent(fn (Request $request): bool => $request->url() === 'https://idp.example.com/userinfo');
     }
 
     public function test_id_token_values_win_over_userinfo(): void

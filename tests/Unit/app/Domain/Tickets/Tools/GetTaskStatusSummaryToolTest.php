@@ -18,7 +18,7 @@ final class GetTaskStatusSummaryToolTest extends TestCase
         $plain = ['id' => 6, 'headline' => 'Call Zoë', 'projectName' => 'Garden', 'type' => 'task'] + $task;
         $summary = ['total' => 2, 'countsByType' => ['INPROGRESS' => 2], 'countsByStatus' => [$status], 'active' => [$task, $plain], 'activeTotal' => 2, 'activeTruncated' => false];
 
-        $tool = new GetTaskStatusSummaryTool($this->make(Tickets::class, ['getStatusSummary' => fn () => $summary]));
+        $tool = new GetTaskStatusSummaryTool($this->make(Tickets::class, ['getStatusSummary' => fn (): array => $summary]));
         $answer = json_decode((string) $tool->handle(new Request([]))->content(), true);
 
         $summary['countsByStatus'][0]['label'] = 'Doing it';

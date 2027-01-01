@@ -71,7 +71,7 @@ final class ToolDatesInPersonTimezoneTest extends TestCase
     {
         // The service returns UTC with a Z here, which API callers rely on.
         $comments = $this->make(Comments::class, [
-            'pollComments' => fn () => [['date' => '2026-12-14T01:46:00Z'] + $this->comment()],
+            'pollComments' => fn (): array => [['date' => '2026-12-14T01:46:00Z'] + $this->comment()],
         ]);
 
         $this->assertNamesThePersonsDay(new PollCommentsTool($comments), []);
@@ -80,8 +80,8 @@ final class ToolDatesInPersonTimezoneTest extends TestCase
     public function test_search(): void
     {
         $search = $this->make(Search::class, [
-            'getProviders' => fn () => ['comments' => $this->make(CommentsProvider::class, ['label' => 'Comments'])],
-            'search' => fn () => [new SearchResult(type: 'comments', id: 7, title: 'Printer', modified: self::STORED)],
+            'getProviders' => fn (): array => ['comments' => $this->make(CommentsProvider::class, ['label' => 'Comments'])],
+            'search' => fn (): array => [new SearchResult(type: 'comments', id: 7, title: 'Printer', modified: self::STORED)],
         ]);
 
         $this->assertNamesThePersonsDay(new SearchTool($search), ['term' => 'printer']);
@@ -96,7 +96,7 @@ final class ToolDatesInPersonTimezoneTest extends TestCase
         $doc->modified = self::STORED;
 
         $this->assertNamesThePersonsDay(
-            new GetDocTool($this->make(Wiki::class, ['getArticle' => fn () => $doc])),
+            new GetDocTool($this->make(Wiki::class, ['getArticle' => fn (): Article => $doc])),
             ['id' => 41, 'projectId' => 5]
         );
     }
@@ -104,13 +104,13 @@ final class ToolDatesInPersonTimezoneTest extends TestCase
     public function test_get_goal(): void
     {
         $goals = $this->make(Goalcanvas::class, [
-            'getGoalItem' => fn () => [
+            'getGoalItem' => fn (): array => [
                 'id' => 12, 'title' => 'Goal', 'description' => '', 'boardTitle' => 'Goals',
                 'startValue' => 0, 'currentValue' => 0, 'endValue' => 2, 'metricType' => 'number',
                 'status' => 'status_ontrack', 'startDate' => '', 'endDate' => '', 'authorFirstname' => 'A',
                 'authorLastname' => 'B', 'created' => self::STORED, 'kpi' => 0, 'setting' => '',
             ],
-            'getGoalMilestones' => fn () => ['milestones' => []],
+            'getGoalMilestones' => fn (): array => ['milestones' => []],
         ]);
 
         $this->assertNamesThePersonsDay(new GetGoalTool($goals), ['goalId' => 12]);
@@ -123,10 +123,10 @@ final class ToolDatesInPersonTimezoneTest extends TestCase
             'state' => 0, 'start' => null, 'end' => null,
         ];
         $projects = $this->make(Projects::class, [
-            'getProject' => fn () => $project,
-            'getAll' => fn () => [$project],
-            'getProjectProgress' => fn () => ['percent' => 10],
-            'getUsersAssignedToProject' => fn () => [],
+            'getProject' => fn (): array => $project,
+            'getAll' => fn (): array => [$project],
+            'getProjectProgress' => fn (): array => ['percent' => 10],
+            'getUsersAssignedToProject' => fn (): array => [],
         ]);
 
         $this->assertNamesThePersonsDay(new GetProjectTool($projects, $this->comments()), ['projectId' => 5]);
@@ -136,7 +136,7 @@ final class ToolDatesInPersonTimezoneTest extends TestCase
     public function test_status_summary_of_to_dos(): void
     {
         $task = ['id' => 5, 'headline' => 'Call the printer', 'type' => 'task', 'projectName' => 'Website'];
-        $tickets = $this->make(Tickets::class, ['getStatusSummary' => fn () => [
+        $tickets = $this->make(Tickets::class, ['getStatusSummary' => fn (): array => [
             'countsByStatus' => [],
             'active' => [
                 $task + ['dateToFinish' => self::STORED, 'modified' => self::STORED],
@@ -171,7 +171,7 @@ final class ToolDatesInPersonTimezoneTest extends TestCase
 
     private function comments(): Comments
     {
-        return $this->make(Comments::class, ['getComments' => fn () => [$this->comment()]]);
+        return $this->make(Comments::class, ['getComments' => fn (): array => [$this->comment()]]);
     }
 
     /**

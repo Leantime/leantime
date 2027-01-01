@@ -590,15 +590,15 @@ final class TicketsApiContractTest extends TestCase
     public function test_status_summary_tells_not_counted_from_removed_statuses_and_archived_is_done(): void
     {
         $service = $this->service([
-            'countTicketsByProjectAndStatus' => fn () => [
+            'countTicketsByProjectAndStatus' => fn (): array => [
                 ['projectId' => 9, 'status' => 0, 'count' => 1],
                 ['projectId' => 9, 'status' => 7, 'count' => 2], // "Not counted", saved without a name
                 ['projectId' => 9, 'status' => 12, 'count' => 3], // removed from the project
                 ['projectId' => 9, 'status' => -1, 'count' => 4],
                 ['projectId' => 9, 'status' => null, 'count' => 5],
             ],
-            'getActiveTicketSummaries' => fn () => ['rows' => [], 'total' => 0],
-            'getStateLabels' => fn () => [
+            'getActiveTicketSummaries' => fn (): array => ['rows' => [], 'total' => 0],
+            'getStateLabels' => fn (): array => [
                 0 => ['name' => 'Done', 'statusType' => 'DONE'],
                 7 => ['name' => '', 'statusType' => 'NONE'],
                 -1 => ['name' => 'Archived', 'statusType' => 'INPROGRESS'],
@@ -839,7 +839,7 @@ final class TicketsApiContractTest extends TestCase
         ];
         $created = [];
         $service = $this->service([
-            'getStateLabels' => fn () => $customLabels,
+            'getStateLabels' => fn (): array => $customLabels,
             'getTicket' => fn (): bool => false,
             'addTicket' => function ($values) use (&$created): int {
                 $created[] = $values['status'];
@@ -873,7 +873,7 @@ final class TicketsApiContractTest extends TestCase
             },
         ]);
 
-        foreach ([fn () => $service->updateTicket(['id' => 977, 'status' => 99]), fn () => $service->patch(977, ['status' => 99])] as $call) {
+        foreach ([fn (): array|bool => $service->updateTicket(['id' => 977, 'status' => 99]), fn (): bool => $service->patch(977, ['status' => 99])] as $call) {
             try {
                 $call();
                 $this->fail('an explicit change to a non-existent status must fail');
@@ -917,7 +917,7 @@ final class TicketsApiContractTest extends TestCase
             },
         ]);
 
-        foreach ([fn () => $service->updateTicket(['id' => 977, 'dependingTicketId' => 5555]), fn () => $service->patch(977, ['dependingTicketId' => 5555])] as $call) {
+        foreach ([fn (): array|bool => $service->updateTicket(['id' => 977, 'dependingTicketId' => 5555]), fn (): bool => $service->patch(977, ['dependingTicketId' => 5555])] as $call) {
             try {
                 $call();
                 $this->fail('a new parent must be visible to the caller');
@@ -957,8 +957,8 @@ final class TicketsApiContractTest extends TestCase
         $stored->dependingTicketId = 0;
 
         $service = $this->service([
-            'getStateLabels' => fn ($projectId) => (int) $projectId === 12 ? $targetLabels : $this->seedLabels(),
-            'getTicket' => fn () => $stored,
+            'getStateLabels' => fn ($projectId): array => (int) $projectId === 12 ? $targetLabels : $this->seedLabels(),
+            'getTicket' => fn (): TicketModel => $stored,
             'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
@@ -978,7 +978,7 @@ final class TicketsApiContractTest extends TestCase
         $stored->date = '2026-01-02 03:04:05';
 
         $service = $this->service([
-            'getTicket' => fn () => $stored,
+            'getTicket' => fn (): TicketModel => $stored,
             'updateTicket' => function ($values) use (&$written): bool {
                 $written = $values;
 
@@ -1010,8 +1010,8 @@ final class TicketsApiContractTest extends TestCase
         ]);
 
         $calls = [
-            fn () => $service->addTicket(['headline' => 'Sub', 'projectId' => 9, 'dependingTicketId' => 500]),
-            fn () => $service->patch(977, ['dependingTicketId' => 500]),
+            fn (): array|int|bool => $service->addTicket(['headline' => 'Sub', 'projectId' => 9, 'dependingTicketId' => 500]),
+            fn (): bool => $service->patch(977, ['dependingTicketId' => 500]),
         ];
 
         foreach ($calls as $call) {

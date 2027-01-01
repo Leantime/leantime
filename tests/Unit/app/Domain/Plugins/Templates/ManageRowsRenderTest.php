@@ -267,7 +267,7 @@ final class ManageRowsRenderTest extends TestCase
 
     public function test_a_plugin_that_was_just_installed_looks_like_any_other_that_is_off(): void
     {
-        $row = fn (array $plugin = [], array $data = []) => $this->row('installedRow', ['plugin' => $this->installed($plugin + ['enabled' => false])] + $data);
+        $row = fn (array $plugin = [], array $data = []): \DOMXPath => $this->row('installedRow', ['plugin' => $this->installed($plugin + ['enabled' => false])] + $data);
         $isNew = ['neverTurnedOn' => true];
 
         foreach ([[], $isNew] as $plugin) {

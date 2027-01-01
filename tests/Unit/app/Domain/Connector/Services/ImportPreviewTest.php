@@ -28,7 +28,7 @@ final class ImportPreviewTest extends TestCase
                 'getEffortLabels' => fn (): array => ['1' => 'XS', '3' => 'M'],
                 'getDefaultStatusLabels' => fn (): array => [3 => ['name' => 'New', 'class' => 'label-info']],
             ]),
-            $this->make(ReviewTable::class, ['personName' => fn (int $id) => [7 => 'Sam Rivera'][$id] ?? (string) $id]),
+            $this->make(ReviewTable::class, ['personName' => fn (int $id): string => [7 => 'Sam Rivera'][$id] ?? (string) $id]),
             // The importer's own milestone dates: its due date, else its to-dos' latest.
             $this->make(Connector::class, [...['milestoneDueDate' => fn (array $fields, array $rows, array $row): string => '2026-12-18 00:00:00', 'projectsOfItems' => fn (array $ids): array => [], 'storedStatuses' => fn (array $ids): array => []], ...$connector]),
             $this->make(Language::class, ['__' => fn (string $key): string => $key]),

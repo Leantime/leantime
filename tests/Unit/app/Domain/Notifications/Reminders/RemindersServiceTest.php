@@ -181,7 +181,7 @@ final class RemindersServiceTest extends TestCase
     {
         $service = $this->service();
 
-        foreach ([fn () => $service->getTaskReminders(2), fn () => $service->setTaskPreset(2, 'off')] as $call) {
+        foreach ([fn (): array => $service->getTaskReminders(2), fn (): bool => $service->setTaskPreset(2, 'off')] as $call) {
             try {
                 $call();
                 $this->fail('a to-do in a project the person can\'t see');
@@ -200,9 +200,9 @@ final class RemindersServiceTest extends TestCase
         $service = $this->service();
 
         foreach ([
-            fn () => $service->getTaskReminders(6),
-            fn () => $service->setTaskPreset(6, 'off'),
-            fn () => $service->chooseTaskReminder(6, 'off'),
+            fn (): array => $service->getTaskReminders(6),
+            fn (): bool => $service->setTaskPreset(6, 'off'),
+            fn (): array => $service->chooseTaskReminder(6, 'off'),
         ] as $call) {
             try {
                 $call();
