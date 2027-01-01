@@ -59,7 +59,7 @@ class BreakdownTaskTool extends Tool
 
     public function description(): string
     {
-        return 'Breaks a task down into subtasks and schedules them in the order given, each step after the one before, in free time during working hours (09:00 to 18:00) from startDate. Steps that do not fit in a day move to the next day.';
+        return 'Breaks a task down into subtasks and schedules them in the order given, each step after the one before, from startDate, in free time during the person\'s work hours from their profile (09:00 to 18:00 when they have none or when their hours run past midnight). Steps that do not fit in a day move to the next day.';
     }
 
     /**
@@ -149,6 +149,6 @@ class BreakdownTaskTool extends Tool
 
         $schedulingSummary = implode("\n", $scheduledResults);
 
-        return Response::text("Task breakdown and scheduling completed.\n\nSubtask Creation:\n{$createResult}\n\nScheduling (in the order given):\n{$schedulingSummary}");
+        return Response::text("Task breakdown and scheduling completed.\n\nSubtask Creation:\n{$createResult}\n\nScheduling (in the order given):\n{$plan['workday']['note']}\n{$schedulingSummary}");
     }
 }
