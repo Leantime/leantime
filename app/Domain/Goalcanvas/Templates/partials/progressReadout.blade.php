@@ -120,4 +120,12 @@
         </div>
         <span class="gv-mb-pct">{{ (int) round($roPct) }}%</span>
     </div>
+    {{-- For plugins: what they know about this goal's number. Only for a saved goal this person may
+         see: GoalProgress answers for any other with the posted id and no project. Inside #gvReadout,
+         so saving a value draws it again with the readout. That request has its own event name, so
+         listen on leantime.domain.goalcanvas.templates.*.afterGoalReadout. It sits in the goal's
+         form: no <form> of your own here. --}}
+    @if ((int) ($canvasItem['id'] ?? 0) > 0 && ! empty($canvasItem['projectId']))
+        @dispatchEvent('afterGoalReadout', ['goal' => $canvasItem])
+    @endif
 </div>
