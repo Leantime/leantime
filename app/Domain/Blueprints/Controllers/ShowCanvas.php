@@ -153,7 +153,7 @@ class ShowCanvas
         // Edit board
         if (isset($data['editCanvas']) && $currentCanvasId > 0) {
             if (isset($data['canvastitle']) && ! empty($data['canvastitle'])) {
-                if (! $this->blueprintsRepo->existCanvas(session('currentProject'), $data['canvastitle'], $canvasType)) {
+                if (! $this->blueprintsService->isTitleOfAnotherBoard($currentCanvasId, $data['canvastitle'], $canvasType)) {
                     // renameBoard authorizes EDIT against the board's real project.
                     $this->blueprintsService->renameBoard($currentCanvasId, $data['canvastitle'], $canvasType);
 

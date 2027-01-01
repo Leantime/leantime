@@ -242,7 +242,7 @@ class EditCanvasItem extends Controller
                     $this->tpl->setNotification($milestoneError ?? $this->language->__('notifications.canvas_item_updates'), $milestoneError === null ? 'success' : 'error');
 
                     $subject = $this->language->__('email_notifications.canvas_board_edited');
-                    $actual_link = BASE_URL.'/'.static::CANVAS_NAME.'canvas'.'#/editCanvasItem/'.(int) $params['itemId'];
+                    $actual_link = BASE_URL.'/dashboard/home#/'.static::CANVAS_NAME.'canvas/editCanvasItem/'.(int) $params['itemId'];
                     $message = sprintf(
                         $this->language->__('email_notifications.canvas_item_update_message'),
                         session('userdata.name'),
@@ -301,7 +301,7 @@ class EditCanvasItem extends Controller
                     $this->tpl->setNotification(sprintf($this->language->__('notification.canvas_item_created'), $canvasTypes[$params['box']]['title']), 'success', ''.$params['box'].'_item_created');
 
                     $subject = $this->language->__('email_notifications.canvas_board_item_created');
-                    $actual_link = BASE_URL.'/'.static::CANVAS_NAME.'canvas'.'#/editCanvasItem/'.(int) ($params['itemId'] ?? $id);
+                    $actual_link = BASE_URL.'/dashboard/home#/'.static::CANVAS_NAME.'canvas/editCanvasItem/'.(int) ($params['itemId'] ?? $id);
                     $message = sprintf(
                         $this->language->__('email_notifications.canvas_item_created_message'),
                         session('userdata.name'),
@@ -370,7 +370,7 @@ class EditCanvasItem extends Controller
             $values['id'] = $commentId;
 
             $subject = $this->language->__('email_notifications.canvas_board_comment_created');
-            $actual_link = BASE_URL.'/'.static::CANVAS_NAME.'canvas'.'#/editCanvasItem/'.$itemId;
+            $actual_link = BASE_URL.'/dashboard/home#/'.static::CANVAS_NAME.'canvas/editCanvasItem/'.$itemId;
             $message = sprintf(
                 $this->language->__('email_notifications.canvas_item__comment_created_message'),
                 session('userdata.name')

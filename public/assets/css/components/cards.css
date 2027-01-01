@@ -492,6 +492,12 @@ dl.lt-details--inline {
     margin-bottom: 4px;
 }
 
+/* Project Hub: the client filter floats beside "My Favorites", whose title row is as wide as the
+   page. Without this, that row lies on top of the button and takes the click. */
+#myProjectsHub > .dropdownWrapper {
+    z-index: var(--zlayer-5);
+}
+
 .lt-accordion-summary {
     display: flex;
     align-items: center;

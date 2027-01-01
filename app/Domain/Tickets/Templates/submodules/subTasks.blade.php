@@ -54,7 +54,7 @@ $sumEstHours = 0;
                         </x-global::actions.dropdown>
                     @endcan
 
-                    <a href="#/tickets/showTicket/{{ $subticket['id'] }}">{{ $tpl->escape($subticket['headline']) }}</a>
+                    <a href="#/tickets/showTicket/{{ $subticket['id'] }}">{{ $subticket['headline'] }}</a>
 
                 </div>
             </div>

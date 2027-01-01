@@ -2192,6 +2192,7 @@ div[id^="comments-"] > div > .clearall {
 
 .comment-reactions {
     display: inline-flex !important;
+    min-height: 28px; /* The height of a reaction, so the comment doesn't grow when they arrive. */
     flex-direction: row !important;
     align-items: center;
     gap: 8px;

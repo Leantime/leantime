@@ -54,7 +54,7 @@
     // The state id (also sent by core/snippets.js when the user toggles) escapes anything outside
     // [A-Za-z0-9_-], so "0.5" and "0" stay different keys; ids without such characters stay as they
     // are, so their saved choices carry over. States live in UiState (one database row each).
-    $stateId = $id === null ? null : preg_replace_callback('/[^A-Za-z0-9_-]/', fn ($m) => '~' . bin2hex($m[0]), (string) $id);
+    $stateId = $id === null ? null : \Leantime\Core\UI\UiState::accordionId((string) $id);
     if ($stateId !== null) {
         $savedState = app(\Leantime\Core\UI\UiState::class)->get('accordion_content-' . $stateId);
         if ($savedState === 'open' || $savedState === 'closed') {
