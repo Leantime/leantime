@@ -61,6 +61,9 @@ class Tickets extends BaseService
     /** The protected Archived status every project has. */
     public const ARCHIVED_STATUS = -1;
 
+    /** How many to-dos a list to pick from starts with; typing searches all of them. */
+    public const LIST_CHOICES = 100;
+
     /** Most to-dos bulkAddTickets() adds in one call (as many as one import file has rows). */
     public const MAX_BULK_TICKETS = 5000;
 
@@ -2057,6 +2060,34 @@ class Tickets extends BaseService
         } else {
             return [];
         }
+    }
+
+    /**
+     * The first to-dos to offer as the parent of $ticket, newest first, or the ones matching a term.
+     * Same rules as getAllPossibleParents(), with only what a list shows.
+     *
+     * @param  TicketModel  $ticket  The to-do; one without an id is new.
+     * @param  string  $term  Part of the title or the id, '' for every to-do.
+     * @return array{choices: array<int, object{id: int, headline: string}>, more: bool}
+     */
+    #[RequiresPermission(TicketsPermissions::VIEW)]
+    public function getParentChoices(TicketModel $ticket, int $projectId, string $term = ''): array
+    {
+        if ($projectId <= 0 || ! $this->can(TicketsPermissions::VIEW, $projectId)) {
+            return ['choices' => [], 'more' => false];
+        }
+
+        $choices = $this->ticketRepository->getParentChoices((int) $ticket->id, $projectId, $term, self::LIST_CHOICES + 1);
+        $more = count($choices) > self::LIST_CHOICES;
+        $choices = array_slice($choices, 0, self::LIST_CHOICES);
+
+        // The list must hold the current parent, or saving would clear it.
+        $parentId = (int) $ticket->dependingTicketId;
+        if ($term === '' && $more && $parentId > 0 && ! in_array($parentId, array_map(intval(...), array_column($choices, 'id')), true)) {
+            array_unshift($choices, ...$this->ticketRepository->getParentChoices((int) $ticket->id, $projectId, '', 1, $parentId));
+        }
+
+        return ['choices' => $choices, 'more' => $more];
     }
 
     /**

@@ -45,12 +45,21 @@ final class EditTimeRenderTest extends TestCase
         $this->assertStringNotContainsString('value="-1"', $this->renderForTicket(3));
     }
 
-    private function renderForTicket(int $ticketId): string
+    public function test_only_a_list_with_more_to_dos_searches_on_the_server(): void
+    {
+        $this->assertStringNotContainsString('data-lt-search-url', $this->renderForTicket(3));
+
+        $long = $this->renderForTicket(3, more: true);
+        $this->assertStringContainsString('/hx/timesheets/ticketChoices/entry"', $long);
+        $this->assertStringContainsString('<option value="more" class="lt-more-options" disabled>', $long);
+    }
+
+    private function renderForTicket(int $ticketId, bool $more = false): string
     {
         return view('timesheets::editTime', [
             'allClients' => [],
             'allProjects' => [],
-            'allTickets' => [['id' => 3, 'projectId' => 2, 'headline' => 'Write the release notes']],
+            'ticketChoices' => ['choices' => [(object) ['id' => 3, 'projectId' => 2, 'headline' => 'Write the release notes']], 'more' => $more],
             'kind' => ['GENERAL_BILLABLE' => 'label.general_billable'],
             'values' => [
                 'id' => 7,

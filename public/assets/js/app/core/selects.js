@@ -58,6 +58,9 @@ leantime.selectController = (function () {
     };
 
     var showSearchFor = function (select) {
+        if (select.hasAttribute('data-lt-search-url')) {
+            return true;
+        }
         var setting = select.getAttribute('data-search');
         if (setting === 'true') {
             return true;
@@ -131,6 +134,83 @@ leantime.selectController = (function () {
         };
     };
 
+    // Long lists (data-lt-search-url): the page has only the first options, and the server searches the
+    // rest. It answers with <option>s, so a search shows the same as the page.
+    var fetchOptions = function (select, term) {
+        var url = new URL(select.getAttribute('data-lt-search-url'), window.location.href);
+        url.searchParams.set('term', term);
+
+        return fetch(url, { headers: { 'HX-Request': 'true' }, credentials: 'same-origin' })
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error(leantime.i18n.__('label.no_results'));
+                }
+                return response.text();
+            })
+            .then(function (html) {
+                var found = document.createElement('select');
+                found.innerHTML = html;
+                return Array.prototype.map.call(found.options, function (option) {
+                    return { value: option.value, text: option.text, disabled: option.disabled, class: option.className, data: Object.assign({}, option.dataset) };
+                });
+            });
+    };
+
+    // Answers can overtake each other: only the last request of a list counts.
+    var latestRequest = new WeakMap();
+    var newRequest = function (select) {
+        var request = {};
+        latestRequest.set(select, request);
+        return function () { return latestRequest.get(select) === request; };
+    };
+
+    var searchEventsFor = function (select) {
+        return {
+            search: function (term) {
+                var isLatest = newRequest(select);
+                if (term.trim() === '') {
+                    return instances.get(select).getData();
+                }
+                return new Promise(function (resolve, reject) {
+                    fetchOptions(select, term).then(
+                        function (options) { if (isLatest()) { resolve(options); } },
+                        function (error) { if (isLatest()) { reject(error); } }
+                    );
+                });
+            }
+        };
+    };
+
+    // Narrow a long list by another field: `name=value` goes along with every search from now on, and
+    // the first options are loaded again. The blank option and the picked one stay. A search that is
+    // open is asked again, because its answer may be from before.
+    var narrow = function (select, name, value) {
+        var url = new URL(select.getAttribute('data-lt-search-url'), window.location.href);
+        url.searchParams.set(name, value);
+        select.setAttribute('data-lt-search-url', url.href);
+        newRequest(select);
+
+        return fetchOptions(select, '').then(function (options) {
+            var instance = instances.get(select);
+            if (!instance || select.getAttribute('data-lt-search-url') !== url.href) {
+                return;
+            }
+            var kept = instance.getData().filter(function (option) { return option.value === '' || option.selected; });
+            kept.forEach(function (option) { option.display = true; });
+            var keptValues = kept.map(function (option) { return option.value; });
+
+            instance.setData(kept.concat(options.filter(function (option) { return keptValues.indexOf(option.value) === -1; })));
+        }).catch(function (error) {
+            console.warn('[selects] Could not load the options of', select, error);
+        }).then(function () {
+            var instance = instances.get(select);
+            var term = instance ? instance.render.content.search.input.value : '';
+            if (term.trim() !== '' && select.getAttribute('data-lt-search-url') === url.href) {
+                instance.search(term);
+            }
+        });
+    };
+
     var enhance = function (select) {
         if (instances.has(select) || typeof SlimSelect === 'undefined') {
             return;
@@ -148,6 +228,8 @@ leantime.selectController = (function () {
             var config = { select: select, settings: settingsFor(select) };
             if (select.hasAttribute('data-lt-tags')) {
                 config.events = tagEventsFor(select);
+            } else if (select.hasAttribute('data-lt-search-url')) {
+                config.events = searchEventsFor(select);
             }
             var instance = new SlimSelect(config);
             instances.set(select, instance);
@@ -228,6 +310,7 @@ leantime.selectController = (function () {
         init: init,
         get: get,
         setValue: setValue,
+        narrow: narrow,
         destroy: destroy,
         destroyWithin: destroyWithin
     };

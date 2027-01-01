@@ -1064,6 +1064,39 @@ final class TicketsServiceTest extends TestCase
         $this->assertSame([], $service->getAllPossibleParents($this->ticketIn(1, 9), '0'));
     }
 
+    public function test_parent_choices_are_empty_for_a_project_the_caller_cannot_view(): void
+    {
+        session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentProject' => 9]);
+
+        $service = $this->buildAuthzService([
+            'getParentChoices' => function (): void {
+                throw new \RuntimeException('must not query a project the caller cannot view');
+            },
+        ], $this->permissionsForProjects([9]));
+
+        $this->assertSame(['choices' => [], 'more' => false], $service->getParentChoices($this->ticketIn(1, 9), 7));
+        $this->assertSame(['choices' => [], 'more' => false], $service->getParentChoices($this->ticketIn(1, 9), 0));
+    }
+
+    public function test_a_long_list_of_parent_choices_still_has_the_current_parent(): void
+    {
+        session(['userdata' => ['id' => 1, 'role' => 'editor'], 'currentProject' => 9]);
+
+        $service = $this->buildAuthzService([
+            'getParentChoices' => fn (int $ticketId, int $projectId, string $term, int $limit, int $only = 0): array => $only > 0
+                ? [(object) ['id' => $only, 'headline' => 'Parent']]
+                : array_map(fn (int $id): object => (object) ['id' => $id, 'headline' => 'T'.$id], range(500, 500 + $limit - 1)),
+        ], $this->permissionsForProjects([9]));
+
+        $ticket = $this->ticketIn(1, 9, ['dependingTicketId' => 3]);
+        $offered = $service->getParentChoices($ticket, 9);
+        $this->assertSame(3, $offered['choices'][0]->id, 'saving the window would clear a parent that is not in the list');
+        $this->assertCount(TicketsService::LIST_CHOICES + 1, $offered['choices']);
+        $this->assertTrue($offered['more']);
+
+        $this->assertSame(500, $service->getParentChoices($ticket, 9, 'T')['choices'][0]->id, 'a search shows only what matches');
+    }
+
     public function test_prepare_ticket_search_array_ignores_caller_supplied_membership_scope(): void
     {
         session(['userdata' => ['id' => 1, 'clientId' => 3], 'currentProject' => 9]);

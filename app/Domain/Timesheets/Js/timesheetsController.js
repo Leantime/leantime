@@ -285,6 +285,7 @@ leantime.timesheetsController = (function () {
      *  - picking a project narrows the to-do list to that project's to-dos and clears the to-do;
      *  - picking a to-do selects its project.
      * To-do options carry `data-value="{projectId}"`. A project value of "" or "all" shows every to-do.
+     * A list with more to-dos than the page holds (data-lt-search-url) asks the server for them.
      */
     var initProjectTicketSync = function (projectSelect, ticketSelect) {
         if (!projectSelect || !ticketSelect) {
@@ -303,6 +304,10 @@ leantime.timesheetsController = (function () {
                 var belongsToProject = option.value === '' || option.getAttribute('data-value') === projectId;
                 option.style.display = (showAll || belongsToProject) ? '' : 'none';
             });
+            // A long list has only the newest to-dos: get the newest ones of this project.
+            if (ticketSelect.hasAttribute('data-lt-search-url')) {
+                leantime.selectController.narrow(ticketSelect, 'projectId', showAll ? 0 : projectId);
+            }
         };
 
         projectSelect.addEventListener('change', function () {

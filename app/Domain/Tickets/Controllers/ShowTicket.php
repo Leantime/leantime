@@ -90,7 +90,9 @@ class ShowTicket extends Controller
         }
 
         $this->tpl->assign('ticket', $ticket);
-        $this->tpl->assign('ticketParents', $this->ticketService->getAllPossibleParents($ticket, (string) $ticketProjectId));
+        $parents = $this->ticketService->getParentChoices($ticket, $ticketProjectId);
+        $this->tpl->assign('ticketParents', $parents['choices']);
+        $this->tpl->assign('moreTicketParents', $parents['more']);
         $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels($ticketProjectId));
         $this->tpl->assign('ticketTypes', $this->ticketService->getTicketTypes());
         $this->tpl->assign('ticketTypeIcons', $this->ticketService->getTypeIcons());

@@ -306,27 +306,10 @@ jQuery(document).ready(function(){
                             </td>
                             <td width="14%">
                                 <div class="form-group" id="ticketSelect">
-                                    <x-global::forms.select width="sm" enhanced data-placeholder="{{ __('input.placeholders.choose_todo') }}" class="ticket-select" name="ticketId">
+                                    <x-global::forms.select width="sm" enhanced data-placeholder="{{ __('input.placeholders.choose_todo') }}" class="ticket-select" name="ticketId"
+                                            :data-lt-search-url="$ticketChoices['more'] ? BASE_URL.'/hx/timesheets/ticketChoices/week?without='.implode(',', array_unique(array_map('intval', $existingTicketIds))) : null">
                                         <option value=""></option>
-                                        @foreach ($allTickets as $ticketRow)
-                                            @if (in_array($ticketRow['id'], $existingTicketIds))
-                                                @continue
-                                            @endif
-                                            {!! sprintf(
-                                                $tpl->dispatchTplFilter(
-                                                    'todo_format',
-                                                    '<option value="%1$s" data-value="%2$s" class="project_%2$s">%1$s / %3$s</option>'
-                                                ),
-                                                ...$tpl->dispatchTplFilter(
-                                                    'todo_values',
-                                                    [
-                                                        $ticketRow['id'],
-                                                        $ticketRow['projectId'],
-                                                        $tpl->escape($ticketRow['headline']),
-                                                    ]
-                                                )
-                                            ) !!}
-                                        @endforeach
+                                        @include('timesheets::partials.ticketChoices', ['choices' => $ticketChoices['choices'], 'more' => $ticketChoices['more'], 'withId' => true])
                                     </x-global::forms.select>
                                 </div>
                             </td>
