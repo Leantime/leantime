@@ -188,7 +188,8 @@ class ShowProject extends Controller
         // Handle project save
         if (isset($_POST['save'])) {
             $values = [
-                'name' => $_POST['name'],
+                // An empty title arrives as null.
+                'name' => trim((string) ($_POST['name'] ?? '')),
                 'details' => $_POST['details'],
                 'clientId' => $_POST['clientId'],
                 'state' => $_POST['projectState'],
@@ -209,10 +210,13 @@ class ShowProject extends Controller
                 ARRAY_FILTER_USE_KEY
             );
 
+            // When the save is refused, the page shows what was typed, and the stored title instead of an empty one.
+            $typed = [...$project, ...$values, 'name' => $values['name'] !== '' ? $values['name'] : $project['name']];
+
             if ($unreadable !== []) {
                 $labels = array_map(fn (string $label): string => $this->language->__($label), $unreadable);
                 $this->tpl->setNotification(implode(', ', $labels).': '.$this->language->__('notification.import_cell_not_a_number'), 'error');
-                $project = [...$project, ...$values, 'hourBudget' => $_POST['hourBudget'], 'dollarBudget' => $_POST['dollarBudget']];
+                $project = [...$typed, 'hourBudget' => $_POST['hourBudget'], 'dollarBudget' => $_POST['dollarBudget']];
             } elseif ($values['name'] !== '') {
                 if ($this->projectService->hasTickets($id) && $values['state'] == 1) {
                     $this->tpl->setNotification($this->language->__('notification.project_has_tickets'), 'error');
@@ -231,6 +235,7 @@ class ShowProject extends Controller
                 }
             } else {
                 $this->tpl->setNotification($this->language->__('notification.no_project_name'), 'error');
+                $project = $typed;
             }
         }
 

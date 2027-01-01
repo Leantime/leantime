@@ -54,6 +54,11 @@ final class ProjectSettingsFormsTest extends TestCase
         }
     }
 
+    public function test_the_browser_asks_for_a_title(): void
+    {
+        $this->assertSame(1, $this->page->query('//*[@id="projectdetails"]//form//input[@name="name"][@required]')->length);
+    }
+
     /** Its three choices are saved by these values. */
     public function test_who_has_access_offers_the_saved_values(): void
     {
