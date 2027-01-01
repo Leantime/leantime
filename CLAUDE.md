@@ -482,6 +482,26 @@ class MyController extends HtmxController
 
 **Self-refresh rule** (`app.js`, `htmx:confirm`): a component doesn't refetch on a data event that its own request caused (the request's element sits inside it), because that response already rendered the change. Other components on the page still refresh. That is why emitting from the service is safe for widgets with inline edits. A control whose response doesn't render everything it affects opts back in with `data-lt-refresh-container` (e.g. the to-do widget's due-date picker, where the task has to move to its new date group). Only `lt:{domain}:{entity}.{verb}(#id)` events are affected, never `lt:ui:*` or client-only events like `lt:chip:changed`. The same handler also skips the refetch (for any event) when the response that carries the event is about to replace the component with an `outerHTML` swap: starting a timer on a to-do redraws `#timerHeadMenu`, so the header timer doesn't ask for itself as well. A control that redraws a component which can also refresh itself needs `hx-sync="#component:replace"`, and the component's own triggers need `queue:none`, so neither a refresh on its way nor a waiting one can take the component off the page first.
 
+**The page updates without reloading** (`core/modals.js`, `core/pagePlace.js`; for plugins too). After a dialog saved something, the page behind it gets its new content in place. `leantime.modals.softReload()` does the same from a script. Don't call `location.reload()`: it loses the scroll position, open sections and typed text. The person's place is kept: scroll, tab, sections, the cursor, and text in other forms that isn't saved yet.
+
+- `<form method="post" data-lt-save-in-place>`: a form on a page saves the same way. Only for forms whose save comes back to the same page.
+- `lt:ui:page.refreshed` (on `document`): new content is on the page. `detail.element` is the element whose content is new, `detail.page` the page document it came from (read parts outside the content from it, e.g. a count in the header). Page scripts inside the content ran again already. Scripts loaded once, like a plugin's bundle, set their part up here. It can fire many times, so setting up twice must do no harm.
+- `lt:ui:page.refreshing` (before the request): add request headers to `detail.headers`. A page made of parts that load on their own can refresh just those: `event.preventDefault()` and a promise in `detail.ownRefresh` (My Work does, `Widgetcontroller.js`). `lt:ui:page.refreshed` follows when it resolves. Check `event.cancelable`: a form that saves in place needs the whole answer.
+- One part swapped by htmx doesn't send `lt:ui:page.refreshed`: `htmx.onLoad` gets the new element. A plugin that sets up its own markup needs both:
+
+```js
+var setUp = function (root) {
+    root.querySelectorAll('.my-plugin-list:not([data-ready])').forEach(function (list) {
+        list.setAttribute('data-ready', '');
+        // … make it sortable, add a picker, …
+    });
+};
+htmx.onLoad(setUp);                                          // a part htmx swapped in, and the first load
+document.addEventListener('lt:ui:page.refreshed', function (event) {
+    setUp(event.detail.element || document);                 // content refreshed after a save
+});
+```
+
 UI commands stay an enum: `HtmxUiEvents` implements `HtmxEvent` via `InteractsWithHtmxEvents` (`event()`→wire value, `scoped($id)`, `trigger()`). PHP enums can't implement `__toString`, so use `event()`/`->value` in PHP; Blade `{{ Events::Case }}` renders the value via Laravel's `e()`. `$this->tpl->emit(...)` / `$this->setHTMXEvent(...)` accept an `HtmxEvent` case, an `EmitsClientEvent` class name or a raw string (all resolved by `HtmxEvents::name()`).
 
 ```php
