@@ -63,7 +63,7 @@ class GetIdeaBoardsTool extends Tool
         }
 
         return Response::text("## Idea boards\n".implode('', array_map(
-            fn (array $board) => Str::toMarkdown(['id' => (int) $board['id'], 'title' => (string) ($board['title'] ?? '')])."\n\n",
+            fn (array $board): string => Str::toMarkdown(['id' => (int) $board['id'], 'title' => (string) ($board['title'] ?? '')])."\n\n",
             $boards
         )));
     }

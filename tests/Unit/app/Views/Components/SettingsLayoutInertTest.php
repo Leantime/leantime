@@ -46,7 +46,7 @@ final class SettingsLayoutInertTest extends TestCase
         $compiler->anonymousComponentNamespace('global::components', 'global');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', array_values(array_filter([$overrides, APP_ROOT.'/app/Views/Templates'])));
@@ -75,9 +75,9 @@ final class SettingsLayoutInertTest extends TestCase
      */
     public static function sectionTabSets(): array
     {
-        $set = fn (string $attributes, string $tabs, array $panels) => '<x-global::navigation.section-tabs '.$attributes.'>'
+        $set = fn (string $attributes, string $tabs, array $panels): string => '<x-global::navigation.section-tabs '.$attributes.'>'
             .'<x-slot:tabs>'.$tabs.'</x-slot:tabs>'
-            .implode('', array_map(fn ($id) => '<div id="'.$id.'">'.$id.'</div>', $panels))
+            .implode('', array_map(fn ($id): string => '<div id="'.$id.'">'.$id.'</div>', $panels))
             .'</x-global::navigation.section-tabs>';
 
         return [
@@ -248,7 +248,7 @@ final class SettingsLayoutInertTest extends TestCase
         }
 
         // The sets this guard pins. A new set (or one moved to another file) means updating sectionTabSets().
-        $expected = array_values(array_unique(array_map(fn ($set) => $set[0], self::sectionTabSets())));
+        $expected = array_values(array_unique(array_map(fn (array $set) => $set[0], self::sectionTabSets())));
         sort($expected);
         $setsFound = array_values(array_unique($setsFound));
         sort($setsFound);
@@ -291,7 +291,7 @@ final class SettingsLayoutInertTest extends TestCase
         }
         $parts[] = trim($current);
 
-        return array_filter($parts, fn ($part) => $part !== '');
+        return array_filter($parts, fn (string $part): bool => $part !== '');
     }
 
     public function test_every_rule_in_the_settings_layout_stylesheet_is_scoped_to_a_new_class(): void

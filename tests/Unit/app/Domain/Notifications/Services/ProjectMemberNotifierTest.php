@@ -69,11 +69,11 @@ final class ProjectMemberNotifierTest extends TestCase
         return new ProjectMemberNotifier(
             $this->make(UserRepository::class, ['getUser' => fn ($id) => $this->users[(int) $id] ?? false]),
             $this->make(ProjectRepository::class, [
-                'getProject' => fn ($id) => (int) $id === 5 ? ['id' => 5, 'name' => 'Customer <b>Service</b>'] : false,
-                'isUserMemberOfProject' => fn ($userId, $projectId) => ! in_array((int) $userId, $this->notOnTeam, true),
+                'getProject' => fn ($id): array|bool => (int) $id === 5 ? ['id' => 5, 'name' => 'Customer <b>Service</b>'] : false,
+                'isUserMemberOfProject' => fn ($userId, $projectId): bool => ! in_array((int) $userId, $this->notOnTeam, true),
             ]),
             $this->make(NotificationService::class, [
-                'addNotifications' => function (array $rows) {
+                'addNotifications' => function (array $rows): bool {
                     array_push($this->inbox, ...$rows);
 
                     return true;
@@ -91,7 +91,7 @@ final class ProjectMemberNotifierTest extends TestCase
                     $this->pushes[] = compact('userIds', 'title', 'body', 'data');
                 },
             ]),
-            $this->make(TrustedAppUrl::class, ['rebase' => fn (string $url) => preg_replace('#^https?://[^/]+#', 'https://app.example.com', $url)]),
+            $this->make(TrustedAppUrl::class, ['rebase' => fn (string $url): ?string => preg_replace('#^https?://[^/]+#', 'https://app.example.com', $url)]),
         );
     }
 
@@ -193,8 +193,8 @@ final class ProjectMemberNotifierTest extends TestCase
     {
         $notifier = new ProjectMemberNotifier(
             $this->make(UserRepository::class, ['getUser' => fn ($id) => $this->users[(int) $id] ?? false]),
-            $this->make(ProjectRepository::class, ['getProject' => fn () => ['id' => 5, 'name' => 'P'], 'isUserMemberOfProject' => true]),
-            $this->make(NotificationService::class, ['addNotifications' => function (array $rows) {
+            $this->make(ProjectRepository::class, ['getProject' => fn (): array => ['id' => 5, 'name' => 'P'], 'isUserMemberOfProject' => true]),
+            $this->make(NotificationService::class, ['addNotifications' => function (array $rows): bool {
                 array_push($this->inbox, ...$rows);
 
                 return true;
@@ -204,10 +204,10 @@ final class ProjectMemberNotifierTest extends TestCase
             }]),
             $this->make(SettingRepository::class, ['getSetting' => fn ($key, $default = false) => $default]),
             $this->make(LanguageCore::class, ['__' => fn ($key) => self::STRINGS[$key] ?? $key]),
-            $this->make(Push::class, ['send' => function (): void {
+            $this->make(Push::class, ['send' => function (): never {
                 throw new \RuntimeException('FCM down');
             }]),
-            $this->make(TrustedAppUrl::class, ['rebase' => fn (string $url) => $url]),
+            $this->make(TrustedAppUrl::class, ['rebase' => fn (string $url): string => $url]),
         );
 
         $notifier->notify(new ProjectMemberAdded(projectId: 5, userId: 2));

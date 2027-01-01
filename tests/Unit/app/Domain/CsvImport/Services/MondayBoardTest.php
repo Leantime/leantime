@@ -154,7 +154,7 @@ final class MondayBoardTest extends TestCase
             4 => [0 => 'Fix the fence', 2 => 'posts', 3 => 'paint', 4 => 'nails', 5 => 'gate', 6 => 'hinges', 7 => 'lock'],
             5 => [0 => 'Order seeds'],
         ];
-        $language = $this->make(Language::class, ['__' => fn (string $index) => $index]);
+        $language = $this->make(Language::class, ['__' => fn (string $index): string => $index]);
 
         $table = (new TableBuilder($language))->build($grid, 'xlsx');
 

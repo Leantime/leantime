@@ -9,8 +9,6 @@ use Symfony\Component\Console\Exception\RuntimeException;
 use Symfony\Component\Console\Input\InputArgument;
 
 /**
- * Class EnablePluginCommand
- *
  * This class represents a command that enables plugins.
  */
 #[AsCommand(

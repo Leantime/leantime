@@ -59,10 +59,10 @@ class Comments
         }
 
         $results = $query->orderBy('comment.date', $orderBy)->get()
-            ->filter(fn ($item) => $item->module === $module)
+            ->filter(fn ($item): bool => $item->module === $module)
             ->values();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -281,7 +281,7 @@ class Comments
                     ->whereIn('commentParent', $parentIds)
                     ->lockForUpdate()
                     ->pluck('id')
-                    ->map(fn ($childId) => (int) $childId)
+                    ->map(fn ($childId): int => (int) $childId)
                     ->all();
 
                 $childIds = array_values(array_diff(array_unique($childIds), $commentIds));
@@ -401,7 +401,7 @@ class Comments
             'zp_projects.id'
         )->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -452,10 +452,10 @@ class Comments
             ->limit($limit)
             ->get()
             // Exact module match, as in getComments(): the collation may compare loosely.
-            ->filter(fn ($row) => in_array($row->module, ['ticket', 'project'], true))
+            ->filter(fn ($row): bool => in_array($row->module, ['ticket', 'project'], true))
             ->values();
 
-        return array_map(fn ($row) => (array) $row, $results->toArray());
+        return array_map(fn ($row): array => (array) $row, $results->toArray());
     }
 
     /**
@@ -492,10 +492,10 @@ class Comments
             ->orderBy('comment.id', 'desc')
             ->get()
             // Exact module match, as in getComments(): the collation may compare loosely.
-            ->filter(fn ($row) => $row->module === $module)
+            ->filter(fn ($row): bool => $row->module === $module)
             ->values();
 
-        return array_map(fn ($row) => (array) $row, $results->toArray());
+        return array_map(fn ($row): array => (array) $row, $results->toArray());
     }
 
     /**
@@ -533,7 +533,7 @@ class Comments
                 ->when($excluded !== [], fn ($query) => $query->whereNotIn('id', $excluded))
                 ->groupBy('moduleId')
                 ->pluck('id')
-                ->map(fn ($id) => (int) $id)
+                ->map(fn ($id): int => (int) $id)
                 ->all();
 
             if ($winners === []) {

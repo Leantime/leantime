@@ -174,7 +174,7 @@ final class OAuthServerTest extends TestCase
     {
         $logged = [];
         foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'] as $level) {
-            Log::shouldReceive($level)->andReturnUsing(function ($message, $context = []) use (&$logged) {
+            Log::shouldReceive($level)->andReturnUsing(function ($message, $context = []) use (&$logged): void {
                 $logged[] = $message.' '.json_encode($context, JSON_UNESCAPED_SLASHES);
             });
         }

@@ -193,6 +193,7 @@ Status: ⬜ todo · 🟡 in progress · ✅ no-op done (on master) · 🎨 desig
 | hx | `hx` | 🟡 | Mount of a part that loads itself (`for` an HxComponent, or `endpoint`). `near` = once, shortly before it comes into view and before printing, for rows and cards a page has many of; `tag` (`span` inside a line); slot = placeholder of the final size instead of the loading shape; `loader="none"`; `:indicator="false"` |
 | milestone-card | `tickets::milestone-card` (+ `tickets::milestone-progress`) | 🟡 | Milestone as a card: `title`, `href` (null = plain name, for a milestone that doesn't exist yet: the import preview), `due`, `percentDone`, `color` (hex, with or without `#`), `noText`; `progress` slot replaces the due/percent/bar block (the hx partial wraps it in its `progress` fragment), default slot = content under the bar. `milestone-progress` is the due line + percent + `feedback.progress`; `loading` keeps its place until it arrives. `tickets::milestone-card-loader` (`milestoneId`, `title`) is the same card before its progress is there: it loads the rest shortly before it comes into view (`<x-global::hx near>`). Leave out `title` where the milestone can be from another project. Not for the idea wall, which counts every `.ticketBox` as an idea. Done: `tickets::partials.milestoneCard` (all hx milestone cards) |
 | project-card | `projects::project-card` | ⬜ | |
+| way | `connector::way` | ✅ | One way to bring data in or take it out, on Import & export: `title`, `image` (a drawing from dist/images/svg), `best` (after "Best if"); `picture` slot replaces the drawing, `action` slot = the button or a form, at the bottom so a row lines up |
 | comments list | `comments::list` | ⬜ | HxController-backed |
 
 ## Card naming resolution (decided)
@@ -881,7 +882,7 @@ fixture with every piece: `tests/Unit/app/Views/Components/fixtures/settings-lay
   boxes. **`lt-settings-panel`** on a form makes it one panel: its sections lose their own boxes and get a line between
   them, with one `lt-card-ft` for the Save.
 - **`layout.title-area`** (`tone` = quiet | gradient; slots `eyebrow`, default, `below`): the top of a screen that shows one
-  thing. Quiet on pages, gradient in windows (`actions.modal-header band` uses it and adds the ⋮ and the close X).
+  thing. Quiet by default; windows get it through `actions.modal-header band`, which adds the ⋮ and the close X.
 - **`forms.title-field`** (`value`, `multiline`): `forms.text-input variant="headline"` in a white box with a pencil.
 - **detail-view.css**: `lt-detail-body` (text left, `lt-detail-side` right, lines instead of boxes), rows with an icon tile
   in the side, `lt-editor-box` around a tiptap textarea (its toolbar shows at the bottom while someone writes, so nothing

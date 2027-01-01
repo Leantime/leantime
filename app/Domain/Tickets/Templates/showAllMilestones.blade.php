@@ -143,8 +143,9 @@
                             <td data-order="{{ $row['hourRemaining'] }}" >
                                 {{ $row['hourRemaining'] }}
                             </td>
-                            <td data-order="{{ $row['bookedHours'] }}" >
-                                {{ $row['bookedHours'] }}
+                            @php $loggedHours = $milestoneHours[(int) $row['id']] ?? $row['bookedHours']; @endphp
+                            <td data-order="{{ $loggedHours }}" >
+                                {{ $loggedHours }}
                             </td>
 
                             <td>

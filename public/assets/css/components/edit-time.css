@@ -1,0 +1,130 @@
+/*
+ * Edit Time (timesheets::editTime). The columns and rows are shared (detail-view.css); here is what only this
+ * window needs. Every rule names one of its own classes.
+ */
+.nyroModalCont:has(.lt-edit-time) {
+    --lt-time-width: min(880px, calc(100vw - 32px));
+    box-sizing: border-box;
+    width: var(--lt-time-width) !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    left: calc((100vw - var(--lt-time-width)) / 2) !important;
+    height: auto !important;
+    min-height: 0 !important;
+}
+
+.nyroModalCont:has(.lt-edit-time) > :is(.nyroModalLink, .nyroModalForm) {
+    width: auto !important;
+    min-width: 0;
+    height: auto !important;
+    min-height: 0;
+}
+
+.lt-edit-time.lt-detail-body {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    grid-template-rows: auto 1fr;
+    gap: 0 28px;
+    padding: 0;
+}
+
+.lt-edit-time .lt-time-when {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+}
+
+.lt-edit-time .lt-time-when > .lt-field {
+    flex: none;
+    width: auto;
+}
+
+.nyroModalCont .lt-edit-time #hours {
+    width: 100px;
+}
+
+.nyroModalCont .lt-edit-time #description {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+}
+
+.lt-edit-time.lt-detail-body > .stdformbutton {
+    margin: 20px 0 0;
+    padding: 0;
+    border: 0;
+}
+
+/* What the entry belongs to, on a tinted panel. */
+.lt-edit-time.lt-detail-body > .lt-detail-side {
+    padding: 18px;
+    border: 0;
+    border-radius: var(--box-radius);
+    background: color-mix(in srgb, var(--accent1) 6%, var(--secondary-background));
+}
+
+:root[data-theme="dark"] .lt-edit-time.lt-detail-body > .lt-detail-side {
+    background: color-mix(in srgb, #fff 6%, var(--secondary-background));
+}
+
+.lt-edit-time .lt-detail-side > :not(:first-child) {
+    padding-top: 0;
+    border-top: 0;
+}
+
+/* The to-do: a card that opens to pick another one. */
+.lt-time-todo.lt-accordion--row {
+    padding: 12px;
+    border: 1px solid var(--main-border-color);
+    border-radius: var(--box-radius);
+    background: var(--secondary-background);
+    box-shadow: var(--min-shadow);
+}
+
+.lt-time-todo .lt-accordion-title {
+    flex: 1;
+    min-width: 0;
+}
+
+.lt-time-todo .lt-accordion-summary > .fa-thumbtack {
+    color: var(--accent1-text, var(--accent1));
+}
+
+.lt-time-todo-label,
+.lt-time-todo-name {
+    display: block;
+}
+
+.lt-time-todo-label {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    font-weight: normal;
+}
+
+.lt-time-todo .lt-accordion-body {
+    padding-top: 12px;
+}
+
+.lt-time-todo .lt-field {
+    margin: 0;
+}
+
+.lt-time-todo-missing {
+    margin: 8px 0 0;
+    color: var(--red);
+}
+
+/* A date only counts once its switch is on. */
+.lt-time-billing:not(:has([type=checkbox]:checked)) input[type=text] {
+    opacity: .75;
+}
+
+@media (max-width: 800px) {
+    .lt-edit-time.lt-detail-body {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: none;
+    }
+
+    .lt-edit-time.lt-detail-body > .stdformbutton {
+        margin-top: 18px;
+    }
+}

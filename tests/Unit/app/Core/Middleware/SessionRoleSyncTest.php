@@ -80,7 +80,7 @@ final class SessionRoleSyncTest extends \Unit\TestCase
     private function nextRequest(int $roleKeyInDatabase, int $clientIdInDatabase = 1): void
     {
         $userRepo = $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => [
+            'getUser' => fn ($id): array => [
                 'id' => (int) $id,
                 'password' => self::PASSWORD_HASH,
                 'status' => 'a',
@@ -93,7 +93,7 @@ final class SessionRoleSyncTest extends \Unit\TestCase
         $request->setLaravelSession(app('session')->driver());
 
         $reachedApp = false;
-        (new AuthenticateSession($userRepo, $this->make(IdleTimeout::class, ['minutes' => 0])))->handle($request, function () use (&$reachedApp) {
+        (new AuthenticateSession($userRepo, $this->make(IdleTimeout::class, ['minutes' => 0])))->handle($request, function () use (&$reachedApp): Response {
             $reachedApp = true;
 
             return new Response('ok');

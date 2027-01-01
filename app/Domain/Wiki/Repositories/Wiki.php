@@ -160,7 +160,7 @@ class Wiki extends Blueprints
             ->where('type', 'wiki')
             ->get();
 
-        return $results->map(function ($row) {
+        return $results->map(function ($row): WikiModel {
             $wiki = new WikiModel;
             $wiki->id = $row->id;
             $wiki->title = $row->title;
@@ -211,7 +211,7 @@ class Wiki extends Blueprints
             ->orderBy('title')
             ->get();
 
-        return $results->map(function ($row) {
+        return $results->map(function ($row): Article {
             $article = new Article;
             $article->id = $row->id;
             $article->title = $row->title;

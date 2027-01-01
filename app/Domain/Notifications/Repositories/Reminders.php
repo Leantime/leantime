@@ -134,7 +134,7 @@ class Reminders
             ->orderBy('id')
             ->limit($limit)
             ->get()
-            ->map(fn ($row) => ['id' => (int) $row->id, 'notifications' => (int) ($row->notifications ?? 0)])
+            ->map(fn ($row): array => ['id' => (int) $row->id, 'notifications' => (int) ($row->notifications ?? 0)])
             ->all();
     }
 
@@ -201,7 +201,7 @@ class Reminders
             ->orderBy('t.dateToFinish')
             ->orderBy('t.id')
             ->get()
-            ->map(fn ($row) => ['isYours' => self::isOwner($userId, $row->editorId ?? null, $row->userId ?? null)] + (array) $row)
+            ->map(fn ($row): array => ['isYours' => self::isOwner($userId, $row->editorId ?? null, $row->userId ?? null)] + (array) $row)
             ->all();
     }
 
@@ -227,7 +227,7 @@ class Reminders
             ->orderBy('t.editFrom')
             ->orderBy('t.id')
             ->get()
-            ->map(fn ($row) => [
+            ->map(fn ($row): array => [
                 'id' => (int) $row->id,
                 'projectId' => (int) $row->projectId,
                 'status' => $row->status,
@@ -288,7 +288,7 @@ class Reminders
             ->whereBetween('t.editTo', [$fromUtc, $toUtc])
             ->orderBy('t.editTo')
             ->get()
-            ->map(fn ($row) => (array) $row)
+            ->map(fn ($row): array => (array) $row)
             ->all();
     }
 
@@ -308,7 +308,7 @@ class Reminders
             ->distinct()
             ->orderBy('p.end')
             ->get()
-            ->map(fn ($row) => ['id' => (int) $row->id, 'name' => (string) $row->name, 'end' => (string) $row->end])
+            ->map(fn ($row): array => ['id' => (int) $row->id, 'name' => (string) $row->name, 'end' => (string) $row->end])
             ->all();
     }
 
@@ -328,7 +328,7 @@ class Reminders
             // as the team's manager either.
             ->where(fn ($q) => $q->whereNull('u.source')->orWhere('u.source', '<>', 'api'))
             ->get()
-            ->map(fn ($row) => ['userId' => (int) $row->userId, 'role' => (string) $row->role, 'projectRole' => (string) ($row->projectRole ?? '')])
+            ->map(fn ($row): array => ['userId' => (int) $row->userId, 'role' => (string) $row->role, 'projectRole' => (string) ($row->projectRole ?? '')])
             ->all();
     }
 

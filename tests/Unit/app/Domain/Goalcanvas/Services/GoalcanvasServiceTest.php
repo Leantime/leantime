@@ -10,6 +10,7 @@ use Leantime\Core\Modules\Contracts\StoresProjectModules;
 use Leantime\Core\Modules\Module;
 use Leantime\Core\Modules\ModuleRegistry;
 use Leantime\Core\Modules\ProjectModules;
+use Leantime\Domain\Goalcanvas\Permissions\GoalcanvasPermissions;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas as GoalcanvaRepository;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas as GoalcanvasService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
@@ -30,8 +31,8 @@ final class GoalcanvasServiceTest extends TestCase
     private function allowingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => fn () => null,
-            'currentUserCan' => fn () => true,
+            'authorize' => fn (): null => null,
+            'currentUserCan' => fn (): bool => true,
         ]);
     }
 
@@ -47,17 +48,17 @@ final class GoalcanvasServiceTest extends TestCase
     private function projectsWithAccess(array $projectIds): ProjectService
     {
         return $this->make(ProjectService::class, [
-            'getProjectsUserHasAccessTo' => fn () => array_map(static fn ($id) => ['id' => $id], $projectIds),
+            'getProjectsUserHasAccessTo' => fn (): array => array_map(static fn ($id): array => ['id' => $id], $projectIds),
         ]);
     }
 
     private function denyingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
-            'currentUserCan' => fn () => false,
+            'currentUserCan' => fn (): bool => false,
         ]);
     }
 
@@ -68,9 +69,9 @@ final class GoalcanvasServiceTest extends TestCase
     private function goalRepoWithMilestones(array $milestones, int $projectId = 9): GoalcanvaRepository
     {
         return $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn (...$args) => $projectId,
-            'getCanvasItemProjectIds' => fn (...$args) => [7 => (int) $projectId],
-            'getMilestonesForGoals' => fn (...$args) => [7 => $milestones],
+            'getCanvasItemProjectId' => fn (...$args): int => $projectId,
+            'getCanvasItemProjectIds' => fn (...$args): array => [7 => (int) $projectId],
+            'getMilestonesForGoals' => fn (...$args): array => [7 => $milestones],
         ]);
     }
 
@@ -86,9 +87,9 @@ final class GoalcanvasServiceTest extends TestCase
     public function test_computes_goal_progress_as_percentage_of_range(): void
     {
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn () => 9,
-            'getMilestonesForGoals' => fn () => [],
-            'getCanvasItemsById' => fn () => [
+            'getCanvasProjectId' => fn (): int => 9,
+            'getMilestonesForGoals' => fn (): array => [],
+            'getCanvasItemsById' => fn (): array => [
                 ['id' => 1, 'setting' => 'linkonly', 'startValue' => 0.0, 'endValue' => 100.0, 'currentValue' => 50.0],
             ],
         ]);
@@ -101,9 +102,9 @@ final class GoalcanvasServiceTest extends TestCase
     public function test_clamps_progress_between_zero_and_one_hundred(): void
     {
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn () => 9,
-            'getMilestonesForGoals' => fn () => [],
-            'getCanvasItemsById' => fn () => [
+            'getCanvasProjectId' => fn (): int => 9,
+            'getMilestonesForGoals' => fn (): array => [],
+            'getCanvasItemsById' => fn (): array => [
                 ['id' => 1, 'setting' => 'linkonly', 'startValue' => 0.0, 'endValue' => 100.0, 'currentValue' => 150.0],
                 ['id' => 2, 'setting' => 'linkonly', 'startValue' => 0.0, 'endValue' => 100.0, 'currentValue' => -20.0],
             ],
@@ -118,9 +119,9 @@ final class GoalcanvasServiceTest extends TestCase
     public function test_zero_range_yields_zero_progress(): void
     {
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn () => 9,
-            'getMilestonesForGoals' => fn () => [],
-            'getCanvasItemsById' => fn () => [
+            'getCanvasProjectId' => fn (): int => 9,
+            'getMilestonesForGoals' => fn (): array => [],
+            'getCanvasItemsById' => fn (): array => [
                 ['id' => 1, 'setting' => 'linkonly', 'startValue' => 50.0, 'endValue' => 50.0, 'currentValue' => 50.0],
             ],
         ]);
@@ -135,8 +136,8 @@ final class GoalcanvasServiceTest extends TestCase
         // linkonly children contribute their own currentValue; linkAndReport
         // children contribute their rolled-up childCurrentValue.
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
-            'getCanvasItemsByKPI' => fn () => [
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'getCanvasItemsByKPI' => fn (): array => [
                 ['id' => 2, 'setting' => 'linkonly', 'currentValue' => 10.0, 'childCurrentValue' => 999.0],
                 ['id' => 3, 'setting' => 'linkAndReport', 'currentValue' => 0.0, 'childCurrentValue' => 5.0],
             ],
@@ -153,8 +154,8 @@ final class GoalcanvasServiceTest extends TestCase
         // two goals under it comes back twice but its own value counts once; a linkAndReport goal
         // contributes each of its children.
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
-            'getCanvasItemsByKPI' => fn () => [
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'getCanvasItemsByKPI' => fn (): array => [
                 ['id' => 2, 'setting' => 'linkonly', 'currentValue' => 10.0, 'childId' => 20, 'childCurrentValue' => 1.0],
                 ['id' => 2, 'setting' => 'linkonly', 'currentValue' => 10.0, 'childId' => 21, 'childCurrentValue' => 2.0],
                 ['id' => 3, 'setting' => 'linkAndReport', 'currentValue' => 0.0, 'childId' => 30, 'childCurrentValue' => 4.0],
@@ -175,8 +176,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $loaded = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn () => null,
-            'getCanvasItemsById' => function () use (&$loaded) {
+            'getCanvasProjectId' => fn (): null => null,
+            'getCanvasItemsById' => function () use (&$loaded): array {
                 $loaded++;
 
                 return [['id' => 1]];
@@ -191,8 +192,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $loaded = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => null,
-            'getCanvasItemsByKPI' => function () use (&$loaded) {
+            'getCanvasItemProjectId' => fn (): null => null,
+            'getCanvasItemsByKPI' => function () use (&$loaded): array {
                 $loaded++;
 
                 return [];
@@ -207,15 +208,15 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $loaded = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
-            'getSingleCanvasItem' => function () use (&$loaded) {
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'getSingleCanvasItem' => function () use (&$loaded): array {
                 $loaded++;
 
                 return ['id' => 1];
             },
         ]);
 
-        $perms = $this->make(PermissionService::class, ['currentUserCan' => fn () => false]);
+        $perms = $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => false]);
 
         $this->assertFalse($this->service($repo, $perms)->getGoalItem(1));
         $this->assertSame(0, $loaded, 'An unauthorized item returns false without loading (no oracle)');
@@ -226,7 +227,7 @@ final class GoalcanvasServiceTest extends TestCase
         $resolvedItemId = null;
         $wrote = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => function ($id) use (&$resolvedItemId) {
+            'getCanvasItemProjectId' => function ($id) use (&$resolvedItemId): int {
                 $resolvedItemId = $id;
 
                 return 9;
@@ -246,7 +247,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $writtenIds = [];
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
+            'getCanvasItemProjectId' => fn (): int => 9,
             'editCanvasItem' => function ($values) use (&$writtenIds): void {
                 $writtenIds[] = [$values['itemId'], $values['id']];
             },
@@ -267,8 +268,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $patched = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => null,
-            'patchCanvasItem' => function () use (&$patched) {
+            'getCanvasItemProjectId' => fn (): null => null,
+            'patchCanvasItem' => function () use (&$patched): bool {
                 $patched++;
 
                 return true;
@@ -287,7 +288,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $deleted = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => null,
+            'getCanvasItemProjectId' => fn (): null => null,
             'delCanvasItem' => function () use (&$deleted): void {
                 $deleted++;
             },
@@ -305,8 +306,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $inserted = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn () => null,
-            'addCanvasItem' => function () use (&$inserted) {
+            'getCanvasProjectId' => fn (): null => null,
+            'addCanvasItem' => function () use (&$inserted): string {
                 $inserted++;
 
                 return '1';
@@ -321,12 +322,36 @@ final class GoalcanvasServiceTest extends TestCase
         $this->assertSame(0, $inserted);
     }
 
+    public function test_a_new_goal_starts_at_its_start_value_unless_a_current_value_is_given(): void
+    {
+        $saved = [];
+        $save = function (array $values) use (&$saved): string {
+            $saved[] = $values['currentValue'];
+
+            return '0';
+        };
+        $service = $this->service($this->make(GoalcanvaRepository::class, [
+            'getCanvasProjectId' => fn () => 7,
+            'addCanvasItem' => $save,
+            'createGoal' => $save,
+        ]));
+
+        foreach (['createGoalItem', 'createGoal'] as $create) {
+            $service->$create(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => '']);
+            $service->$create(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => null]);
+            $service->$create(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => '0']);
+            $service->$create(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => '55']);
+        }
+
+        $this->assertSame(['40', '40', '0', '55', '40', '40', '0', '55'], $saved);
+    }
+
     public function test_create_goal_api_throws_for_unknown_board(): void
     {
         $inserted = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn () => null,
-            'createGoal' => function () use (&$inserted) {
+            'getCanvasProjectId' => fn (): null => null,
+            'createGoal' => function () use (&$inserted): string {
                 $inserted++;
 
                 return '1';
@@ -345,7 +370,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $deleted = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn () => null,
+            'getCanvasProjectId' => fn (): null => null,
             'deleteCanvas' => function () use (&$deleted): void {
                 $deleted++;
             },
@@ -363,8 +388,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $updated = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn () => null,
-            'updateCanvas' => function () use (&$updated) {
+            'getCanvasProjectId' => fn (): null => null,
+            'updateCanvas' => function () use (&$updated): int {
                 $updated++;
 
                 return 1;
@@ -383,8 +408,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $merged = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn ($id) => $id === 1 ? 9 : null,
-            'mergeCanvas' => function () use (&$merged) {
+            'getCanvasProjectId' => fn ($id): ?int => $id === 1 ? 9 : null,
+            'mergeCanvas' => function () use (&$merged): bool {
                 $merged++;
 
                 return true;
@@ -399,12 +424,66 @@ final class GoalcanvasServiceTest extends TestCase
         $this->assertSame(0, $merged);
     }
 
+    public function test_merge_goal_board_into_itself_changes_nothing(): void
+    {
+        $merged = 0;
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getCanvasProjectId' => fn () => 5,
+            'mergeCanvas' => function () use (&$merged) {
+                $merged++;
+
+                return true;
+            },
+        ]);
+
+        $this->assertFalse($this->service($repo)->mergeGoalBoard(2, 2));
+        $this->assertTrue($this->service($repo)->mergeGoalBoard(2, 1));
+        $this->assertSame(1, $merged);
+    }
+
+    /**
+     * getGoalBoards() answers with an empty list instead of refusing, so copy and merge must refuse
+     * on their own: someone who can't see the board, and someone who can only look at it.
+     */
+    public function test_copy_and_merge_refuse_someone_without_the_right(): void
+    {
+        $written = 0;
+        $write = function () use (&$written): int {
+            return ++$written;
+        };
+        $repo = $this->make(GoalcanvaRepository::class, [
+            'getCanvasProjectId' => fn () => 5,
+            'copyCanvas' => $write,
+            'mergeCanvas' => fn () => $write() > 0,
+        ]);
+        $onlyLooking = $this->make(PermissionService::class, [
+            'authorize' => function (string $permission): void {
+                if ($permission !== GoalcanvasPermissions::VIEW) {
+                    throw new AuthorizationException;
+                }
+            },
+            'currentUserCan' => fn (string $permission) => $permission === GoalcanvasPermissions::VIEW,
+        ]);
+
+        foreach (['no access' => $this->denyingPermissions(), 'only looking' => $onlyLooking] as $who => $permissions) {
+            $service = $this->service($repo, $permissions);
+            foreach (['copy' => fn () => $service->copyGoalBoard(2, 5, 1, 'Copy'), 'merge' => fn () => $service->mergeGoalBoard(2, 1)] as $what => $action) {
+                try {
+                    $action();
+                    $this->fail("$what should refuse: $who");
+                } catch (AuthorizationException) {
+                }
+            }
+        }
+        $this->assertSame(0, $written);
+    }
+
     public function test_copy_goal_board_throws_when_source_unresolved(): void
     {
         $copied = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn () => null,
-            'copyCanvas' => function () use (&$copied) {
+            'getCanvasProjectId' => fn (): null => null,
+            'copyCanvas' => function () use (&$copied): int {
                 $copied++;
 
                 return 1;
@@ -435,17 +514,17 @@ final class GoalcanvasServiceTest extends TestCase
     private function edgeRepo(array $currentEdges, array $extraStubs, array &$added, array &$removed): GoalcanvaRepository
     {
         return $this->make(GoalcanvaRepository::class, array_merge([
-            'getCanvasProjectId' => fn () => 9,
-            'getCanvasItemProjectId' => fn () => 9,
-            'getMilestoneIdsForGoal' => fn () => $currentEdges,
-            'addGoalMilestoneLink' => function ($goalId, $milestoneId, $userId) use (&$added) {
+            'getCanvasProjectId' => fn (): int => 9,
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'getMilestoneIdsForGoal' => fn (): array => $currentEdges,
+            'addGoalMilestoneLink' => function ($goalId, $milestoneId, $userId) use (&$added): bool {
                 // $userId is required (no default) so the tests fail loudly if
                 // production ever stops passing the author argument.
                 $added[] = [(int) $goalId, (int) $milestoneId];
 
                 return true;
             },
-            'removeGoalMilestoneLink' => function ($goalId, $milestoneId) use (&$removed) {
+            'removeGoalMilestoneLink' => function ($goalId, $milestoneId) use (&$removed): bool {
                 $removed[] = (int) $milestoneId;
 
                 return true;
@@ -457,7 +536,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $added = [];
         $removed = [];
-        $repo = $this->edgeRepo([], ['createGoal' => fn () => '50'], $added, $removed);
+        $repo = $this->edgeRepo([], ['createGoal' => fn (): string => '50'], $added, $removed);
 
         $this->service($repo)->createGoal(['canvasId' => 9, 'milestoneId' => 42]);
 
@@ -469,7 +548,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $added = [];
         $removed = [];
-        $repo = $this->edgeRepo([], ['addCanvasItem' => fn () => '50'], $added, $removed);
+        $repo = $this->edgeRepo([], ['addCanvasItem' => fn (): string => '50'], $added, $removed);
 
         $this->service($repo)->createGoalItem(['canvasId' => 9, 'box' => 'goal', 'milestoneId' => 42]);
 
@@ -481,7 +560,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $added = [];
         $removed = [];
-        $repo = $this->edgeRepo([], ['editCanvasItem' => fn () => null], $added, $removed);
+        $repo = $this->edgeRepo([], ['editCanvasItem' => fn (): null => null], $added, $removed);
 
         $this->service($repo)->updateGoalItem(['itemId' => 7, 'milestoneId' => 42]);
 
@@ -493,7 +572,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $added = [];
         $removed = [];
-        $repo = $this->edgeRepo([], ['patchCanvasItem' => fn () => true], $added, $removed);
+        $repo = $this->edgeRepo([], ['patchCanvasItem' => fn (): bool => true], $added, $removed);
 
         $this->service($repo)->patchGoalItem(7, ['milestoneId' => 42]);
 
@@ -507,7 +586,7 @@ final class GoalcanvasServiceTest extends TestCase
         $removed = [];
         // patchCanvasItem returns false → the milestoneId edge sync must NOT run,
         // else the tracked_by edges would drift from the (unchanged) column.
-        $repo = $this->edgeRepo([], ['patchCanvasItem' => fn () => false], $added, $removed);
+        $repo = $this->edgeRepo([], ['patchCanvasItem' => fn (): bool => false], $added, $removed);
 
         $result = $this->service($repo)->patchGoalItem(7, ['milestoneId' => 42]);
 
@@ -520,7 +599,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $added = [];
         $removed = [];
-        $repo = $this->edgeRepo([], ['patchCanvasItem' => fn () => true], $added, $removed);
+        $repo = $this->edgeRepo([], ['patchCanvasItem' => fn (): bool => true], $added, $removed);
 
         // '42abc' must not cast to milestone edge 42.
         $this->service($repo)->patchGoalItem(7, ['milestoneId' => '42abc']);
@@ -534,11 +613,11 @@ final class GoalcanvasServiceTest extends TestCase
         $deleted = 0;
         $cleared = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
+            'getCanvasItemProjectId' => fn (): int => 9,
             'delCanvasItem' => function () use (&$deleted): void {
                 $deleted++;
             },
-            'removeAllGoalMilestoneLinks' => function ($goalId) use (&$cleared) {
+            'removeAllGoalMilestoneLinks' => function ($goalId) use (&$cleared): bool {
                 $cleared = (int) $goalId;
 
                 return true;
@@ -555,7 +634,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $added = [];
         $removed = [];
-        $repo = $this->edgeRepo([11], ['editCanvasItem' => fn () => null], $added, $removed);
+        $repo = $this->edgeRepo([11], ['editCanvasItem' => fn (): null => null], $added, $removed);
 
         $this->service($repo)->updateGoalItem(['itemId' => 7, 'milestoneId' => '']);
 
@@ -567,7 +646,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $added = [];
         $removed = [];
-        $repo = $this->edgeRepo([11], ['patchCanvasItem' => fn () => true], $added, $removed);
+        $repo = $this->edgeRepo([11], ['patchCanvasItem' => fn (): bool => true], $added, $removed);
 
         $this->service($repo)->patchGoalItem(7, ['milestoneId' => '0']);
 
@@ -579,7 +658,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $added = [];
         $removed = [];
-        $repo = $this->edgeRepo([42], ['editCanvasItem' => fn () => null], $added, $removed);
+        $repo = $this->edgeRepo([42], ['editCanvasItem' => fn (): null => null], $added, $removed);
 
         $this->service($repo)->updateGoalItem(['itemId' => 7, 'milestoneId' => 42]);
 
@@ -593,9 +672,9 @@ final class GoalcanvasServiceTest extends TestCase
         // touch edges — the sync only runs when the key is present.
         $synced = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
-            'editCanvasItem' => fn () => null,
-            'getMilestoneIdsForGoal' => function () use (&$synced) {
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'editCanvasItem' => fn (): null => null,
+            'getMilestoneIdsForGoal' => function () use (&$synced): array {
                 $synced++;
 
                 return [];
@@ -614,8 +693,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $linked = null;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
-            'addGoalMilestoneLink' => function ($goalId, $milestoneId, $userId = null) use (&$linked) {
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'addGoalMilestoneLink' => function ($goalId, $milestoneId, $userId = null) use (&$linked): bool {
                 $linked = [(int) $goalId, (int) $milestoneId];
 
                 return true;
@@ -630,8 +709,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $linked = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => null,
-            'addGoalMilestoneLink' => function () use (&$linked) {
+            'getCanvasItemProjectId' => fn (): null => null,
+            'addGoalMilestoneLink' => function () use (&$linked): bool {
                 $linked++;
 
                 return true;
@@ -650,8 +729,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $linked = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
-            'addGoalMilestoneLink' => function () use (&$linked) {
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'addGoalMilestoneLink' => function () use (&$linked): bool {
                 $linked++;
 
                 return true;
@@ -670,8 +749,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $unlinked = null;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
-            'removeGoalMilestoneLink' => function ($goalId, $milestoneId) use (&$unlinked) {
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'removeGoalMilestoneLink' => function ($goalId, $milestoneId) use (&$unlinked): bool {
                 $unlinked = [(int) $goalId, (int) $milestoneId];
 
                 return true;
@@ -686,8 +765,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $unlinked = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => null,
-            'removeGoalMilestoneLink' => function () use (&$unlinked) {
+            'getCanvasItemProjectId' => fn (): null => null,
+            'removeGoalMilestoneLink' => function () use (&$unlinked): bool {
                 $unlinked++;
 
                 return true;
@@ -706,8 +785,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         // Chips carry their projectId and pass the accessible-projects strip.
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
-            'getMilestonesForGoals' => fn () => [
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'getMilestonesForGoals' => fn (): array => [
                 7 => [
                     ['id' => 1, 'headline' => 'A', 'statusType' => 'DONE', 'projectId' => 9],
                     ['id' => 2, 'headline' => 'B', 'statusType' => 'INPROGRESS', 'projectId' => 9],
@@ -732,8 +811,8 @@ final class GoalcanvasServiceTest extends TestCase
         // (milestone in project 8, caller can only access 9) must not surface
         // in the editor chips, and the summary counts what is actually shown.
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
-            'getMilestonesForGoals' => fn () => [
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'getMilestonesForGoals' => fn (): array => [
                 7 => [
                     ['id' => 1, 'headline' => 'Mine', 'statusType' => 'DONE', 'projectId' => 9],
                     ['id' => 2, 'headline' => 'Foreign', 'statusType' => 'INPROGRESS', 'projectId' => 8],
@@ -755,8 +834,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $loaded = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => null,
-            'getMilestonesForGoals' => function () use (&$loaded) {
+            'getCanvasItemProjectId' => fn (): null => null,
+            'getMilestonesForGoals' => function () use (&$loaded): array {
                 $loaded++;
 
                 return [];
@@ -774,15 +853,15 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $loaded = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
-            'getMilestonesForGoals' => function () use (&$loaded) {
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'getMilestonesForGoals' => function () use (&$loaded): array {
                 $loaded++;
 
                 return [7 => [['id' => 1, 'headline' => 'A', 'statusType' => 'DONE']]];
             },
         ]);
 
-        $perms = $this->make(PermissionService::class, ['currentUserCan' => fn () => false]);
+        $perms = $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => false]);
         $result = $this->service($repo, $perms)->getGoalMilestones(7);
 
         $this->assertSame([], $result['milestones']);
@@ -794,13 +873,13 @@ final class GoalcanvasServiceTest extends TestCase
         // goal 1 lives in project 7 (VIEW allowed), goal 2 in project 8 (denied) —
         // the report-read path must present the authorized goal and drop the rest.
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectIds' => fn () => [1 => 7, 2 => 8],
-            'getMilestonesForGoals' => fn (array $ids) => in_array(1, $ids, true)
+            'getCanvasItemProjectIds' => fn (): array => [1 => 7, 2 => 8],
+            'getMilestonesForGoals' => fn (array $ids): array => in_array(1, $ids, true)
                 ? [1 => [['id' => 10, 'headline' => 'M1', 'projectId' => 7]]]
                 : [],
         ]);
         $perms = $this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $permission, ?int $projectId = null) => $projectId === 7,
+            'currentUserCan' => fn (string $permission, ?int $projectId = null): bool => $projectId === 7,
         ]);
 
         $result = $this->service($repo, $perms, $this->projectsWithAccess([7]))->getMilestonesForGoals([1, 2]);
@@ -817,8 +896,8 @@ final class GoalcanvasServiceTest extends TestCase
         // reading any goals (no oracle).
         $read = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getMilestoneProjectId' => fn () => null,
-            'getGoalsByMilestone' => function () use (&$read) {
+            'getMilestoneProjectId' => fn (): null => null,
+            'getGoalsByMilestone' => function () use (&$read): array {
                 $read++;
 
                 return [['id' => 1]];
@@ -833,14 +912,14 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $read = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getMilestoneProjectId' => fn () => 8,
-            'getGoalsByMilestone' => function () use (&$read) {
+            'getMilestoneProjectId' => fn (): int => 8,
+            'getGoalsByMilestone' => function () use (&$read): array {
                 $read++;
 
                 return [['id' => 1]];
             },
         ]);
-        $perms = $this->make(PermissionService::class, ['currentUserCan' => fn () => false]);
+        $perms = $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => false]);
 
         $this->assertSame([], $this->service($repo, $perms)->getGoalsByMilestone(5));
         $this->assertSame(0, $read, 'VIEW-denied returns [] without reading goals');
@@ -849,8 +928,8 @@ final class GoalcanvasServiceTest extends TestCase
     public function test_get_goals_by_milestone_returns_goals_for_an_accessible_milestone(): void
     {
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getMilestoneProjectId' => fn () => 9,
-            'getGoalsByMilestone' => fn () => [['id' => 1, 'title' => 'G']],
+            'getMilestoneProjectId' => fn (): int => 9,
+            'getGoalsByMilestone' => fn (): array => [['id' => 1, 'title' => 'G']],
         ]);
 
         $this->assertSame(
@@ -862,7 +941,7 @@ final class GoalcanvasServiceTest extends TestCase
     public function test_get_milestones_for_goals_is_empty_safe(): void
     {
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectIds' => fn () => [],
+            'getCanvasItemProjectIds' => fn (): array => [],
         ]);
 
         $this->assertSame([], $this->service($repo)->getMilestonesForGoals([]));
@@ -888,6 +967,23 @@ final class GoalcanvasServiceTest extends TestCase
         $this->assertSame('2024-12-01 00:00:00', $rollup['startDate']); // earliest start
         $this->assertSame('2025-04-15 00:00:00', $rollup['endDate']);   // latest due
         $this->assertSame(1, $rollup['currentMilestoneId']);            // first not-done
+    }
+
+    public function test_a_not_counted_milestone_is_listed_with_its_goal_but_not_in_its_numbers(): void
+    {
+        $repo = $this->goalRepoWithMilestones([
+            $this->milestone(1, 'DONE', 100, '2025-01-01 00:00:00', '2025-02-01 00:00:00'),
+            $this->milestone(2, 'NONE', 0, '2024-01-01 00:00:00', '2026-01-01 00:00:00'),
+        ]);
+        $service = $this->service($repo, null, $this->projectsWithAccess([9]));
+
+        $rollup = $service->getGoalRollup(7);
+        $this->assertSame([1, 1, 0, 100], [$rollup['total'], $rollup['done'], $rollup['notStarted'], $rollup['percentComplete']]);
+        $this->assertSame('2025-02-01 00:00:00', $rollup['endDate']);
+
+        $goal = $service->getGoalMilestones(7);
+        $this->assertCount(2, $goal['milestones']);
+        $this->assertSame(['total' => 1, 'done' => 1, 'inProgress' => 0, 'notStarted' => 0], $goal['summary']);
     }
 
     public function test_get_goal_rollup_skips_zero_sentinel_dates(): void
@@ -933,7 +1029,7 @@ final class GoalcanvasServiceTest extends TestCase
     {
         // getCanvasItemProjectId returns null (missing/foreign/wrong type) -> deny.
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => null,
+            'getCanvasItemProjectId' => fn (): null => null,
         ]);
 
         $rollup = $this->service($repo)->getGoalRollup(7);
@@ -947,8 +1043,8 @@ final class GoalcanvasServiceTest extends TestCase
         // Marcel's correction: a milestone can belong to multiple goals, so
         // linking it to a goal must NOT unlink it from any other goal.
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 9,
-            'addGoalMilestoneLink' => Expected::once(fn ($goalId, $milestoneId, $userId = null) => true),
+            'getCanvasItemProjectId' => fn (): int => 9,
+            'addGoalMilestoneLink' => Expected::once(fn ($goalId, $milestoneId, $userId = null): bool => true),
             'removeMilestoneFromAllGoals' => Expected::never(),
         ]);
 
@@ -965,7 +1061,7 @@ final class GoalcanvasServiceTest extends TestCase
 
         $captured = null;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'addCanvas' => function ($values) use (&$captured) {
+            'addCanvas' => function ($values) use (&$captured): string {
                 $captured = $values;
 
                 return '9';
@@ -994,11 +1090,11 @@ final class GoalcanvasServiceTest extends TestCase
     {
         // MCP tools call these in-process, past the permission hook, so the service filters itself.
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getAllAccountGoals' => fn () => [
+            'getAllAccountGoals' => fn (): array => [
                 ['id' => 1, 'projectId' => 5, 'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-10-17 10:00:00'],
                 ['id' => 2, 'projectId' => 6, 'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-10-17 10:00:00'],
             ],
-            'getAllAvailableKPIs' => fn () => [
+            'getAllAvailableKPIs' => fn (): array => [
                 ['id' => 3, 'projectId' => 5, 'description' => 'KPI in 5', 'projectName' => 'P5', 'boardTitle' => 'B'],
                 ['id' => 4, 'projectId' => 6, 'description' => 'KPI in 6', 'projectName' => 'P6', 'boardTitle' => 'B'],
             ],
@@ -1018,11 +1114,11 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $linkedRead = [];
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getAllAccountGoals' => fn () => [
+            'getAllAccountGoals' => fn (): array => [
                 ['id' => 1, 'projectId' => 7, 'setting' => 'linkAndReport', 'startValue' => 0, 'endValue' => 10, 'currentValue' => 0, 'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-10-17 10:00:00'],
                 ['id' => 2, 'projectId' => 8, 'setting' => 'linkAndReport', 'startValue' => 0, 'endValue' => 10, 'currentValue' => 0, 'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-10-17 10:00:00'],
             ],
-            'getCanvasItemsByKPIs' => function (array $ids) use (&$linkedRead) {
+            'getCanvasItemsByKPIs' => function (array $ids) use (&$linkedRead): array {
                 $linkedRead = array_merge($linkedRead, $ids);
 
                 return [];
@@ -1030,7 +1126,7 @@ final class GoalcanvasServiceTest extends TestCase
         ]);
         $checked = [];
         $perms = $this->make(PermissionService::class, [
-            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked) {
+            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked): bool {
                 $checked[] = $projectId;
 
                 return $projectId === 7;
@@ -1056,8 +1152,8 @@ final class GoalcanvasServiceTest extends TestCase
         ];
 
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 6,
-            'getCanvasItemsByKPI' => fn () => [
+            'getCanvasItemProjectId' => fn (): int => 6,
+            'getCanvasItemsByKPI' => fn (): array => [
                 $child(10, 6, '20', 5),   // child in an enabled project, grandchild in project 5 (off)
                 $child(11, 5, '21', 6),   // child in project 5 (off): skipped with its own child
                 $child(12, 6, '22', 6),
@@ -1073,8 +1169,8 @@ final class GoalcanvasServiceTest extends TestCase
     public function test_child_goal_reporting_skips_projects_with_goals_switched_off(): void
     {
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 6,
-            'getCanvasItemsByKPI' => fn () => [
+            'getCanvasItemProjectId' => fn (): int => 6,
+            'getCanvasItemsByKPI' => fn (): array => [
                 ['id' => 2, 'setting' => 'linkonly', 'currentValue' => 10.0, 'projectId' => 6, 'childCurrentValue' => null, 'childProjectId' => null],
                 ['id' => 3, 'setting' => 'linkonly', 'currentValue' => 100.0, 'projectId' => 5, 'childCurrentValue' => null, 'childProjectId' => null],
                 ['id' => 4, 'setting' => 'linkAndReport', 'currentValue' => 0.0, 'projectId' => 6, 'childCurrentValue' => 3.0, 'childProjectId' => 6],
@@ -1142,14 +1238,14 @@ final class GoalcanvasServiceTest extends TestCase
     {
         // getAllGoals (MCP) and JSON-RPC callers read pollGoals: progress must match the board,
         // including a goal that counts down and one that reports its linked goals' values.
-        $goal = fn (int $id, array $values) => $values + [
+        $goal = fn (int $id, array $values): array => $values + [
             'id' => $id, 'projectId' => 5, 'setting' => 'linkonly',
             'startDate' => null, 'endDate' => null, 'created' => null, 'modified' => '2026-12-09 10:00:00',
         ];
         $linkedValue = 4;
         $kpiQueries = [];
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getAllAccountGoals' => fn () => [
+            'getAllAccountGoals' => fn (): array => [
                 $goal(1, ['startValue' => 0, 'currentValue' => 25, 'endValue' => 100]),
                 $goal(2, ['startValue' => 100, 'currentValue' => 70, 'endValue' => 40]),
                 $goal(3, ['startValue' => 0, 'currentValue' => 0, 'endValue' => 10, 'setting' => 'linkAndReport']),

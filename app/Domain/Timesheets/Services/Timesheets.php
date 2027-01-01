@@ -1210,7 +1210,7 @@ class Timesheets extends BaseService
 
         // The repository over-fetches by 12h on both sides of the week; drop groups whose
         // entries all belong to an adjacent week so they don't render as empty rows.
-        return array_filter($timesheetGroups, fn (array $group) => $group['rowSum'] > 0);
+        return array_filter($timesheetGroups, fn (array $group): bool => $group['rowSum'] > 0);
     }
 
     /**
@@ -1361,16 +1361,17 @@ class Timesheets extends BaseService
      * @param  int  $projectId  One project, or 0 for all of them.
      * @param  string  $term  Part of the title or the id, '' for every to-do.
      * @param  int  $current  The entry's own to-do: always in the list, so the form shows it.
+     * @param  int  $clientId  The projects of one client, or 0 for all of them.
      * @return array{choices: array<int, object{id: int, headline: string, projectId: int}>, more: bool}
      */
     #[RequiresPermission(TimesheetsPermissions::EDIT, global: true)]
-    public function getEntryTicketChoices(int $projectId = 0, string $term = '', int $current = 0): array
+    public function getEntryTicketChoices(int $projectId = 0, string $term = '', int $current = 0, int $clientId = 0): array
     {
         if (! $this->can(TimesheetsPermissions::EDIT)) {
             return ['choices' => [], 'more' => false];
         }
 
-        $found = self::firstChoices($this->ticketRepo->getVisibleTicketChoices($projectId, $term, TicketService::LIST_CHOICES + 1));
+        $found = self::firstChoices($this->ticketRepo->getVisibleTicketChoices($projectId, $term, TicketService::LIST_CHOICES + 1, clientId: $clientId));
 
         if ($current > 0 && ! in_array($current, array_map(intval(...), array_column($found['choices'], 'id')), true)) {
             array_unshift($found['choices'], ...$this->ticketRepo->getVisibleTicketChoices(0, '', 1, $current));
@@ -1736,7 +1737,8 @@ class Timesheets extends BaseService
 
         $dateTo = dtHelper()->userNow()->endOfMonth()->setToDbTimezone();
         if (! empty($post['dateTo'])) {
-            $dateTo = dtHelper()->parseUserDateTime($post['dateTo'])->setToDbTimezone();
+            // The chosen day counts whole.
+            $dateTo = dtHelper()->parseUserDateTime($post['dateTo'], 'end')->setToDbTimezone();
         }
 
         $invEmplCheck = isset($post['invEmpl'])
@@ -1813,7 +1815,7 @@ class Timesheets extends BaseService
     public function getWeeklyTimesheetsWithTicketIds(int $projectId, CarbonInterface $fromDate, int $userId = 0): array
     {
         $timesheets = $this->getWeeklyTimesheets($projectId, $fromDate, $userId);
-        $existingTicketIds = array_map(fn ($item) => $item['ticketId'], $timesheets);
+        $existingTicketIds = array_map(fn (array $item) => $item['ticketId'], $timesheets);
 
         return [
             'timesheets' => $timesheets,

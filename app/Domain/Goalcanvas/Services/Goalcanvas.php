@@ -118,7 +118,7 @@ class Goalcanvas extends BaseService
             // Attach each goal's tracked_by milestone chips (one batched read),
             // so the board/dashboard render the edge model, not the legacy column.
             $milestonesByGoal = $this->goalRepository->getMilestonesForGoals(
-                array_map(static fn ($g) => (int) $g['id'], $goals)
+                array_map(static fn (array $g): int => (int) $g['id'], $goals)
             );
             foreach ($goals as &$goal) {
                 $goal['milestones'] = $this->filterAccessibleMilestones($milestonesByGoal[(int) $goal['id']] ?? []);
@@ -523,9 +523,14 @@ class Goalcanvas extends BaseService
             $this->goalRepository->getMilestonesForGoals([$goalId])[$goalId] ?? []
         );
 
-        $summary = ['total' => count($milestones)] + $empty;
+        $summary = $empty;
         foreach ($milestones as $m) {
             $type = $m['statusType'];
+            if ($type === 'NONE') {
+                continue; // "Not counted": listed with the goal, left out of its numbers.
+            }
+
+            $summary['total']++;
             if ($type === 'DONE') {
                 $summary['done']++;
             } elseif ($type === 'INPROGRESS') {
@@ -587,7 +592,7 @@ class Goalcanvas extends BaseService
         return array_replace(
             array_fill_keys($authorized, []),
             array_map(
-                fn (array $milestones) => $this->filterAccessibleMilestones($milestones),
+                fn (array $milestones): array => $this->filterAccessibleMilestones($milestones),
                 $this->goalRepository->getMilestonesForGoals($authorized)
             )
         );
@@ -690,9 +695,11 @@ class Goalcanvas extends BaseService
             return $empty;
         }
 
-        $milestones = $this->filterAccessibleMilestones(
-            $this->goalRepository->getMilestonesForGoals([$goalId])[$goalId] ?? []
-        );
+        // A milestone in a "Not counted" status is still listed with the goal, but not in its numbers.
+        $milestones = array_values(array_filter(
+            $this->filterAccessibleMilestones($this->goalRepository->getMilestonesForGoals([$goalId])[$goalId] ?? []),
+            fn (array $milestone) => ($milestone['statusType'] ?? 'NEW') !== 'NONE'
+        ));
         if ($milestones === []) {
             return $empty;
         }
@@ -761,7 +768,7 @@ class Goalcanvas extends BaseService
 
         return array_values(array_filter(
             $milestones,
-            static fn ($m) => isset($accessible[(int) ($m['projectId'] ?? 0)])
+            static fn (array $m): bool => isset($accessible[(int) ($m['projectId'] ?? 0)])
         ));
     }
 
@@ -785,8 +792,8 @@ class Goalcanvas extends BaseService
         }
 
         return $this->accessibleProjectIdsCache = array_values(array_filter(
-            array_map(static fn ($p) => (int) ($p['id'] ?? 0), $projects),
-            static fn ($id) => $id > 0
+            array_map(static fn ($p): int => (int) ($p['id'] ?? 0), $projects),
+            static fn (int $id): bool => $id > 0
         ));
     }
 
@@ -915,6 +922,18 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * Whether a project already has a goal board with this title. Requires VIEW in the project.
+     *
+     * @throws AuthorizationException When VIEW is denied.
+     */
+    public function hasGoalBoardNamed(int $projectId, string $title): bool
+    {
+        $this->authorize(GoalcanvasPermissions::VIEW, $projectId);
+
+        return $this->goalRepository->existCanvas($projectId, $title);
+    }
+
+    /**
      * Copy a goal board into a target project. Requires VIEW on the source board's project and
      * CREATE in the target project.
      *
@@ -942,6 +961,8 @@ class Goalcanvas extends BaseService
      * Merge a source goal board's items into a target board. Requires EDIT on the target board's
      * project and VIEW on the source board's project — both resolved by id.
      *
+     * @return bool False when both are the same board: merging it into itself would double its goals.
+     *
      * @throws AuthorizationException When either board is unknown/foreign, or EDIT/VIEW is denied.
      */
     public function mergeGoalBoard(int $targetCanvasId, int $sourceCanvasId): bool
@@ -953,6 +974,10 @@ class Goalcanvas extends BaseService
         }
         $this->authorize(GoalcanvasPermissions::EDIT, $targetProjectId);
         $this->authorize(GoalcanvasPermissions::VIEW, $sourceProjectId);
+
+        if ($targetCanvasId === $sourceCanvasId) {
+            return false;
+        }
 
         return $this->goalRepository->mergeCanvas($targetCanvasId, $sourceCanvasId);
     }
@@ -997,7 +1022,7 @@ class Goalcanvas extends BaseService
 
         $values = DateFields::forDb($values, self::DATE_EDGES);
 
-        $newId = $this->goalRepository->createGoal($values);
+        $newId = $this->goalRepository->createGoal($this->withStartingValue($values));
 
         if ($newId !== false && (int) $newId > 0) {
             CanvasItemCreated::dispatch(canvasItemId: (int) $newId, type: self::CANVAS_TYPE, projectId: $projectId);
@@ -1008,6 +1033,21 @@ class Goalcanvas extends BaseService
         }
 
         return $newId;
+    }
+
+    /**
+     * A new goal without a current value starts at its start value, not at 0.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function withStartingValue(array $values): array
+    {
+        if (($values['currentValue'] ?? '') === '') {
+            $values['currentValue'] = $values['startValue'] ?? '';
+        }
+
+        return $values;
     }
 
     /**
@@ -1027,7 +1067,7 @@ class Goalcanvas extends BaseService
         }
         $this->authorize(GoalcanvasPermissions::CREATE, $projectId);
 
-        $newId = $this->goalRepository->addCanvasItem($values);
+        $newId = $this->goalRepository->addCanvasItem($this->withStartingValue($values));
 
         if ($newId !== false && (int) $newId > 0) {
             CanvasItemCreated::dispatch(canvasItemId: (int) $newId, type: self::CANVAS_TYPE, projectId: $projectId);

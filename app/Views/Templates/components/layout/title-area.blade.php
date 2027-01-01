@@ -3,9 +3,9 @@
     belongs, its title and a row under it (status, a main action).
 
     Two looks, same parts:
-      quiet     light gray. On a page, where the header gradient would blend into the page background.
-      gradient  the page header's colors. In a window, where the page behind it is dimmed. Windows get it through
-                actions.modal-header `band`, which adds the menu and the close X.
+      quiet     light gray, so a white title field stands out as the thing to click.
+      gradient  the page header's colors. Only in a window: on a page it would blend into the page background.
+    Windows get a title area through actions.modal-header `band`, which adds the menu and the close X.
 
     Props:
       tone  string  'quiet' (default) | 'gradient'.

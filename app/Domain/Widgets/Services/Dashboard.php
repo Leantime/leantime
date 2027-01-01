@@ -15,8 +15,6 @@ use Leantime\Domain\Tickets\Support\WorkStart;
 use Leantime\Domain\Users\Services\Users as UserService;
 
 /**
- * Class Dashboard
- *
  * Aggregates and orchestrates the business logic behind the dashboard widgets
  * (the Welcome widget and the "My To-Dos" widget). The HxControllers in this
  * domain delegate all data access, grouping, ordering and orchestration to this

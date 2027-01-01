@@ -146,6 +146,7 @@
                 height: '100%',
                 stickyHeaderDates: true,
                 initialView: leantime.calendarController.viewForScreen('{{ $myCalendarView }}'),
+                initialDate: @json($openOn), // null is today
                 eventSources:eventSources,
                 eventDidMount: leantime.calendarController.setEventHoverTitle,
                 editable: true,

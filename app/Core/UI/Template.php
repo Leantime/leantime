@@ -854,6 +854,25 @@ class Template
     }
 
     /**
+     * Saved rich text for between <textarea> tags, where the editor picks it up.
+     *
+     * A textarea decodes what is in it once, so the text is encoded once more: a typed
+     * "Jane <jane@example.org>" would otherwise reach the editor as an unknown tag and be dropped.
+     *
+     * @param  string|null  $content  The rich text as saved
+     * @return string Encoded for {!! !!} inside a textarea
+     */
+    public function escapeForEditor(?string $content): string
+    {
+        $content = (string) $this->convertRelativePaths($content);
+
+        // escapeMinimal() already returns text this long encoded.
+        return strlen($content) > self::ESCAPE_MINIMAL_MAX_LENGTH
+            ? $this->escapeMinimal($content)
+            : htmlspecialchars($this->escapeMinimal($content), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    /**
      * htmLawed tag hook used by escapeMinimal().
      *
      * Runs after htmLawed's own attribute filtering and drops what htmLawed lets through

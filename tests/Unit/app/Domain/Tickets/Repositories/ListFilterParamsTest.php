@@ -61,7 +61,7 @@ final class ListFilterParamsTest extends TestCase
 
     public static function listFilters(): array
     {
-        return array_map(fn ($filter) => [$filter], array_combine(TicketRepository::LIST_FILTERS, TicketRepository::LIST_FILTERS));
+        return array_map(fn ($filter): array => [$filter], array_combine(TicketRepository::LIST_FILTERS, TicketRepository::LIST_FILTERS));
     }
 
     public function test_items_that_are_not_plain_values_are_dropped(): void
@@ -167,13 +167,13 @@ final class ListFilterParamsTest extends TestCase
         session(['userdata' => ['id' => 2, 'clientId' => 0]]);
         $selects = [];
 
-        $grammar = new MySqlGrammar(new MySqlConnection(fn () => null));
+        $grammar = new MySqlGrammar(new MySqlConnection(fn (): null => null));
         $connection = Mockery::mock(ConnectionInterface::class);
         $connection->shouldReceive('table')->andReturnUsing(fn ($table) => (new Builder($connection, $grammar, new Processor))->from($table));
-        $connection->shouldReceive('raw')->andReturnUsing(fn ($value) => new Expression($value));
+        $connection->shouldReceive('raw')->andReturnUsing(fn ($value): Expression => new Expression($value));
         $connection->shouldReceive('getDatabaseName')->andReturn('leantime');
         $connection->shouldReceive('getTablePrefix')->andReturn('');
-        $connection->shouldReceive('select')->andReturnUsing(function ($sql, $bindings) use (&$selects) {
+        $connection->shouldReceive('select')->andReturnUsing(function ($sql, $bindings) use (&$selects): array {
             $selects[] = ['sql' => $sql, 'bindings' => $bindings];
 
             return [];
@@ -183,7 +183,7 @@ final class ListFilterParamsTest extends TestCase
         $dbHelper->shouldReceive('wrapColumn')->andReturnUsing(fn ($column) => $grammar->wrap($column));
         $dbHelper->shouldReceive('castAs')->andReturnUsing(fn ($column, $type) => $column);
         $dbHelper->shouldReceive('formatDate')->andReturnUsing(fn ($column) => $column);
-        $dbHelper->shouldReceive('findInSet')->andReturnUsing(fn ($needle, $column) => 'FIND_IN_SET('.$needle.', '.$column.')');
+        $dbHelper->shouldReceive('findInSet')->andReturnUsing(fn ($needle, $column): string => 'FIND_IN_SET('.$needle.', '.$column.')');
         $dbHelper->shouldReceive('getDriverName')->andReturn('mysql');
 
         $repo = Mockery::mock(TicketRepository::class)->makePartial();

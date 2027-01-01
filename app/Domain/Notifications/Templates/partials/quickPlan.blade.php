@@ -97,6 +97,8 @@
     <div class="lt-quick-plan-actions">
         @if ($panel['plannerUrl'])
             <a href="{{ $panel['plannerUrl'] }}">{{ __('quickplan.open_planner') }}</a>
+        @elseif ($panel['calendarUrl'])
+            <a href="{{ $panel['calendarUrl'] }}">{{ __('quickplan.open_calendar') }}</a>
         @endif
         <x-global::forms.button inputType="button" :contentRole="$panel['planned'] === [] ? 'default' : 'primary'"
             hx-post="{{ $url }}/close" hx-target="#quickPlanBell" hx-swap="innerHTML">{{ $panel['planned'] === [] ? __('quickplan.not_today') : __('quickplan.done') }}</x-global::forms.button>

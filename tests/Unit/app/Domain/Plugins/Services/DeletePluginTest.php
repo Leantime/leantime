@@ -85,7 +85,7 @@ final class DeletePluginTest extends TestCase
             'config' => $this->make(Environment::class, ['plugins' => '']),
             'appSettings' => $settings,
             'compatibility' => new PluginCompatibility($settings),
-            'pluginRepository' => new PluginRepository($this->make(DbCore::class, ['getConnection' => fn () => $this->database])),
+            'pluginRepository' => new PluginRepository($this->make(DbCore::class, ['getConnection' => fn (): SqliteStandInForInstalledDatabase => $this->database])),
             'settingsService' => $this->make(SettingsService::class, ['getSetting' => '[]', 'saveSetting' => true, 'getCompanyId' => 'install-now']),
             'getPluginClassName' => DeleteMePluginStub::class,
             'clearCache' => null,
@@ -188,7 +188,7 @@ final class DeletePluginTest extends TestCase
 
     public function test_a_failed_clean_up_deletes_nothing(): void
     {
-        foreach ([fn () => false, fn () => throw new \Exception('table is locked'), fn () => throw new \TypeError('x')] as $cleanUp) {
+        foreach ([fn (): false => false, fn (): never => throw new \Exception('table is locked'), fn (): never => throw new \TypeError('x')] as $cleanUp) {
             self::$cleanUp = $cleanUp;
 
             try {
@@ -206,7 +206,7 @@ final class DeletePluginTest extends TestCase
     public function test_a_plugin_whose_clean_up_cannot_start_is_not_deleted_either(): void
     {
         self::$cleanUp = null;
-        app()->bind(DeleteMePluginStub::class, fn () => throw new \Exception('no settings'));
+        app()->bind(DeleteMePluginStub::class, fn (): never => throw new \Exception('no settings'));
 
         try {
             $this->service()->removePlugin(3);
@@ -221,7 +221,7 @@ final class DeletePluginTest extends TestCase
 
     public function test_a_plugin_without_a_clean_up_is_deleted_without_starting_it(): void
     {
-        app()->bind(\stdClass::class, fn () => throw new \Exception('never made'));
+        app()->bind(\stdClass::class, fn (): never => throw new \Exception('never made'));
 
         $this->assertTrue($this->service(['getPluginClassName' => \stdClass::class])->removePlugin(3));
         $this->assertDirectoryDoesNotExist($this->pluginFolder.'DeleteMe');
@@ -316,7 +316,7 @@ final class DeletePluginTest extends TestCase
 
     public function test_it_says_when_the_license_may_still_count_as_used(): void
     {
-        foreach ([Http::response('<h1>Down</h1>', 503), Http::response(['valid' => false, 'error' => 'Invalid license key']), fn () => throw new ConnectionException('no')] as $answer) {
+        foreach ([Http::response('<h1>Down</h1>', 503), Http::response(['valid' => false, 'error' => 'Invalid license key']), fn (): never => throw new ConnectionException('no')] as $answer) {
             Http::swap(new Factory);
             Http::fake(['*' => $answer]);
             $this->storePlugin(['activatedInstallId' => 'install-1']);

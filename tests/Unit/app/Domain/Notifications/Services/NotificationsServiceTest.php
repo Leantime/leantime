@@ -88,7 +88,7 @@ final class NotificationsServiceTest extends TestCase
 
         $capturedUserId = null;
         $repo = $this->make(NotificationRepository::class, [
-            'markAllNotificationRead' => function ($userId, ...$rest) use (&$capturedUserId) {
+            'markAllNotificationRead' => function ($userId, ...$rest) use (&$capturedUserId): bool {
                 $capturedUserId = $userId;
 
                 return true;
@@ -111,7 +111,7 @@ final class NotificationsServiceTest extends TestCase
 
         $calledWith = null;
         $repo = $this->make(NotificationRepository::class, [
-            'markNotificationRead' => function ($id, ...$rest) use (&$calledWith) {
+            'markNotificationRead' => function ($id, ...$rest) use (&$calledWith): bool {
                 $calledWith = $id;
 
                 return true;
@@ -134,7 +134,7 @@ final class NotificationsServiceTest extends TestCase
         $calls = 0;
         $mailed = [];
         $repository = $this->make(NotificationRepository::class, [
-            'addNotifications' => function (array $notifications) use (&$added, &$calls) {
+            'addNotifications' => function (array $notifications) use (&$added, &$calls): bool {
                 $calls++;
                 array_push($added, ...$notifications);
 
@@ -142,7 +142,7 @@ final class NotificationsServiceTest extends TestCase
             },
         ]);
         $users = $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => match ((int) $id) {
+            'getUser' => fn ($id): array|false => match ((int) $id) {
                 // Some installs store the status in upper case.
                 8 => ['id' => 8, 'status' => 'A', 'username' => 'eve@example.com'],
                 9 => ['id' => 9, 'status' => 'i', 'username' => 'gone@example.com'],
@@ -150,10 +150,10 @@ final class NotificationsServiceTest extends TestCase
             },
         ]);
         app()->instance(\Leantime\Core\Mailer::class, $this->make(\Leantime\Core\Mailer::class, [
-            'setContext' => fn () => null,
-            'setSubject' => fn () => null,
-            'setHtml' => fn () => null,
-            'sendMail' => function (array $to) use (&$mailed) {
+            'setContext' => fn (): null => null,
+            'setSubject' => fn (): null => null,
+            'setHtml' => fn (): null => null,
+            'sendMail' => function (array $to) use (&$mailed): bool {
                 $mailed[] = $to;
 
                 return true;
@@ -183,19 +183,19 @@ final class NotificationsServiceTest extends TestCase
         $notified = [8 => [['id' => 1, 'type' => 'mention']], 9 => []];
         $repository = $this->make(NotificationRepository::class, [
             'getAllNotifications' => fn (int $userId) => $notified[$userId] ?? [],
-            'mentionedItems' => function (string $module, array $userIds, array $moduleIds) use (&$recordLookups) {
+            'mentionedItems' => function (string $module, array $userIds, array $moduleIds) use (&$recordLookups): array {
                 $recordLookups++;
 
                 // A batch notice covered to-do 21 for person 9.
                 return [9 => [21]];
             },
-            'addNotifications' => function (array $notifications) use (&$added) {
+            'addNotifications' => function (array $notifications) use (&$added): bool {
                 array_push($added, ...$notifications);
 
                 return true;
             },
         ]);
-        $users = $this->make(UserRepository::class, ['getUser' => fn ($id) => ['id' => (int) $id, 'firstname' => 'Ada']]);
+        $users = $this->make(UserRepository::class, ['getUser' => fn ($id): array => ['id' => (int) $id, 'firstname' => 'Ada']]);
         $service = new Notifications($repository, $users, $this->make(LanguageCore::class, ['__' => fn ($key) => $key]));
 
         $content = '<a data-tagged-user-id="8">@Eve</a> <a data-tagged-user-id="9">@Ben</a>';

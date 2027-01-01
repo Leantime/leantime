@@ -67,7 +67,7 @@ class PluginCrashBreaker
         $now = time();
         $recentFailures = array_values(array_filter(
             (array) Cache::get($cacheKey, []),
-            fn ($timestamp) => is_int($timestamp) && $timestamp > $now - self::WINDOW_SECONDS
+            fn ($timestamp): bool => is_int($timestamp) && $timestamp > $now - self::WINDOW_SECONDS
         ));
         $recentFailures[] = $now;
 

@@ -11,7 +11,8 @@ use Leantime\Domain\Timesheets\Services\Timesheets;
 
 /**
  * Searches the to-do lists of My Timesheet and of a time entry, for people with more to-dos than
- * the lists start with. "projectId" narrows them to one project.
+ * the lists start with. "projectId" narrows them to one project,
+ * "clientId" (time entry) to the projects of one client.
  */
 class TicketChoices extends HtmxController
 {
@@ -45,7 +46,7 @@ class TicketChoices extends HtmxController
     {
         $query = $this->incomingRequest->query;
 
-        $this->show($this->timesheetService->getEntryTicketChoices($query->getInt('projectId'), $query->getString('term')));
+        $this->show($this->timesheetService->getEntryTicketChoices($query->getInt('projectId'), $query->getString('term'), clientId: $query->getInt('clientId')));
     }
 
     /**
