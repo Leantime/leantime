@@ -11,6 +11,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
@@ -740,7 +741,9 @@ class Timesheets extends BaseService
      * Process and save weekly timesheet entries from the weekly view form.
      *
      * Parses pipe-delimited form keys (ticketId|kind|date|timestamp) and upserts
-     * each time entry. Returns an array of notification messages.
+     * each time entry. Returns an array of notification messages. Hours that can't be read aren't
+     * saved; the last message lists them, because the page shows only that one. An emptied cell keeps
+     * its hours, and the last message then says how to remove them.
      *
      * @param  array  $postData  The raw POST data from the weekly timesheet form
      * @return array{type: string, message: string}[] Notification messages
@@ -750,6 +753,9 @@ class Timesheets extends BaseService
     public function saveWeeklyTimesheetEntries(array $postData): array
     {
         $notifications = [];
+        $problems = [];
+        $notSaved = [];
+        $emptiedHours = false;
 
         foreach ($postData as $key => $dateEntry) {
             $tempData = explode('|', $key);
@@ -762,7 +768,20 @@ class Timesheets extends BaseService
             $kind = $tempData[1];
             $date = $tempData[2];
             $timestamp = $tempData[3];
-            $hours = $dateEntry;
+            // An emptied cell (null) stays empty. Any number is taken as it is: a stored remainder can
+            // print as "1.19209E-8".
+            $hours = match (true) {
+                blank($dateEntry) => $dateEntry,
+                is_numeric($dateEntry) => (float) $dateEntry,
+                default => self::typedHours($dateEntry),
+            };
+
+            if ($hours === '' && ! blank($dateEntry)) {
+                $day = CarbonImmutable::createFromTimestamp((int) $timestamp, 'UTC')->formatDateForUser();
+                $notSaved[] = e((is_string($dateEntry) ? Str::limit($dateEntry, 20) : '').' ('.$day.')');
+
+                continue;
+            }
 
             // $ticketId comes from explode('|', ...) so it's always a string; compare
             // as strings. The placeholder row is keyed "new|...", but treat a "0"/empty
@@ -772,9 +791,7 @@ class Timesheets extends BaseService
             // The weekly grid includes an "add new task" placeholder row whose
             // day cells are submitted empty. There's nothing to log for that row
             // when no hours were entered, so skip it instead of pushing empty
-            // values through upsertTime. Existing-ticket cells are intentionally
-            // left alone here so clearing a previously logged value still works
-            // (an emptied cell falls through and is cleaned up downstream). (#3210)
+            // values through upsertTime. (#3210)
             if ($isNewEntryRow && ! is_numeric($hours)) {
                 continue;
             }
@@ -784,9 +801,9 @@ class Timesheets extends BaseService
                 $kind = $postData['kindId'];
 
                 if ($ticketId == 0 && $hours > 0) {
-                    $notifications[] = ['type' => 'error', 'message' => __('notifications.task_id_required_new_entries')];
+                    $problems[] = __('notifications.task_id_required_new_entries');
 
-                    return $notifications;
+                    break;
                 }
             }
 
@@ -810,13 +827,39 @@ class Timesheets extends BaseService
                 continue;
             }
 
+            if (blank($hours)) {
+                $emptiedHours = $emptiedHours || $this->timesheetsRepo->hasHours(
+                    (int) $values['userId'],
+                    (int) $ticketId,
+                    CarbonImmutable::createFromTimestamp((int) $timestamp, 'UTC')->format('Y-m-d H:i:s'),
+                    $kind,
+                );
+
+                continue;
+            }
+
             try {
                 $this->upsertTime((int) $ticketId, $values);
                 $notifications[] = ['type' => 'success', 'message' => __('notifications.timesheet_saved_successfully')];
             } catch (\Exception $e) {
-                $notifications[] = ['type' => 'error', 'message' => sprintf(__('notifications.error_logging_time'), $e->getMessage())];
+                $problems[] = e(sprintf(__('notifications.error_logging_time'), $e->getMessage()));
                 report($e);
             }
+        }
+
+        if ($notSaved !== []) {
+            $problems[] = sprintf(__('notifications.hours_not_saved'), implode(', ', $notSaved));
+        }
+
+        if ($emptiedHours) {
+            $notifications[] = ['type' => 'info', 'message' => __('notifications.enter_zero_to_remove_hours')];
+        }
+
+        if ($problems !== []) {
+            if ($emptiedHours) {
+                $problems[] = __('notifications.enter_zero_to_remove_hours');
+            }
+            $notifications[] = ['type' => 'error', 'message' => implode(' ', array_unique($problems))];
         }
 
         return $notifications;
@@ -1498,14 +1541,14 @@ class Timesheets extends BaseService
     }
 
     /**
-     * Hours typed into the edit window, with a decimal point or a decimal comma ("1.5", "1,5"). Empty for
-     * anything else, like "1:30", "2h" or "1,234.5", so that the window asks for the hours again.
+     * Hours typed into a form, with a decimal point or a decimal comma ("1.5", "1,5"). Empty for
+     * anything that isn't a plain number, like "1:30", "2h" or "1,234.5": the form then says so.
      */
-    private static function typedHours(mixed $typed): float|string
+    public static function typedHours(mixed $typed): float|string
     {
         $hours = is_scalar($typed) ? str_replace(',', '.', trim((string) $typed)) : '';
 
-        return preg_match('/^(\d+\.?\d*|\.\d+)$/', $hours) === 1 ? (float) $hours : '';
+        return preg_match('/^-?(\d+\.?\d*|\.\d+)$/', $hours) === 1 ? (float) $hours : '';
     }
 
     /**
