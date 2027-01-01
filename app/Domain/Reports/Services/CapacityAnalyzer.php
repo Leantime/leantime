@@ -110,13 +110,13 @@ final class CapacityAnalyzer
 
             // Normalize — the repo hydrates rows into Tickets model objects; we
             // want plain array rows for uniform key access downstream.
-            $tickets = array_map(static fn ($t) => (array) $t, $rawTickets);
+            $tickets = array_map(static fn ($t): array => (array) $t, $rawTickets);
 
             // Filter to open tickets only — DONE work doesn't need capacity. DONE is
             // resolved per project from the status labels (custom statuses can mark
             // any id as done), not from the default 0/-1 convention.
             $doneStatuses = $this->doneStatusesForProject($pid);
-            $openTickets = array_values(array_filter($tickets, fn ($t) => ! $this->isDone($t, $doneStatuses)));
+            $openTickets = array_values(array_filter($tickets, fn (array $t): bool => ! $this->isDone($t, $doneStatuses)));
 
             [$budgetedHours, $ticketsWithBudget] = $this->sumBudgetedHours($openTickets);
             [$effortPoints, $ticketsWithEffort] = $this->sumEffort($openTickets);
@@ -229,7 +229,7 @@ final class CapacityAnalyzer
             }
             $children = array_values(array_filter(
                 array_map(fn ($cid) => $projectRows[$cid] ?? null, $childIds),
-                fn ($r) => $r !== null,
+                fn ($r): bool => $r !== null,
             ));
 
             $openTicketCount = 0;
@@ -312,7 +312,7 @@ final class CapacityAnalyzer
 
             // Order child project rows worst-first for the expand view.
             $verdictRank = ['critical' => 0, 'tight' => 1, 'balanced' => 2, 'buffer' => 3, 'no_capacity' => 4, 'no_work' => 5];
-            usort($children, fn ($a, $b) => ($verdictRank[$a['verdict']] ?? 9) <=> ($verdictRank[$b['verdict']] ?? 9));
+            usort($children, fn (array $a, array $b): int => ($verdictRank[$a['verdict']] ?? 9) <=> ($verdictRank[$b['verdict']] ?? 9));
 
             $out[$progId] = [
                 'projectId' => $progId,

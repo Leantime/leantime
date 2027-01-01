@@ -6,11 +6,14 @@ use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 
 class EditMilestone extends Controller
 {
+    use SavesCommentEdits;
+
     private TicketService $ticketService;
 
     private CommentService $commentsService;
@@ -97,6 +100,10 @@ class EditMilestone extends Controller
                     $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success');
                 }
 
+                return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$params['id']);
+            }
+
+            if ($this->saveCommentEdit($params)) {
                 return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$params['id']);
             }
 

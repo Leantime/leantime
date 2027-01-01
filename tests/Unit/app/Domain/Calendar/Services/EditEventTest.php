@@ -96,7 +96,7 @@ final class EditEventTest extends TestCase
     {
         $service = new Calendar(
             calendarRepo: $this->make(CalendarRepository::class, [
-                'getEvent' => fn () => $stored,
+                'getEvent' => fn (): array => $stored,
                 'editEvent' => function (array $values): void {
                     $this->saved[] = $values;
                 },
@@ -107,8 +107,8 @@ final class EditEventTest extends TestCase
             outboundHttpClient: $this->make(OutboundHttpClient::class),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

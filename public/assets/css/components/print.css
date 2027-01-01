@@ -114,6 +114,14 @@
         display: none !important;
     }
 
+    /*
+     * The elements around the modal must not cut it off after one sheet. Sideways they still do:
+     * anything wider than the paper would make the browser print the whole page smaller.
+     */
+    body:has(.nyroModalCont) :has(.nyroModalCont) {
+        overflow: clip visible !important;
+    }
+
     .nyroModalBg:has(.nyroModalCont) {
         display: block !important;
         position: static !important;

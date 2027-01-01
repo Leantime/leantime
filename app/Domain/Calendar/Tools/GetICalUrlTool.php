@@ -46,7 +46,7 @@ class GetICalUrlTool extends Tool
 
             return Response::text($url);
         } catch (\Exception) {
-            return Response::error('No iCal URL available. Generate one first using generateIcalHash.');
+            return Response::error('You have no iCal URL yet. Make one in Leantime: open My Calendar, select Export, then Generate iCal URL.');
         }
     }
 }

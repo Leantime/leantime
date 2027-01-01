@@ -72,13 +72,13 @@ class Notifications
         $today = $this->notificationsRepo->newestOfTypesSince($userId, [ReminderNotifier::TYPE_SUMMARY, ReminderNotifier::TYPE_WEEKLY], $sinceUtc);
         $pinnedId = $today === null ? null : (int) $today['id'];
 
-        $rows = array_map(fn (array $row) => ['pinned' => $pinnedId !== null && (int) ($row['id'] ?? 0) === $pinnedId] + $row, $rows);
+        $rows = array_map(fn (array $row): array => ['pinned' => $pinnedId !== null && (int) ($row['id'] ?? 0) === $pinnedId] + $row, $rows);
 
         if (! $moveToTop || $today === null) {
             return $rows;
         }
 
-        $rest = array_values(array_filter($rows, fn (array $row) => ! $row['pinned']));
+        $rest = array_values(array_filter($rows, fn (array $row): bool => ! $row['pinned']));
 
         return [['pinned' => true] + $today, ...$rest];
     }
@@ -432,7 +432,7 @@ class Notifications
         ]];
 
         // One record per to-do, read and out of the inbox: what the ordinary mention check finds.
-        foreach (array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id) => $id > 0)) as $itemId) {
+        foreach (array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id): bool => $id > 0)) as $itemId) {
             $rows[] = [
                 'userId' => $userId,
                 'read' => '1',

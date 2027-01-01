@@ -90,7 +90,7 @@ final class ArticleContentTest extends TestCase
     public function test_saves_to_the_article_when_another_project_is_current(): void
     {
         $requested = [];
-        $response = $this->save(function (int $id) use (&$requested) {
+        $response = $this->save(function (int $id) use (&$requested): Article {
             $requested[] = $id;
 
             return $this->article();
@@ -117,7 +117,7 @@ final class ArticleContentTest extends TestCase
 
     public function test_a_missing_article_is_refused_and_nothing_is_saved(): void
     {
-        $response = $this->save(fn () => false);
+        $response = $this->save(fn (): bool => false);
 
         $this->assertSame(404, $response->getStatusCode());
         $this->assertFalse(json_decode((string) $response->getContent(), true)['success']);

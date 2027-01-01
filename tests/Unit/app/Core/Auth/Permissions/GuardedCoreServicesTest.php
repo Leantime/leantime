@@ -25,7 +25,7 @@ final class GuardedCoreServicesTest extends TestCase
         session(['userdata.id' => 7]);
 
         $permissions = $this->createMock(PermissionService::class);
-        $permissions->method('currentUserCan')->willReturnCallback(function (string $permission, ?int $projectId = null) {
+        $permissions->method('currentUserCan')->willReturnCallback(function (string $permission, ?int $projectId = null): bool {
             $this->asked[] = [$permission, $projectId];
 
             return false;

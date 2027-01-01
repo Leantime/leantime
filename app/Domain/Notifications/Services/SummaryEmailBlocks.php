@@ -297,12 +297,12 @@ class SummaryEmailBlocks
             ? '<strong style="color: '.self::PRIORITY_TEXT[$priority].';">'.$this->escape($this->priorityWord($priority)).'</strong>'
             : '';
 
-        return implode(' · ', array_filter([$word, $this->escape($detail)], fn (string $part) => $part !== ''));
+        return implode(' · ', array_filter([$word, $this->escape($detail)], fn (string $part): bool => $part !== ''));
     }
 
     private function detailText(?int $priority, string $detail): string
     {
-        return implode(' · ', array_filter([$priority !== null ? $this->priorityWord($priority) : '', $detail], fn (string $part) => $part !== ''));
+        return implode(' · ', array_filter([$priority !== null ? $this->priorityWord($priority) : '', $detail], fn (string $part): bool => $part !== ''));
     }
 
     private function escape(string $text): string

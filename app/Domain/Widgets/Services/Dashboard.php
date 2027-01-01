@@ -15,8 +15,6 @@ use Leantime\Domain\Tickets\Support\WorkStart;
 use Leantime\Domain\Users\Services\Users as UserService;
 
 /**
- * Class Dashboard
- *
  * Aggregates and orchestrates the business logic behind the dashboard widgets
  * (the Welcome widget and the "My To-Dos" widget). The HxControllers in this
  * domain delegate all data access, grouping, ordering and orchestration to this
@@ -167,7 +165,7 @@ class Dashboard extends BaseService
     {
         // Self-service: pin to the authenticated user (ignore any caller-supplied id — prevents RPC IDOR).
         $userId = (int) session('userdata.id');
-        $tplVars = $this->ticketsService->getToDoWidgetHierarchicalAssignments($params);
+        $tplVars = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['pagePerGroup' => true] + $params);
 
         $tplVars['sorting'] = collect($this->getUserSorting($userId));
         // Load more and refresh continue from the rows shown: a large item can pass the limit.
@@ -195,7 +193,7 @@ class Dashboard extends BaseService
         $params['limit'] = max(0, (int) ($params['limit'] ?? 0)) + $pageSize;
         $params['offset'] = 0;
 
-        $tplVars = $this->ticketsService->getToDoWidgetHierarchicalAssignments($params);
+        $tplVars = $this->ticketsService->getToDoWidgetHierarchicalAssignments(['pagePerGroup' => true] + $params);
 
         $tplVars['nextOffset'] = $params['offset'] + $params['limit'];
         $tplVars['isLoadMore'] = true;

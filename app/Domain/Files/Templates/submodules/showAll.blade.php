@@ -95,15 +95,6 @@
     <script type="text/javascript">
         jQuery(document).ready(function(){
 
-            let modalTypes = ["jpg", "jpeg", "png", "gif", "apng", "webp", "avif"];
-
-            jQuery(".imageLink").each(function(i) {
-                let ext = jQuery(this).attr("data-ext");
-                if(modalTypes.includes(ext)) {
-                    jQuery(this).nyroModal();
-                }
-            });
-
             //Replaces data-rel attribute to rel.
             //We use data-rel because of w3c validation issue
             jQuery('a[data-rel]').each(function() {
@@ -251,7 +242,7 @@
                                     '<li><form method="post" action="{{ $deleteFileUrl }}" id="deleteAttachment-'+ response.fileId +'" class="deleteFile" data-lt-permitted><input type="hidden" name="_token" value="'+ jQuery('meta[name=csrf-token]').attr('content') +'" /></form><a href="javascript:void(0);" class="delete" data-lt-permitted data-post-form="deleteAttachment-'+ response.fileId +'" data-post-field="delFile" data-post-value="'+ response.fileId +'" data-post-confirm="{{ __("text.confirm_delete") }}"><i class="fa fa-trash"></i> {!! str_replace("'", '"', __("links.delete")) !!}</a></li>'+
                                 '</ul>'+
                             '</div>'+
-                            '<a class="imageLink" href="{{ BASE_URL }}/files/get?module='+ response.module +'&encName='+ response.encName +'&ext='+ response.extension +'&realName='+ response.realName +'">'+
+                            '<a class="imageLink" data-ext="'+ response.extension +'" href="{{ BASE_URL }}/files/get?module='+ response.module +'&encName='+ response.encName +'&ext='+ response.extension +'&realName='+ response.realName +'">'+
                                 '<img style="max-height: 50px; max-width: 70px;" src="{{ BASE_URL }}/files/get?module='+ response.module +'&encName='+ response.encName +'&ext='+ response.extension +'&realName='+ response.realName +'" alt="" />'+
 
                                 '<span class="filename" title="'+uploadedFileDisplayName(response)+'">'+uploadedFileDisplayName(response)+'</span>'+

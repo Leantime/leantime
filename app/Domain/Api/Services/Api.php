@@ -11,6 +11,7 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Auth\RoleCeiling;
 use Leantime\Core\Events\DispatchesEvents;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Support\FormToken;
 use Leantime\Domain\Api\Contracts\StaticAssetType;
 use Leantime\Domain\Api\Events\ApiKeyCreated;
 use Leantime\Domain\Api\Permissions\ApiPermissions;
@@ -388,15 +389,13 @@ class Api
     }
 
     /**
-     * Generates a new form (CSRF) token and stores it in the session so the
-     * API key form can validate the subsequent submission.
+     * Makes sure the session has the form (CSRF) token the API key form sends back.
      *
      * @api
      */
     public function generateFormToken(): void
     {
-        session(['formTokenName' => bin2hex(random_bytes(16))]);
-        session(['formTokenValue' => bin2hex(random_bytes(16))]);
+        FormToken::ensure();
     }
 
     /**
@@ -483,14 +482,14 @@ class Api
     {
         $manifest = mix('')->getManifest();
         $clone = array_change_key_case(collect(Arr::dot($manifest))
-            ->mapWithKeys(fn ($value, $key) => [Str::of($key)->replaceFirst('./', '/')->lower()->toString() => $value])
+            ->mapWithKeys(fn ($value, $key): array => [Str::of($key)->replaceFirst('./', '/')->lower()->toString() => $value])
             ->all());
 
         if (is_null($referenceValue = $clone[strtolower($filepath)] ?? null)) {
             return false;
         }
 
-        $correctManifest = array_filter($manifest, fn ($arr) => in_array($referenceValue, $arr));
+        $correctManifest = array_filter($manifest, fn ($arr): bool => in_array($referenceValue, $arr));
         $basePath = array_keys($correctManifest)[0];
         $correctManifest = array_values($correctManifest)[0];
 

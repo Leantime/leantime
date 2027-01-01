@@ -119,7 +119,7 @@ class WeeklySummaryBuilder extends SummaryBuilder
             $this->weekProjectEntries($userId, $start, $endOfWeek, $startIndex, $timezone),
         );
 
-        usort($entries, static fn (array $a, array $b) => [$a['item']['daysUntil'], $a['rank'], $a['priority'], $a['item']['title'], $a['item']['id']]
+        usort($entries, static fn (array $a, array $b): int => [$a['item']['daysUntil'], $a['rank'], $a['priority'], $a['item']['title'], $a['item']['id']]
             <=> [$b['item']['daysUntil'], $b['rank'], $b['priority'], $b['item']['title'], $b['item']['id']]);
         $items = array_map(SummaryBuilder::withPriority(...), $entries);
 
@@ -148,15 +148,15 @@ class WeeklySummaryBuilder extends SummaryBuilder
      */
     private function weekTaskEntries(int $userId, CarbonImmutable $start, CarbonImmutable $endOfWeek, int $startIndex, string $timezone, string $defaultPreset, int &$overdueCount, array &$routineIds): array
     {
-        $chosen = array_filter($this->reminders->taskChoices($userId), fn (string $preset) => in_array($preset, ReminderSettings::PRESETS, true));
-        $optedIn = array_keys(array_filter($chosen, fn (string $preset) => $preset !== ReminderSettings::PRESET_OFF));
+        $chosen = array_filter($this->reminders->taskChoices($userId), fn (string $preset): bool => in_array($preset, ReminderSettings::PRESETS, true));
+        $optedIn = array_keys(array_filter($chosen, fn (string $preset): bool => $preset !== ReminderSettings::PRESET_OFF));
 
         $rows = $this->reminders->tasksFor($userId, self::utc($start), self::utc($start->endOfDay()), self::utc($endOfWeek), $optedIn);
-        $rows = array_values(array_filter($rows, fn (array $row) => ! $this->isDone((int) $row['projectId'], $row['status'])
+        $rows = array_values(array_filter($rows, fn (array $row): bool => ! $this->isDone((int) $row['projectId'], $row['status'])
             && $this->canSee($userId, (int) $row['projectId'])
             && $this->mayView($userId, (int) $row['projectId'], TicketsPermissions::VIEW)));
 
-        $frequent = $this->reminders->frequentRecurring(array_map(fn (array $row) => (int) $row['id'], $rows));
+        $frequent = $this->reminders->frequentRecurring(array_map(fn (array $row): int => (int) $row['id'], $rows));
 
         $entries = [];
         foreach ($rows as $row) {

@@ -21,10 +21,10 @@ final class CopyBoardItemsTest extends TestCase
     private function repository(): BlueprintsRepository
     {
         $pdo = new \PDO('sqlite::memory:');
-        $pdo->sqliteCreateFunction('NOW', fn () => '2026-12-22 10:00:00', 0);
+        $pdo->sqliteCreateFunction('NOW', fn (): string => '2026-12-22 10:00:00', 0);
         $this->connection = new SQLiteConnection($pdo);
         $columns = ['title', 'description', 'assumptions', 'data', 'conclusion', 'box', 'author', 'created', 'modified', 'canvasId', 'status', 'relates', 'milestoneId', 'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact', 'effort', 'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue'];
-        $this->connection->statement('CREATE TABLE zp_canvas_items (id INTEGER PRIMARY KEY, sortindex INTEGER NULL, '.implode(', ', array_map(fn (string $column) => $column.' TEXT NULL', $columns)).')');
+        $this->connection->statement('CREATE TABLE zp_canvas_items (id INTEGER PRIMARY KEY, sortindex INTEGER NULL, '.implode(', ', array_map(fn (string $column): string => $column.' TEXT NULL', $columns)).')');
         $this->connection->table('zp_canvas_items')->insert([
             ['title' => 'Strong team', 'box' => 'swot_strengths', 'canvasId' => 12, 'author' => 3, 'status' => 'valid', 'milestoneId' => '9', 'data1' => 'Notes', 'currentValue' => '4', 'endValue' => '10'],
             ['title' => 'New rules', 'box' => 'swot_risks', 'canvasId' => 12, 'author' => 4, 'status' => 'draft', 'milestoneId' => '', 'data1' => null, 'currentValue' => null, 'endValue' => null],
@@ -34,7 +34,7 @@ final class CopyBoardItemsTest extends TestCase
         return $this->make(BlueprintsRepository::class, [
             'connection' => $this->connection,
             'dbHelper' => new DatabaseHelper($this->connection),
-            'addCanvas' => fn () => '30',
+            'addCanvas' => fn (): string => '30',
         ]);
     }
 
@@ -45,7 +45,7 @@ final class CopyBoardItemsTest extends TestCase
     {
         return $this->connection->table('zp_canvas_items')->where('canvasId', $canvasId)->orderBy('id')
             ->get(['title', 'box', 'author', 'status', 'milestoneId', 'data1', 'currentValue', 'endValue'])
-            ->map(fn (object $row) => array_values((array) $row))->all();
+            ->map(fn (object $row): array => array_values((array) $row))->all();
     }
 
     public function test_a_copied_board_has_every_item_with_its_content(): void

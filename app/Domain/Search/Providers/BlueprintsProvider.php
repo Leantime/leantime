@@ -161,7 +161,7 @@ class BlueprintsProvider implements SearchProvider
      */
     private function canvasTypes(): array
     {
-        return array_map(fn (string $slug) => $slug.self::CANVAS_SUFFIX, $this->templateRegistry->slugs());
+        return array_map(fn (string $slug): string => $slug.self::CANVAS_SUFFIX, $this->templateRegistry->slugs());
     }
 
     private function slugFor(string $canvasType): string

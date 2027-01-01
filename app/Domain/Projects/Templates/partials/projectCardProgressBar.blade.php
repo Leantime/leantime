@@ -9,7 +9,7 @@
         </div>
     </div>
     <x-global::feedback.progress :value="$percentDone" />
-    <div class="row">
+    <div class="row tw-mt-sm">
         <div class="col-md-12">
             @php($statusTone = ['green' => 'success', 'yellow' => 'warning', 'red' => 'danger'][$project['status'] ?? ''] ?? null)
             @if ($statusTone !== null)
