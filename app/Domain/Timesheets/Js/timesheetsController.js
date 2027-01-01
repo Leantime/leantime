@@ -235,7 +235,7 @@ leantime.timesheetsController = (function () {
         var table = jQuery(tableSelector);
 
         table.find("input.hourCell").each(function () {
-            jQuery(this).attr("title", formatHoursMinutes(jQuery(this).val()));
+            jQuery(this).attr("title", formatHoursMinutes(jQuery(this).val().replace(',', '.')));
         });
 
         table.find(".rowSum strong").each(function () {

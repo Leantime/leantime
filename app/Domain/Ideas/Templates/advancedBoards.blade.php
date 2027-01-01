@@ -31,7 +31,7 @@
                 @endcan
                 <li class="border"></li>
                 @foreach ($allCanvas as $canvasRow)
-                    <li><a href='{{ BASE_URL }}/ideas/showBoards/{{ $canvasRow['id'] }}'>{{ $tpl->escape($canvasRow['title']) }}</a></li>
+                    <li><a href='{{ BASE_URL }}/ideas/showBoards/{{ $canvasRow['id'] }}'>{{ $canvasRow['title'] }}</a></li>
                 @endforeach
             </x-global::subjectSwitcher>
         </x-slot:switcher>
@@ -114,7 +114,7 @@
                                                 @endcanany
 
                                                 <h4><a href="{{ BASE_URL }}/ideas/advancedBoards/#/ideas/ideaDialog/{{ $row['id'] }}" class=""
-                                                       data="item_{{ $row['id'] }}">{{ $tpl->escape($row['description']) }}</a></h4>
+                                                       data="item_{{ $row['id'] }}">{{ $row['description'] }}</a></h4>
 
                                                 <div class="mainIdeaContent">
 
@@ -155,13 +155,7 @@
 
                                         @if ($row['milestoneHeadline'] != '')
                                             <br/>
-                                            <div hx-trigger="load"
-                                                 hx-indicator=".htmx-indicator"
-                                                 hx-get="{{ BASE_URL }}/hx/tickets/milestones/showCard?milestoneId={{ $row['milestoneId'] }}">
-                                                <div class="htmx-indicator">
-                                                    {!! __('label.loading_milestone') !!}
-                                                </div>
-                                            </div>
+                                            <x-tickets::milestone-card-loader :milestone-id="$row['milestoneId']" />
                                         @endif
 
                                     </x-global::elements.card>

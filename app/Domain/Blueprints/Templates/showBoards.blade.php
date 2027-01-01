@@ -24,7 +24,7 @@
                             <span class="userName">
                                 <small>{!! __($board['name']) !!} ({{ $board['count'] }})</small><br />
                                 <a href="{{ BASE_URL }}/{{ $board['module'] }}/showCanvas/{{ $board['lastCanvasId'] }}">
-                                    {{ $tpl->escape($board['lastTitle']) }}
+                                    {{ $board['lastTitle'] }}
                                 </a><br />
                                 <small>{!! __('label.last_updated') !!} {{ format($board['lastUpdate'])->date() }} {{ format($board['lastUpdate'])->time() }}</small>
                             </span>

@@ -196,6 +196,23 @@ class Ideas
             ->delete();
     }
 
+    /**
+     * Whether an idea board in the project has this title.
+     *
+     * @param  int  $projectId  Project id.
+     * @param  string  $title  Board title.
+     * @param  int|null  $exceptId  A board to leave out: the one being renamed.
+     */
+    public function boardTitleExists(int $projectId, string $title, ?int $exceptId = null): bool
+    {
+        return $this->db->table('zp_canvas')
+            ->where('type', 'idea')
+            ->where('projectId', $projectId)
+            ->where('title', $title)
+            ->when($exceptId !== null, fn ($query) => $query->where('id', '<>', $exceptId))
+            ->exists();
+    }
+
     public function addCanvas(array $values): false|string
     {
         $id = $this->db->table('zp_canvas')->insertGetId([

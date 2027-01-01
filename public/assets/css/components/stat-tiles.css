@@ -54,7 +54,7 @@
     align-self: flex-end;
     margin-bottom: 2px;
     margin-left: -2px;
-    color: color-mix(in srgb, var(--primary-font-color) 60%, transparent);
+    color: color-mix(in srgb, var(--primary-font-color) 78%, transparent);
 }
 
 /* Label — the quiet caption under the number. Opacity rather than
@@ -67,7 +67,9 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    color: color-mix(in srgb, var(--primary-font-color) 70%, transparent);
+    /* 80%, and 78% for the unit and the detail line: lighter than the value, and 4.5:1 or more
+       on the tile in every theme (a muted tile is dimmer on purpose). */
+    color: color-mix(in srgb, var(--primary-font-color) 80%, transparent);
     min-width: 0;
 }
 
@@ -78,7 +80,7 @@
     font-size: var(--font-size-s);
     line-height: 1.35;
     margin-top: 3px;
-    color: color-mix(in srgb, var(--primary-font-color) 60%, transparent);
+    color: color-mix(in srgb, var(--primary-font-color) 78%, transparent);
     min-width: 0;
 }
 
@@ -100,6 +102,7 @@
 /* Empty state — no capacity set, no budget set. Dimming the value keeps an
    unset tile from reading as a real measured zero. */
 .lt-stat.is-muted .lt-stat-value,
+.lt-stat.is-muted .lt-stat-value .lt-stat-unit,
 .lt-stat.is-muted .lt-stat-sub {
     color: color-mix(in srgb, var(--primary-font-color) 38%, transparent);
 }
@@ -297,4 +300,52 @@
 
 .lt-stat.tone-success .lt-stat-value {
     color: var(--color-text-green);
+}
+
+/* ── A tile that is a button (as="button"), its name first (labelFirst),
+   and the open one in a set (selected) ── */
+button.lt-stat {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    appearance: none;
+    cursor: pointer;
+}
+
+button.lt-stat .lt-stat-sub {
+    display: block;
+}
+
+button.lt-stat:hover {
+    background: color-mix(in srgb, var(--primary-font-color) 8%, transparent);
+    /* The base button:hover makes text white. */
+    color: inherit;
+}
+
+button.lt-stat:focus-visible {
+    outline: 2px solid var(--accent1-text, var(--accent1));
+    outline-offset: 2px;
+}
+
+.lt-stat.label-first .lt-stat-label {
+    margin-top: 0;
+    margin-bottom: 8px;
+    font-weight: 600;
+    color: var(--primary-font-color);
+}
+
+.lt-stat.is-selected,
+.lt-stat.is-selected:hover {
+    background: color-mix(in srgb, var(--accent1) 8%, transparent);
+    /* --accent1-text is darker in light mode and lighter in dark mode, so the
+       outline stays clear on both. The tint stays: an open tile never reads
+       paler than the closed ones. */
+    box-shadow: inset 0 0 0 2px var(--accent1-text, var(--accent1));
 }

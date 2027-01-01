@@ -19,6 +19,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Modules\ProjectModules;
 use Leantime\Core\Support\DateTimeHelper;
+use Leantime\Core\UI\UiState;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
@@ -2737,6 +2738,12 @@ class Tickets extends BaseService
     }
 
     /**
+     * The person's to-dos that are done and were set to a Done status in the last week, each once.
+     *
+     * @param  int  $userId  The person.
+     * @param  int|null  $projectId  One project, or null for all of the person's projects.
+     * @return array<int, array<string, mixed>> The to-dos.
+     *
      * @internal Not exposed over JSON-RPC: $userId is caller-supplied and unverified, so it would
      *           expose another user's work. The Welcome widget calls it for the session user.
      */
@@ -2782,6 +2789,7 @@ class Tickets extends BaseService
             foreach ($recentStatusChanges[(int) $ticket['id']] ?? [] as $status) {
                 if (($statusLabelsByProject[$ticket['projectId']][$status]['statusType'] ?? '') === 'DONE') {
                     $doneTasks[] = $ticket;
+                    break; // Once per to-do, however often it was done or then archived.
                 }
             }
         }
@@ -3016,9 +3024,10 @@ class Tickets extends BaseService
 
         $values = $this->prepareTicketDates($values);
 
-        $result = $this->ticketRepository->addTicket($values);
+        $origin = $this->resolveTicketOrigin($params['origin'] ?? null, 'quickadd');
+        $result = $this->ticketRepository->addTicket($values, $this->isFinishedNow($values, $origin));
 
-        $this->dispatchTicketCreated($result, $values, $this->resolveTicketOrigin($params['origin'] ?? null, 'quickadd'), __FUNCTION__);
+        $this->dispatchTicketCreated($result, $values, $origin, __FUNCTION__);
 
         if ($result > 0) {
             $values['id'] = $result;
@@ -3276,7 +3285,7 @@ class Tickets extends BaseService
             $values = $this->prepareTicketDates($values);
 
             // Update Ticket
-            $addTicketResponse = $this->ticketRepository->addTicket($values);
+            $addTicketResponse = $this->ticketRepository->addTicket($values, $this->isFinishedNow($values, $origin));
 
             $this->dispatchTicketCreated($addTicketResponse, $values, $origin, __FUNCTION__);
 
@@ -3956,6 +3965,22 @@ class Tickets extends BaseService
         );
 
         $this->dispatchTicketAssignedOnChange($ticketId, $projectId > 0 ? $projectId : null, null, $assigneeId);
+    }
+
+    /**
+     * Whether a new to-do counts as finished at the moment it is added: it has a Done status and
+     * isn't imported (an imported one was finished earlier). Archived isn't finished. Milestones
+     * don't count: without history, reports date a finished one by its due date.
+     *
+     * @param  array<string, mixed>  $values  The values the to-do is created with.
+     * @param  string  $origin  Where it comes from ({@see resolveTicketOrigin()}).
+     */
+    private function isFinishedNow(array $values, string $origin): bool
+    {
+        return $origin !== 'import'
+            && strtolower((string) ($values['type'] ?? '')) !== 'milestone'
+            && (int) $values['status'] !== self::ARCHIVED_STATUS
+            && $this->statusTypeOf($values['status'], (int) $values['projectId']) === 'DONE';
     }
 
     /**
@@ -6229,6 +6254,8 @@ class Tickets extends BaseService
 
         $formParams['projectId'] = $projectId;
         $formParams['status'] = $statusKey;
+        // The program boards send the milestone filter, which can hold several IDs.
+        $formParams['milestone'] = self::milestoneFromQuickAddFilter($formParams['milestone'] ?? '');
 
         // groupBy 'project' has no per-ticket field to set (the project is the picker choice),
         // so the swimlane value is ignored for it by quickAddTicketFromKanban's field mapping.
@@ -6400,13 +6427,14 @@ class Tickets extends BaseService
         $row['status'] ??= $this->defaultNewStatus($parentProjectId);
         $row = $this->prepareTicketDates($row);
 
-        $newSubtaskId = $this->ticketRepository->addTicket($row);
+        $origin = $this->resolveTicketOrigin($values['origin'] ?? null, 'subtask');
+        $newSubtaskId = $this->ticketRepository->addTicket($row, $this->isFinishedNow($row, $origin));
         if (! $newSubtaskId) {
             return false;
         }
 
         // Legacy listeners know this event under upsertSubtask, where subtasks used to be created.
-        $this->dispatchTicketCreated($newSubtaskId, $row, $this->resolveTicketOrigin($values['origin'] ?? null, 'subtask'), 'upsertSubtask');
+        $this->dispatchTicketCreated($newSubtaskId, $row, $origin, 'upsertSubtask');
 
         SubtasksUpdated::dispatch(parentTicketId: $parentTicketId);
 
@@ -7821,7 +7849,8 @@ class Tickets extends BaseService
      * Retrieves the hierarchical assignments for the ToDoWidget.
      *
      * @param  array  $params  The parameters for filtering the assignments: projectFilter, groupBy,
-     *                         and limit, the rows to show (no limit shows them all).
+     *                         and limit, the rows to show (no limit shows them all). The widget
+     *                         also sends pagePerGroup, see pageOfEachTodoGroup().
      * @return array An array containing the hierarchical assignments for the ToDoWidget, with
      *               hasMoreTickets true when rows remain after this page, shownRows (an item is
      *               shown whole, so it can exceed the limit) and each group's full count of
@@ -7904,7 +7933,10 @@ class Tickets extends BaseService
         // Collaborators were enriched above, before the hierarchy was built.
         $tickets = TodoWidgetTasksFilter::dispatch(tickets: $tickets, hierarchical: true, legacyHook: __FUNCTION__);
 
-        [$tickets, $hasMoreTickets, $shownRows] = $this->firstRowsOfTicketGroups($tickets, $limit);
+        // The widget pages each group by itself; other callers get the first rows of the whole list.
+        [$tickets, $hasMoreTickets, $shownRows] = empty($params['pagePerGroup'])
+            ? $this->firstRowsOfTicketGroups($tickets, $limit)
+            : $this->pageOfEachTodoGroup($tickets, $limit ?? PHP_INT_MAX, $params);
 
         return [
             'tickets' => $tickets,
@@ -7935,22 +7967,13 @@ class Tickets extends BaseService
      */
     private function firstRowsOfTicketGroups(array $groups, ?int $limit): array
     {
-        $countRows = function (array $items) use (&$countRows): int {
-            $rows = 0;
-            foreach ($items as $item) {
-                $rows += 1 + $countRows($item['children'] ?? []);
-            }
-
-            return $rows;
-        };
-
         $shown = 0;
         $hasMore = false;
         foreach ($groups as $key => $group) {
             $items = $group['tickets'] ?? [];
             $groups[$key]['total'] = count($items);
             if ($limit === null) {
-                $shown += $countRows($items);
+                $shown += $this->countTodoRows($items);
 
                 continue;
             }
@@ -7962,7 +7985,7 @@ class Tickets extends BaseService
                     break;
                 }
                 $page[] = $item;
-                $shown += $countRows([$item]);
+                $shown += $this->countTodoRows([$item]);
             }
 
             if ($page === [] && $items !== []) {
@@ -7974,6 +7997,118 @@ class Tickets extends BaseService
         }
 
         return [$groups, $hasMore, $shown];
+    }
+
+    /**
+     * The to-dos the My To-Dos widget shows, paged per group, so loading more of one group never
+     * moves another. Every group keeps its heading, with:
+     * - total: its number of to-dos;
+     * - position: its place in the list, which its saved open/closed state is named after;
+     * - shown: its rows on the page, up to and including this page;
+     * - more: whether rows remain. A closed group has no to-dos on the page until it is opened.
+     *
+     * To-dos stay whole, as in firstRowsOfTicketGroups().
+     *
+     * @param  array<int|string, array<string, mixed>>  $groups  Groups with nested 'tickets'.
+     * @param  int  $limit  The rows of a page. The first page is shared by the open groups, in order.
+     * @param  array<string, mixed>  $params  rows: the rows each group already shows, by group key (a
+     *                                        refresh keeps them). group and from: only the next page of
+     *                                        this group, after its first `from` rows.
+     * @return array{0: array<int|string, array<string, mixed>>, 1: bool, 2: int} The groups, whether
+     *                                                                            rows remain, and the rows shown.
+     */
+    private function pageOfEachTodoGroup(array $groups, int $limit, array $params): array
+    {
+        $onlyGroup = is_scalar($params['group'] ?? null) ? (string) $params['group'] : null;
+        $from = $onlyGroup === null ? 0 : max(0, (int) ($params['from'] ?? 0));
+        $rowsShown = is_array($params['rows'] ?? null) ? $params['rows'] : [];
+
+        $pages = [];
+        $shown = 0;
+        $hasMore = false;
+        foreach (array_keys($groups) as $position => $key) {
+            if ($onlyGroup !== null && (string) $key !== $onlyGroup) {
+                continue;
+            }
+
+            $items = $groups[$key]['tickets'] ?? [];
+            $page = ['total' => count($items), 'position' => $position, 'shown' => 0, 'more' => $items !== [], 'tickets' => []];
+            // A later page of a group that was closed meanwhile is still sent, and leaves it closed.
+            $isClosed = $items !== [] && $from === 0 && $this->isTodoGroupClosed((string) $key, $position, $onlyGroup);
+            if (! $isClosed) {
+                $until = match (true) {
+                    $onlyGroup !== null => $from + $limit,
+                    is_numeric($rowsShown[$key] ?? null) => (int) $rowsShown[$key],
+                    default => $limit - $shown,
+                };
+                $row = 0;
+                foreach ($items as $item) {
+                    if ($row >= $until) {
+                        break;
+                    }
+                    if ($row >= $from) {
+                        $page['tickets'][] = $item;
+                    }
+                    $row += $this->countTodoRows([$item]);
+                }
+                $page['shown'] = $row;
+                $page['more'] = $row < $this->countTodoRows($items);
+                $shown += $row;
+                $hasMore = $hasMore || $page['more'];
+            }
+            $pages[$key] = $page + $groups[$key];
+        }
+
+        return [$pages, $hasMore, $shown];
+    }
+
+    /**
+     * The rows a list of nested to-dos takes, children included.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private function countTodoRows(array $items): int
+    {
+        $rows = 0;
+        foreach ($items as $item) {
+            $rows += 1 + $this->countTodoRows($item['children'] ?? []);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The id a My To-Dos group remembers its open/closed state under (elements.accordion).
+     *
+     * @param  int|string  $groupKey  The group's key: a due-date bucket, project or priority.
+     * @param  int  $position  The group's place in the list, from 0.
+     */
+    public static function todoGroupId(int|string $groupKey, int $position): string
+    {
+        return 'ticketBox1-'.$groupKey.'-'.$position;
+    }
+
+    /**
+     * Whether the current user closed a My To-Dos group. The group being opened right now
+     * ($openGroup) counts as open and is saved as open: the browser saves that too, but its
+     * request can arrive after this one.
+     */
+    private function isTodoGroupClosed(string $groupKey, int $position, ?string $openGroup): bool
+    {
+        $uiState = app(UiState::class);
+        $name = 'accordion_content-'.UiState::accordionId(self::todoGroupId($groupKey, $position));
+
+        if ($uiState->get($name) !== 'closed') {
+            return false;
+        }
+
+        if ($groupKey === $openGroup) {
+            $uiState->set($name, 'open');
+
+            return false;
+        }
+
+        return true;
     }
 
     /**

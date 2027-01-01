@@ -100,6 +100,9 @@ class GetTaskStatusSummaryTool extends Tool
             $task['headline'] = Str::sanitizeForLLM((string) $task['headline'], true);
             $task['projectName'] = Str::sanitizeForLLM((string) $task['projectName'], true);
             $task['type'] = Str::sanitizeForLLM((string) $task['type'], true);
+            foreach (['dateToFinish', 'modified'] as $date) {
+                $task[$date] = format($task[$date] ?? null)->isoDateTimeWithOffset() ?: null;
+            }
         }
         unset($task);
 
