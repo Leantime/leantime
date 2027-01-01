@@ -190,4 +190,18 @@ final class PeriodPickerTest extends TestCase
         $this->assertStringContainsString('action="/reports/project"', $html);
         $this->assertSame(1, substr_count($html, 'type="hidden"'), 'only the preset');
     }
+
+    public function test_the_last_quarter_link_of_a_quarter_so_far_keeps_the_pages_own_query(): void
+    {
+        $html = $this->render('<x-global::periodpicker :period="$period" url="/r?id=5&view=changes" />', [
+            'period' => ReportPeriod::thisQuarterSoFar(),
+        ]);
+
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($html);
+        $link = (new \DOMXPath($dom))->query('//a[contains(@class, "lt-periodpicker-other")]')->item(0);
+
+        $this->assertNotNull($link);
+        $this->assertSame('/r?id=5&view=changes&preset='.ReportPeriod::PRESET_LAST_QUARTER, $link->getAttribute('href'));
+    }
 }
