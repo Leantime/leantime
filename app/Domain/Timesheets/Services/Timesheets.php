@@ -1736,7 +1736,8 @@ class Timesheets extends BaseService
 
         $dateTo = dtHelper()->userNow()->endOfMonth()->setToDbTimezone();
         if (! empty($post['dateTo'])) {
-            $dateTo = dtHelper()->parseUserDateTime($post['dateTo'])->setToDbTimezone();
+            // The chosen day counts whole.
+            $dateTo = dtHelper()->parseUserDateTime($post['dateTo'], 'end')->setToDbTimezone();
         }
 
         $invEmplCheck = isset($post['invEmpl'])
