@@ -997,7 +997,7 @@ class Goalcanvas extends BaseService
 
         $values = DateFields::forDb($values, self::DATE_EDGES);
 
-        $newId = $this->goalRepository->createGoal($values);
+        $newId = $this->goalRepository->createGoal($this->withStartingValue($values));
 
         if ($newId !== false && (int) $newId > 0) {
             CanvasItemCreated::dispatch(canvasItemId: (int) $newId, type: self::CANVAS_TYPE, projectId: $projectId);
@@ -1008,6 +1008,21 @@ class Goalcanvas extends BaseService
         }
 
         return $newId;
+    }
+
+    /**
+     * A new goal without a current value starts at its start value, not at 0.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function withStartingValue(array $values): array
+    {
+        if (($values['currentValue'] ?? '') === '') {
+            $values['currentValue'] = $values['startValue'] ?? '';
+        }
+
+        return $values;
     }
 
     /**
@@ -1027,7 +1042,7 @@ class Goalcanvas extends BaseService
         }
         $this->authorize(GoalcanvasPermissions::CREATE, $projectId);
 
-        $newId = $this->goalRepository->addCanvasItem($values);
+        $newId = $this->goalRepository->addCanvasItem($this->withStartingValue($values));
 
         if ($newId !== false && (int) $newId > 0) {
             CanvasItemCreated::dispatch(canvasItemId: (int) $newId, type: self::CANVAS_TYPE, projectId: $projectId);

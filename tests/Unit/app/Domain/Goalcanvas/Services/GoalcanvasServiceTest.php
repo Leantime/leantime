@@ -321,6 +321,30 @@ final class GoalcanvasServiceTest extends TestCase
         $this->assertSame(0, $inserted);
     }
 
+    public function test_a_new_goal_starts_at_its_start_value_unless_a_current_value_is_given(): void
+    {
+        $saved = [];
+        $save = function (array $values) use (&$saved): string {
+            $saved[] = $values['currentValue'];
+
+            return '0';
+        };
+        $service = $this->service($this->make(GoalcanvaRepository::class, [
+            'getCanvasProjectId' => fn () => 7,
+            'addCanvasItem' => $save,
+            'createGoal' => $save,
+        ]));
+
+        foreach (['createGoalItem', 'createGoal'] as $create) {
+            $service->$create(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => '']);
+            $service->$create(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => null]);
+            $service->$create(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => '0']);
+            $service->$create(['canvasId' => 9, 'box' => 'goal', 'startValue' => '40', 'currentValue' => '55']);
+        }
+
+        $this->assertSame(['40', '40', '0', '55', '40', '40', '0', '55'], $saved);
+    }
+
     public function test_create_goal_api_throws_for_unknown_board(): void
     {
         $inserted = 0;

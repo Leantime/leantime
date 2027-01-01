@@ -129,6 +129,7 @@
         .gv-track{height:6px;background:var(--gv-line-soft);border-radius:4px;overflow:hidden;}
         .gv-fill{height:100%;border-radius:4px;background:var(--gv-acc);opacity:.8;}
         .gv-values{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:480px;}
+        .gv-values--new{grid-template-columns:repeat(4,1fr);max-width:640px;}
 
         /* Inline value edit — the RA pattern: the number IS the input.
            (Selector carries the element+class so the dialog's generic
@@ -180,7 +181,7 @@
            second line right above Save read as a stray separator. */
         .gv-actions{display:flex;align-items:center;gap:10px;margin-top:22px;}
 
-        @media (max-width:560px){.gv-values{grid-template-columns:1fr 1fr;}}
+        @media (max-width:560px){.gv-values,.gv-values--new{grid-template-columns:1fr 1fr;}}
     </style>
 
     <div class="gvDialog">
@@ -238,7 +239,7 @@
                     <x-global::forms.text-input width="full" name="description" id="goalDescriptionInput" value="{{ $canvasItem['description'] }}" />
                 </div>
 
-                <div class="gv-values">
+                <div class="gv-values @if ($id === '') gv-values--new @endif">
                     <div>
                         <x-global::forms.label for="goalMetricType">{{ __('label.type') }}</x-global::forms.label>
                         <x-global::forms.select name="metricType" id="goalMetricType" enhanced :search="false">
@@ -251,6 +252,13 @@
                         <x-global::forms.label for="goalStartValue">{{ __('goalcanvas.v_start') }} <span class="gv-unit"></span></x-global::forms.label>
                         <x-global::forms.text-input width="full" type="number" step="0.01" name="startValue" id="goalStartValue" value="{{ $canvasItem['startValue'] }}" />
                     </div>
+                    {{-- New goals only: a saved goal's current value is updated on the Progress tab. --}}
+                    @if ($id === '')
+                        <div>
+                            <x-global::forms.label for="goalCurrentValue">{{ __('goalcanvas.v_now') }} <span class="gv-unit"></span></x-global::forms.label>
+                            <x-global::forms.text-input width="full" type="number" step="0.01" name="currentValue" id="goalCurrentValue" value="" placeholder="0" />
+                        </div>
+                    @endif
                     <div>
                         <x-global::forms.label for="goalEndValue">{{ __('goalcanvas.v_goal') }} <span class="gv-unit"></span></x-global::forms.label>
                         <x-global::forms.text-input width="full" type="number" step="0.01" name="endValue" id="goalEndValue" value="{{ $canvasItem['endValue'] }}" />
@@ -264,7 +272,8 @@
                  milestone's own read-only bar. The Milestones tab MANAGES the
                  links; this tab watches them. --}}
             <div class="gv-panel" id="gv-panel-progress" @if ($id !== '') role="tabpanel" aria-labelledby="gv-tab-progress" tabindex="0" @endif data-tabs-panel="progress" data-tabs-group="gv">
-                @include('goalcanvas::partials.progressReadout')
+                {{-- Drawn from stored values, so there is nothing to show before the first save. --}}
+                @includeWhen($id !== '', 'goalcanvas::partials.progressReadout')
 
                 {{-- The linked milestones — ONE list (summary + bars + management).
                      There used to be a read-only bar list here and a separate
@@ -400,6 +409,11 @@
                     typeSel.addEventListener('change', apply);
                 }
             })();
+
+            // A new goal starts at its Start value unless Now is filled in.
+            jQuery('.gvDialog #goalStartValue').on('input', function () {
+                jQuery('.gvDialog #goalCurrentValue').attr('placeholder', this.value || '0');
+            });
 
             if (window.leantime && window.leantime.tiptapController) {
                 leantime.tiptapController.initSimpleEditor();
