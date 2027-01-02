@@ -902,11 +902,7 @@ class Theme
             }
         }
 
-        if (isset($this->iniData['name'])) {
-            return $this->iniData['name'];
-        }
-
-        return $this->language->__('theme.'.$this->getActive().'name');
+        return $this->iniData['name'] ?? $this->language->__('theme.'.$this->getActive().'name');
     }
 
     /**
@@ -927,11 +923,7 @@ class Theme
             }
         }
 
-        if (isset($this->iniData['general']['version'])) {
-            return $this->iniData['general']['version'];
-        }
-
-        return '';
+        return $this->iniData['general']['version'] ?? '';
     }
 
     /**

@@ -105,7 +105,7 @@ class IncomingRequest extends \Illuminate\Http\Request
             $basePath = $this->getBasePath();
 
             // Only strip basePath if it exists at the start of pathInfo
-            if ($basePath && strpos($pathInfo, $basePath) === 0) {
+            if ($basePath && str_starts_with($pathInfo, $basePath)) {
                 $this->pathInfo = substr($pathInfo, strlen($basePath));
             } else {
                 $this->pathInfo = $pathInfo;

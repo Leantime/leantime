@@ -346,7 +346,7 @@ class PluginArchive
         }
 
         $content = file_get_contents($pharPath);
-        if ($content === false || strlen($content) < 12 || substr($content, -4) !== 'GBMB') {
+        if ($content === false || strlen($content) < 12 || ! str_ends_with($content, 'GBMB')) {
             return false;
         }
 

@@ -37,7 +37,7 @@ class Db
         $this->dbManager = $app['db'];
 
         // Use the configured default connection if none specified
-        $connection = $connection ?? $app['config']->get('database.default', 'mysql');
+        $connection ??= $app['config']->get('database.default', 'mysql');
 
         // Get a connection from the manager
         try {

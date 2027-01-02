@@ -182,7 +182,7 @@ class Calendar extends BaseService
             }
         }
 
-        $values['allDay'] = $values['allDay'] ?? false;
+        $values['allDay'] ??= false;
 
         if (isset($values['dateFrom'])) {
             try {

@@ -3,8 +3,8 @@
 foreach ($__data as $var => $val) {
     $$var = $val; // necessary for blade refactor
 }
-$ticket = $ticket ?? null;
-$projectData = $projectData ?? [];
+$ticket ??= null;
+$projectData ??= [];
 $todoTypeIcons = $ticketTypeIcons ?? [];
 
 ?>

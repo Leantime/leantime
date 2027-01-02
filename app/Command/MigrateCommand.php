@@ -89,7 +89,7 @@ class MigrateCommand extends Command
                     $adminPassword = $password ?? $io->askHidden('Admin Password');
                     $adminFirstName = $firstName ?? $io->ask('Admin First Name');
                     $adminLastName = $lastName ?? $io->ask('Admin Last Name');
-                    $companyName = $companyName ?? $io->ask('Company Name');
+                    $companyName ??= $io->ask('Company Name');
 
                     $setupConfig = [
                         'email' => $adminEmail,

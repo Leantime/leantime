@@ -695,7 +695,7 @@ class ImportReview extends BaseService
             }
             $isSubtask = in_array($type, $subtaskTypes, true)
                 || ($subtaskWhenParent && ($hadParent || ($parentNameColumn !== null && trim((string) ($row[$parentNameColumn] ?? '')) !== '')));
-            $parentIsEpic = $parentKey !== '' && (isset($inFile[$parentKey]) ? $inFile[$parentKey] : ($imported[$parentKey]['milestone'] ?? false));
+            $parentIsEpic = $parentKey !== '' && ($inFile[$parentKey] ?? ($imported[$parentKey]['milestone'] ?? false));
             if ($parentIsEpic && $asMilestones && isset($inFile[$parentKey])) {
                 $row[Connector::MILESTONE_KEY] = $parentKey;
                 $info['inMilestones']++;

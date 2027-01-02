@@ -2519,7 +2519,7 @@ class Tickets extends BaseService
     private function flattenTree($items, &$r): void
     {
         foreach ($items as $item) {
-            $c = isset($item->children) ? $item->children : null;
+            $c = $item->children ?? null;
             unset($item->children);
             $r[] = $item;
             if ($c) {
@@ -7800,7 +7800,7 @@ class Tickets extends BaseService
                 $labels = $statusLabelsByProject[$projectId] ?? [];
                 // A ticket can carry a status key no longer defined in its project; isset() keeps
                 // the nested lookup warning-free and falls back to NEW.
-                $type = isset($labels[$statusKey]['statusType']) ? $labels[$statusKey]['statusType'] : 'NEW';
+                $type = $labels[$statusKey]['statusType'] ?? 'NEW';
                 $groupedTickets[$groupKey]['items'][$index]['statusType'] = strtolower($type);
             }
         }

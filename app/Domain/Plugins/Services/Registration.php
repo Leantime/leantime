@@ -90,7 +90,7 @@ class Registration
         if (is_dir($regularPath)) {
             $files = scandir($regularPath);
             foreach ($files as $file) {
-                if (substr($file, -4) === '.ini') {
+                if (str_ends_with($file, '.ini')) {
                     $languageFiles[] = substr($file, 0, -4);
                 }
             }
@@ -100,7 +100,7 @@ class Registration
         if ($languageFiles === [] && is_file($pharFile) && is_dir($pharPath)) {
             $files = scandir($pharPath);
             foreach ($files as $file) {
-                if (substr($file, -4) === '.ini') {
+                if (str_ends_with($file, '.ini')) {
                     $languageFiles[] = substr($file, 0, -4);
                 }
             }

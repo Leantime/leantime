@@ -842,7 +842,7 @@ class Users extends BaseService
      */
     public function searchProjectUsers(?int $projectId = null, string $query = ''): array
     {
-        $projectId = $projectId ?? (int) session('currentProject');
+        $projectId ??= (int) session('currentProject');
 
         $users = $this->getUsersWithProjectAccess(projectId: $projectId);
 
