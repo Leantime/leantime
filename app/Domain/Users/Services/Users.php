@@ -1245,11 +1245,14 @@ class Users extends BaseService
 
         $row = $this->getUser($userId);
 
+        // An emptied field arrives as null. Only a field that wasn't sent keeps what is stored.
+        $sent = fn (string $field, string $stored) => array_key_exists($field, $post) ? (string) $post[$field] : $row[$stored];
+
         $values = [
-            'firstname' => NameSanitizer::clean(($post['firstname']) ?? $row['firstname']),
-            'lastname' => NameSanitizer::clean(($post['lastname']) ?? $row['lastname']),
-            'user' => ($post['user']) ?? $row['username'],
-            'phone' => ($post['phone']) ?? $row['phone'],
+            'firstname' => NameSanitizer::clean($sent('firstname', 'firstname')),
+            'lastname' => NameSanitizer::clean($sent('lastname', 'lastname')),
+            'user' => $sent('user', 'username'),
+            'phone' => $sent('phone', 'phone'),
             'notifications' => $row['notifications'],
             'twoFAEnabled' => $row['twoFAEnabled'],
         ];

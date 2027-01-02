@@ -322,7 +322,7 @@
                             <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <div class="row-fluid">
                                 <div class="form-group">
-                                    <x-global::forms.checkbox variant="toggle" name="notifications" value="on" id="notifications" :checked="$values['notifications'] == '1'">{{ __('label.receive_notifications') }}</x-global::forms.checkbox>
+                                    <x-global::forms.checkbox variant="toggle" name="notifications" value="on" id="emailNotifications" :checked="$values['notifications'] == '1'">{{ __('label.receive_notifications') }}</x-global::forms.checkbox>
                                 </div>
                                 <div class="form-group">
                                     {{-- The hidden 0 makes "off" an explicit value: the service leaves the switch alone when the key is missing. --}}

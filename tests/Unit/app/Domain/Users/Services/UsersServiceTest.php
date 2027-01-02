@@ -282,6 +282,41 @@ final class UsersServiceTest extends TestCase
         $this->assertSame('NewPass1!', $savedValues['password']);
     }
 
+    public function test_save_own_profile_clears_an_emptied_field_and_keeps_one_that_was_not_sent(): void
+    {
+        $saved = [];
+        $repo = $this->make(UserRepository::class, [
+            'getUser' => fn (): array => [
+                'id' => 1,
+                'firstname' => 'Ada',
+                'lastname' => 'Lee',
+                'username' => 'ada@example.com',
+                'phone' => '555 0100',
+                'notifications' => 1,
+                'twoFAEnabled' => 0,
+            ],
+            'editOwn' => function ($values) use (&$saved): bool {
+                $saved[] = $values;
+
+                return true;
+            },
+        ]);
+        $service = $this->makeService($repo, [
+            'authService' => $this->make(AuthService::class, ['setUserSession' => fn () => null]),
+        ]);
+
+        // An emptied field arrives as null.
+        $this->assertSame('success', $service->saveOwnProfile(1, ['firstname' => 'Ada', 'lastname' => null, 'user' => 'ada@example.com', 'phone' => null]));
+        $this->assertSame(['', ''], [$saved[0]['lastname'], $saved[0]['phone']]);
+
+        // Nothing sent, as for people who sign in elsewhere: their fields are disabled.
+        $this->assertSame('success', $service->saveOwnProfile(1, []));
+        $this->assertSame(['Ada', 'Lee', 'ada@example.com', '555 0100'], [$saved[1]['firstname'], $saved[1]['lastname'], $saved[1]['user'], $saved[1]['phone']]);
+
+        $this->assertSame('enter_email', $service->saveOwnProfile(1, ['user' => null]));
+        $this->assertCount(2, $saved);
+    }
+
     public function test_save_own_profile_blocks_duplicate_email(): void
     {
         $editCalls = 0;
