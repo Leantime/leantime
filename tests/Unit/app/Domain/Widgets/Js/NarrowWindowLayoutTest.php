@@ -44,6 +44,7 @@ final class NarrowWindowLayoutTest extends TestCase
             compact: () => stack(),
             column: () => {},
             willItFit: () => true,
+            update: (el, place) => { Object.assign(el.gridstackNode, place); },
             resizeToContent: (el) => { if (el.gridstackNode) el.gridstackNode.h = 12; },
             removeWidget: (el) => { grid.engine.nodes = grid.engine.nodes.filter((n) => n.el !== el); delete el.gridstackNode; },
             removeAll: () => { grid.engine.nodes.forEach((n) => { delete n.el.gridstackNode; }); grid.engine.nodes = []; },
@@ -52,6 +53,15 @@ final class NarrowWindowLayoutTest extends TestCase
         gridEl.gridstack = grid;
 
         global.window = global;
+        // Its own storage: a newer Node has one that prints a warning into the output.
+        const stored = scenario.includes('remembered') ? { 'leantime.myWork.welcomeRows': '6' } : {};
+        Object.defineProperty(global, 'localStorage', { value: {
+            getItem: (key) => stored[key] ?? null,
+            setItem: (key, value) => { stored[key] = value; },
+        } });
+        // The browser hands the callback a time.
+        global.requestAnimationFrame = (callback) => callback(12345);
+        global.ResizeObserver = class { constructor(listener) { this.listener = listener; } observe() { this.listener(); } };
         global.addEventListener = (name, listener) => { onResize = listener; };
         global.setTimeout = ((real) => (callback, ms) => (ms === 200 ? callback() : real(callback, ms)))(global.setTimeout);
         global.GridStack = {
@@ -66,7 +76,7 @@ final class NarrowWindowLayoutTest extends TestCase
         global.leantime = { appUrl: '' };
         global.document = {
             addEventListener: () => {},
-            querySelector: (selector) => (selector === '.grid-stack' ? gridEl : null),
+            querySelector: (selector) => (selector === '.grid-stack' ? gridEl : (selector.startsWith('#widget_wrapper_welcome') ? {} : null)),
             querySelectorAll: () => gridEl.children,
             getElementById: (id) => gridEl.children.find((el) => el.id === id) ?? null,
             createElement: () => ({ content: { querySelector: () => item('myprojects', 0, 43, 8, 22) } }),
@@ -94,6 +104,8 @@ final class NarrowWindowLayoutTest extends TestCase
         leantime.widgetController.initGrid();
 
         ({
+            'wide, remembered height': () => {},
+            'phone, remembered height': () => {},
             'phone fit from a script': () => leantime.widgetController.resizeWidget(byWidget('todos')),
             'phone save from a script': () => leantime.widgetController.saveGrid(),
             'phone fit': () => clicks['.fitContent'].call(byWidget('todos')),
@@ -147,6 +159,20 @@ final class NarrowWindowLayoutTest extends TestCase
     {
         $this->assertSame([], $this->play('phone fit from a script')['saves']);
         $this->assertSame([], $this->play('wide fit from a script')['saves']);
+    }
+
+    public function test_the_widgets_start_right_under_the_remembered_height_of_the_greeting(): void
+    {
+        $result = $this->play('wide, remembered height');
+
+        $this->assertSame(['welcome' => '0,0,12,6', 'todos' => '0,6,8,30', 'calendar' => '8,6,4,30'], $result['shown']);
+        $this->assertSame([], $result['saves']);
+    }
+
+    public function test_the_remembered_height_changes_nothing_on_a_phone(): void
+    {
+        $this->assertSame($this->play('phone fit from a script')['shown']['calendar'], $this->play('phone, remembered height')['shown']['calendar']);
+        $this->assertSame([], $this->play('phone, remembered height')['saves']);
     }
 
     public function test_a_save_on_a_phone_keeps_the_desktop_layout(): void
