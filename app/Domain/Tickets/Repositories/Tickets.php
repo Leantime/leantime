@@ -2051,8 +2051,6 @@ class Tickets
     {
         $searchCriteria = self::normalizeListFilters($searchCriteria);
 
-        $statusGroups = $this->getStatusListGroupedByType($searchCriteria['currentProject'] ?? session('currentProject'));
-
         $requestorId = session('userdata.id') ?? '-1';
         // Membership scope is ALWAYS the session user/client — never caller-supplied criteria.
         $userId = session('userdata.id') ?? '-1';

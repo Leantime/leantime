@@ -4,7 +4,6 @@ namespace Leantime\Command;
 
 use DigitalJoeCo\Leantime\Documentor\Documentor;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\File;
 use Leantime\Core\Events\EventDispatcher;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Helper\ProgressBar;
@@ -50,7 +49,6 @@ class CheckEventListeners extends Command
 
     private function scanForEventContexts(): void
     {
-        $files = File::allFiles(app_path());
         $finder = new Finder;
         $finder->files()
             ->in('app')

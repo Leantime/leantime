@@ -6,7 +6,6 @@ use Illuminate\Console\Command;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Cache;
-use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Language;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
@@ -41,8 +40,6 @@ class ClearAll extends Command
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-
-        $config = app()->make(Environment::class);
 
         $io = new SymfonyStyle($input, $output);
 

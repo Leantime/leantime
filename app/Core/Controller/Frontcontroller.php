@@ -229,7 +229,6 @@ class Frontcontroller
         $actionName = Str::studly($actionName);
         $methodNameLower = Str::lower($methodName);
         $routepath = $moduleName.'.'.$controllerType.'.'.$actionName;
-        $actionPath = $moduleName.'\\'.$controllerType.'\\'.$actionName;
 
         if ($this->config->debug == false) {
             $cachedRoute = Cache::store('installation')->get('routes.'.$routepath.'.'.$methodNameLower);
@@ -271,7 +270,6 @@ class Frontcontroller
     public function getClassPath(string $controllerType, string $moduleName, string $actionName): string|false
     {
 
-        $controllerNs = 'Domain';
         $classname = 'Leantime\\Domain\\'.$moduleName.'\\'.$controllerType.'\\'.$actionName;
 
         if (class_exists($classname)) {

@@ -304,8 +304,6 @@ class Template
 
         $this->hookContext = 'tpl.'.$templateParts['module'].'.'.$templateParts['path'];
 
-        $viewFactory = app('view');
-
         /** @var View $view */
         $view = app('view')->make($loadFile);
 

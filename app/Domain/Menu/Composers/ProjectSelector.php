@@ -44,7 +44,6 @@ class ProjectSelector extends Composer
         $currentClient = '';
         $currentProject = '';
         $projectType = '';
-        $menuType = 'default';
 
         $projectSelectFilter = session('usersettings.projectSelectFilter', [
             'groupBy' => 'structure',

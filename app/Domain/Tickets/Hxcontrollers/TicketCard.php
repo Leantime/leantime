@@ -31,8 +31,6 @@ class TicketCard extends HtmxController
 
         $ticket = $this->ticketService->getTicket($id);
 
-        $values = $ticket;
-
         // Until we have everything as objects we'll need to use arrays
         $this->tpl->assign('row', (array) $ticket);
         $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels());

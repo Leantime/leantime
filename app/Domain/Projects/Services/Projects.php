@@ -3058,7 +3058,6 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $halfStep = (1 / count($progressSteps)) / 2 * 100;
         $position = 0;
-        $debug = [];
         foreach ($progressSteps as $name => $step) {
             // set the "left" css position for the step on the progress bar
             $progressSteps[$name]['positionLeft'] = ($position++ / count($progressSteps) * 100) + $halfStep;

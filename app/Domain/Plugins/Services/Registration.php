@@ -44,8 +44,6 @@ class Registration
 
     public function registerLanguageFiles(array $languages = [])
     {
-        $pluginId = $this->pluginId;
-
         if ($languages === []) {
             $languages = $this->findLanguageFiles();
         }
