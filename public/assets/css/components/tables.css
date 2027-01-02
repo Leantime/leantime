@@ -792,24 +792,33 @@ th .lt-cell-note {
     width: 7.5em;
 }
 
-/* Until ticketsController has set the table up (DataTables adds .dataTable), the browser would
+/* Until the page's script has set the table up (DataTables adds .dataTable), the browser would
    draw every column, also those that are hidden a moment later, and the page would jump from too
    big to its real size. So the table keeps its place without showing, with the columns that start
-   hidden left out. Grouped, the group headings wait too, as they move with the tables. Should the
-   script fail, everything shows by itself after three seconds. */
+   hidden left out. What follows it, such as a Save button, waits with it. Grouped, the group
+   headings wait too, as they move with the tables. Should the script fail, everything shows by
+   itself after three seconds. */
 .lt-table-pending:not(.dataTable) {
     display: block;
     overflow: hidden;
 }
 
 .lt-table-pending:not(.dataTable),
+.lt-table-pending:not(.dataTable) ~ *,
 .lt-accordion:has(.lt-table-pending:not(.dataTable)) {
     visibility: hidden;
     animation: lt-table-show 0s 3s forwards;
 }
 
-.lt-table-pending:not(.dataTable) :is(th, tbody td):is(:nth-child(11), :nth-child(12), :nth-child(15)) {
+.ticketTable.lt-table-pending:not(.dataTable) :is(th, tbody td):is(:nth-child(11), :nth-child(12), :nth-child(15)) {
     display: none;
+}
+
+/* Export and Columns come with the table and push the buttons beside them aside, so the row shows
+   when they are in. */
+.lt-tabs-actions:has(.tableButtons:empty) {
+    visibility: hidden;
+    animation: lt-table-show 0s 3s forwards;
 }
 
 @keyframes lt-table-show {

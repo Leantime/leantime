@@ -47,7 +47,7 @@
 
         <form action="{{ BASE_URL }}/timesheets/showMyList" method="post" id="form" name="form">
 
-            <table cellpadding="0" cellspacing="0" border="0" class="table table-bordered display" id="allTimesheetsTable">
+            <table cellpadding="0" cellspacing="0" border="0" class="table table-bordered display lt-table-pending" id="allTimesheetsTable">
                 <colgroup>
                     <col class="con0" width="100px"/>
                     <col class="con1" />
