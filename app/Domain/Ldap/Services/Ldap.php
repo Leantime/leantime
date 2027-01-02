@@ -62,6 +62,9 @@ class Ldap
 
     private Environment $config;
 
+    /** @var array<string, string> Directory username by the email address a person signed in with. */
+    private array $usernamesByEmail = [];
+
     public mixed $useLdap;
 
     public mixed $autoCreateUser;
@@ -166,10 +169,12 @@ class Ldap
                     return true;
                 }
             } else {
-                // OL requires distinguished name login
-                $usernameDN = $this->ldapKeys->username.'='.ldap_escape($username, '', LDAP_ESCAPE_DN).','.$this->ldapDn;
-
-                $bind = @ldap_bind($this->ldapConnection, $usernameDN, $passwordBind);
+                // ldap_errno() is negative when the directory didn't answer at all. Asking it again
+                // would only make people with a local account wait longer.
+                $bind = $this->bindAsUsername($username, $passwordBind)
+                    || (str_contains($username, '@')
+                        && ldap_errno($this->ldapConnection) > 0
+                        && $this->bindAsEmail($username, $passwordBind));
             }
             if ($bind) {
                 return true;
@@ -187,14 +192,97 @@ class Ldap
         return false;
     }
 
+    /**
+     * OL requires distinguished name login, built from the username attribute.
+     */
+    private function bindAsUsername(string $username, string $password): bool
+    {
+        return @ldap_bind($this->ldapConnection, $this->dnFromUsername($username), $password);
+    }
+
+    private function dnFromUsername(string $username): string
+    {
+        return $this->ldapKeys->username.'='.ldap_escape($username, '', LDAP_ESCAPE_DN).','.$this->ldapDn;
+    }
+
+    /**
+     * Signs in the person whose directory entry has this email address, with the DN of that entry.
+     * It doesn't have to be <username attribute>=...,<LEAN_LDAP_DN>.
+     *
+     * Directories that refuse anonymous searches can't tell us the username, so there the part
+     * before the @ is tried. Either way the entry must carry the email address that was typed:
+     * bob@example.com can belong to "robert" while "bob" is somebody else.
+     */
+    private function bindAsEmail(string $email, string $password): bool
+    {
+        $entry = $this->findEntryByEmail($email);
+
+        if ($entry === null || ! @ldap_bind($this->ldapConnection, $entry['dn'], $password)) {
+            return false;
+        }
+
+        $username = $entry['username'];
+
+        if (! in_array(strtolower($email), array_map(strtolower(...), $this->emailAddresses($username)), true)) {
+            return false;
+        }
+
+        $this->usernamesByEmail[$email] = $username;
+
+        return true;
+    }
+
+    /**
+     * @return array{dn: string, username: string}|null Null when no entry, or more than one, has this email address.
+     */
+    private function findEntryByEmail(string $email): ?array
+    {
+        $filter = '('.$this->ldapKeys->email.'='.ldap_escape($email, '', LDAP_ESCAPE_FILTER).')';
+
+        // The failed bind before this left the connection anonymous.
+        $result = @ldap_search($this->ldapConnection, $this->ldapDn, $filter, [$this->ldapKeys->username]);
+
+        if ($result === false) {
+            $username = $this->extractLdapFromUsername($email);
+
+            return $username === '' ? null : ['dn' => $this->dnFromUsername($username), 'username' => $username];
+        }
+
+        $entries = ldap_get_entries($this->ldapConnection, $result);
+
+        if ($entries === false || $entries['count'] !== 1) {
+            return null;
+        }
+
+        $username = $this->firstAttributeValue($entries[0], $this->ldapKeys->username);
+
+        return $username === '' ? null : ['dn' => $entries[0]['dn'], 'username' => $username];
+    }
+
+    /**
+     * The username to look a person up by, from what they typed to sign in.
+     */
+    private function directoryUsername(string $login): string
+    {
+        return $this->usernamesByEmail[$login] ?? $this->extractLdapFromUsername($login);
+    }
+
     public function getEmail(string $username): string
+    {
+        return $this->emailAddresses($username)[0] ?? '';
+    }
+
+    /**
+     * @return array<int, string> All email addresses of the entry. Leantime uses the first one for the account.
+     */
+    private function emailAddresses(string $username): array
     {
         if (! $this->ldapConnection) {
             Log::error('LDAP: No connection established');
 
-            return '';
+            return [];
         }
-        $filter = '('.$this->ldapKeys->username.'='.ldap_escape($this->extractLdapFromUsername($username), '', LDAP_ESCAPE_FILTER).')';
+        $filter = '('.$this->ldapKeys->username.'='.ldap_escape($this->directoryUsername($username), '', LDAP_ESCAPE_FILTER).')';
 
         $attr = [$this->ldapKeys->groups, $this->ldapKeys->firstname, $this->ldapKeys->lastname, $this->ldapKeys->email];
 
@@ -209,7 +297,9 @@ class Ldap
             }
         }
 
-        return $this->firstAttributeValue($entries[0] ?? [], $this->ldapKeys->email);
+        $addresses = $entries[0][strtolower($this->ldapKeys->email)] ?? [];
+
+        return is_array($addresses) ? array_map(strval(...), array_values(array_diff_key($addresses, ['count' => true]))) : [];
     }
 
     public function getSingleUser(string $username): array|false
@@ -221,7 +311,7 @@ class Ldap
             return false;
         }
 
-        $filter = '('.$this->ldapKeys->username.'='.ldap_escape($this->extractLdapFromUsername($username), '', LDAP_ESCAPE_FILTER).')';
+        $filter = '('.$this->ldapKeys->username.'='.ldap_escape($this->directoryUsername($username), '', LDAP_ESCAPE_FILTER).')';
 
         $attr = [$this->ldapKeys->groups, $this->ldapKeys->firstname, $this->ldapKeys->lastname, $this->ldapKeys->email, $this->ldapKeys->phone, $this->ldapKeys->jobTitle, $this->ldapKeys->jobLevel, $this->ldapKeys->department];
 

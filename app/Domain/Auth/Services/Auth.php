@@ -958,6 +958,15 @@ class Auth implements Authenticatable
     }
 
     /**
+     * getLoginInputLabel - returns the translation key for the login input label, which names the
+     * same choice as the placeholder.
+     */
+    public function getLoginInputLabel(): string
+    {
+        return $this->config->useLdap ? 'label.email_or_username' : 'label.email';
+    }
+
+    /**
      * @throws BindingResolutionException
      *
      * @deprecated Role ranks no longer decide access in core: check the permission the action

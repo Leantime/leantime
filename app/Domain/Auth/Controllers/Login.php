@@ -57,6 +57,7 @@ class Login extends Controller
             $this->tpl->setNotification($this->language->__('notifications.signed_out_idle'), 'info');
         }
 
+        $this->tpl->assign('inputLabel', $this->authService->getLoginInputLabel());
         $this->tpl->assign('inputPlaceholder', $this->authService->getLoginInputPlaceholder());
         $this->tpl->assign('redirectUrl', urlencode($redirectUrl));
         $this->tpl->assign('oidcEnabled', $this->oidcConfig->isEnabled());

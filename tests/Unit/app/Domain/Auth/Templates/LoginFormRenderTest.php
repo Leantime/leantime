@@ -41,8 +41,9 @@ final class LoginFormRenderTest extends TestCase
     /**
      * @param  bool  $hide  The installation asks for the form to be hidden.
      * @param  string  $fromPlugins  What plugins print at the end of the page.
+     * @param  string  $label  The translation key of the label over the first field.
      */
-    private function page(bool $hide, bool $oidc = false, string $fromPlugins = ''): \DOMXPath
+    private function page(bool $hide, bool $oidc = false, string $fromPlugins = '', string $label = 'label.email'): \DOMXPath
     {
         $tpl = $this->make(Template::class, [
             'displayInlineNotification' => '',
@@ -56,7 +57,7 @@ final class LoginFormRenderTest extends TestCase
 
         $html = view('auth::login', [
             'layout' => 'global::layouts.blank', 'noLoginForm' => $hide, 'oidcEnabled' => $oidc,
-            'inputPlaceholder' => 'input.placeholders.enter_email', 'redirectUrl' => '',
+            'inputLabel' => $label, 'inputPlaceholder' => 'input.placeholders.enter_email', 'redirectUrl' => '',
         ])->render();
 
         $dom = new \DOMDocument;
@@ -120,6 +121,15 @@ final class LoginFormRenderTest extends TestCase
 
             $this->assertTrue($this->hasPasswordForm($page));
             $this->assertSame($fromPlugins === '' ? 0 : 1, $this->buttons($page), 'a plugin button is printed once, below the form');
+        }
+    }
+
+    public function test_the_label_says_what_the_field_accepts(): void
+    {
+        foreach (['label.email' => 'Email', 'label.email_or_username' => 'Username or email'] as $key => $text) {
+            $label = $this->page(hide: false, label: $key)->query('//label[@for="username"]')->item(0);
+
+            $this->assertSame($text, trim((string) $label?->textContent));
         }
     }
 
