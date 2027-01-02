@@ -305,6 +305,19 @@ class Comments
     }
 
     /**
+     * Turn an open question into an answered one. Any other comment stays as it is.
+     *
+     * @param  int  $id  The question's comment id.
+     */
+    public function markQuestionAnswered(int $id): void
+    {
+        $this->db->table('zp_comment')
+            ->where('id', $id)
+            ->where('status', CommentKind::Question->value)
+            ->update(['status' => CommentKind::Answered->value]);
+    }
+
+    /**
      * Comments in the projects the session user can access, optionally narrowed to one project
      * and/or entity id. Comments on other users' draft articles are excluded.
      *
