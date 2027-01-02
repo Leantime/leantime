@@ -173,11 +173,11 @@ select[data-lt-select-ready][required] {
     font-weight: bold;
 }
 
-/* Color-swatch options (forms.select.option color-class): show the label as a pill. */
+/* Color-swatch options (forms.select.option color-class): show the label as a pill.
+   The fill and its readable text color come from the label rules in dropdowns.css. */
 .ss-main .ss-values .ss-single span[class*="label-"],
 .ss-content .ss-list .ss-option span[class*="label-"] {
     display: inline-block;
-    color: #fff;
     margin: 0;
     padding: 0 10px;
     border-radius: var(--box-radius-large);
