@@ -58,6 +58,15 @@ final class ThemeHeaderTest extends TestCase
     }
 
     /** Render the header with an isolated Blade factory so the theme test needs no database. */
+    public function test_the_fonts_are_asked_for_before_the_styles(): void
+    {
+        $header = $this->renderHeader(['#004666', '#006655']);
+
+        $font = strpos($header, '<link rel="preload" as="font" crossorigin href="https://example.org/dist/fonts/text.woff2?a1"/>');
+        $this->assertIsInt($font);
+        $this->assertLessThan(strpos($header, 'rel="stylesheet"'), $font);
+    }
+
     private function renderHeader(array $accents): string
     {
         if (! defined('BASE_URL')) {
@@ -88,6 +97,7 @@ final class ThemeHeaderTest extends TestCase
             'themeScripts' => [],
             'themeStyles' => [],
             'themeFont' => 'Roboto',
+            'fontFiles' => ['https://example.org/dist/fonts/text.woff2?a1'],
             'i18nVersion' => 'version-of-the-words',
             'accents' => $accents,
             'tpl' => new class

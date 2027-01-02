@@ -6,6 +6,7 @@ use Leantime\Core\Configuration\AppSettings;
 use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\UI\Composer;
+use Leantime\Core\UI\FontFiles;
 use Leantime\Core\UI\PageTitle;
 use Leantime\Core\UI\Theme;
 use Leantime\Domain\Menu\Repositories\Menu;
@@ -107,6 +108,7 @@ class Header extends Composer
             'themeColorMode' => $colorMode,
             'themeColorScheme' => $colorScheme,
             'themeFont' => $themeFont,
+            'fontFiles' => FontFiles::urls($this->appSettings->appVersion ?? '', $this->textFont((string) $themeFont)),
             'i18nVersion' => $this->i18nService->jsDictionaryVersion(),
             'themeStyles' => [
                 [
@@ -135,6 +137,17 @@ class Header extends Composer
             'printAccents' => $printStyleUrl ? $this->themeCore->getBaseAccentColors() : null,
             'emojiSuggestions' => $this->settingsRepo->getSetting(SettingService::SETTING_EMOJI_SUGGESTIONS) !== '0',
         ];
+    }
+
+    /**
+     * The font as the styles name it. Empty for a font that isn't one of the choices: the value can
+     * come from a cookie.
+     */
+    private function textFont(string $choice): string
+    {
+        $fonts = $this->themeCore->getAvailableFonts();
+
+        return $fonts[$choice] ?? (in_array($choice, $fonts, true) ? $choice : '');
     }
 
     /**
