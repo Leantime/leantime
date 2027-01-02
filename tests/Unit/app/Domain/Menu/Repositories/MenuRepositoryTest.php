@@ -191,6 +191,15 @@ final class MenuRepositoryTest extends TestCase
         $this->assertSame('disabled', $companyMenu[15]['submenu'][5]['type'], 'Apps need plugins.manage');
     }
 
+    public function test_my_timesheets_shows_only_to_people_who_can_open_them(): void
+    {
+        $this->grantedPermissions = [];
+        $this->assertSame('disabled', $this->menu->getMenuStructure('personal')[15]['type']);
+
+        $this->grantedPermissions = ['timesheets.view'];
+        $this->assertSame('item', $this->menu->getMenuStructure('personal')[15]['type']);
+    }
+
     public function test_a_submenu_without_a_permitted_item_is_hidden(): void
     {
         $this->grantedPermissions = ['timesheets.manage'];
