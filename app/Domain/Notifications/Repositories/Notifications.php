@@ -42,10 +42,8 @@ class Notifications
             $query->where('read', 0);
         }
 
-        if (count($filterOptions) > 0) {
-            foreach ($filterOptions as $key => $value) {
-                $query->where($key, $value);
-            }
+        foreach ($filterOptions as $key => $value) {
+            $query->where($key, $value);
         }
 
         $results = $query->orderBy('datetime', 'desc')
