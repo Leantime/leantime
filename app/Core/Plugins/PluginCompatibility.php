@@ -125,7 +125,7 @@ class PluginCompatibility
     {
         try {
             $lowest = (string) preg_replace('/-dev$/', '', (new VersionParser)->parseConstraints($range)->getLowerBound()->getVersion());
-        } catch (\UnexpectedValueException $e) {
+        } catch (\UnexpectedValueException) {
             return null;
         }
 

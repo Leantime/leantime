@@ -65,7 +65,7 @@ class News
 
         try {
             $rss = $this->getFeed();
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return false;
         }
 

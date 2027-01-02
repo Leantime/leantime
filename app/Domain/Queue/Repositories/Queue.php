@@ -94,7 +94,7 @@ class Queue
                     'moduleId' => $moduleId,
                     'summary' => $summaryJson === false ? null : $summaryJson,
                 ]);
-            } catch (UniqueConstraintViolationException $e) {
+            } catch (UniqueConstraintViolationException) {
                 continue;
             } catch (\PDOException $e) {
                 // Not report($e): a QueryException's message is the SQL with its bindings filled

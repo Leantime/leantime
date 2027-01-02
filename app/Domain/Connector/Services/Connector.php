@@ -1560,7 +1560,7 @@ class Connector
             if (array_key_exists('dateToFinish', $ticket)) {
                 try {
                     $ticket['dateToFinish'] = $this->parseImportDate((string) $ticket['dateToFinish'])->formatDateForUser();
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     $ticket['dateToFinish'] = '';
                 }
             }
