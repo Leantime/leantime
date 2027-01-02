@@ -328,7 +328,7 @@
 
             {{-- ── Details rail — the essentials (Docs-article pattern). ── --}}
             <aside class="gv-side">
-                <x-global::elements.section-header class="gv-side-head" icon="fa fa-circle-info">{{ __('goalcanvas.side_details') }}</x-global::elements.section-header>
+                <x-global::elements.section-header class="gv-side-head" icon="fa fa-leaf">{{ __('goalcanvas.side_details') }}</x-global::elements.section-header>
 
                 <div class="form-group">
                     <x-global::forms.label for="statusCanvas">{{ __('label.status') }}</x-global::forms.label>

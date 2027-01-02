@@ -215,7 +215,7 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     outline: 0;
     background: transparent;
     box-shadow: none;
-    color: inherit;
+    color: var(--primary-font-color);
     font-family: inherit;
     font-size: var(--font-size-xxxl);
     font-weight: 700;

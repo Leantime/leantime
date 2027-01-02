@@ -10,7 +10,7 @@
 
 <form method="post" class="lt-settings-panel" action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#team" data-lt-team data-lt-save-in-place>
     <input type="hidden" name="saveUsers" value="1" />
-    <x-global::settings.section :title="__('headlines.on_this_project')" :count="count($project['assignedUsers'])" :description="__('text.project_role_help')" :list="false">
+    <x-global::settings.section icon="fa fa-users" :title="__('headlines.on_this_project')" :count="count($project['assignedUsers'])" :description="__('text.project_role_help')" :list="false">
         <ul class="lt-list lt-settings-section-list" data-lt-team-list>
             @foreach ($project['assignedUsers'] as $person)
                 @include('projects::partials.settings.teamRow', ['person' => $person])

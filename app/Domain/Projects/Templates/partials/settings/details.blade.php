@@ -24,14 +24,16 @@
     </x-global::layout.title-area>
 
     <div class="lt-detail-body">
-        <x-global::elements.card :title="__('label.accomplish')">
+        <x-global::elements.card>
+            <x-slot:title><i class="fa fa-align-left" aria-hidden="true"></i> {{ __('label.description') }}</x-slot:title>
             <div class="lt-editor-box">
-                <textarea name="details" id="details" class="tiptapComplex" rows="5" cols="50" aria-label="{{ __('label.accomplish') }}">{{ $project['details'] }}</textarea>
+                <textarea name="details" id="details" class="tiptapComplex" rows="5" cols="50" aria-label="{{ __('label.description') }}">{{ $project['details'] }}</textarea>
                 <i class="fa fa-pencil" aria-hidden="true"></i>
             </div>
         </x-global::elements.card>
 
-        <x-global::elements.card :title="__('label.project_picture')">
+        <x-global::elements.card>
+            <x-slot:title><i class="fa fa-image" aria-hidden="true"></i> {{ __('label.project_picture') }}</x-slot:title>
             <div class="lt-settings-picture">
                 {{-- projectsController needs these ids and classes. Its listeners find the controls by data-lt-picture-*. --}}
                 <img src="{{ BASE_URL }}/api/projects?projectAvatar={{ $project['id'] }}&v={{ format($project['modified'])->timestamp() }}" class="lt-avatar lt-avatar--lg profileImg" alt="{{ __('headlines.profile_picture') }}" id="previousImage" />
@@ -53,7 +55,8 @@
         </x-global::elements.card>
 
         <div class="lt-detail-side">
-            <x-global::elements.card :title="__('tabs.ticketDetails')">
+            <x-global::elements.card>
+                <x-slot:title><i class="fa fa-leaf" aria-hidden="true"></i> {{ __('tabs.ticketDetails') }}</x-slot:title>
                 <ul class="lt-list">
                     <x-global::settings.row icon="fa fa-calendar" :title="__('label.project_start')" for="projectStart">
                         <x-global::forms.date-picker name="start" id="projectStart" :value="format($project['start'])->date()" />

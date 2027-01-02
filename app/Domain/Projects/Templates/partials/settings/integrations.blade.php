@@ -34,7 +34,7 @@
     <x-global::feedback.alert icon="fa fa-bell-slash">{!! sprintf(__('label.project_mute_count'), $projectMuteCount) !!}</x-global::feedback.alert>
 @endif
 
-<x-global::settings.section :title="__('headlines.chat_app_updates')" :description="__('text.chat_app_updates_help')">
+<x-global::settings.section icon="fa fa-plug" :title="__('headlines.chat_app_updates')" :description="__('text.chat_app_updates_help')">
     @foreach ($chatApps as [$name, $icon, $howTo, $saveName, $setUpValue, $fields])
         <li>
             {{-- The one that was just saved stays open, so a missing field can be filled in right away. --}}
