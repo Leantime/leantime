@@ -197,7 +197,7 @@ class TimesheetCest
         $I->clickWithRetry('#editTimesheet-1');
         $I->waitForElementVisible('#hours');
         $I->fillField('#hours', 2);
-        $I->clickWithRetry('.stdformbutton input[type=submit]');
+        $I->clickWithRetry('#editTimeForm .lt-detail-foot input[type=submit]');
         $I->waitForElement('.growl', 120);
 
         $I->seeInDatabase('zp_timesheets', [

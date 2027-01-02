@@ -58,10 +58,33 @@ final class EditTimeRenderTest extends TestCase
     {
         $html = $this->renderForTicket(3);
 
-        $this->assertMatchesRegularExpression('/lt-time-todo-name">\s*Write the release notes\s*</', $html);
+        $this->assertMatchesRegularExpression('/value="3"\s+selected[^>]*>\s*Write the release notes/', $html);
         $this->assertMatchesRegularExpression('/<option value="5"\s+selected[^>]*>Riverside/', $html, 'the client of the project');
         $this->assertMatchesRegularExpression('/<option value="2" data-client-id="5"\s+selected/', $html);
-        $this->assertMatchesRegularExpression('/lt-time-todo-name">\s*General\s*</', $this->renderForTicket(-1));
+        $this->assertMatchesRegularExpression('/<option value="-1" selected="selected">General</', $this->renderForTicket(-1));
+    }
+
+    public function test_it_is_built_from_the_same_parts_as_the_todo_window(): void
+    {
+        $html = $this->renderForTicket(3);
+
+        foreach (['lt-modal-header--band', 'lt-detail-body', 'lt-detail-side', 'lt-detail-foot'] as $part) {
+            $this->assertStringContainsString($part, $html);
+        }
+        foreach (['hours', 'datepicker', 'description', 'tickets'] as $field) {
+            $this->assertMatchesRegularExpression('/<label(?=[^>]*for="'.$field.'")/', $html);
+        }
+    }
+
+    /** One click opens the list: the card is the list itself, not a part that folds out first. */
+    public function test_the_to_do_is_one_dropdown_that_looks_like_a_card(): void
+    {
+        $html = $this->renderForTicket(3);
+
+        $this->assertMatchesRegularExpression('/<div class="lt-select-card"><span class="lt-list-item-tile[^"]*"><i class="fa fa-thumbtack" aria-hidden="true"><\/i><\/span>\s*<select(?=[^>]*name="tickets")(?=[^>]*data-lt-select="true")/', $html);
+        $this->assertSame(1, substr_count($html, 'class="lt-select-card"'), 'the other lists keep their look');
+        $this->assertSame(1, substr_count($html, 'lt-select-card-list'), 'its open list has its own look too');
+        $this->assertStringNotContainsString('<details', $html);
     }
 
     public function test_billing_is_only_for_people_who_manage_timesheets(): void

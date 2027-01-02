@@ -6,6 +6,7 @@
  *   lt-editor-box     around a tiptap editor: a box to write in, its toolbar shows while someone writes; with
  *                     lt-editor-box--read plain text
  *   lt-detail-body    the two columns; lt-detail-side is the right one
+ *   lt-detail-foot    a window's Save under them, always in view
  */
 
 /* ── Title area ────────────────────────────────────────────────────────────────────────────────────────── */
@@ -139,6 +140,16 @@
     font-size: var(--font-size-xxxl);
     font-weight: 700;
     line-height: 1.2;
+}
+
+/* Without a line above it the title names the window, so it takes that line's place and look. */
+.lt-title-area--quiet.lt-modal-header--band > .lt-modal-title {
+    grid-column: 1;
+    order: 1;
+    margin: 0;
+    color: var(--color-text-link, var(--primary-color));
+    font-size: var(--font-size-l);
+    line-height: 25px;
 }
 
 /* Everything written on the band has the band's own text color. */
@@ -456,6 +467,24 @@ body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=
     border-color: var(--accent1);
 }
 
+/* ── Save, always in view ──────────────────────────────────────────────────────────────────────────────── */
+.lt-detail-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 12; /* above .tiptap-wrapper */
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 24px;
+    border-top: 1px solid var(--main-border-color);
+    background: var(--secondary-background);
+}
+
+.lt-detail-foot .btn {
+    margin: 0;
+}
+
 /* ── One column on phones and small tablets ────────────────────────────────────────────────────────────── */
 @media (max-width: 800px) {
     .lt-title-area {
@@ -471,6 +500,10 @@ body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: none;
         padding: 16px 18px;
+    }
+
+    .lt-detail-foot {
+        padding: 12px 14px;
     }
 
     .lt-detail-body > .lt-detail-side {
