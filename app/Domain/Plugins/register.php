@@ -27,11 +27,9 @@ EventDispatcher::add_event_listener('leantime.core.console.consolekernel.schedul
                 $instanceId ??= app()->make(SettingsService::class)->getCompanyId();
                 $numberOfUsers ??= app()->make(UsersService::class)->getNumberOfUsers(activeOnly: true, includeApi: false);
 
-                if ($pluginsService->validLicense($plugin) === true) {
-                    return;
-                }
-
-                $pluginsService->disablePluginNotifyOwner($plugin->id);
+                // validLicense() already disables the plugin and notifies the admins
+                // when the marketplace reports the license as invalid.
+                $pluginsService->validLicense($plugin);
             });
     })->name('plugins:checkLicense')->daily();
 
