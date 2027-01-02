@@ -51,7 +51,7 @@ class AccessToken implements HasAbilities
         $this->tokenRepo = app()->make(AccessTokenRepository::class);
         $this->tokenable = app()->make(AuthUser::class);
 
-        $this->abilities = $this->abilities ?? ['*'];
+        $this->abilities ??= ['*'];
     }
 
     public function can($ability): bool

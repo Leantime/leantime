@@ -273,7 +273,7 @@ class Dashboard extends BaseService
                 $task = json_decode($item, true);
                 if (is_array($task) && isset($task['id'])) {
                     // start sorting at 10 so we have room for new tasks at the top
-                    $task['order'] = $task['order'] ?? 0;
+                    $task['order'] ??= 0;
                     $task['order'] += 10;
 
                     return $task;

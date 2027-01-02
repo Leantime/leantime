@@ -82,7 +82,7 @@
         eventSources.push(leantime.calendarController.entrySource(@json($calendarEntries)));
 
         <?php
-        $externalCalendars = $externalCalendars ?? [];
+        $externalCalendars ??= [];
 
         foreach ($externalCalendars as $externalCalendar) { ?>
             eventSources.push(

@@ -326,7 +326,7 @@ class Projects implements StoresProjectModules
         // Post-process to use firstname if available, otherwise username
         return $results->map(function ($item): array {
             $arr = (array) $item;
-            $arr['firstname'] = $arr['firstname'] ?? $arr['username'];
+            $arr['firstname'] ??= $arr['username'];
 
             return $arr;
         })->toArray();
@@ -396,7 +396,7 @@ class Projects implements StoresProjectModules
 
         return $results->map(function ($item): array {
             $arr = (array) $item;
-            $arr['firstname'] = $arr['firstname'] ?? $arr['username'];
+            $arr['firstname'] ??= $arr['username'];
 
             return $arr;
         })->toArray();
