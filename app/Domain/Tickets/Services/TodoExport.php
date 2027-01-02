@@ -141,7 +141,7 @@ class TodoExport extends BaseService
             self::text(__($status['name'] ?? '')),
             self::text($status['statusType'] ?? ''),
             self::text(trim($row['assigneeFirstname'].' '.$row['assigneeLastname'])),
-            self::text($row['assigneeEmail']),
+            self::email($row['assigneeEmail'], $row['assigneeSource']),
             (float) $row['storypoints'] > 0 ? self::number($row['storypoints']) : '',
             self::id($row['priority']),
             // A milestone keeps its colour in its tags.
@@ -173,7 +173,7 @@ class TodoExport extends BaseService
             (string) $row['id'],
             self::id($row['commentParent']),
             self::text(trim($row['authorFirstname'].' '.$row['authorLastname'])),
-            self::text($row['authorEmail']),
+            self::email($row['authorEmail'], $row['authorSource']),
             self::moment($row['date'])?->toIso8601String() ?? '',
             self::text($row['text']),
         ];
@@ -183,6 +183,12 @@ class TodoExport extends BaseService
     private static function text(mixed $value): string
     {
         return Format::spreadsheetSafe((string) $value);
+    }
+
+    /** The email address of a person. An API key has none: what is stored there is a part of the key. */
+    private static function email(mixed $address, mixed $source): string
+    {
+        return $source === 'api' ? '' : self::text($address);
     }
 
     /** An id or priority; 0 and -1 are stored for "none". */

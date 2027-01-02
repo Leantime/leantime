@@ -294,15 +294,15 @@ final class ReminderSettingsControllersTest extends TestCase
 
     public function test_viewers_get_the_open_to_do_s_menu_for_their_reminders_and_nothing_more(): void
     {
-        $template = (string) file_get_contents(APP_ROOT.'/app/Domain/Tickets/Templates/showTicketModal.blade.php');
+        $template = (string) file_get_contents(APP_ROOT.'/app/Domain/Tickets/Templates/submodules/todoWindow.blade.php');
         $guard = fn (string $check, string $then): string => '~'.preg_quote($check, '~').'\s*'.preg_quote($then, '~').'~';
 
-        $this->assertStringContainsString("@canany(['tickets.view', 'tickets.edit', 'tickets.delete', 'timesheets.create'], \$ticket->projectId)", $template, 'tickets.view opens the menu');
-        $this->assertMatchesRegularExpression($guard("@canany(['tickets.edit', 'tickets.delete'], \$ticket->projectId)", '<li class="nav-header">'), $template, 'the To-do heading needs edit or delete');
-        $this->assertMatchesRegularExpression($guard("@can('tickets.edit', \$ticket->projectId)", '<li><a href="#/tickets/moveTicket/'), $template, 'Move keeps its own check');
-        $this->assertMatchesRegularExpression($guard("@can('tickets.delete', \$ticket->projectId)", '<li><a href="#/tickets/delTicket/'), $template, 'Delete keeps its own check');
-        $this->assertMatchesRegularExpression($guard("@can('timesheets.create')", "@module('timesheets'"), $template, 'time tracking keeps its own check');
-        $this->assertMatchesRegularExpression($guard("@can('tickets.view', \$ticket->projectId)", "@include('notifications::partials.taskReminderMenuMount'"), $template);
+        $this->assertStringContainsString("@canany(['tickets.view', 'tickets.edit', 'tickets.delete'], \$todoProjectId)", $template, 'tickets.view opens the menu');
+        $this->assertMatchesRegularExpression($guard("@canany(['tickets.edit', 'tickets.delete'], \$todoProjectId)", '<li class="nav-header">'), $template, 'the To-do heading needs edit or delete');
+        $this->assertMatchesRegularExpression($guard("@can('tickets.edit', \$todoProjectId)", '<li><a href="#/tickets/moveTicket/'), $template, 'Move keeps its own check');
+        $this->assertMatchesRegularExpression($guard("@can('tickets.delete', \$todoProjectId)", '<li><a href="#/tickets/delTicket/'), $template, 'Delete keeps its own check');
+        $this->assertMatchesRegularExpression($guard("@can('timesheets.create')", "@module('timesheets'"), $template, 'the timer keeps its own check');
+        $this->assertMatchesRegularExpression($guard("@can('tickets.view', \$todoProjectId)", "@include('notifications::partials.taskReminderMenuMount'"), $template);
     }
 
     private function assertPermission(string $class, string $method, string $permission): void

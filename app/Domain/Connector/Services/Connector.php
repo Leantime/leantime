@@ -1976,6 +1976,11 @@ class Connector
                     unset($values['id']);
                     $saved = $this->projectService->addProject($values);
                 }
+            } catch (ValidationException $e) {
+                // Refused before anything was saved, such as a row without a name.
+                $result->addFailure($this->rowNumber($index), $e->getClientMessage());
+
+                continue;
             } catch (\Exception $e) {
                 Log::error($e);
                 $result->addFailure($this->rowNumber($index), $this->exceptionMessage($e));

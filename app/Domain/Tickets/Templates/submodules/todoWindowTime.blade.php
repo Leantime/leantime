@@ -47,7 +47,7 @@
             <input type="hidden" name="saveTimes" value="1" />
             <div class="lt-todo-time-row">
                 <x-global::forms.field for="timesheetdate" :label="__('label.date')">
-                    <x-global::forms.date-picker name="date" id="timesheetdate" :value="format($timesheetValues['date'])->date()" width="full" />
+                    <x-global::forms.date-picker name="date" id="timesheetdate" :value="$timesheetValues['date']" width="full" />
                 </x-global::forms.field>
                 <x-global::forms.field for="hours" :label="__('label.hours')">
                     <x-global::forms.text-input id="hours" name="hours" value="" width="full" inputmode="decimal" placeholder="1.5" />

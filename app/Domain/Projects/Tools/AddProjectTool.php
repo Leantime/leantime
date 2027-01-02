@@ -77,7 +77,7 @@ class AddProjectTool extends Tool
         $arguments = $request->all();
 
         $values = [
-            'name' => $arguments['name'],
+            'name' => $arguments['name'] ?? null,
             'details' => ($arguments['details'] ?? ''),
             // Passed as given so the service can check it; left out, addProject() uses the default client.
             'clientId' => $arguments['clientId'] ?? null,
