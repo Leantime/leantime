@@ -172,11 +172,12 @@ leantime.widgetController = (function () {
         // its labels wrap (the observer fires on every size change of its content). The widgets
         // below move up to sit right under it, keeping their order and columns. Nothing is
         // saved here: a saved layout only changes when the person moves or resizes a widget.
-        var fitWelcome = function () {
+        // With rows, it takes that height without looking at the content.
+        var fitWelcome = function (rows) {
             var welcome = document.getElementById('widget_wrapper_welcome');
             var node = welcome && welcome.gridstackNode;
             // Not on phones (the box is off the grid there) and not before its content has loaded.
-            if (!node || window.innerWidth < 1200 || !welcome.querySelector('.welcome-widget')) return;
+            if (!node || window.innerWidth < 1200 || (!rows && !welcome.querySelector('.welcome-widget'))) return;
 
             // Only when the box has the top rows to itself (the default layout). With a widget
             // beside it (an older layout with a narrower box) it keeps its saved height, so
@@ -184,7 +185,14 @@ leantime.widgetController = (function () {
             var others = grid.engine.nodes.filter(function (n) { return n !== node; });
             if (others.some(function (n) { return n.y < node.y + node.h; })) return;
 
-            grid.resizeToContent(welcome);
+            if (rows) {
+                grid.update(welcome, { h: rows });
+            } else {
+                grid.resizeToContent(welcome);
+                try {
+                    localStorage.setItem(welcomeRowsKey, String(node.h));
+                } catch (e) { /* no storage: the next visit fits it after loading, as the first one does */ }
+            }
 
             var bottom = node.y + node.h;
             if (others.length === 0) return;
@@ -194,9 +202,20 @@ leantime.widgetController = (function () {
                 grid.update(n.el, { y: n.y - gap });
             });
         };
+
+        // The height it had last time in this browser, so the widgets below it start in their place
+        // and don't move up when its content comes in.
+        var welcomeRowsKey = 'leantime.myWork.welcomeRows';
+        try {
+            var lastRows = Number(localStorage.getItem(welcomeRowsKey));
+            if (lastRows > 0 && lastRows < 30) {
+                fitWelcome(lastRows);
+            }
+        } catch (e) { /* no storage */ }
+
         var welcomeBox = document.querySelector('#widget_wrapper_welcome > .grid-stack-item-content > *');
         if (welcomeBox && typeof ResizeObserver !== 'undefined') {
-            new ResizeObserver(function () { window.requestAnimationFrame(fitWelcome); }).observe(welcomeBox);
+            new ResizeObserver(function () { window.requestAnimationFrame(function () { fitWelcome(); }); }).observe(welcomeBox);
         }
 
         var gridResizeTimer;
