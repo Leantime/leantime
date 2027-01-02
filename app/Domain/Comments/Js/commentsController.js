@@ -181,15 +181,9 @@ leantime.commentsController = (function () {
         if (section.getAttribute('aria-busy') === 'true') {
             return;
         }
-        var data = jQuery(form).serializeArray();
-
-        // Saving the item posts the comment without the browser's own check, e.g. for a question nobody
-        // was picked for. Deleting another comment doesn't wait for a comment still being written.
-        if (!postedValue(data, 'delComment') && !form.reportValidity()) {
-            cancelItemSave(section);
-            return;
-        }
         section.setAttribute('aria-busy', 'true');
+
+        var data = jQuery(form).serializeArray();
 
         // Keeps the section as it is, with the comment typed in it.
         var keepSection = function () {
@@ -255,21 +249,6 @@ leantime.commentsController = (function () {
         event.stopPropagation();
         postComment(commentForm, section);
     }, true);
-
-    // "This is a question" shows who it is for. Turned off, nobody is picked, so an ordinary comment posts.
-    document.addEventListener('change', function (event) {
-        if (!event.target.matches('[data-question-toggle]')) {
-            return;
-        }
-        var isQuestion = event.target.checked;
-        var person = event.target.closest('.lt-field-row').querySelector('[data-question-person]');
-        var select = person.querySelector('select');
-        person.hidden = !isQuestion;
-        select.required = isQuestion;
-        if (!isQuestion) {
-            select.value = '';
-        }
-    });
 
     // Make public what you want to have public, everything else is private
     return {

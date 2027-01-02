@@ -19,7 +19,7 @@ use Unit\TestCase;
  */
 final class GeneralCommentFormTest extends TestCase
 {
-    private const COMMENT_FIELDS = ['text', 'comment', 'father', 'edit-comment-helper', 'questionFor'];
+    private const COMMENT_FIELDS = ['text', 'comment', 'father', 'edit-comment-helper'];
 
     protected function setUp(): void
     {
@@ -85,7 +85,6 @@ final class GeneralCommentFormTest extends TestCase
             ]],
             'tpl' => $this->template(),
             'commentProjectId' => 4,
-            'questionPeople' => [['id' => 6, 'firstname' => 'Ada', 'lastname' => 'Park']],
             'insideItemForm' => $insideItemForm,
         ])->render();
 

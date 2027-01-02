@@ -76,9 +76,7 @@ class EditMilestone extends Controller
 
         $allProjectMilestones = $this->ticketService->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => $milestoneProjectId]);
         $this->tpl->assign('milestones', $allProjectMilestones);
-        $users = $this->projectService->getUsersWithAccessToProject($milestoneProjectId);
-        $this->tpl->assign('users', $users);
-        $this->tpl->assign('questionPeople', $this->commentsService->questionPeople($users));
+        $this->tpl->assign('users', $this->projectService->getUsersWithAccessToProject($milestoneProjectId));
         $this->tpl->assign('milestone', $milestone);
 
         return $this->tpl->displayPartial('tickets.milestoneDialog');

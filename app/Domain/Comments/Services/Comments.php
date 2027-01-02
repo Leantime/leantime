@@ -715,7 +715,7 @@ class Comments extends BaseService
      *                                                          (Projects::getUsersWithAccessToProject()).
      * @return array<int, array<string, mixed>> The same rows, narrowed.
      */
-    public function questionPeople(array $projectUsers): array
+    private function questionPeople(array $projectUsers): array
     {
         $access = app()->make(RecipientAccess::class);
 
