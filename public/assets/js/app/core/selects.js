@@ -164,6 +164,17 @@ leantime.selectController = (function () {
         return function () { return latestRequest.get(select) === request; };
     };
 
+    // A found option can be in the list already. SlimSelect picks by its own id, so the found one needs
+    // the id of the one in the list: otherwise the pick is lost and the field goes back to empty.
+    var withKnownIds = function (select, options) {
+        var ids = {};
+        instances.get(select).getData().forEach(function (known) { ids[known.value] = known.id; });
+
+        return options.map(function (option) {
+            return ids[option.value] ? Object.assign({}, option, { id: ids[option.value] }) : option;
+        });
+    };
+
     var searchEventsFor = function (select) {
         return {
             search: function (term) {
@@ -173,7 +184,7 @@ leantime.selectController = (function () {
                 }
                 return new Promise(function (resolve, reject) {
                     fetchOptions(select, term).then(
-                        function (options) { if (isLatest()) { resolve(options); } },
+                        function (options) { if (isLatest()) { resolve(withKnownIds(select, options)); } },
                         function (error) { if (isLatest()) { reject(error); } }
                     );
                 });
