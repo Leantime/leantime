@@ -406,7 +406,7 @@ final class SettingServiceTest extends TestCase
 
     /**
      * The relay switch is read as a boolean: an RPC caller sending false or '0' must switch it
-     * off, not on. A missing key (unchecked box) is off.
+     * off, not on. The form sends '0' for an unchecked box.
      *
      * @dataProvider relaySwitchProvider
      */
@@ -427,8 +427,16 @@ final class SettingServiceTest extends TestCase
             'false' => [['pushRelayEnabled' => false], '0'],
             '"0"' => [['pushRelayEnabled' => '0'], '0'],
             '"false"' => [['pushRelayEnabled' => 'false'], '0'],
-            'missing' => [[], '0'],
         ];
+    }
+
+    /**
+     * The form doesn't send the switch while it is grayed out (the plugin is missing or its
+     * license lapsed) or not shown. Saving another setting then must not turn it off.
+     */
+    public function test_a_save_without_the_relay_switch_leaves_it_alone(): void
+    {
+        $this->assertArrayNotHasKey(PushRelay::SETTING_ENABLED, $this->saveMainDetails([]));
     }
 
     /**

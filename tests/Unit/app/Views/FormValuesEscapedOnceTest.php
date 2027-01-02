@@ -268,7 +268,27 @@ final class FormValuesEscapedOnceTest extends TestCase
 
     public function test_the_company_name_is_shown_as_typed(): void
     {
-        $page = $this->page('setting::editCompanySettings', [
+        $this->assertField(self::TYPED, $this->companySettingsPage(), '//input[@name="name"]');
+    }
+
+    /**
+     * Turning the phone notifications off sends '0'. While the switch is grayed out nothing is
+     * sent, so the stored choice stays.
+     */
+    public function test_the_phone_notification_switch_is_sent_only_while_it_can_be_used(): void
+    {
+        $off = '//input[@type="hidden"][@name="pushRelayEnabled"][@value="0"]';
+
+        $this->assertSame(1, $this->companySettingsPage(['pushRelayAvailable' => true])->query($off)->length);
+        $this->assertSame(0, $this->companySettingsPage(['pushRelayAvailable' => false])->query($off)->length);
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    private function companySettingsPage(array $values = []): \DOMXPath
+    {
+        return $this->page('setting::editCompanySettings', $values + [
             'companySettings' => [
                 // As Setting::saveCompanySettings() stores it.
                 'name' => htmlspecialchars(addslashes(self::TYPED)),
@@ -282,7 +302,5 @@ final class FormValuesEscapedOnceTest extends TestCase
             'pushRelayEnabled' => false, 'pushRelayContent' => 'full', 'pushDirectConfigured' => false,
             'pushRelayAvailable' => false, 'pluginSettings' => null,
         ]);
-
-        $this->assertField(self::TYPED, $page, '//input[@name="name"]');
     }
 }
