@@ -1708,8 +1708,10 @@ leantime.ticketsController = (function () {
             clearTimeout(drawTimer);
             drawTimer = setTimeout(function () {
                 if (!fittingTableColumns && document.contains(first.table().node())) {
-                    align();
-                    markOverflow();
+                    leantime.ticketTableRows.keepPlace(function () {
+                        align();
+                        markOverflow();
+                    });
                 }
             }, 50);
         };
@@ -1795,6 +1797,29 @@ leantime.ticketsController = (function () {
 
         fit();
     };
+
+    /**
+     * Clicking somewhere else saves a changed field while the mouse button is still down. Drawing the
+     * table takes its rows off the page for a moment, and the browser then drops the click: wait for it.
+     */
+    var isPressed = false;
+    var afterPress = function (draw) {
+        if (!isPressed) {
+            draw();
+            return;
+        }
+        var released = function () {
+            document.removeEventListener('pointerup', released, true);
+            document.removeEventListener('pointercancel', released, true);
+            setTimeout(draw, 0); // the click comes right after
+        };
+        document.addEventListener('pointerup', released, true);
+        document.addEventListener('pointercancel', released, true);
+    };
+    document.addEventListener('pointerdown', function () { isPressed = true; }, true);
+    ['pointerup', 'pointercancel'].forEach(function (event) {
+        document.addEventListener(event, function () { isPressed = false; }, true);
+    });
 
     var initTicketsTable = function (groupBy) {
 
@@ -2007,7 +2032,13 @@ leantime.ticketsController = (function () {
             var onInputChange = function () {
 
                 jQuery(this).parent().attr('data-order',jQuery(this).val());
-                allTickets.draw(false); // stay on this page of the table
+                afterPress(function () {
+                    var field = document.activeElement;
+                    allTickets.draw(false); // stay on this page of the table
+                    if (field !== document.activeElement && document.contains(field)) {
+                        field.focus({ preventScroll: true });
+                    }
+                });
 
             };
             jQuery('.ticketTable input').on('change', onInputChange);

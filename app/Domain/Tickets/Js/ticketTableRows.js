@@ -80,6 +80,30 @@ leantime.ticketTableRows = (function () {
         return changed;
     };
 
+    /**
+     * Does something that changes how high rows are, without moving the row in the middle of the screen:
+     * the page scrolls along with it.
+     *
+     * @param {function} change
+     */
+    var keepPlace = function (change) {
+        var middle = window.innerHeight / 2;
+        var row = Array.from(document.querySelectorAll('.ticketTable > tbody > tr')).find(function (row) {
+            var place = row.getBoundingClientRect();
+            return place.height > 0 && place.bottom > middle;
+        });
+        // Above or below the table nothing needs to stay.
+        if (!row || row.getBoundingClientRect().top > window.innerHeight) {
+            change();
+            return;
+        }
+        var before = row.getBoundingClientRect().top;
+        change();
+        if (document.contains(row)) {
+            window.scrollBy({ top: row.getBoundingClientRect().top - before, behavior: 'instant' });
+        }
+    };
+
     var stopLast = function () {};
 
     /**
@@ -116,31 +140,33 @@ leantime.ticketTableRows = (function () {
                 var completed = new Map(); // table -> whether one of its values changed
                 addMenus(loaded, page);
 
-                loaded.querySelectorAll('tr[data-lt-row]').forEach(function (loadedRow) {
-                    var row = rows.get(loadedRow.getAttribute('data-lt-row'));
-                    var table = row ? tableOf(tables, row) : null;
-                    if (!table) {
-                        return;
-                    }
-                    // Before the cells move to their row: those of columns that are switched off are on
-                    // no page, and need this too.
-                    if (editable) {
-                        jQuery(loadedRow).find('input').on('change', onInputChange);
-                    } else {
-                        leantime.authController.makeInputReadonly(loadedRow);
-                    }
-                    completed.set(table.node(), complete(table, row, loadedRow) || completed.get(table.node()) || false);
-                    leantime.initLoadedContent(row);
-                });
+                keepPlace(function () {
+                    loaded.querySelectorAll('tr[data-lt-row]').forEach(function (loadedRow) {
+                        var row = rows.get(loadedRow.getAttribute('data-lt-row'));
+                        var table = row ? tableOf(tables, row) : null;
+                        if (!table) {
+                            return;
+                        }
+                        // Before the cells move to their row: those of columns that are switched off are on
+                        // no page, and need this too.
+                        if (editable) {
+                            jQuery(loadedRow).find('input').on('change', onInputChange);
+                        } else {
+                            leantime.authController.makeInputReadonly(loadedRow);
+                        }
+                        completed.set(table.node(), complete(table, row, loadedRow) || completed.get(table.node()) || false);
+                        leantime.initLoadedContent(row);
+                    });
 
-                if (completed.size > 0) {
-                    initDatePickers();
-                }
-                completed.forEach(function (changed, table) {
-                    if (changed) {
-                        tables.table(table).draw('page'); // the totals; the order stays
+                    if (completed.size > 0) {
+                        initDatePickers();
                     }
-                    table.dispatchEvent(new CustomEvent('lt:rows:completed'));
+                    completed.forEach(function (changed, table) {
+                        if (changed) {
+                            tables.table(table).draw('page'); // the totals; the order stays
+                        }
+                        table.dispatchEvent(new CustomEvent('lt:rows:completed'));
+                    });
                 });
                 pause = 0;
                 watch();
@@ -238,6 +264,7 @@ leantime.ticketTableRows = (function () {
 
     return {
         init: init,
+        keepPlace: keepPlace,
         addDescriptions: addDescriptions
     };
 })();
