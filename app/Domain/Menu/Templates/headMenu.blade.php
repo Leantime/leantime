@@ -243,11 +243,19 @@
                         .catch(function (e) { console.error('Could not mark notifications read', e); });
                 });
 
-                jQuery('#notificationsDropdown li').click(function () {
-                    const url = jQuery(this).data('url');
-                    const id = jQuery(this).data('id');
+                jQuery('#notificationsDropdown li').click(function (event) {
+                    const url = new URL(jQuery(this).data('url'), window.location.href);
 
-                    window.location.href = url;
+                    // What opens in a window opens over the page you are on. Its address names the dashboard,
+                    // for emails and for a new tab.
+                    if (url.hash.startsWith('#/') && url.href.startsWith(leantime.appUrl.replace(/\/$/, '') + '/dashboard/home#')) {
+                        event.preventDefault();
+                        jQuery(this).closest('.notificationDropdown').removeClass('open').children('.notificationHandler').attr('aria-expanded', 'false');
+                        window.location.hash = url.hash;
+                        return;
+                    }
+
+                    window.location.href = url.href;
                 })
             });
         </script>
