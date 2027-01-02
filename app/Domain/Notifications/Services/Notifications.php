@@ -561,7 +561,7 @@ class Notifications
      * @param  int  $userId  The person asked.
      * @param  int  $authorId  Who asks.
      * @param  string  $question  The question as plain text, shortened.
-     * @param  string  $itemName  The name of the to-do, milestone or project the question is on.
+     * @param  string  $itemName  The name of the to-do or milestone the question is on.
      * @param  int  $commentId  The question's comment id.
      * @param  string  $url  The app URL of the item (emailed).
      * @param  int  $projectId  The item's project.

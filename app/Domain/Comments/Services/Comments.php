@@ -268,7 +268,8 @@ class Comments extends BaseService
      * -32602 / -32002) instead of returning a silent false (#3704).
      *
      * @param  array  $values  Comment values: text (required), father/parentId, status, questionFor (the id of the
-     *                         person a new comment on a to-do or milestone asks; not for replies).
+     *                         person on the project's team a new comment on a to-do or milestone asks; not for
+     *                         replies).
      * @param  string  $module  ticket, project, article, idea, {type}canvasitem (aliases such as "tickets" are accepted).
      * @param  int  $entityId  The id of the entity being commented on.
      * @param  mixed  $entity  Ignored; kept for backwards compatibility of the RPC signature.
@@ -675,7 +676,7 @@ class Comments extends BaseService
                         userId: (int) $asked['id'],
                         authorId: (int) session('userdata.id'),
                         question: $question,
-                        itemName: (string) (is_object($entity) ? ($entity->headline ?? '') : ($entity['name'] ?? '')),
+                        itemName: (string) $entity->headline,
                         commentId: (int) $comment,
                         // Milestones have their own window.
                         url: $isMilestone
@@ -692,26 +693,6 @@ class Comments extends BaseService
         }
 
         return false;
-    }
-
-    /**
-     * The people a question can be for: active people who can comment in the project, and so
-     * answer, except the one asking.
-     *
-     * @param  array<int, array<string, mixed>>  $projectUsers  The people with access to the project
-     *                                                          (Projects::getUsersWithAccessToProject()).
-     * @return array<int, array<string, mixed>> The same rows, narrowed.
-     */
-    private function questionPeople(array $projectUsers): array
-    {
-        $access = app()->make(RecipientAccess::class);
-
-        return array_values(array_filter(
-            $projectUsers,
-            fn (array $user): bool => in_array($user['status'] ?? '', AccountStatus::ACTIVE_VALUES, true)
-                && (int) $user['id'] !== (int) session('userdata.id')
-                && $access->roleCan((string) ($user['role'] ?? ''), (string) ($user['projectRole'] ?? ''), CommentsPermissions::CREATE)
-        ));
     }
 
     /**
@@ -734,12 +715,15 @@ class Comments extends BaseService
         $message = 'A question starts its own comment on a to-do or a milestone; it can\'t be a reply.';
         if ($module === 'ticket' && $father === 0) {
             $userId = is_bool($questionFor) ? false : filter_var($questionFor, FILTER_VALIDATE_INT);
-            foreach ($userId ? $this->questionPeople($this->projectService->getUsersWithAccessToProject($projectId)) : [] as $person) {
-                if ((int) $person['id'] === $userId) {
+            foreach ($userId ? $this->projectService->getUsersWithAccessToProject($projectId) : [] as $person) {
+                if ((int) $person['id'] === $userId
+                    && $userId !== (int) session('userdata.id')
+                    && in_array($person['status'] ?? '', AccountStatus::ACTIVE_VALUES, true)
+                    && app()->make(RecipientAccess::class)->can($userId, $projectId, CommentsPermissions::CREATE)) {
                     return $person;
                 }
             }
-            $message = 'questionFor must be the id of another active person who can comment in this project.';
+            $message = 'questionFor must be the id of another active person on this project\'s team who can comment.';
         }
 
         throw new ValidationException(['questionFor' => [$message]], $message);

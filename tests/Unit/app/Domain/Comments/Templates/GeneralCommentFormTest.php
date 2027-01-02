@@ -6,6 +6,7 @@ use Illuminate\Contracts\Auth\Access\Gate;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Plugins\Plugins;
 use Leantime\Core\UI\Template;
+use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Unit\TestCase;
 
@@ -212,6 +213,27 @@ final class GeneralCommentFormTest extends TestCase
             }
         }
         $this->assertInstanceOf(\Dom\Element::class, $commentForm->closest('[data-comments-section]'));
+    }
+
+    /** Questions are asked through the API: people see the label, but the comment box has nothing to ask one with. */
+    public function test_a_question_has_a_label_but_no_field_in_the_comment_box(): void
+    {
+        $person = ['userId' => 1, 'userModified' => '2026-01-01 00:00:00', 'date' => '2026-01-02 10:00:00', 'firstname' => 'Ada', 'lastname' => 'Lovelace', 'text' => 'Text'];
+
+        $doc = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><body>'.view('comments::submodules.generalComment', [
+            'comments' => [['id' => 3, 'status' => 'decision'] + $person, ['id' => 4, 'status' => 'question'] + $person, ['id' => 5, 'status' => 'answered'] + $person],
+            'tpl' => $this->template(),
+            'commentProjectId' => 4,
+        ])->render().'</body></html>', LIBXML_NOERROR);
+
+        $labels = array_map(
+            fn (\Dom\Element $name): string => trim(preg_replace('/\s+/', ' ', $name->textContent)),
+            iterator_to_array($doc->querySelectorAll('.commentContent .name')),
+        );
+        foreach ([CommentKind::Decision, CommentKind::Question, CommentKind::Answered] as $i => $kind) {
+            $this->assertStringEndsWith(__($kind->labelKey()), $labels[$i]);
+        }
+        $this->assertSame([], $this->controlsNamed($doc, 'questionFor'));
     }
 
     /** A discussion of 30 comments read its replies 60 times, twice for each comment. */
