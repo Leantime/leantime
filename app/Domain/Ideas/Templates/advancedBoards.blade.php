@@ -24,7 +24,7 @@
     @if (count($allCanvas) > 0)
         <x-slot:switcher>
             <x-global::subjectSwitcher
-                :parent="__('headlines.idea_management')"
+                :parent="__('headlines.ideas')"
                 :current="$canvasTitle">
                 @can('ideas.create')
                     <li><a href="#/ideas/boardDialog">{!! __('links.icon.create_new_board') !!}</a></li>
@@ -36,7 +36,7 @@
             </x-global::subjectSwitcher>
         </x-slot:switcher>
     @else
-        {!! __('headlines.idea_management') !!}
+        {!! __('headlines.ideas') !!}
     @endif
     @if (count($allCanvas) > 0)
         <x-slot:actions>

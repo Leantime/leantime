@@ -46,7 +46,7 @@
                               :endpoint="'projects/projectCardProgress/getProgress?pId='.$project['id']">
                     {{-- As high as the progress of a team that fits on one row, so the cards don't grow when it
                          arrives. The loading shape is taller on narrow screens and is cut off here. --}}
-                    <div style="height: 97px; overflow: hidden;">
+                    <div style="height: 133px; overflow: hidden;">
                         <div class="htmx-indicator">
                             <x-global::loadingText type="card" count="1" />
                         </div>

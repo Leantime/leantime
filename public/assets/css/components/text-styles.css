@@ -161,7 +161,6 @@ a .label.feature-label.beta-label {
 
 .pagetitle h1 a {
     color: var(--primary-font-color);
-    text-decoration:underline;
 }
 
 .pagetitle h5 {

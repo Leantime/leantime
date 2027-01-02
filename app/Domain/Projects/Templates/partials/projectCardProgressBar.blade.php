@@ -1,4 +1,4 @@
-@php( $percentDone = format($project['progress']['percent'])->decimal())
+@php( $percentDone = round((float) $project['progress']['percent']))
 
     <div class="row">
         <div class="col-md-7">

@@ -75,7 +75,7 @@
 
                 $headline = __('label.'.strtolower($mlst->type)).': '.$mlst->headline;
                 if ($mlst->type == 'milestone') {
-                    $headline .= ' ('.format($mlst->percentDone)->decimal().'% Done)';
+                    $headline .= ' ('.round((float) $mlst->percentDone).'% Done)';
                 }
 
                 $color = '#8D99A6';

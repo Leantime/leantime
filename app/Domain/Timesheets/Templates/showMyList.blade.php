@@ -89,7 +89,6 @@
                             <a href="{{ BASE_URL }}/timesheets/editTime/{{ $row['id'] }}" class="editTimeModal" id="editTimesheet-{{ $row['id'] }}">#{{ $row['id'] }} - {!! __('label.edit') !!} </a></td>
                         <td data-order="{{ format($row['workDate'])->isoDateTime() }}">
                             {{ format($row['workDate'])->date() }}
-                            {{ format($row['workDate'])->time() }}
                         </td>
                         <td data-order="{{ $row['hours'] }}">
                             {{ $row['hours'] ?: 0 }}
