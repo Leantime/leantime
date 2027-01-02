@@ -166,7 +166,6 @@
 }
 
 .lt-title-area--colored.lt-modal-header--band {
-    border-top: 8px solid var(--lt-area-color);
     background: linear-gradient(color-mix(in srgb, var(--lt-area-color) 24%, transparent), color-mix(in srgb, var(--lt-area-color) 24%, transparent)), var(--secondary-background);
 }
 
@@ -585,6 +584,11 @@ body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=
 body .lt-detail-side .lt-list-item-trail input[type=text].simpleColorPicker.lt-detail-color {
     margin-inline-end: 0;
     text-align: center;
+}
+
+/* The open list is as wide as its field, so a short value needs room for the longer choices. */
+.lt-detail-form .lt-detail-side .lt-list-item-trail .ss-main {
+    min-width: min(200px, 100%);
 }
 
 .lt-detail-form .lt-accordion-summary {

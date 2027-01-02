@@ -80,9 +80,7 @@
                 <x-global::settings.row icon="fa fa-circle-half-stroke" tone="accent" :title="__('label.todo_status')" for="status-select">
                     <x-global::forms.select enhanced :search="false" id="status-select" name="status">
             @foreach ($statusLabels as $key => $label)
-                <option value="{{ $key }}"
-                    @if ($currentMilestone->status == $key) selected='selected' @endif
-                >{{ $label['name'] }}</option>
+                <x-global::forms.select.option :value="$key" :selected="$currentMilestone->status == $key" :color-class="$label['class'] ?? ''">{{ $label['name'] }}</x-global::forms.select.option>
             @endforeach
                     </x-global::forms.select>
                 </x-global::settings.row>

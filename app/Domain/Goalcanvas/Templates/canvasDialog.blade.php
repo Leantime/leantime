@@ -260,7 +260,7 @@
                         <x-global::forms.select width="full" name="status" id="statusCanvas" enhanced :search="false">
                             @foreach ($statusLabels as $key => $data)
                                 @if ($data['active'])
-                                    <x-global::forms.select.option :value="$key" :selected="$canvasItem['status'] == $key" icon="fas {{ $data['icon'] }}">{{ $data['title'] }}</x-global::forms.select.option>
+                                    <x-global::forms.select.option :value="$key" :selected="$canvasItem['status'] == $key" :color-class="empty($data['dropdown']) ? '' : 'label-'.$data['dropdown']">{{ $data['title'] }}</x-global::forms.select.option>
                                 @endif
                             @endforeach
                         </x-global::forms.select>
