@@ -12,6 +12,19 @@
     </x-slot:action>
 </x-connector::way>
 
+@if ($showFullImport)
+    <x-connector::way :title="__('headlines.import_everything')" image="undraw_setup_wizard_re_nday.svg" :best="$importWhyNot === null ? __('text.import_everything_best') : null">
+        <p>{{ __('text.import_everything_short') }}</p>
+        @if ($importWhyNot === null)
+            <x-slot:action>
+                <x-global::forms.button tag="a" link="{{ BASE_URL }}/connector/fullImport" contentRole="primary">{{ __('buttons.import_everything_start') }}</x-global::forms.button>
+            </x-slot:action>
+        @else
+            <p>{{ __($importWhyNot) }}</p>
+        @endif
+    </x-connector::way>
+@endif
+
 {{-- What plugins add. --}}
 @foreach ($providers as $provider)
     <x-connector::way :title="$provider->name">

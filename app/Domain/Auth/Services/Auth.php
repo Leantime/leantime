@@ -429,6 +429,28 @@ class Auth implements Authenticatable
         Theme::clearCache();
     }
 
+    /**
+     * Goes on as another account without signing in again: for the full import, after which the same person
+     * has another id. Everything else of the old session is dropped. Whoever got past the second factor stays past it.
+     *
+     * Deliberately not @api: it signs in without a password. Only for an account that belongs to whoever is signed in.
+     *
+     * @param  int  $userId  The id the signed-in person has now.
+     * @return bool False when there is no such account; then nobody is signed in anymore.
+     */
+    public function continueAs(int $userId): bool
+    {
+        [$isExternal, $secondFactor] = [(bool) session('userdata.isExternalAuth'), (bool) session('userdata.twoFAVerified')];
+        $this->logout();
+        $user = $this->userRepo->getUser($userId, false);
+        if (! is_array($user) || ! AccountStatus::isActive($user)) {
+            return false;
+        }
+        $this->setUserSession($user, $isExternal, $secondFactor);
+
+        return true;
+    }
+
     public function updateUserSessionDB(int $userId, string $sessionID): bool
     {
         return $this->authRepo->updateUserSession($userId, $sessionID, (string) time());

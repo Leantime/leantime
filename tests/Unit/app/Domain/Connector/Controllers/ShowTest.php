@@ -8,6 +8,7 @@ use Leantime\Core\Language;
 use Leantime\Core\UI\Template;
 use Leantime\Domain\Connector\Controllers\Show;
 use Leantime\Domain\Connector\Models\Provider;
+use Leantime\Domain\Connector\Services\FullImportRun;
 use Leantime\Domain\Connector\Services\Providers;
 use Leantime\Domain\CsvImport\Services\Presets;
 use Symfony\Component\HttpFoundation\Response;
@@ -59,8 +60,34 @@ final class ShowTest extends TestCase
         $this->assertSame(['from_a_plugin'], array_keys($this->assigned['providers']));
     }
 
+    /**
+     * @dataProvider fullImport
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public function test_only_the_owner_sees_the_full_import(string $role, array $params, ?string $whyNot, bool $shown): void
+    {
+        session(['userdata.role' => $role]);
+
+        $this->show($params, $whyNot);
+
+        $this->assertSame($shown, $this->assigned['showFullImport']);
+    }
+
+    /** @return array<string, array{string, array<string, mixed>, ?string, bool}> */
+    public static function fullImport(): array
+    {
+        return [
+            'owner' => ['owner', [], null, true],
+            'owner of a Leantime with work, to see why not' => ['owner', [], 'notification.full_import_not_new', true],
+            'turned off' => ['owner', [], 'notification.full_import_off', false],
+            'on the other tab' => ['owner', ['tab' => 'export'], null, false],
+            'admin' => ['admin', [], null, false],
+        ];
+    }
+
     /** @param  array<string, mixed>  $params */
-    private function show(array $params): void
+    private function show(array $params, ?string $whyNot = null): void
     {
         $template = $this->createMock(Template::class);
         $template->method('assign')->willReturnCallback(function (string $name, mixed $value): void {
@@ -73,7 +100,9 @@ final class ShowTest extends TestCase
         $controller = (new \ReflectionClass(Show::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty($controller, 'tpl'))->setValue($controller, $template);
         (new \ReflectionProperty($controller, 'language'))->setValue($controller, app()->make(Language::class));
-        $controller->init($providers, new Presets);
+        $fullImport = $this->createMock(FullImportRun::class);
+        $fullImport->method('whyNot')->willReturn($whyNot);
+        $controller->init($providers, new Presets, $fullImport);
         $controller->get($params);
     }
 }
