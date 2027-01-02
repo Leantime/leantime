@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class CalendarEventCreated implements LeantimeEvent
+final readonly class CalendarEventCreated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -19,7 +19,7 @@ final class CalendarEventCreated implements LeantimeEvent
      * @param  bool  $allDay  Whether it is an all-day event.
      */
     public function __construct(
-        public readonly int $eventId,
-        public readonly bool $allDay,
+        public int $eventId,
+        public bool $allDay,
     ) {}
 }

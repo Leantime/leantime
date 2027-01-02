@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class TicketAssigned implements LeantimeEvent
+final readonly class TicketAssigned implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -22,10 +22,10 @@ final class TicketAssigned implements LeantimeEvent
      * @param  bool  $assignedToSelf  True when the acting user assigned the ticket to themselves.
      */
     public function __construct(
-        public readonly int $ticketId,
-        public readonly ?int $projectId,
-        public readonly int $assigneeId,
-        public readonly ?int $previousAssigneeId,
-        public readonly bool $assignedToSelf,
+        public int $ticketId,
+        public ?int $projectId,
+        public int $assigneeId,
+        public ?int $previousAssigneeId,
+        public bool $assignedToSelf,
     ) {}
 }

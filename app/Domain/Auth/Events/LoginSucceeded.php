@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class LoginSucceeded implements LeantimeEvent
+final readonly class LoginSucceeded implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -19,7 +19,7 @@ final class LoginSucceeded implements LeantimeEvent
      * @param  string  $method  How the user authenticated: 'password', 'ldap', 'oidc', 'token', ... (the first factor, also when 2FA completed the sign-in).
      */
     public function __construct(
-        public readonly int $userId,
-        public readonly string $method,
+        public int $userId,
+        public string $method,
     ) {}
 }

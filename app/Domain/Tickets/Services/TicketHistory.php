@@ -44,8 +44,8 @@ class TicketHistory extends BaseService
      */
     public function __construct(
         private readonly TicketHistoryRepository $ticketHistoryRepo,
-        private TicketRepository $ticketRepository,
-        private ProjectService $projectService,
+        private readonly TicketRepository $ticketRepository,
+        private readonly ProjectService $projectService,
         private LanguageCore $language,
     ) {}
 

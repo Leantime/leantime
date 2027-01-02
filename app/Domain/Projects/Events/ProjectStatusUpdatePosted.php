@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class ProjectStatusUpdatePosted implements LeantimeEvent
+final readonly class ProjectStatusUpdatePosted implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -20,8 +20,8 @@ final class ProjectStatusUpdatePosted implements LeantimeEvent
      * @param  string  $status  The posted status (green, yellow, red, ...).
      */
     public function __construct(
-        public readonly int $projectId,
-        public readonly int $commentId,
-        public readonly string $status,
+        public int $projectId,
+        public int $commentId,
+        public string $status,
     ) {}
 }

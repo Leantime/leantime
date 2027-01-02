@@ -23,7 +23,7 @@ use Leantime\Domain\Tickets\Services\Tickets;
 class BreakdownTaskTool extends Tool
 {
     public function __construct(
-        private Calendar $calendarService,
+        private readonly Calendar $calendarService,
         private readonly Tickets $ticketService,
     ) {}
 

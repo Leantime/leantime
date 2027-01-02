@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class FileUploaded implements LeantimeEvent
+final readonly class FileUploaded implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -22,10 +22,10 @@ final class FileUploaded implements LeantimeEvent
      * @param  int  $size  The file size in bytes.
      */
     public function __construct(
-        public readonly int $fileId,
-        public readonly string $module,
-        public readonly ?int $moduleId,
-        public readonly string $extension,
-        public readonly int $size,
+        public int $fileId,
+        public string $module,
+        public ?int $moduleId,
+        public string $extension,
+        public int $size,
     ) {}
 }

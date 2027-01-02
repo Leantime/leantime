@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class TicketCompleted implements LeantimeEvent
+final readonly class TicketCompleted implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -25,13 +25,13 @@ final class TicketCompleted implements LeantimeEvent
      * @param  bool  $wasScheduledToday  Whether the ticket's planned start (editFrom) is today in the user's timezone.
      */
     public function __construct(
-        public readonly int $ticketId,
-        public readonly ?int $projectId,
-        public readonly string $type = 'task',
-        public readonly bool $completedByAssignee = false,
-        public readonly ?int $daysToComplete = null,
-        public readonly bool $hadDueDate = false,
-        public readonly bool $wasOverdue = false,
-        public readonly bool $wasScheduledToday = false,
+        public int $ticketId,
+        public ?int $projectId,
+        public string $type = 'task',
+        public bool $completedByAssignee = false,
+        public ?int $daysToComplete = null,
+        public bool $hadDueDate = false,
+        public bool $wasOverdue = false,
+        public bool $wasScheduledToday = false,
     ) {}
 }

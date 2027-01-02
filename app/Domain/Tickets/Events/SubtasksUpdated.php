@@ -14,7 +14,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  * for the parent, so whatever shows the parent's subtask list (the ticket modal) can refresh.
  * On htmx requests it tells the browser lt:tickets:subtask.updated plus the parent-scoped name.
  */
-final class SubtasksUpdated implements EmitsClientEvent, LeantimeEvent
+final readonly class SubtasksUpdated implements EmitsClientEvent, LeantimeEvent
 {
     use InteractsWithClientEvents, InteractsWithEvents;
 
@@ -24,7 +24,7 @@ final class SubtasksUpdated implements EmitsClientEvent, LeantimeEvent
      * @param  int  $parentTicketId  The ticket whose subtasks changed.
      */
     public function __construct(
-        public readonly int $parentTicketId,
+        public int $parentTicketId,
     ) {}
 
     /**

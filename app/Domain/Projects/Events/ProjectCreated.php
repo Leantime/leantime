@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class ProjectCreated implements LeantimeEvent
+final readonly class ProjectCreated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -19,7 +19,7 @@ final class ProjectCreated implements LeantimeEvent
      * @param  string  $type  The project type: 'project', 'strategy', 'program', ...
      */
     public function __construct(
-        public readonly int $projectId,
-        public readonly string $type,
+        public int $projectId,
+        public string $type,
     ) {}
 }

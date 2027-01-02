@@ -12,7 +12,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * On htmx requests it also tells the browser (lt:tickets:ticket.deleted).
  */
-final class TicketDeleted implements EmitsClientEvent, LeantimeEvent
+final readonly class TicketDeleted implements EmitsClientEvent, LeantimeEvent
 {
     use InteractsWithClientEvents, InteractsWithEvents;
 
@@ -25,8 +25,8 @@ final class TicketDeleted implements EmitsClientEvent, LeantimeEvent
      *                                   string name this site fired under for plugin listeners.
      */
     public function __construct(
-        public readonly int $ticketId,
-        private readonly ?string $legacyHook = null,
+        public int $ticketId,
+        private ?string $legacyHook = null,
     ) {}
 
     /**

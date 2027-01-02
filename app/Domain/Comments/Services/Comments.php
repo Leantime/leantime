@@ -37,7 +37,7 @@ class Comments extends BaseService
 
     private readonly CommentRepository $commentRepository;
 
-    private ProjectService $projectService;
+    private readonly ProjectService $projectService;
 
     private LanguageCore $language;
 

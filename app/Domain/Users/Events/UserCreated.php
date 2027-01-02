@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class UserCreated implements LeantimeEvent
+final readonly class UserCreated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -20,8 +20,8 @@ final class UserCreated implements LeantimeEvent
      * @param  string  $source  Which path created the user: 'admin', 'invite', 'api', 'ldap', 'oidc', 'install', or an external auth provider name.
      */
     public function __construct(
-        public readonly int $userId,
-        public readonly int $role,
-        public readonly string $source,
+        public int $userId,
+        public int $role,
+        public string $source,
     ) {}
 }

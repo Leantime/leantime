@@ -30,7 +30,7 @@ class GetFullProjectOverviewTool extends Tool
     private const OPEN_TASK_LIMIT = 500;
 
     public function __construct(
-        private Projects $projectService,
+        private readonly Projects $projectService,
         private readonly Comments $commentsService,
         private readonly Tickets $ticketsService,
     ) {}

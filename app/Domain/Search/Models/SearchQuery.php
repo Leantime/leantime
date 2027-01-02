@@ -6,7 +6,7 @@ namespace Leantime\Domain\Search\Models;
  * A normalized search request: the term split into tokens plus the access scope
  * every provider must apply.
  */
-final class SearchQuery
+final readonly class SearchQuery
 {
     public const MIN_TERM_LENGTH = 2;
 
@@ -32,18 +32,18 @@ final class SearchQuery
     /**
      * The whitespace-normalized term as the user typed it.
      */
-    public readonly string $term;
+    public string $term;
 
     /**
      * Distinct words of the term (max MAX_TOKENS). Every token must match.
      *
      * @var string[]
      */
-    public readonly array $tokens;
+    public array $tokens;
 
-    public readonly int $limit;
+    public int $limit;
 
-    public readonly int $offset;
+    public int $offset;
 
     /**
      * @param  int  $userId  The searching user (always the session user).
@@ -56,12 +56,12 @@ final class SearchQuery
      */
     public function __construct(
         string $term,
-        public readonly int $userId,
-        public readonly ?array $accessibleProjectIds,
+        public int $userId,
+        public ?array $accessibleProjectIds,
         int $limit = 20,
         int $offset = 0,
-        public readonly array $filters = [],
-        public readonly array $excludedProjectIds = [],
+        public array $filters = [],
+        public array $excludedProjectIds = [],
     ) {
         $this->term = self::normalize($term);
         $this->tokens = self::tokenize($this->term);

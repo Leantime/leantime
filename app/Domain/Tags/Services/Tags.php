@@ -16,7 +16,7 @@ class Tags
 
     private readonly CanvaRepository $canvasRepository;
 
-    private TicketRepository $ticketRepository;
+    private readonly TicketRepository $ticketRepository;
 
     public function __construct(
         ProjectRepository $projectRepository,

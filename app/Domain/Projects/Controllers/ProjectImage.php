@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ProjectImage
 {
-    public function __construct(private ProjectService $projectService) {}
+    public function __construct(private readonly ProjectService $projectService) {}
 
     /**
      * GET — returns the project avatar as a binary/SVG response.

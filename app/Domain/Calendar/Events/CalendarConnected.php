@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class CalendarConnected implements LeantimeEvent
+final readonly class CalendarConnected implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -18,6 +18,6 @@ final class CalendarConnected implements LeantimeEvent
      * @param  string  $kind  'ical_feed' or 'external_calendar'.
      */
     public function __construct(
-        public readonly string $kind,
+        public string $kind,
     ) {}
 }

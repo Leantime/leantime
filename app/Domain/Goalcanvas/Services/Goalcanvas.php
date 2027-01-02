@@ -39,7 +39,7 @@ class Goalcanvas extends BaseService
 
     private readonly GoalcanvaRepository $goalRepository;
 
-    private ProjectService $projectService;
+    private readonly ProjectService $projectService;
 
     /** @var array<int, int>|null Memoized accessibleProjectIds() result. */
     private ?array $accessibleProjectIdsCache = null;

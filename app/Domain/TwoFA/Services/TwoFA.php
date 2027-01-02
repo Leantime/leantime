@@ -25,7 +25,7 @@ use RobThree\Auth\TwoFactorAuthException;
 class TwoFA
 {
     public function __construct(
-        private UserRepository $userRepo
+        private readonly UserRepository $userRepo
     ) {}
 
     /**

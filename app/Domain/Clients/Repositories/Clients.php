@@ -21,7 +21,7 @@ class Clients extends Repository
 
     private ConnectionInterface $db;
 
-    private DatabaseHelper $dbHelper;
+    private readonly DatabaseHelper $dbHelper;
 
     /**
      * __construct - get database connection

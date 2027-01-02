@@ -6,7 +6,7 @@ namespace Leantime\Domain\Search\Models;
  * One row in the search results. Templates render this and nothing else, so a provider
  * decides here what a hit looks like.
  */
-final class SearchResult
+final readonly class SearchResult
 {
     /**
      * @param  string  $type  Provider key the result belongs to.
@@ -23,16 +23,16 @@ final class SearchResult
      * @param  bool  $done  Finished work, shown with the word "Done".
      */
     public function __construct(
-        public readonly string $type,
-        public readonly int $id,
-        public readonly string $title,
-        public readonly string $snippet = '',
-        public readonly string $icon = '',
-        public readonly string $badge = '',
-        public readonly ?int $projectId = null,
-        public readonly string $projectName = '',
-        public readonly ?string $modified = null,
-        public readonly ?string $modalPath = null,
-        public readonly bool $done = false,
+        public string $type,
+        public int $id,
+        public string $title,
+        public string $snippet = '',
+        public string $icon = '',
+        public string $badge = '',
+        public ?int $projectId = null,
+        public string $projectName = '',
+        public ?string $modified = null,
+        public ?string $modalPath = null,
+        public bool $done = false,
     ) {}
 }

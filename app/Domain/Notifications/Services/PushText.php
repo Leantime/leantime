@@ -49,7 +49,7 @@ class PushText
         private LanguageCore $language,
         private readonly UserRepository $userRepository,
         private readonly ProjectRepository $projectRepository,
-        private TicketRepository $ticketRepository,
+        private readonly TicketRepository $ticketRepository,
     ) {}
 
     /**

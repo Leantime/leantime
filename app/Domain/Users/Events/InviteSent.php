@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class InviteSent implements LeantimeEvent
+final readonly class InviteSent implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -18,6 +18,6 @@ final class InviteSent implements LeantimeEvent
      * @param  int  $userId  The id of the invited user (the invitee).
      */
     public function __construct(
-        public readonly int $userId,
+        public int $userId,
     ) {}
 }

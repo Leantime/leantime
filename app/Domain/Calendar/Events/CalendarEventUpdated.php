@@ -8,7 +8,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
 /**
  * Fired after a calendar event was edited or moved (drag, resize).
  */
-final class CalendarEventUpdated implements LeantimeEvent
+final readonly class CalendarEventUpdated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -16,6 +16,6 @@ final class CalendarEventUpdated implements LeantimeEvent
      * @param  int  $eventId  The updated event id.
      */
     public function __construct(
-        public readonly int $eventId,
+        public int $eventId,
     ) {}
 }

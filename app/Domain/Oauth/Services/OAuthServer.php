@@ -61,7 +61,7 @@ class OAuthServer
         private readonly ClientRepository $clients,
         private readonly Environment $config,
         private readonly OAuthTokenStore $tokenStore,
-        private CacheRepository $cache,
+        private readonly CacheRepository $cache,
     ) {}
 
     /**

@@ -32,7 +32,7 @@ use Attribute;
  *    appropriate for session-scoped views.
  */
 #[Attribute(Attribute::TARGET_METHOD)]
-final class RequiresPermission
+final readonly class RequiresPermission
 {
     /**
      * @param  string  $permission  The required `domain.action` key (use a domain
@@ -43,9 +43,9 @@ final class RequiresPermission
      *                              enforcer defers and the method self-authorizes in its body.
      */
     public function __construct(
-        public readonly string $permission,
-        public readonly ?string $projectIdParam = null,
-        public readonly bool $global = false,
-        public readonly bool $entityScoped = false,
+        public string $permission,
+        public ?string $projectIdParam = null,
+        public bool $global = false,
+        public bool $entityScoped = false,
     ) {}
 }

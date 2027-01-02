@@ -7,7 +7,7 @@ namespace Leantime\Domain\Plugins\Models;
  *
  * The message is plain text. It can come from the marketplace, so it is always shown escaped.
  */
-final class PluginProblem
+final readonly class PluginProblem
 {
     private const DOCS = 'https://docs.leantime.io';
 
@@ -44,10 +44,10 @@ final class PluginProblem
      *                                filter's link, never next to it.
      */
     private function __construct(
-        public readonly string $problem,
-        public readonly string $message,
-        public readonly string $help = 'plugin-wont-enable',
-        public readonly ?string $helpUrl = null,
+        public string $problem,
+        public string $message,
+        public string $help = 'plugin-wont-enable',
+        public ?string $helpUrl = null,
     ) {}
 
     /**

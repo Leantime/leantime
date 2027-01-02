@@ -47,7 +47,7 @@ class AssignmentNotifier
     public const TYPE = 'assigned';
 
     public function __construct(
-        private TicketRepository $ticketRepository,
+        private readonly TicketRepository $ticketRepository,
         private readonly UserRepository $userRepository,
         private readonly ProjectRepository $projectRepository,
         private readonly Notifications $notificationService,

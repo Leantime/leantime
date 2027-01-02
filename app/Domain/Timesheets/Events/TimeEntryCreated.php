@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class TimeEntryCreated implements LeantimeEvent
+final readonly class TimeEntryCreated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -20,8 +20,8 @@ final class TimeEntryCreated implements LeantimeEvent
      * @param  int|null  $projectId  The ticket's project id, when known.
      */
     public function __construct(
-        public readonly ?int $ticketId,
-        public readonly float $hours,
-        public readonly ?int $projectId,
+        public ?int $ticketId,
+        public float $hours,
+        public ?int $projectId,
     ) {}
 }

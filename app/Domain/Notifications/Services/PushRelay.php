@@ -66,7 +66,7 @@ class PushRelay
 
     public function __construct(
         private readonly Client $httpClient,
-        private SettingRepository $settingsRepo,
+        private readonly SettingRepository $settingsRepo,
         private readonly PluginService $pluginService,
         private readonly UserService $userService,
         private readonly AppSettings $appSettings,

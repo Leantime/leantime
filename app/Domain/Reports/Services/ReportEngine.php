@@ -34,8 +34,8 @@ class ReportEngine extends BaseService
 
     public function __construct(
         private readonly ReportEngineRepository $reportEngineRepository,
-        private TicketRepository $ticketRepository,
-        private ProjectService $projectService,
+        private readonly TicketRepository $ticketRepository,
+        private readonly ProjectService $projectService,
         private readonly GoalcanvasService $goalService,
         private ProjectModules $projectModules,
     ) {}

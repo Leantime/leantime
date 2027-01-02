@@ -22,7 +22,7 @@ class AddProjectStatusUpdateTool extends Tool
 {
     public function __construct(
         private readonly Comments $commentsService,
-        private Projects $projectService,
+        private readonly Projects $projectService,
     ) {}
 
     /**

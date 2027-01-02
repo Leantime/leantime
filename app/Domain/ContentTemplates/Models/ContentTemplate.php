@@ -11,7 +11,7 @@ namespace Leantime\Domain\ContentTemplates\Models;
  *
  * One of `canvas` or `wiki` payloads is populated, determined by `appliesTo`.
  */
-final class ContentTemplate
+final readonly class ContentTemplate
 {
     /**
      * @param  string  $key  Unique within (appliesTo, key). Slug-like.
@@ -26,16 +26,16 @@ final class ContentTemplate
      * @param  array<string, mixed>  $payload  Content payload — shape depends on appliesTo.
      */
     public function __construct(
-        public readonly string $key,
-        public readonly string $title,
-        public readonly string $description,
-        public readonly string $appliesTo,
-        public readonly ?string $sector = null,
-        public readonly ?string $icon = null,
-        public readonly ?string $author = null,
-        public readonly ?string $version = null,
-        public readonly ?string $license = null,
-        public readonly array $payload = [],
+        public string $key,
+        public string $title,
+        public string $description,
+        public string $appliesTo,
+        public ?string $sector = null,
+        public ?string $icon = null,
+        public ?string $author = null,
+        public ?string $version = null,
+        public ?string $license = null,
+        public array $payload = [],
     ) {}
 
     /**

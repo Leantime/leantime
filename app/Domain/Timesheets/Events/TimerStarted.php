@@ -13,7 +13,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  * Introduced with the class-based event system, so it has no legacy string name.
  * On htmx requests it tells the browser lt:timesheets:timer.started, so timer buttons and the header stopwatch refresh.
  */
-final class TimerStarted implements EmitsClientEvent, LeantimeEvent
+final readonly class TimerStarted implements EmitsClientEvent, LeantimeEvent
 {
     use InteractsWithClientEvents, InteractsWithEvents;
 
@@ -23,6 +23,6 @@ final class TimerStarted implements EmitsClientEvent, LeantimeEvent
      * @param  int  $ticketId  The ticket the timer runs on.
      */
     public function __construct(
-        public readonly int $ticketId,
+        public int $ticketId,
     ) {}
 }

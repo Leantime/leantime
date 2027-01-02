@@ -23,7 +23,7 @@ class GetStatusLabelsTool extends Tool
 {
     public function __construct(
         private readonly Tickets $ticketsService,
-        private Projects $projectService,
+        private readonly Projects $projectService,
     ) {}
 
     /**

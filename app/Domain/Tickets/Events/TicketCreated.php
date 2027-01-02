@@ -12,7 +12,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * On htmx requests it also tells the browser (lt:tickets:ticket.created).
  */
-final class TicketCreated implements EmitsClientEvent, LeantimeEvent
+final readonly class TicketCreated implements EmitsClientEvent, LeantimeEvent
 {
     use InteractsWithClientEvents, InteractsWithEvents;
 
@@ -33,13 +33,13 @@ final class TicketCreated implements EmitsClientEvent, LeantimeEvent
      *                                   string name this site fired under for plugin listeners.
      */
     public function __construct(
-        public readonly ?int $ticketId = null,
-        public readonly ?string $origin = null,
-        public readonly ?string $type = null,
-        public readonly bool $hasDueDate = false,
-        public readonly bool $assignedToOther = false,
-        public readonly ?int $projectId = null,
-        private readonly ?string $legacyHook = null,
+        public ?int $ticketId = null,
+        public ?string $origin = null,
+        public ?string $type = null,
+        public bool $hasDueDate = false,
+        public bool $assignedToOther = false,
+        public ?int $projectId = null,
+        private ?string $legacyHook = null,
     ) {}
 
     /**

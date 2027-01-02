@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class ApiKeyCreated implements LeantimeEvent
+final readonly class ApiKeyCreated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -18,6 +18,6 @@ final class ApiKeyCreated implements LeantimeEvent
      * @param  int  $apiUserId  The id of the API key's user row.
      */
     public function __construct(
-        public readonly int $apiUserId,
+        public int $apiUserId,
     ) {}
 }

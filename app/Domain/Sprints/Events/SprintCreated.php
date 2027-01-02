@@ -10,7 +10,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
  *
  * Introduced with the class-based event system, so it has no legacy string name.
  */
-final class SprintCreated implements LeantimeEvent
+final readonly class SprintCreated implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -20,8 +20,8 @@ final class SprintCreated implements LeantimeEvent
      * @param  int|null  $lengthDays  Calendar days from start to end date (null when a date is missing).
      */
     public function __construct(
-        public readonly int $sprintId,
-        public readonly ?int $projectId,
-        public readonly ?int $lengthDays,
+        public int $sprintId,
+        public ?int $projectId,
+        public ?int $lengthDays,
     ) {}
 }

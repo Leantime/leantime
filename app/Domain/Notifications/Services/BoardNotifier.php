@@ -25,7 +25,7 @@ use Leantime\Domain\Queue\Repositories\Queue as QueueRepository;
 class BoardNotifier
 {
     public function __construct(
-        private ProjectService $projectService,
+        private readonly ProjectService $projectService,
         private readonly ProjectRepository $projectRepository,
         private readonly QueueRepository $queueRepository,
         private LanguageCore $language,

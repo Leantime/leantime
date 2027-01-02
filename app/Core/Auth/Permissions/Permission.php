@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
  * (most content actions) from company-wide capabilities (user/client management, company
  * settings) that resolve against the global role.
  */
-final class Permission
+final readonly class Permission
 {
     /**
      * @param  string  $key  Dotted `domain.action` identifier, e.g. `tickets.create`.
@@ -27,9 +27,9 @@ final class Permission
      *                               or company-wide against the global role (false).
      */
     public function __construct(
-        public readonly string $key,
-        public readonly string $displayName,
-        public readonly bool $projectScoped = true,
+        public string $key,
+        public string $displayName,
+        public bool $projectScoped = true,
     ) {}
 
     /**

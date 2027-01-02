@@ -28,7 +28,7 @@ class PatchProjectTool extends Tool
     private const FIELDS = ['name', 'details', 'clientId', 'start', 'end', 'hourBudget', 'dollarBudget', 'state', 'parent'];
 
     public function __construct(
-        private Projects $projectService,
+        private readonly Projects $projectService,
         private readonly Modulemanager $moduleManager,
     ) {}
 

@@ -21,7 +21,7 @@ use Leantime\Domain\Projects\Services\Projects;
 class GetUsersAssignedToProjectTool extends Tool
 {
     public function __construct(
-        private Projects $projectService,
+        private readonly Projects $projectService,
     ) {}
 
     /**

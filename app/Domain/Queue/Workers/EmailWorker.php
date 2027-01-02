@@ -45,8 +45,8 @@ class EmailWorker
     public const SEEN_GRACE_SECONDS = 10;
 
     public function __construct(
-        private Users $userRepo,
-        private Setting $settingsRepo,
+        private readonly Users $userRepo,
+        private readonly Setting $settingsRepo,
         private readonly Mailer $mailer,
         private readonly Queue $queue,
         private readonly NotificationsRepository $notifications,

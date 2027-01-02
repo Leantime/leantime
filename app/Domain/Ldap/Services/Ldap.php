@@ -54,7 +54,7 @@ class Ldap
 
     private mixed $ldapLtGroupAssignments = [];
 
-    private mixed $settingsRepo;
+    private readonly mixed $settingsRepo;
 
     private int $defaultRoleKey;
 

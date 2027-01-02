@@ -51,7 +51,7 @@ class Standup extends BaseService
     public const EXCERPT_LENGTH = 400;
 
     public function __construct(
-        private TicketRepository $ticketRepository,
+        private readonly TicketRepository $ticketRepository,
         private readonly TicketHistory $ticketHistory,
         private readonly CommentRepository $comments,
         private readonly TimesheetService $timesheets,

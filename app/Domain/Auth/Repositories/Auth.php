@@ -37,9 +37,9 @@ class Auth
      */
     public int $pwResetLimit = 5;
 
-    private UserRepository $userRepo;
+    private readonly UserRepository $userRepo;
 
-    private DatabaseHelper $dbHelper;
+    private readonly DatabaseHelper $dbHelper;
 
     public function __construct(
         DbCore $db,

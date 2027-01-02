@@ -38,7 +38,7 @@ class ReviewTable
     public function __construct(
         private readonly Users $userService,
         private readonly Tickets $ticketService,
-        private Projects $projectService,
+        private readonly Projects $projectService,
         private Language $language,
     ) {}
 

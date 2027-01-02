@@ -103,16 +103,16 @@ class Projects extends BaseService implements ChecksProjectAccess
     private readonly Client $httpClient;
 
     public function __construct(
-        private ProjectRepository $projectRepository,
-        private TicketRepository $ticketRepository,
-        private SettingRepository $settingsRepo,
+        private readonly ProjectRepository $projectRepository,
+        private readonly TicketRepository $ticketRepository,
+        private readonly SettingRepository $settingsRepo,
         private LanguageCore $language,
         private readonly Messengers $messengerService,
         private readonly NotificationService $notificationService,
         protected Files $fileService,
         protected Avatarcreator $avatarcreator,
         private readonly QueueRepository $queueRepo,
-        private UserRepository $userRepo,
+        private readonly UserRepository $userRepo,
         private readonly CommentRepository $commentRepo,
         private readonly ClientRepository $clientRepo,
         Client $httpClient,

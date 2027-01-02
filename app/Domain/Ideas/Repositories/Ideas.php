@@ -28,7 +28,7 @@ class Ideas
 
     private LanguageCore $language;
 
-    private DatabaseHelper $dbHelper;
+    private readonly DatabaseHelper $dbHelper;
 
     /**
      * __construct - get db connection

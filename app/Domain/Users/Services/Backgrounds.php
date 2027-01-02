@@ -62,7 +62,7 @@ class Backgrounds extends BaseService
         private readonly Files $files,
         private readonly HttpClient $http,
         private readonly Setting $settings,
-        private CacheManager $cache,
+        private readonly CacheManager $cache,
     ) {}
 
     /**

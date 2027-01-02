@@ -35,7 +35,7 @@ class DelCanvasItem
         private Template $tpl,
         private Language $language,
         private readonly BlueprintsService $blueprintsService,
-        private PermissionService $permissionService,
+        private readonly PermissionService $permissionService,
         TemplateRegistry $templateRegistry,
     ) {
         $this->canvasSlug = strip_tags((string) ($request->route('canvasSlug') ?? ''));

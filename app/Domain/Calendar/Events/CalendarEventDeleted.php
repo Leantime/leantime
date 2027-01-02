@@ -8,7 +8,7 @@ use Leantime\Core\Events\Contracts\LeantimeEvent;
 /**
  * Fired after a calendar event was deleted.
  */
-final class CalendarEventDeleted implements LeantimeEvent
+final readonly class CalendarEventDeleted implements LeantimeEvent
 {
     use InteractsWithEvents;
 
@@ -16,6 +16,6 @@ final class CalendarEventDeleted implements LeantimeEvent
      * @param  int  $eventId  The deleted event id.
      */
     public function __construct(
-        public readonly int $eventId,
+        public int $eventId,
     ) {}
 }

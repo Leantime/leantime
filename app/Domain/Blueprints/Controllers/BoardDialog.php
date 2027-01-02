@@ -45,7 +45,7 @@ class BoardDialog
         private readonly IncomingRequest $request,
         private Template $tpl,
         private Language $language,
-        private ProjectService $projectService,
+        private readonly ProjectService $projectService,
         private readonly BlueprintsService $blueprintsService,
         private readonly BlueprintsRepository $blueprintsRepo,
         TemplateRegistry $templateRegistry,

@@ -32,7 +32,7 @@ class Clients extends BaseService
 
     private readonly UserRepository $userRepository;
 
-    private ProjectService $projectService;
+    private readonly ProjectService $projectService;
 
     public function __construct(
         ProjectRepository $projectRepository,

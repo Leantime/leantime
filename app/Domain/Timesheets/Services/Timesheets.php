@@ -68,7 +68,7 @@ class Timesheets extends BaseService
 
     private readonly TimesheetRepository $timesheetsRepo;
 
-    private Users $userRepo;
+    private readonly Users $userRepo;
 
     private readonly TicketRepository $ticketRepo;
 
