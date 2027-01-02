@@ -495,8 +495,6 @@ class EventDispatcher implements Dispatcher
 
                 $filteredPayload = $handler($filteredPayload, $available_params);
 
-                continue;
-
                 //                // Handle Laravel style events
                 //                //payload has an actual object
                 //                //Those will never be filters
