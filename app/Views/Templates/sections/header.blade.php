@@ -45,6 +45,11 @@
 <link rel="shortcut icon" href="{!! BASE_URL !!}/dist/images/favicon.png"/>
 <link rel="apple-touch-icon" href="{!! BASE_URL !!}/dist/images/apple-touch-icon.png">
 
+{{-- Before the styles, so words and icons have their final width when the page is first drawn. --}}
+@foreach ($fontFiles as $fontFile)
+<link rel="preload" as="font" crossorigin href="{{ $fontFile }}"/>
+@endforeach
+
 {{-- distUrl() adds the build time ("?v="), so browsers never pair a new page with an old file. --}}
 <link rel="stylesheet" href="{!! \Leantime\Core\UI\AssetVersion::distUrl('css/main.'.$version.'.min.css', $version) !!}"/>
 <link rel="stylesheet" href="{!! \Leantime\Core\UI\AssetVersion::distUrl('css/app.'.$version.'.min.css', $version) !!}"/>
