@@ -517,7 +517,7 @@ class Sprints extends BaseService
 
         $burnDown = [];
         $i = 0;
-        foreach ($period as $key => $value) {
+        foreach ($period as $value) {
             $burnDown[$i]['date'] = $value->format('Y-m-d');
 
             if ($i === 0) {

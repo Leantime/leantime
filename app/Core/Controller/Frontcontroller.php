@@ -304,7 +304,7 @@ class Frontcontroller
         // folder name, so match case-insensitively and then adopt that spelling
         // for the class lookup.
         $pluginFolder = null;
-        foreach ($enabledPlugins as $key => $obj) {
+        foreach ($enabledPlugins as $obj) {
             // getEnabledPlugins() is typed `mixed` and its payload goes through the
             // beforeReturnCachedPlugins filter, so a plugin can reshape it — and a
             // cached entry can come back as __PHP_Incomplete_Class when the model

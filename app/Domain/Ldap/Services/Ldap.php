@@ -309,7 +309,7 @@ class Ldap
 
             $allUsers = [];
 
-            foreach ($entries as $key => $row) {
+            foreach ($entries as $row) {
                 if (isset($row['dn'])) {
                     preg_match('/(?:^|.*,)uid=(.*?)(?:,.*$|$)/', $row['dn'], $usernameArray);
 

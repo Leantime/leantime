@@ -440,7 +440,7 @@ class Ideas
         foreach ($params as $status => $ideaList) {
             $ideas = explode('&', $ideaList);
 
-            foreach ($ideas as $key => $ideaString) {
+            foreach ($ideas as $ideaString) {
                 if (strlen($ideaString) > 0) {
                     $id = substr($ideaString, 7);
 

@@ -1953,7 +1953,7 @@ class Tickets extends BaseService
     {
         $breakdown = [];
 
-        foreach ($groupedTickets as $groupId => $group) {
+        foreach ($groupedTickets as $group) {
             $statusCounts = [];
             $totalCount = 0;
 
@@ -8055,7 +8055,7 @@ class Tickets extends BaseService
         $this->projectModules->preload($projectIdsShown);
 
         // Process tickets to build hierarchical structure
-        foreach ($tickets as $groupKey => &$ticketGroup) {
+        foreach ($tickets as &$ticketGroup) {
             if (isset($ticketGroup['tickets']) && is_array($ticketGroup['tickets'])) {
                 $ticketGroup['tickets'] = $this->buildTicketHierarchy($ticketGroup['tickets'], $savedOrder);
             }

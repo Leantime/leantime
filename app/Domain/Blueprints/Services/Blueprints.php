@@ -883,7 +883,7 @@ class Blueprints extends BaseService
             $progressResults[$key] ??= '';
 
             $maxProgress = 0;
-            foreach ($canvas as $canvasId => $singleCanvas) {
+            foreach ($canvas as $singleCanvas) {
                 $numOfBoxesFilled = 0;
                 foreach ($singleCanvas as $box) {
                     if ($box > 0) {
