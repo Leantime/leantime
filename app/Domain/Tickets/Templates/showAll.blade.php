@@ -68,7 +68,7 @@
                 @php $allTickets = $group['items']; @endphp
 
                 @dispatchEvent('allTicketsTable.before', ['tickets' => $allTicketGroups])
-                <table class="table table-bordered display ticketTable " style="width:100%">
+                <table class="table table-bordered display ticketTable lt-table-pending" style="width:100%">
                 <colgroup>
                     <col class="con1">
                     <col class="con0" style="max-width:200px;">
