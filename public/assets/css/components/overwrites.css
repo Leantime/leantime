@@ -361,10 +361,12 @@ div.growl.growl-success{
     border-left:5px solid var(--green);
 }
 
+div.growl.growl-info,
 div.growl.growl-notice {
     border-left:5px solid var(--blue);
 }
 
+div.growl.growl-danger,
 div.growl.growl-error {
     border-left:5px solid var(--dark-red);
 }
