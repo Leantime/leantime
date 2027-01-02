@@ -983,9 +983,6 @@ class Calendar extends BaseService
         if (! $keepOrder) {
             $tooLong = array_values(array_filter($pending, fn (array $item): bool => (int) ($item['duration'] ?? 30) > $workdayMinutes));
             $pending = array_values(array_filter($pending, fn (array $item): bool => (int) ($item['duration'] ?? 30) <= $workdayMinutes));
-        }
-
-        if (! $keepOrder) {
             // Stable sort: equal items keep their given order.
             usort($pending, fn (array $a, array $b): int => [(int) ($b['priority'] ?? 3), (int) ($b['duration'] ?? 30)] <=> [(int) ($a['priority'] ?? 3), (int) ($a['duration'] ?? 30)]);
         }

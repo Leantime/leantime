@@ -133,20 +133,18 @@ class RoutingFormatter extends AbstractEntityFormatter
         $prompt = '';
 
         // Add recent conversation history if available
-        if ($recentHistory !== []) {
-            foreach ($recentHistory as $exchange) {
-                $date = $this->sanitizeValue($exchange['date'] ?? 'Unknown date');
-                $message = $this->sanitizeValue($exchange['message'] ?? '');
-                $response = $this->sanitizeValue($exchange['response'] ?? '');
+        foreach ($recentHistory as $exchange) {
+            $date = $this->sanitizeValue($exchange['date'] ?? 'Unknown date');
+            $message = $this->sanitizeValue($exchange['message'] ?? '');
+            $response = $this->sanitizeValue($exchange['response'] ?? '');
 
-                $prompt .= "**Date (UTC):** {$date}\n";
-                $prompt .= "**User:** {$message}\n";
-                $prompt .= "**Assistant:** {$response}\n\n";
+            $prompt .= "**Date (UTC):** {$date}\n";
+            $prompt .= "**User:** {$message}\n";
+            $prompt .= "**Assistant:** {$response}\n\n";
 
-                $feedback = $this->formatFeedback($exchange['feedback'] ?? null);
-                $prompt .= "**User Rating:** {$feedback}\n\n";
-                $prompt .= "---\n\n";
-            }
+            $feedback = $this->formatFeedback($exchange['feedback'] ?? null);
+            $prompt .= "**User Rating:** {$feedback}\n\n";
+            $prompt .= "---\n\n";
         }
 
         return $prompt;

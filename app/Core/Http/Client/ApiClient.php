@@ -29,11 +29,9 @@ class ApiClient
         array $creds,
         array $optionalCreds = []
     ): bool {
-        if ($optionalCreds !== []) {
-            foreach ($optionalCreds as $optionalCred) {
-                if (isset($creds[$optionalCred])) {
-                    unset($creds[$optionalCred]);
-                }
+        foreach ($optionalCreds as $optionalCred) {
+            if (isset($creds[$optionalCred])) {
+                unset($creds[$optionalCred]);
             }
         }
 

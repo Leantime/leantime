@@ -192,10 +192,8 @@ class Tickets extends BaseService
 
         $userProjects = $this->projectService->getProjectsAssignedToUser($userId);
 
-        if ($userProjects) {
-            foreach ($userProjects as $project) {
-                $statusLabelsByProject[$project['id']] = $this->ticketRepository->getStateLabels($project['id']);
-            }
+        foreach ($userProjects as $project) {
+            $statusLabelsByProject[$project['id']] = $this->ticketRepository->getStateLabels($project['id']);
         }
 
         if (session()->exists('currentProject')) {
@@ -2623,11 +2621,9 @@ class Tickets extends BaseService
         $milestones = [];
 
         $userProjects = $this->projectService->getProjectsAssignedToUser($userId);
-        if ($userProjects) {
-            foreach ($userProjects as $project) {
-                $allProjectMilestones = $this->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => $project['id']]);
-                $milestones[$project['id']] = $allProjectMilestones;
-            }
+        foreach ($userProjects as $project) {
+            $allProjectMilestones = $this->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => $project['id']]);
+            $milestones[$project['id']] = $allProjectMilestones;
         }
 
         if (session()->exists('currentProject')) {
@@ -2825,10 +2821,8 @@ class Tickets extends BaseService
         if ($projectId === null) {
             $userProjects = $this->projectService->getProjectsAssignedToUser($userId);
 
-            if ($userProjects) {
-                foreach ($userProjects as $project) {
-                    $statusLabelsByProject[$project['id']] = $this->ticketRepository->getStateLabels($project['id']);
-                }
+            foreach ($userProjects as $project) {
+                $statusLabelsByProject[$project['id']] = $this->ticketRepository->getStateLabels($project['id']);
             }
         } else {
             $statusLabelsByProject[$projectId] = $this->ticketRepository->getStateLabels($projectId);
