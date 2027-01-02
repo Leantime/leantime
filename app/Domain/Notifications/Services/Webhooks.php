@@ -291,7 +291,7 @@ class Webhooks
             Log::warning('Personal webhook delivery failed', [
                 'recipientId' => $recipientId,
                 'status' => $e instanceof BadResponseException ? $e->getResponse()->getStatusCode() : null,
-                'exception' => get_class($e),
+                'exception' => $e::class,
             ]);
         }
     }

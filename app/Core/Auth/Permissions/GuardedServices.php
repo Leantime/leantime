@@ -85,7 +85,7 @@ final class GuardedServices
             $instance = is_object($service) ? $service : Container::getInstance()->make($service);
 
             if (self::isGuarded($instance)) {
-                return $instance->$method(...$arguments);
+                return $instance->{$method}(...$arguments);
             }
 
             // Checked against the class the caller asked for, which declares the permission. The
@@ -102,7 +102,7 @@ final class GuardedServices
             return self::invoke($instance, $method, false, [], function () use ($instance, $class, $method, $params, $arguments) {
                 Container::getInstance()->make(PermissionEnforcer::class)->enforce($class, $method, $params);
 
-                return $instance->$method(...$arguments);
+                return $instance->{$method}(...$arguments);
             });
         });
     }

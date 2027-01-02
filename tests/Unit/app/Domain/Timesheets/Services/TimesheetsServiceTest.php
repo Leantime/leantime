@@ -435,7 +435,7 @@ final class TimesheetsServiceTest extends TestCase
 
         foreach (['getLoggedHoursForTicketByDate', 'getHoursPerDayForTicket', 'getSumLoggedHoursForTicket', 'getRemainingHours'] as $method) {
             try {
-                $service->$method(3);
+                $service->{$method}(3);
                 $this->fail("$method must throw for a ticket outside the caller's projects");
             } catch (AuthorizationException) {
                 $this->addToAssertionCount(1);

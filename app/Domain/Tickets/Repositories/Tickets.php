@@ -1651,7 +1651,7 @@ class Tickets
             $ticket = new \Leantime\Domain\Tickets\Models\Tickets;
             foreach ((array) $row as $key => $value) {
                 if (property_exists($ticket, $key)) {
-                    $ticket->$key = $value;
+                    $ticket->{$key} = $value;
                 }
             }
             $tickets[] = $ticket;
@@ -1727,7 +1727,7 @@ class Tickets
             $ticket = new \Leantime\Domain\Tickets\Models\Tickets;
             foreach ((array) $row as $key => $value) {
                 if (property_exists($ticket, $key)) {
-                    $ticket->$key = $value;
+                    $ticket->{$key} = $value;
                 }
             }
             $grouped[(int) $row->projectId][] = $ticket;
@@ -1807,7 +1807,7 @@ class Tickets
 
         $values = new \Leantime\Domain\Tickets\Models\Tickets;
         foreach ((array) $result as $key => $value) {
-            $values->$key = $value;
+            $values->{$key} = $value;
         }
 
         $values->collaborators = $this->getCollaborators($id);
@@ -2035,7 +2035,7 @@ class Tickets
             $ticket = new \Leantime\Domain\Tickets\Models\Tickets;
             foreach ((array) $row as $key => $value) {
                 if (property_exists($ticket, $key)) {
-                    $ticket->$key = $value;
+                    $ticket->{$key} = $value;
                 }
             }
             $tickets[] = $ticket;
@@ -2300,7 +2300,7 @@ class Tickets
             $ticket = new \Leantime\Domain\Tickets\Models\Tickets;
             foreach ((array) $row as $key => $value) {
                 if (property_exists($ticket, $key)) {
-                    $ticket->$key = $value;
+                    $ticket->{$key} = $value;
                 }
             }
             $tickets[] = $ticket;
@@ -2373,7 +2373,7 @@ class Tickets
         $ticket = new \Leantime\Domain\Tickets\Models\Tickets;
         foreach ((array) $result as $key => $value) {
             if (property_exists($ticket, $key)) {
-                $ticket->$key = $value;
+                $ticket->{$key} = $value;
             }
         }
 

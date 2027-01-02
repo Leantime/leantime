@@ -197,7 +197,7 @@ final class GuardedServicesTest extends TestCase
         $context = GuardedServices::scope(fn () => app(GuardedTestService::class)->eventContext());
 
         $this->assertSame('unit.app.core.auth.permissions.guardedtestservice.saved', $context);
-        $this->assertSame(GuardedTestService::class, GuardedServices::originalClass(get_class(GuardedServices::scope(fn () => app(GuardedTestService::class)))));
+        $this->assertSame(GuardedTestService::class, GuardedServices::originalClass(GuardedServices::scope(fn () => app(GuardedTestService::class))::class));
     }
 
     /**

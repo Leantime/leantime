@@ -109,7 +109,7 @@ class Wiki extends Blueprints
         $article = new Article;
         foreach (get_object_vars($result) as $key => $value) {
             if (property_exists($article, $key)) {
-                $article->$key = $value;
+                $article->{$key} = $value;
             }
         }
 

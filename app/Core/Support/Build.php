@@ -24,7 +24,7 @@ class Build
 
         if ($value instanceof \Closure) {
             // Apply closure to a new builder for the nested element (object or array)
-            $nestedElement = is_array($currentElement) ? ($currentElement[$lastKey] ?? []) : ($currentElement->$lastKey ?? new \stdClass);
+            $nestedElement = is_array($currentElement) ? ($currentElement[$lastKey] ?? []) : ($currentElement->{$lastKey} ?? new \stdClass);
             $value(build($nestedElement));
             $this->setValue($currentElement, $lastKey, $nestedElement);
 
@@ -42,7 +42,7 @@ class Build
         $lastKey = array_pop($keys);
         $currentElement = &$this->object;
         $this->handleDotNotation($currentElement, $keys);
-        $configurator($currentElement->$lastKey ?? $currentElement[$lastKey]);
+        $configurator($currentElement->{$lastKey} ?? $currentElement[$lastKey]);
 
         return $this;
     }
@@ -101,7 +101,7 @@ class Build
                 throw new \Exception('Can\'t set value on non array/object');
             }
 
-            if (! isset($currentElement[$nestedKey]) && ! isset($currentElement->$nestedKey)) {
+            if (! isset($currentElement[$nestedKey]) && ! isset($currentElement->{$nestedKey})) {
                 if (
                     version_compare(PHP_VERSION, '8.2.0', '>=')
                     && is_object($currentElement)
@@ -142,7 +142,7 @@ class Build
                     $value = $this->coerceToBuiltinType($value, $type);
                 }
             }
-            $property->$key = $value;
+            $property->{$key} = $value;
         }
     }
 
@@ -204,7 +204,7 @@ class Build
         $currentElement = &$this->object;
         $this->handleDotNotation($currentElement, $keys);
 
-        return $currentElement->$lastKey ?? $currentElement[$lastKey] ?? null;
+        return $currentElement->{$lastKey} ?? $currentElement[$lastKey] ?? null;
     }
 
     public function getAndTap(string $key = '', ?callable $callback = null): mixed

@@ -582,8 +582,8 @@ class Projects extends BaseService implements ChecksProjectAccess
                 $fields = $mentionFields[$notification->module];
 
                 foreach ($fields as $field) {
-                    if (isset($notification->entity->$field)) {
-                        $contentToCheck .= $notification->entity->$field;
+                    if (isset($notification->entity->{$field})) {
+                        $contentToCheck .= $notification->entity->{$field};
                     }
                 }
             }
@@ -661,7 +661,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         try {
             $this->webhookService->queueToUsers($notification, $webhookRecipients);
         } catch (\Throwable $e) {
-            Log::warning('Personal webhook dispatch failed', ['exception' => get_class($e)]);
+            Log::warning('Personal webhook dispatch failed', ['exception' => $e::class]);
         }
     }
 
@@ -963,8 +963,8 @@ class Projects extends BaseService implements ChecksProjectAccess
             }
         } elseif (isset($notification->entity) && is_object($notification->entity)) {
             foreach ($fields as $field) {
-                if (isset($notification->entity->$field)) {
-                    $contentToCheck .= $notification->entity->$field;
+                if (isset($notification->entity->{$field})) {
+                    $contentToCheck .= $notification->entity->{$field};
                 }
             }
         }
@@ -2411,8 +2411,8 @@ class Projects extends BaseService implements ChecksProjectAccess
         foreach ($allTickets as $ticket) {
             $dates = [];
             foreach (['dateToFinish', 'editFrom', 'editTo'] as $field) {
-                $dates[$field] = dtHelper()->isValidDateString($ticket->$field)
-                    ? dtHelper()->parseDbDateTime($ticket->$field)->setToUserTimezone()->addDays($daysToShift)->formatDateTimeForDb()
+                $dates[$field] = dtHelper()->isValidDateString($ticket->{$field})
+                    ? dtHelper()->parseDbDateTime($ticket->{$field})->setToUserTimezone()->addDays($daysToShift)->formatDateTimeForDb()
                     : '';
             }
 
@@ -4359,7 +4359,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
             return null;
         } catch (\Throwable $e) {
-            Log::warning('Telegram getUpdates failed', ['exception' => get_class($e)]);
+            Log::warning('Telegram getUpdates failed', ['exception' => $e::class]);
 
             return null;
         }

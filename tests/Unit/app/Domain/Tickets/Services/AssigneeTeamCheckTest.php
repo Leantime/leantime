@@ -264,7 +264,7 @@ final class AssigneeTeamCheckTest extends TestCase
         foreach (['12.9', 'not-a-milestone', -1, [4]] as $bad) {
             foreach (['quickAddTicket', 'addTicket'] as $method) {
                 try {
-                    $service->$method(['headline' => 'E', 'projectId' => 7, 'editorId' => 1, 'milestoneId' => $bad]);
+                    $service->{$method}(['headline' => 'E', 'projectId' => 7, 'editorId' => 1, 'milestoneId' => $bad]);
                     $this->fail($method.' refuses '.json_encode($bad));
                 } catch (ValidationException $e) {
                     $this->assertStringContainsString('milestone ID', $e->getMessage());

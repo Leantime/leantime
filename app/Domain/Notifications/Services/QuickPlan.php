@@ -152,7 +152,7 @@ class QuickPlan extends BaseService
     public function addNew(string $headline, int $projectId): void
     {
         $headline = trim($headline);
-        $projectIds = array_map('intval', array_column($this->projectsForNewToDo(), 'id'));
+        $projectIds = array_map(intval(...), array_column($this->projectsForNewToDo(), 'id'));
         if ($headline === '' || ! in_array($projectId, $projectIds, true)) {
             throw new ValidationException(['headline' => ['A to-do needs a name and a project.']]);
         }

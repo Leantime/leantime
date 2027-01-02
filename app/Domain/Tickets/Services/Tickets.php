@@ -3189,7 +3189,7 @@ class Tickets extends BaseService
                 } catch (\Throwable $e) {
                     // Also a TypeError from a malformed entry: logged, and the other to-dos are still added.
                     // Only the class and code: a database error's message carries the to-do's text.
-                    Log::error('A to-do of a batch could not be added ('.get_class($e).($e->getCode() ? ' '.$e->getCode() : '').')');
+                    Log::error('A to-do of a batch could not be added ('.$e::class.($e->getCode() ? ' '.$e->getCode() : '').')');
                     $id = false;
                 }
 
@@ -3583,7 +3583,7 @@ class Tickets extends BaseService
         // something else on the to-do never erases it. An emptied field was sent empty.
         foreach (['dateToFinish', 'editFrom', 'editTo'] as $dateField) {
             if (! empty($submittedValues[$dateField]) && empty($values[$dateField])) {
-                $values[$dateField] = $currentTicket->$dateField;
+                $values[$dateField] = $currentTicket->{$dateField};
             }
         }
 
@@ -4425,7 +4425,7 @@ class Tickets extends BaseService
         $cleared = [];
         foreach ($isLinkValidInTarget as $field => $isValid) {
             $isSubmitted = array_key_exists($field, $submittedValues)
-                && (int) $submittedValues[$field] !== (int) $ticket->$field;
+                && (int) $submittedValues[$field] !== (int) $ticket->{$field};
 
             if ($isSubmitted) {
                 // The parent has its own check (assertParentTicketIsVisible); a milestone or sprint
@@ -4440,7 +4440,7 @@ class Tickets extends BaseService
                 continue;
             }
 
-            $currentId = (int) $ticket->$field;
+            $currentId = (int) $ticket->{$field};
             if ($currentId <= 0 || $isValid($currentId)) {
                 continue;
             }
@@ -4653,11 +4653,11 @@ class Tickets extends BaseService
             }
 
             $new = $this->parseDbDateTimeOrNull($values[$field] ?? null);
-            $stored = $this->parseDbDateTimeOrNull($currentTicket->$field ?? null);
+            $stored = $this->parseDbDateTimeOrNull($currentTicket->{$field} ?? null);
 
             // Seconds in the saved value can only come from the caller: keep them, in any format.
             if ($new !== null && $stored !== null && $new->format('s') === '00' && $new->format('Y-m-d H:i') === $stored->format('Y-m-d H:i')) {
-                $values[$field] = $currentTicket->$field;
+                $values[$field] = $currentTicket->{$field};
             }
         }
 
@@ -4692,7 +4692,7 @@ class Tickets extends BaseService
                 continue;
             }
 
-            $values[$field] = $currentTicket->$field;
+            $values[$field] = $currentTicket->{$field};
         }
 
         // Collaborators live in a relation table that the repository rewrites on every update, so
@@ -5280,7 +5280,7 @@ class Tickets extends BaseService
      */
     public static function milestoneFromQuickAddFilter(mixed $filter): string
     {
-        $value = is_array($filter) ? implode(',', array_map('strval', $filter)) : (string) ($filter ?? '');
+        $value = is_array($filter) ? implode(',', array_map(strval(...), $filter)) : (string) ($filter ?? '');
 
         return trim(explode(',', $value)[0]);
     }
@@ -5760,7 +5760,7 @@ class Tickets extends BaseService
         }
 
         // A subtask can live in another project. Check them all before anything is written.
-        foreach (array_unique(array_map('intval', array_column($subtasks, 'projectId'))) as $subtaskProjectId) {
+        foreach (array_unique(array_map(intval(...), array_column($subtasks, 'projectId'))) as $subtaskProjectId) {
             $this->authorize(TicketsPermissions::EDIT, $subtaskProjectId);
         }
 
@@ -7607,7 +7607,7 @@ class Tickets extends BaseService
     {
         $types = $this->getTicketTypes();
 
-        $pickedTypes = array_map('strtolower', explode(',', (string) ($searchCriteria['type'] ?? '')));
+        $pickedTypes = array_map(strtolower(...), explode(',', (string) ($searchCriteria['type'] ?? '')));
         if ($milestoneView || in_array('milestone', $pickedTypes, true)) {
             $types[] = 'milestone';
         }
@@ -7972,7 +7972,7 @@ class Tickets extends BaseService
             $projectFilter = $params['projectFilter'] !== 'all' ? (string) $params['projectFilter'] : '';
         }
 
-        if ($projectFilter !== '' && ! in_array($projectFilter, array_map('strval', array_column($projects, 'id')), true)) {
+        if ($projectFilter !== '' && ! in_array($projectFilter, array_map(strval(...), array_column($projects, 'id')), true)) {
             $projectFilter = '';
         }
 

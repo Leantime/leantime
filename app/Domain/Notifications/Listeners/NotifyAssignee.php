@@ -30,7 +30,7 @@ class NotifyAssignee
         } catch (\Throwable $e) {
             // Class and code only: a QueryException's message carries the bound SQL values,
             // i.e. the actor's name and the to-do's headline.
-            Log::warning('Assignment notification failed for to-do #'.$event->ticketId.' ('.get_class($e).($e->getCode() ? ' '.$e->getCode() : '').')');
+            Log::warning('Assignment notification failed for to-do #'.$event->ticketId.' ('.$e::class.($e->getCode() ? ' '.$e->getCode() : '').')');
         }
     }
 }

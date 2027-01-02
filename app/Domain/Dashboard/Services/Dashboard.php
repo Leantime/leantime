@@ -53,7 +53,7 @@ class Dashboard extends BaseService
             return [];
         }
 
-        $replies = $this->commentRepository->getRepliesOf(array_map('intval', array_column($comments, 'id')));
+        $replies = $this->commentRepository->getRepliesOf(array_map(intval(...), array_column($comments, 'id')));
 
         return array_map(function ($comment) use ($replies) {
             $comment['replies'] = $replies[(int) $comment['id']] ?? [];

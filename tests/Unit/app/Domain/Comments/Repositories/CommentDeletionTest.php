@@ -83,7 +83,7 @@ final class CommentDeletionTest extends TestCase
 
     private function remainingCommentIds(): array
     {
-        return array_map('intval', $this->connection->table('zp_comment')->orderBy('id')->pluck('id')->all());
+        return array_map(intval(...), $this->connection->table('zp_comment')->orderBy('id')->pluck('id')->all());
     }
 
     private function kanbanCommentCount(): int
@@ -105,8 +105,8 @@ final class CommentDeletionTest extends TestCase
         $this->addComment(3, parent: 1);
         $this->addComment(4, ticketId: 8);
 
-        $this->assertSame([1], array_map('intval', array_column($this->comments->getComments('ticket', 7), 'id')));
-        $this->assertSame([2, 3], array_map('intval', array_column($this->comments->getReplies(1), 'id')));
+        $this->assertSame([1], array_map(intval(...), array_column($this->comments->getComments('ticket', 7), 'id')));
+        $this->assertSame([2, 3], array_map(intval(...), array_column($this->comments->getReplies(1), 'id')));
         $this->assertSame(3, $this->kanbanCommentCount());
 
         $this->assertTrue($this->comments->deleteComment(1));
@@ -128,7 +128,7 @@ final class CommentDeletionTest extends TestCase
 
         $replies = $this->comments->getRepliesOf([1, 2, 3]);
 
-        $this->assertSame([4, 6], array_map('intval', array_column($replies[2], 'id')));
+        $this->assertSame([4, 6], array_map(intval(...), array_column($replies[2], 'id')));
         $this->assertSame($this->comments->getReplies(1), $replies[1]);
         $this->assertArrayNotHasKey(3, $replies);
         $this->assertSame([], $this->comments->getReplies(3));

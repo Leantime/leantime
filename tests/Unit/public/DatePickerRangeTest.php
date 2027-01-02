@@ -72,7 +72,7 @@ class DatePickerRangeTest extends Unit
         }
 
         $arguments = [dirname(__DIR__, 3).'/public/assets/js/app/core/datePickers.js', json_encode($fields), json_encode($picked)];
-        $output = (string) shell_exec('node -e '.escapeshellarg(self::SHIM).' '.implode(' ', array_map('escapeshellarg', $arguments)).' 2>&1');
+        $output = (string) shell_exec('node -e '.escapeshellarg(self::SHIM).' '.implode(' ', array_map(escapeshellarg(...), $arguments)).' 2>&1');
         $result = json_decode($output, true);
         $this->assertIsArray($result, $output);
 

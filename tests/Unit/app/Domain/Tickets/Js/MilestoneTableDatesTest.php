@@ -65,7 +65,7 @@ class MilestoneTableDatesTest extends TestCase
 
         $scripts = dirname(__DIR__, 6).'/app/Domain/Tickets/Js/';
         $arguments = [$scripts.'ticketsRepository.js', $scripts.'ticketsController.js', json_encode($picks)];
-        $output = (string) shell_exec('node -e '.escapeshellarg(self::SHIM).' '.implode(' ', array_map('escapeshellarg', $arguments)).' 2>&1');
+        $output = (string) shell_exec('node -e '.escapeshellarg(self::SHIM).' '.implode(' ', array_map(escapeshellarg(...), $arguments)).' 2>&1');
         $sent = json_decode($output, true);
         $this->assertIsArray($sent, $output);
 

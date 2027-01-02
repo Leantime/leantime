@@ -36,7 +36,7 @@ final class UpdateSql30541Test extends TestCase
 
     private function remainingCommentIds(): array
     {
-        return array_map('intval', $this->connection->table('zp_comment')->orderBy('id')->pluck('id')->all());
+        return array_map(intval(...), $this->connection->table('zp_comment')->orderBy('id')->pluck('id')->all());
     }
 
     public function test_removes_orphaned_replies_and_their_legacy_nested_descendants(): void

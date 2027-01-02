@@ -107,7 +107,7 @@ final class TitleAreaTest extends TestCase
         preg_match_all('/([^{};]+)\{/', $css, $matches);
 
         $checked = 0;
-        foreach (array_map('trim', $matches[1]) as $selectorList) {
+        foreach (array_map(trim(...), $matches[1]) as $selectorList) {
             if ($selectorList === '' || str_starts_with($selectorList, '@')) {
                 continue;
             }

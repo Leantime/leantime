@@ -61,7 +61,7 @@ class Cast
         foreach ($properties as $property) {
             $name = $property->getName();
 
-            if (! isset($sourceObj->$name)) {
+            if (! isset($sourceObj->{$name})) {
                 if ($property->hasDefaultValue()) {
                     $returnObj->set($name, $property->getDefaultValue());
 
@@ -78,17 +78,17 @@ class Cast
             }
 
             $returnObj->set($name, match (true) {
-                enum_exists($type) => self::castEnum($sourceObj->$name, $type),
-                $type !== 'stdClass' && class_exists($type) => (new self($sourceObj->$name))->castTo(
+                enum_exists($type) => self::castEnum($sourceObj->{$name}, $type),
+                $type !== 'stdClass' && class_exists($type) => (new self($sourceObj->{$name}))->castTo(
                     classDest: $type,
                     mappings: $this->getMatchingMappings($mappings, $name),
                 ),
                 in_array($type, ['array', 'object', 'stdClass']) => $this->handleIterator(
-                    $sourceObj->$name,
+                    $sourceObj->{$name},
                     $this->getMatchingMappings($mappings, $name)
                 ),
-                is_null($type) || $type == 'mixed' => $sourceObj->$name,
-                default => self::castSimple($sourceObj->$name, $type),
+                is_null($type) || $type == 'mixed' => $sourceObj->{$name},
+                default => self::castSimple($sourceObj->{$name}, $type),
             });
         }
 
@@ -183,7 +183,7 @@ class Cast
             };
 
             if (is_object($result)) {
-                $result->$key = $value;
+                $result->{$key} = $value;
             } else {
                 $result[$key] = $value;
             }

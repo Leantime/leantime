@@ -146,7 +146,7 @@ final class ListFilterParamsTest extends TestCase
             $statement = $pdo->prepare("SELECT id FROM t WHERE COALESCE(NULLIF(type, ''), 'task') <> ? ORDER BY id");
             $statement->execute([$exclude]);
 
-            return array_map('intval', $statement->fetchAll(\PDO::FETCH_COLUMN));
+            return array_map(intval(...), $statement->fetchAll(\PDO::FETCH_COLUMN));
         };
 
         $this->assertSame([1, 2, 3, 5], $kept('milestone'));

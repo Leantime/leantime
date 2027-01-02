@@ -209,7 +209,7 @@ class ExceptionHandler implements ExceptionHandlerContract
         // through PermissionService/PermissionEnforcer, which log their own.
         if ($e instanceof AuthorizationException) {
             Log::info('Authorization denied: '.$e->getMessage(), [
-                'exception' => get_class($e),
+                'exception' => $e::class,
                 'userId' => session('userdata.id'),
                 'path' => app()->runningInConsole() ? null : request()->path(),
             ]);
@@ -570,7 +570,7 @@ class ExceptionHandler implements ExceptionHandlerContract
     {
         return config('debug') ? [
             'message' => $e->getMessage(),
-            'exception' => get_class($e),
+            'exception' => $e::class,
             'file' => $e->getFile(),
             'line' => $e->getLine(),
             'trace' => collect($e->getTrace())->map(function ($trace) {

@@ -230,7 +230,7 @@ final class TodoExportTest extends TestCase
         $this->granted[UsersPermissions::VIEW] = [];
 
         $this->expectException(AuthorizationException::class);
-        $this->service()->$file();
+        $this->service()->{$file}();
     }
 
     /** @return array<string, array{string}> */

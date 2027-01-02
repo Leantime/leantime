@@ -196,6 +196,6 @@ class NewProject extends Controller
     {
         $hierarchy = $this->projectService->getProjectHierarchyAssignedToUser((int) session('userdata.id'));
 
-        return in_array($projectId, array_map('intval', array_column($hierarchy['allAssignedProjects'] ?? [], 'id')), true);
+        return in_array($projectId, array_map(intval(...), array_column($hierarchy['allAssignedProjects'] ?? [], 'id')), true);
     }
 }

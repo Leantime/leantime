@@ -97,7 +97,7 @@ final class TimesheetTicketLockTest extends TestCase
             if ($method === 'punchOut') {
                 $this->assertSame(1.0, $timesheets->punchOut(5));
             } else {
-                $timesheets->$method(self::VALUES);
+                $timesheets->{$method}(self::VALUES);
             }
 
             $this->assertTrue($wrote, $method);
@@ -115,7 +115,7 @@ final class TimesheetTicketLockTest extends TestCase
 
         foreach (['addTime', 'upsertTimesheetEntry', 'updateTime'] as $method) {
             try {
-                $timesheets->$method(self::VALUES);
+                $timesheets->{$method}(self::VALUES);
                 $this->fail($method.' accepted a deleted ticket.');
             } catch (AuthorizationException) {
                 $this->assertSame(0, $connection->transactionLevel());
@@ -148,7 +148,7 @@ final class TimesheetTicketLockTest extends TestCase
             $connection->method('insert')->willReturnCallback(fn ($sql, $bindings): bool => (bool) $write($sql, $bindings));
             $connection->method('affectingStatement')->willReturnCallback($write);
 
-            $timesheets->$method(['ticket' => Timesheets::GENERAL_WORK_TICKET_ID] + self::VALUES);
+            $timesheets->{$method}(['ticket' => Timesheets::GENERAL_WORK_TICKET_ID] + self::VALUES);
 
             $this->assertTrue($wrote, $method);
             $this->assertSame(0, $connection->transactionLevel());

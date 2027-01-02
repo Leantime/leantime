@@ -249,7 +249,7 @@ class MondayBoard
      */
     private static function withoutAddedNames(array $cells): array
     {
-        $added = array_map('mb_strtolower', [self::GROUP, self::BOARD, self::PARENT]);
+        $added = array_map(mb_strtolower(...), [self::GROUP, self::BOARD, self::PARENT]);
         foreach ($cells as $column => $name) {
             $name = TableBuilder::cleanHeading($name);
             $isAdded = in_array(mb_strtolower(Presets::baseHeading($name)), $added, true);

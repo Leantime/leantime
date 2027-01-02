@@ -66,7 +66,7 @@ class MergeBoard extends Controller
 
         // Only a board the dialog offers. mergeGoalBoard authorizes EDIT on this board's project and
         // VIEW on the other's.
-        $offered = array_map('intval', array_column($this->otherBoards($board), 'id'));
+        $offered = array_map(intval(...), array_column($this->otherBoards($board), 'id'));
         $merged = in_array($sourceId, $offered, true) && $this->goalService->mergeGoalBoard($boardId, $sourceId);
 
         $this->tpl->setNotification(

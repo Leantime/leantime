@@ -231,7 +231,7 @@ class Messengers
 
                 return is_array($resBody) && ! empty($resBody['ok']);
             } catch (\Throwable $e) {
-                Log::warning('Telegram sendMessage failed', ['exception' => get_class($e)]);
+                Log::warning('Telegram sendMessage failed', ['exception' => $e::class]);
 
                 return false;
             }

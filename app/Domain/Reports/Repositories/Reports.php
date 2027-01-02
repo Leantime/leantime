@@ -163,7 +163,7 @@ class Reports
             $report = new ReportsModel;
             foreach ((array) $row as $key => $value) {
                 if (property_exists($report, $key)) {
-                    $report->$key = $value;
+                    $report->{$key} = $value;
                 }
             }
 
@@ -225,7 +225,7 @@ class Reports
             $report = new ReportsModel;
             foreach ((array) $row as $key => $value) {
                 if (property_exists($report, $key)) {
-                    $report->$key = $value;
+                    $report->{$key} = $value;
                 }
             }
 
@@ -246,7 +246,7 @@ class Reports
             $report = new ReportsModel;
             foreach ((array) $row as $key => $value) {
                 if (property_exists($report, $key)) {
-                    $report->$key = $value;
+                    $report->{$key} = $value;
                 }
             }
 
@@ -298,7 +298,7 @@ class Reports
             $report = new ReportsModel;
             foreach ((array) $row as $key => $value) {
                 if (property_exists($report, $key)) {
-                    $report->$key = $value;
+                    $report->{$key} = $value;
                 }
             }
 

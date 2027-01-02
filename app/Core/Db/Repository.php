@@ -145,7 +145,7 @@ abstract class Repository
                     $values = $this->stmn->execute();
 
                     if (in_array($method, ['fetch', 'fetchAll'])) {
-                        $values = $this->stmn->$method();
+                        $values = $this->stmn->{$method}();
                     }
                 } catch (\Exception $e) {
                     // Ensure cursor is closed even on exceptions

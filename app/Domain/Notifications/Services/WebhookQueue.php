@@ -88,7 +88,7 @@ class WebhookQueue
         try {
             $this->deliverJob->handle(safe_unserialize((string) $row['message']));
         } catch (\Throwable $e) {
-            Log::warning('Personal webhook queue row failed', ['exception' => get_class($e)]);
+            Log::warning('Personal webhook queue row failed', ['exception' => $e::class]);
         }
     }
 }

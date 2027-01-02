@@ -97,7 +97,7 @@ class ClearAll extends Command
         $files = [$frameworkPath.'/composerPaths.php', $frameworkPath.'/viewPaths.php', ...(glob($bootstrapCachePath.'/*.php') ?: [])];
         (new Filesystem)->delete($files);
 
-        return array_values(array_filter($files, 'is_file'));
+        return array_values(array_filter($files, is_file(...)));
     }
 
     /**

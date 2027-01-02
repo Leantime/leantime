@@ -295,7 +295,7 @@ class DatabaseBackup
     public static function reason(string $errorOutput): string
     {
         $lines = array_filter(
-            array_map('trim', explode("\n", $errorOutput)),
+            array_map(trim(...), explode("\n", $errorOutput)),
             fn (string $line): bool => $line !== '' && ! str_contains($line, 'Deprecated program name')
         );
 

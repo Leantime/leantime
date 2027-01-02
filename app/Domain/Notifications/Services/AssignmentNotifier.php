@@ -160,7 +160,7 @@ class AssignmentNotifier
             // then skips the assignee's phone: this push already says it.
             Push::markAssigned($event->assigneeId, $event->ticketId);
         } catch (\Throwable $e) {
-            Log::error('Assignment push failed ('.get_class($e).($e->getCode() ? ' '.$e->getCode() : '').')');
+            Log::error('Assignment push failed ('.$e::class.($e->getCode() ? ' '.$e->getCode() : '').')');
         }
     }
 
@@ -251,7 +251,7 @@ class AssignmentNotifier
             ]);
         } catch (\Throwable $e) {
             // Only the class and code: a provider's message can carry tokens or payload text.
-            Log::error('Batch assignment push failed ('.get_class($e).($e->getCode() ? ' '.$e->getCode() : '').')');
+            Log::error('Batch assignment push failed ('.$e::class.($e->getCode() ? ' '.$e->getCode() : '').')');
         }
     }
 

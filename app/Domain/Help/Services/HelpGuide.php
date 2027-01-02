@@ -221,7 +221,7 @@ class HelpGuide
 
         $pages = self::dispatch_filter('pages', $pages, ['route' => $route, 'userId' => $userId], self::HOOK_CONTEXT);
 
-        return is_array($pages) ? array_filter($pages, 'is_array') : [];
+        return is_array($pages) ? array_filter($pages, is_array(...)) : [];
     }
 
     /**

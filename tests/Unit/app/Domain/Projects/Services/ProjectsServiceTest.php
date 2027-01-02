@@ -1714,7 +1714,7 @@ final class ProjectsServiceTest extends TestCase
         ];
         foreach ($sourceTickets as $ticket) {
             foreach (['headline', 'description', 'editorId', 'status', 'storypoints', 'hourRemaining', 'planHours', 'priority', 'acceptanceCriteria', 'tags', 'editFrom', 'editTo', 'dateToFinish'] as $field) {
-                $ticket->$field = '';
+                $ticket->{$field} = '';
             }
         }
 
@@ -1885,7 +1885,7 @@ final class ProjectsServiceTest extends TestCase
         }
         foreach ($sourceTickets as $ticket) {
             foreach (['headline', 'type', 'description', 'editorId', 'status', 'storypoints', 'hourRemaining', 'planHours', 'priority', 'acceptanceCriteria', 'tags', 'milestoneid', 'dependingTicketId'] as $field) {
-                $ticket->$field = '';
+                $ticket->{$field} = '';
             }
         }
 

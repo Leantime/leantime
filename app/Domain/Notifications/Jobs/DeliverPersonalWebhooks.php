@@ -71,7 +71,7 @@ class DeliverPersonalWebhooks
             $this->webhookService->sendToUsers($notification, $recipientIds);
         } catch (\Throwable $e) {
             // Class only: exception messages can embed an endpoint URL and its secret.
-            Log::warning('Personal webhook job failed', ['projectId' => $notification->projectId, 'exception' => get_class($e)]);
+            Log::warning('Personal webhook job failed', ['projectId' => $notification->projectId, 'exception' => $e::class]);
         }
 
         return true;

@@ -224,7 +224,7 @@ class ShowTicket extends Controller
 
             if ($hours === '') {
                 $typed = array_intersect_key($params, array_flip(['kind', 'date', 'hours', 'description']));
-                session(['refusedTimeEntry.'.$id => array_filter($typed, 'is_string')]);
+                session(['refusedTimeEntry.'.$id => array_filter($typed, is_string(...))]);
                 $this->tpl->setNotification($this->language->__('notifications.time_logged_error_no_hours'), 'error');
                 $tab = '#timesheet';
             } else {

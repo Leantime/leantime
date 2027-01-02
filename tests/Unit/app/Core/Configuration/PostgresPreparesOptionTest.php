@@ -35,8 +35,8 @@ final class PostgresPreparesOptionTest extends TestCase
         $set = function (string|false $process, ?string $env, ?string $server) use ($name): void {
             putenv($process === false ? $name : "$name=$process");
             unset($_ENV[$name], $_SERVER[$name]);
-            $_ENV += array_filter([$name => $env], 'is_string');
-            $_SERVER += array_filter([$name => $server], 'is_string');
+            $_ENV += array_filter([$name => $env], is_string(...));
+            $_SERVER += array_filter([$name => $server], is_string(...));
         };
 
         try {
