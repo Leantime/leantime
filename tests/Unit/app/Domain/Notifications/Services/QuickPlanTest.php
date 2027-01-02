@@ -3,10 +3,13 @@
 namespace Unit\app\Domain\Notifications\Services;
 
 use Carbon\CarbonImmutable;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
 use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Core\UI\UiState;
+use Leantime\Domain\Calendar\Permissions\CalendarPermissions;
+use Leantime\Domain\Calendar\Services\Calendar;
 use Leantime\Domain\Notifications\Services\QuickPlan;
 use Leantime\Domain\Notifications\Services\ReminderSettings;
 use Leantime\Domain\Plugins\Services\Plugins;
@@ -35,6 +38,10 @@ final class QuickPlanTest extends TestCase
     private bool $workspaceOn = true;
 
     private bool $planner = false;
+
+    private bool $mayOpenCalendar = true;
+
+    private bool $showsPlannedDays = true;
 
     /** @var array<string, string> */
     private array $states = [];
@@ -154,13 +161,34 @@ final class QuickPlanTest extends TestCase
         $this->assertSame(['Spring workshop', format('2026-11-25 18:00:00')->time().' · Spring workshop'], array_column($panel['planned'], 'why'));
         $this->assertSame([true, false], array_column($panel['planned'], 'canClear'));
         $this->assertSame(['Due tomorrow · Spring workshop', 'Due by Fri · Spring workshop', 'Spring workshop'], array_column($panel['suggestions'], 'why'));
-        $this->assertNull($panel['plannerUrl']);
+    }
 
+    public function test_with_weekly_planner_the_dialog_links_to_the_planner_only(): void
+    {
         $this->planner = true;
-        $this->assertStringEndsWith('/my-week/show', $this->service()->getPanel()['plannerUrl']);
+        $panel = $this->service()->getPanel();
+        $this->assertStringEndsWith('/my-week/show', $panel['plannerUrl']);
+        $this->assertNull($panel['calendarUrl']);
 
         $this->tomorrow['day'] = '2026-11-30'; // a Monday: the planner's next week
         $this->assertStringEndsWith('/my-week/show?week=1', $this->service()->getPanel()['plannerUrl']);
+    }
+
+    public function test_without_weekly_planner_the_dialog_links_to_the_calendar_on_that_day(): void
+    {
+        $panel = $this->service()->getPanel();
+        $this->assertNull($panel['plannerUrl']);
+        $this->assertStringEndsWith('/calendar/showMyCalendar?date=2026-11-25', $panel['calendarUrl']);
+    }
+
+    public function test_there_is_no_calendar_link_when_the_calendar_does_not_show_the_picks(): void
+    {
+        $this->showsPlannedDays = false;
+        $this->assertNull($this->service()->getPanel()['calendarUrl'], 'planned days are turned off');
+
+        $this->showsPlannedDays = true;
+        $this->mayOpenCalendar = false;
+        $this->assertNull($this->service()->getPanel()['calendarUrl'], 'they may not open the calendar');
     }
 
     public function test_picks_are_saved_for_the_persons_tomorrow(): void
@@ -216,7 +244,7 @@ final class QuickPlanTest extends TestCase
     {
         $strings = parse_ini_file(APP_ROOT.'/app/Language/en-US.ini', false, INI_SCANNER_RAW);
 
-        return new QuickPlan(
+        $quickPlan = new QuickPlan(
             $this->make(Suggestions::class, ['forTomorrow' => fn () => $this->tomorrow]),
             $this->make(Planning::class, [
                 'planTaskForDay' => function (int $taskId, string $date): array {
@@ -238,6 +266,7 @@ final class QuickPlanTest extends TestCase
             $this->make(Projects::class, ['getProjectsAssignedToUser' => [], 'todoProjects' => [], 'whereAllowed' => [['id' => '3', 'name' => 'Spring workshop']]]),
             $this->make(Users::class, ['getWorkHours' => fn () => $this->hours]),
             $this->make(Plugins::class, ['isEnabled' => fn () => $this->planner]),
+            $this->make(Calendar::class, ['getShowPlannedDays' => fn () => $this->showsPlannedDays]),
             $this->make(ReminderSettings::class, ['workspaceEnabled' => fn () => $this->workspaceOn, 'quickPlanOn' => fn () => $this->on]),
             $this->make(UiState::class, [
                 'get' => fn (string $name) => $this->states[$name] ?? null,
@@ -247,6 +276,11 @@ final class QuickPlanTest extends TestCase
             ]),
             $this->make(Language::class, ['__' => fn (string $key) => $strings[$key] ?? $key]),
         );
+        $quickPlan->setPermissionService($this->make(PermissionService::class, [
+            'currentUserCan' => fn (string $permission) => $permission === CalendarPermissions::VIEW && $this->mayOpenCalendar,
+        ]));
+
+        return $quickPlan;
     }
 
     /**

@@ -7,6 +7,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Files\Services\Files as FileService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Sprints\Services\Sprints as SprintService;
@@ -17,6 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class ShowTicket extends Controller
 {
+    use SavesCommentEdits;
+
     private ProjectService $projectService;
 
     private TicketService $ticketService;
@@ -87,7 +90,9 @@ class ShowTicket extends Controller
         }
 
         $this->tpl->assign('ticket', $ticket);
-        $this->tpl->assign('ticketParents', $this->ticketService->getAllPossibleParents($ticket, (string) $ticketProjectId));
+        $parents = $this->ticketService->getParentChoices($ticket, $ticketProjectId);
+        $this->tpl->assign('ticketParents', $parents['choices']);
+        $this->tpl->assign('moreTicketParents', $parents['more']);
         $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels($ticketProjectId));
         $this->tpl->assign('ticketTypes', $this->ticketService->getTicketTypes());
         $this->tpl->assign('ticketTypeIcons', $this->ticketService->getTypeIcons());
@@ -104,6 +109,7 @@ class ShowTicket extends Controller
 
         $this->tpl->assign('kind', $this->timesheetService->getLoggableHourTypes());
         $this->tpl->assign('ticketHours', $this->timesheetService->getLoggedHoursForTicketByDate($id));
+        $this->tpl->assign('hoursPerDay', $this->timesheetService->getHoursPerDayForTicket($id));
         $this->tpl->assign('userHours', $this->timesheetService->getUsersTicketHours($id, session('userdata.id')));
 
         $this->tpl->assign('timesheetsAllHours', $this->timesheetService->getSumLoggedHoursForTicket($id));
@@ -127,12 +133,13 @@ class ShowTicket extends Controller
 
         $this->tpl->assign('onTheClock', $this->timesheetService->isClocked(session('userdata.id')));
 
-        $this->tpl->assign('timesheetValues', [
+        // A time entry that was refused is filled in again, once.
+        $this->tpl->assign('timesheetValues', array_merge([
             'kind' => '',
             'date' => Carbon::now(session('usersettings.timezone'))->setTimezone('UTC'),
             'hours' => '',
             'description' => '',
-        ]);
+        ], session()->pull('refusedTimeEntry.'.$id, [])));
 
         // TODO: Refactor thumbnail generation in file manager
         $this->tpl->assign('imgExtensions', ['jpg', 'jpeg', 'png', 'gif', 'psd', 'bmp', 'tif', 'thm', 'yuv']);
@@ -199,12 +206,7 @@ class ShowTicket extends Controller
         }
 
         // Add or edit a comment
-        if (isset($params['comment']) && isset($params['text']) && $params['text'] != '' && isset($params['edit-comment-helper']) && $params['edit-comment-helper'] !== '') {
-            if ($this->commentService->editComment($_POST, (int) $params['edit-comment-helper'])) {
-                $this->tpl->setNotification($this->language->__('notifications.comment_edited_success'), 'success');
-            } else {
-                $this->tpl->setNotification($this->language->__('notifications.comment_edit_error'), 'error');
-            }
+        if ($this->saveCommentEdit($params)) {
             $tab = '#comment';
         } elseif (isset($params['comment']) && isset($params['text']) && $params['text'] != '') {
             if ($this->commentService->addComment($_POST, 'ticket', $id, $ticket)) {
@@ -218,14 +220,21 @@ class ShowTicket extends Controller
 
         // Log time
         if (isset($params['saveTimes'])) {
+            $hours = TimesheetService::typedHours($params['hours'] ?? '');
 
-            try {
-                $result = $this->timesheetService->logTime($id, $params);
-                $this->tpl->setNotification($this->language->__('notifications.time_logged_success'), 'success');
-            } catch (\Exception $e) {
-                $this->tpl->setNotification($e->getMessage(), 'error');
+            if ($hours === '') {
+                $typed = array_intersect_key($params, array_flip(['kind', 'date', 'hours', 'description']));
+                session(['refusedTimeEntry.'.$id => array_filter($typed, 'is_string')]);
+                $this->tpl->setNotification($this->language->__('notifications.time_logged_error_no_hours'), 'error');
+                $tab = '#timesheet';
+            } else {
+                try {
+                    $this->timesheetService->logTime($id, ['hours' => $hours] + $params);
+                    $this->tpl->setNotification($this->language->__('notifications.time_logged_success'), 'success');
+                } catch (\Exception $e) {
+                    $this->tpl->setNotification($e->getMessage(), 'error');
+                }
             }
-
         }
 
         // Save Ticket

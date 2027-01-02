@@ -2,12 +2,12 @@
 
 ## Supported Versions
 
-We currently support the following versions with security updates:
+Security updates go into the latest release. If you run an older version, please [upgrade](https://docs.leantime.io/installation/upgrade-guide/) to get them.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 3.4.x   | :white_check_mark: |
-| <=3.3   | :x:                |
+| [Latest release](https://github.com/Leantime/leantime/releases/latest) | :white_check_mark: |
+| Older versions | :x:                |
 
 ## Reporting a Vulnerability
 

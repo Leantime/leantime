@@ -153,7 +153,7 @@ class Timesheets extends Repository
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -167,7 +167,7 @@ class Timesheets extends Repository
             ->orderBy('id', 'desc')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getAllAccountTimesheets(?int $projectId): array|false
@@ -280,7 +280,7 @@ class Timesheets extends Repository
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -353,7 +353,7 @@ class Timesheets extends Repository
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -439,7 +439,7 @@ class Timesheets extends Repository
             ->limit(12)
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -471,14 +471,14 @@ class Timesheets extends Repository
             'pgsql' => "EXTRACT(YEAR FROM zp_timesheets.{$wrappedWorkDate}),
                         TO_CHAR(zp_timesheets.{$wrappedWorkDate}, 'YYYY-MM-DD'),
                         TO_CHAR(zp_timesheets.{$wrappedWorkDate}, 'Month'),
-                        TO_CHAR(zp_timesheets.{$wrappedWorkDate}, 'MM'),
-                        zp_timesheets.{$wrappedWorkDate}",
+                        TO_CHAR(zp_timesheets.{$wrappedWorkDate}, 'MM')",
             default => "DATE_FORMAT(zp_timesheets.{$wrappedWorkDate}, '%Y-%m-%d')",
         };
 
         $results = $this->db->table('zp_timesheets')
             ->selectRaw($dateFormatYearSql)
-            ->addSelect('zp_timesheets.workDate AS workdate')
+            // One row per day: grouping by the full time as well would give a day several rows, and only one is kept below.
+            ->selectRaw("MIN(zp_timesheets.{$wrappedWorkDate}) AS workdate")
             ->selectRaw('SUM(ROUND(CAST(zp_timesheets.hours AS DECIMAL(10,2)), 2)) AS summe')
             ->where('zp_timesheets.ticketId', $ticketId)
             ->whereNotNull('zp_timesheets.workDate')
@@ -486,7 +486,7 @@ class Timesheets extends Repository
             ->orderBy('utc')
             ->get();
 
-        $values = array_map(fn ($item) => (array) $item, $results->toArray());
+        $values = array_map(fn ($item): array => (array) $item, $results->toArray());
         $returnValues = [];
 
         if (count($values) > 0) {
@@ -525,6 +525,24 @@ class Timesheets extends Repository
         }
 
         return $returnValues;
+    }
+
+    /**
+     * The hours logged on a to-do, one row per entry with its full UTC time.
+     *
+     * @param  int  $ticketId  To-do id.
+     * @return array<int, array{workDate: string, hours: string|float}>
+     */
+    public function getEntryHoursOnTicket(int $ticketId): array
+    {
+        return $this->db->table('zp_timesheets')
+            ->select('workDate', 'hours')
+            ->where('ticketId', $ticketId)
+            ->whereNotNull('workDate')
+            ->orderByDesc('workDate')
+            ->get()
+            ->map(fn (object $entry): array => (array) $entry)
+            ->all();
     }
 
     /**
@@ -576,7 +594,7 @@ class Timesheets extends Repository
             ->orderBy('utc')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -670,7 +688,7 @@ class Timesheets extends Repository
      */
     public function addTime(array $values): bool
     {
-        return $this->writeTimeOnTicket((int) $values['ticket'], fn () => $this->addTimeToLockedTicket($values));
+        return $this->writeTimeOnTicket((int) $values['ticket'], fn (): bool => $this->addTimeToLockedTicket($values));
     }
 
     /**
@@ -826,7 +844,7 @@ class Timesheets extends Repository
      */
     public function upsertTimesheetEntry(array $values): bool
     {
-        return $this->writeTimeOnTicket((int) $values['ticket'], fn () => $this->upsertTimeOnLockedTicket($values));
+        return $this->writeTimeOnTicket((int) $values['ticket'], fn (): bool => $this->upsertTimeOnLockedTicket($values));
     }
 
     /**
@@ -872,6 +890,14 @@ class Timesheets extends Repository
             ->where('ticketId', $ticketId)
             ->where('kind', $kind)
             ->exists();
+    }
+
+    /**
+     * Whether the user's entry for this ticket, time and type of work has hours.
+     */
+    public function hasHours(int $userId, int $ticketId, string $workDate, string $kind): bool
+    {
+        return (float) ($this->findTimesheetRow($userId, $ticketId, $workDate, $kind)->hours ?? 0) !== 0.0;
     }
 
     /**
@@ -986,7 +1012,7 @@ class Timesheets extends Repository
      */
     public function updateTime(array $values): void
     {
-        $this->writeTimeOnTicket((int) $values['ticket'], fn () => $this->updateTimeOnLockedTicket($values));
+        $this->writeTimeOnTicket((int) $values['ticket'], fn (): int => $this->updateTimeOnLockedTicket($values));
     }
 
     /**
@@ -1222,8 +1248,6 @@ class Timesheets extends Repository
     }
 
     /**
-     * Clean up empty timesheets.
-     *
      * This function deletes all timesheets from the "zp_timesheets" table
      * where the hours value is equal to 0.
      */

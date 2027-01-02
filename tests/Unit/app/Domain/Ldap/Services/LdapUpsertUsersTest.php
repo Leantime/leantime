@@ -23,12 +23,12 @@ final class LdapUpsertUsersTest extends TestCase
 
         app()->instance(UserRepository::class, $this->make(UserRepository::class, [
             'getUserByEmail' => fn (string $email, string $status = 'a') => $status === 'a' ? false : $deactivatedRow,
-            'patchUser' => function (int $id, array $params) use (&$writes) {
+            'patchUser' => function (int $id, array $params) use (&$writes): bool {
                 $writes[] = ['patchUser', $id, $params];
 
                 return true;
             },
-            'addUser' => function () use (&$writes) {
+            'addUser' => function () use (&$writes): string {
                 $writes[] = ['addUser'];
 
                 return '99';

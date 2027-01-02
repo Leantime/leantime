@@ -46,7 +46,7 @@ class BulkAddTasksTool extends Tool
     public function description(): string
     {
         return 'Adds several tasks in one operation. Use this whenever you add more than one task, and put all of them in one call: the project team then gets one summary ("Ada added 20 open to-dos to Website Redesign") instead of a notification per task. '.
-            'Required fields for each task: headline, projectId. Optional fields: description (HTML, or plain text: line breaks and "- " bullet lines are kept), tags (comma-separated, or a list of strings), priority, storypoints (effort), planHours (planned hours, for example 0.5), editorId, collaborators (array of user IDs), userId, dateToFinish (YYYY-MM-DD is that day in the user\'s timezone), status, sprint, editFrom, editTo, milestone (milestoneId and milestoneid work too).'.
+            'Required fields for each task: headline, projectId (in the task itself, not next to tasks; a task without it is not added). Optional fields: description (HTML, or plain text: line breaks and "- " bullet lines are kept), tags (comma-separated, or a list of strings), priority, storypoints (effort), planHours (planned hours, for example 0.5), editorId, collaborators (array of user IDs), userId, dateToFinish (YYYY-MM-DD is that day in the user\'s timezone), status, sprint, editFrom, editTo, milestone (milestoneId and milestoneid work too).'.
             ' The assignee (editorId) and collaborators must be on the project team: pick them with getUsersAssignedToProject.';
     }
 
@@ -100,8 +100,8 @@ class BulkAddTasksTool extends Tool
         // One summary per project for the batch, not a notification per to-do (see bulkAddTickets()).
         $results = $this->ticketsService->bulkAddTickets($tickets);
 
-        $successCount = count(array_filter($results, fn (array $result) => $result['status'] === 'success'));
-        $results = array_map(fn (array $result) => $result['status'] === 'success' ? $result : [
+        $successCount = count(array_filter($results, fn (array $result): bool => $result['status'] === 'success'));
+        $results = array_map(fn (array $result): array => $result['status'] === 'success' ? $result : [
             'headline' => $result['headline'] !== '' ? $result['headline'] : 'Unknown',
             'status' => 'error',
             'message' => ToolErrorMessage::text($result['message'] !== '' ? $result['message'] : 'Failed to create task', $result['notOnTeam'] ?? null),

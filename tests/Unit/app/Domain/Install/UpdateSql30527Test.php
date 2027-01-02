@@ -100,7 +100,7 @@ final class UpdateSql30527Test extends TestCase
     {
         $this->app->instance(SettingCache::class, $this->make(SettingCache::class, ['forget' => null]));
         $this->app->instance(SettingRepository::class, $this->make(SettingRepository::class, [
-            'getSetting' => fn (string $key) => $key === 'db-version' ? '3.5.26' : false,
+            'getSetting' => fn (string $key): string|bool => $key === 'db-version' ? '3.5.26' : false,
         ]));
         $this->app->instance(SettingService::class, $this->make(SettingService::class, [
             'saveSetting' => function ($key, $value): bool {
@@ -123,7 +123,7 @@ final class UpdateSql30527Test extends TestCase
     {
         return array_values(array_filter(
             $this->savedSettings,
-            fn (array $setting) => version_compare($setting[1], '3.5.27', '<=')
+            fn (array $setting): bool => version_compare($setting[1], '3.5.27', '<=')
         ));
     }
 
@@ -148,13 +148,13 @@ final class UpdateSql30527Test extends TestCase
     {
         return array_values(array_filter(
             $connection->statementsRun,
-            fn (string $statement) => stripos($statement, 'add column') === false && stripos($statement, 'zp_oauth_') === false
+            fn (string $statement): bool => stripos($statement, 'add column') === false && stripos($statement, 'zp_oauth_') === false
         ));
     }
 
     private function rowFormatChanges(SqliteStandInForInstalledDatabase $connection): array
     {
-        return array_values(array_filter($connection->statementsRun, fn (string $statement) => stripos($statement, 'row_format') !== false));
+        return array_values(array_filter($connection->statementsRun, fn (string $statement): bool => stripos($statement, 'row_format') !== false));
     }
 
     /**
@@ -165,7 +165,7 @@ final class UpdateSql30527Test extends TestCase
     private function assertTheBatchReadWalksTheChannelIndex(Connection $connection): void
     {
         $queueRepo = new QueueRepository(
-            $this->make(DbCore::class, ['getConnection' => fn () => $connection]),
+            $this->make(DbCore::class, ['getConnection' => fn (): Connection => $connection]),
             $this->make(UserRepo::class),
         );
 
@@ -224,7 +224,7 @@ final class UpdateSql30527Test extends TestCase
         $this->assertTrue($this->updateFrom3526($connection));
 
         $this->assertSame([['db-version', '3.5.27'], ['db-version', '3.5.27']], $this->savedVersionsThrough3527());
-        $channelIndexes = array_filter($this->queueIndexColumns($connection), fn (array $columns) => $columns === ['channel', 'thedate', 'msghash']);
+        $channelIndexes = array_filter($this->queueIndexColumns($connection), fn (array $columns): bool => $columns === ['channel', 'thedate', 'msghash']);
         $this->assertCount(1, $channelIndexes, 'The rerun finds the index and adds no second one');
         $this->assertSame(2, $connection->table('zp_queue')->count());
     }

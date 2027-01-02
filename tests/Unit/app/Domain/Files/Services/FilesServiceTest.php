@@ -39,8 +39,8 @@ final class FilesServiceTest extends TestCase
     private function allowingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]);
     }
 
@@ -48,8 +48,8 @@ final class FilesServiceTest extends TestCase
     private function denyingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'currentUserCan' => fn () => false,
-            'authorize' => function (): void {
+            'currentUserCan' => fn (): bool => false,
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
         ]);
@@ -116,7 +116,7 @@ final class FilesServiceTest extends TestCase
         $captured = null;
         /** @var Files $service */
         $service = $this->make(Files::class, [
-            'deleteFile' => function ($fileId) use (&$captured) {
+            'deleteFile' => function ($fileId) use (&$captured): bool {
                 $captured = $fileId;
 
                 return true;
@@ -134,7 +134,7 @@ final class FilesServiceTest extends TestCase
     {
         /** @var Files $service */
         $service = $this->make(Files::class, [
-            'deleteFile' => fn () => false,
+            'deleteFile' => fn (): bool => false,
         ]);
 
         $result = $service->handleFileAction(['delFile' => '42'], [], 'project', 7);
@@ -148,7 +148,7 @@ final class FilesServiceTest extends TestCase
         $uploadArgs = null;
         /** @var Files $service */
         $service = $this->make(Files::class, [
-            'upload' => function ($files, $module, $moduleId) use (&$uploadArgs) {
+            'upload' => function ($files, $module, $moduleId) use (&$uploadArgs): array {
                 $uploadArgs = [$files, $module, $moduleId];
 
                 return ['fileId' => 99];
@@ -204,7 +204,7 @@ final class FilesServiceTest extends TestCase
     public function test_get_files_by_module_allows_member(): void
     {
         $repo = $this->make(FileRepository::class, [
-            'getFilesByModule' => fn () => [['id' => 99, 'module' => 'project', 'moduleId' => 5]],
+            'getFilesByModule' => fn (): array => [['id' => 99, 'module' => 'project', 'moduleId' => 5]],
         ]);
 
         $service = $this->makeService($repo, null, $this->allowingPermissions());
@@ -239,7 +239,7 @@ final class FilesServiceTest extends TestCase
     public function test_get_files_by_module_owner_restricted_allows_owner(): void
     {
         $repo = $this->make(FileRepository::class, [
-            'getFilesByModule' => fn () => [['id' => 7, 'module' => 'user', 'moduleId' => 1]],
+            'getFilesByModule' => fn (): array => [['id' => 7, 'module' => 'user', 'moduleId' => 1]],
         ]);
 
         // module=user, entityId=1 == session user → allowed.
@@ -264,7 +264,7 @@ final class FilesServiceTest extends TestCase
     public function test_get_files_by_module_client_with_id_requires_clients_view(): void
     {
         $repo = $this->make(FileRepository::class, [
-            'getFilesByModule' => fn () => [['id' => 8, 'module' => 'client', 'moduleId' => 3]],
+            'getFilesByModule' => fn (): array => [['id' => 8, 'module' => 'client', 'moduleId' => 3]],
         ]);
 
         // With clients.view the specific client's files are listed.
@@ -281,13 +281,13 @@ final class FilesServiceTest extends TestCase
     {
         $checked = [];
         $perms = $this->make(PermissionService::class, [
-            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked) {
+            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked): bool {
                 $checked[] = [$permission, $projectId];
 
                 return true;
             },
         ]);
-        $repo = $this->make(FileRepository::class, ['getFilesByModule' => fn () => []]);
+        $repo = $this->make(FileRepository::class, ['getFilesByModule' => fn (): array => []]);
 
         $this->makeService($repo, null, $perms)->getFilesByModule('client', 3);
 
@@ -333,8 +333,8 @@ final class FilesServiceTest extends TestCase
     {
         $deleted = false;
         $repo = $this->make(FileRepository::class, [
-            'getFile' => fn () => ['id' => 10, 'userId' => 1, 'module' => 'project', 'moduleId' => 5],
-            'deleteFile' => function () use (&$deleted) {
+            'getFile' => fn (): array => ['id' => 10, 'userId' => 1, 'module' => 'project', 'moduleId' => 5],
+            'deleteFile' => function () use (&$deleted): bool {
                 $deleted = true;
 
                 return true;
@@ -351,7 +351,7 @@ final class FilesServiceTest extends TestCase
     public function test_delete_file_denies_non_owner_without_permission(): void
     {
         $repo = $this->make(FileRepository::class, [
-            'getFile' => fn () => ['id' => 10, 'userId' => 2, 'module' => 'project', 'moduleId' => 5],
+            'getFile' => fn (): array => ['id' => 10, 'userId' => 2, 'module' => 'project', 'moduleId' => 5],
             'deleteFile' => fn () => $this->fail('A non-owner without files.delete must not delete'),
         ]);
 
@@ -365,8 +365,8 @@ final class FilesServiceTest extends TestCase
     {
         $deleted = false;
         $repo = $this->make(FileRepository::class, [
-            'getFile' => fn () => ['id' => 10, 'userId' => 2, 'module' => 'project', 'moduleId' => 5],
-            'deleteFile' => function () use (&$deleted) {
+            'getFile' => fn (): array => ['id' => 10, 'userId' => 2, 'module' => 'project', 'moduleId' => 5],
+            'deleteFile' => function () use (&$deleted): bool {
                 $deleted = true;
 
                 return true;
@@ -383,7 +383,7 @@ final class FilesServiceTest extends TestCase
     public function test_delete_file_missing_returns_false(): void
     {
         $repo = $this->make(FileRepository::class, [
-            'getFile' => fn () => false,
+            'getFile' => fn (): bool => false,
         ]);
 
         $service = $this->makeService($repo, null, $this->allowingPermissions());
@@ -394,7 +394,7 @@ final class FilesServiceTest extends TestCase
     public function test_delete_file_owner_restricted_non_owner_denied(): void
     {
         $repo = $this->make(FileRepository::class, [
-            'getFile' => fn () => ['id' => 11, 'userId' => 2, 'module' => 'user', 'moduleId' => 2],
+            'getFile' => fn (): array => ['id' => 11, 'userId' => 2, 'module' => 'user', 'moduleId' => 2],
             'deleteFile' => fn () => $this->fail('A no-project file may only be deleted by its uploader'),
         ]);
 
@@ -422,7 +422,7 @@ final class FilesServiceTest extends TestCase
     {
         // A project-scoped module (ticket) whose project can't be resolved (invalid/deleted id)
         // fails closed even with allow-all permissions — no orphan-file upload bypass.
-        $repo = $this->make(FileRepository::class, ['getProjectIdForFile' => fn () => null]);
+        $repo = $this->make(FileRepository::class, ['getProjectIdForFile' => fn (): null => null]);
         $service = $this->makeService($repo, null, $this->allowingPermissions());
 
         $this->expectException(AuthorizationException::class);
@@ -440,12 +440,12 @@ final class FilesServiceTest extends TestCase
      */
     private function attachingService(array &$stored, ?PermissionService $perms = null): Files
     {
-        $fileManager = $this->make(FileManager::class, ['upload' => function ($file) use (&$stored) {
+        $fileManager = $this->make(FileManager::class, ['upload' => function ($file) use (&$stored): array {
             $stored[] = ['name' => $file->getClientOriginalName(), 'mime' => $file->getMimeType(), 'valid' => $file->isValid(), 'content' => file_get_contents($file->getPathname())];
 
             return ['encName' => 'abc', 'realName' => $file->getClientOriginalName(), 'extension' => $file->getClientOriginalExtension(), 'fileName' => 'abc.txt', 'newPath' => 'abc.txt', 'path' => 'abc.txt', 'moduleId' => '', 'module' => '', 'userId' => 1, 'fileId' => '', 'uploadTime' => 0];
         }]);
-        $repo = $this->make(FileRepository::class, ['addFile' => function (array $file, string $module) use (&$stored) {
+        $repo = $this->make(FileRepository::class, ['addFile' => function (array $file, string $module) use (&$stored): string {
             $stored[] = ['module' => $module, 'moduleId' => $file['moduleId']];
 
             return '77';
@@ -459,7 +459,7 @@ final class FilesServiceTest extends TestCase
         // A path that didn't arrive as an HTTP upload is refused, in debug mode too.
         config(['app.debug' => true]);
         $stored = [];
-        $fileManager = $this->make(FileManager::class, ['upload' => function ($file) use (&$stored) {
+        $fileManager = $this->make(FileManager::class, ['upload' => function ($file) use (&$stored): bool {
             $stored[] = $file->isValid();
 
             return false;
@@ -507,7 +507,7 @@ final class FilesServiceTest extends TestCase
     {
         $requested = [];
         app()->instance(\Leantime\Core\Support\OutboundHttpClient::class, $this->make(\Leantime\Core\Support\OutboundHttpClient::class, [
-            'get' => function (string $url, array $options) use (&$requested) {
+            'get' => function (string $url, array $options) use (&$requested): \GuzzleHttp\Psr7\Response {
                 $requested[] = $url;
                 if (str_contains($url, '169.254.169.254')) {
                     throw new \InvalidArgumentException('Outbound request refused: URL failed SSRF safety check');
@@ -546,7 +546,7 @@ final class FilesServiceTest extends TestCase
 
     public function test_user_can_upload_to_module_denies_project_scoped_with_unresolvable_project(): void
     {
-        $repo = $this->make(FileRepository::class, ['getProjectIdForFile' => fn () => null]);
+        $repo = $this->make(FileRepository::class, ['getProjectIdForFile' => fn (): null => null]);
         $service = $this->makeService($repo, null, $this->allowingPermissions());
 
         $this->assertFalse($service->userCanUploadToModule('ticket', 999));
@@ -610,7 +610,7 @@ final class FilesServiceTest extends TestCase
     public function test_user_can_upload_to_module_normalizes_case(): void
     {
         // "Ticket" must hit the same project check as "ticket" instead of the old allow-by-default.
-        $repo = $this->make(FileRepository::class, ['getProjectIdForFile' => fn () => 5]);
+        $repo = $this->make(FileRepository::class, ['getProjectIdForFile' => fn (): int => 5]);
 
         $this->assertFalse($this->makeService($repo, null, $this->denyingPermissions())->userCanUploadToModule('Ticket', 12));
         $this->assertFalse($this->makeService(null, null, $this->denyingPermissions())->userCanUploadToModule('PROJECT', 5));
@@ -619,7 +619,7 @@ final class FilesServiceTest extends TestCase
     public function test_upload_throws_for_odd_cased_project_module_when_denied(): void
     {
         $repo = $this->make(FileRepository::class, [
-            'getProjectIdForFile' => fn () => 5,
+            'getProjectIdForFile' => fn (): int => 5,
             'addFile' => fn () => $this->fail('a denied upload must not be stored'),
         ]);
         $service = $this->makeService($repo, null, $this->denyingPermissions());
@@ -661,7 +661,7 @@ final class FilesServiceTest extends TestCase
         $reads = [];
         $repo = $this->make(FileRepository::class, ['getFile' => fn (int $id) => $files[$id] ?? false]);
         $fileManager = $this->make(FileManager::class, [
-            'readStart' => function (string $fileName, int $maxBytes) use (&$reads) {
+            'readStart' => function (string $fileName, int $maxBytes) use (&$reads): array {
                 $reads[] = [$fileName, $maxBytes];
 
                 return ['content' => 'hello', 'size' => 9000, 'mimeType' => 'text/plain'];
@@ -684,12 +684,12 @@ final class FilesServiceTest extends TestCase
      */
     public function test_get_file_start_returns_text_only(): void
     {
-        $repo = $this->make(FileRepository::class, ['getFile' => fn () => ['id' => 12, 'realName' => 'a.txt', 'extension' => 'txt', 'encName' => 'abc', 'module' => 'project', 'moduleId' => 5, 'userId' => 2]]);
+        $repo = $this->make(FileRepository::class, ['getFile' => fn (): array => ['id' => 12, 'realName' => 'a.txt', 'extension' => 'txt', 'encName' => 'abc', 'module' => 'project', 'moduleId' => 5, 'userId' => 2]]);
 
         // [file, bytes read, expected]: a character split by the limit is dropped; a whole file
         // that isn't UTF-8 (Latin-1 "Café") is not text, and nothing is trimmed from it.
         foreach ([['abé', 3, 'ab'], ["\xFF\xD8\xFF\xE0JFIF", 8, null], ["a\0b", 3, null], ["Caf\xE9", 10, null], ['abc€', 5, 'abc']] as [$bytes, $max, $expected]) {
-            $fileManager = $this->make(FileManager::class, ['readStart' => fn () => ['content' => substr($bytes, 0, $max), 'size' => strlen($bytes), 'mimeType' => 'text/plain']]);
+            $fileManager = $this->make(FileManager::class, ['readStart' => fn (): array => ['content' => substr($bytes, 0, $max), 'size' => strlen($bytes), 'mimeType' => 'text/plain']]);
             $start = $this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileStart(12, $max);
 
             $this->assertSame($expected, $start['content'], bin2hex($bytes));
@@ -702,7 +702,7 @@ final class FilesServiceTest extends TestCase
     public function test_get_file_for_user_denies_non_member(): void
     {
         $repo = $this->make(FileRepository::class, [
-            'getFileByEncName' => fn () => [
+            'getFileByEncName' => fn (): array => [
                 'id' => 12, 'realName' => 'doc.pdf', 'extension' => 'pdf',
                 'module' => 'project', 'moduleId' => 5, 'userId' => 2,
             ],
@@ -720,13 +720,13 @@ final class FilesServiceTest extends TestCase
     public function test_get_file_for_user_allows_member(): void
     {
         $repo = $this->make(FileRepository::class, [
-            'getFileByEncName' => fn () => [
+            'getFileByEncName' => fn (): array => [
                 'id' => 12, 'realName' => 'doc.pdf', 'extension' => 'pdf',
                 'module' => 'project', 'moduleId' => 5, 'userId' => 2,
             ],
         ]);
         $fileManager = $this->make(FileManager::class, [
-            'getFile' => fn () => new Response('bytes', 200),
+            'getFile' => fn (): Response => new Response('bytes', 200),
         ]);
 
         $service = $this->makeService($repo, $fileManager, $this->allowingPermissions());
@@ -740,7 +740,7 @@ final class FilesServiceTest extends TestCase
         // Owner-restricted file owned by user 2. Session user is 1. Even though the caller passes
         // userId=2 (spoofing the owner) the check uses the SESSION user (1) and denies.
         $repo = $this->make(FileRepository::class, [
-            'getFileByEncName' => fn () => [
+            'getFileByEncName' => fn (): array => [
                 'id' => 13, 'realName' => 'secret.txt', 'extension' => 'txt',
                 'module' => 'private', 'moduleId' => 2, 'userId' => 2,
             ],
@@ -758,7 +758,7 @@ final class FilesServiceTest extends TestCase
     public function test_get_file_for_user_missing_returns_404(): void
     {
         $repo = $this->make(FileRepository::class, [
-            'getFileByEncName' => fn () => false,
+            'getFileByEncName' => fn (): bool => false,
         ]);
 
         $service = $this->makeService($repo, null, $this->allowingPermissions());
@@ -771,11 +771,11 @@ final class FilesServiceTest extends TestCase
         // A ticket file whose ticket was deleted resolves to no project; rather than fall through
         // to the non-project serve path it must be denied (fail closed), even with allow-all perms.
         $repo = $this->make(FileRepository::class, [
-            'getFileByEncName' => fn () => [
+            'getFileByEncName' => fn (): array => [
                 'id' => 14, 'realName' => 'a.pdf', 'extension' => 'pdf',
                 'module' => 'ticket', 'moduleId' => 999, 'userId' => 2,
             ],
-            'getProjectIdForFile' => fn () => null,
+            'getProjectIdForFile' => fn (): null => null,
         ]);
         $fileManager = $this->make(FileManager::class, [
             'getFile' => fn () => $this->fail('an orphaned ticket file must not be served'),
@@ -793,7 +793,7 @@ final class FilesServiceTest extends TestCase
             'module' => 'client', 'moduleId' => 3, 'userId' => 1,
         ];
         $repo = $this->make(FileRepository::class, ['getFileByEncName' => fn () => $record]);
-        $fileManager = $this->make(FileManager::class, ['getFile' => fn () => new Response('bytes', 200)]);
+        $fileManager = $this->make(FileManager::class, ['getFile' => fn (): Response => new Response('bytes', 200)]);
 
         // Even the uploader needs clients.view to read a client file.
         $this->assertSame(403, $this->makeService($repo, $fileManager, $this->denyingPermissions())->getFileForUser('enc', 1)->getStatusCode());
@@ -804,11 +804,11 @@ final class FilesServiceTest extends TestCase
     {
         // A file stored under "Ticket" must not skip the project check.
         $repo = $this->make(FileRepository::class, [
-            'getFileByEncName' => fn () => [
+            'getFileByEncName' => fn (): array => [
                 'id' => 16, 'realName' => 'a.pdf', 'extension' => 'pdf',
                 'module' => 'Ticket', 'moduleId' => 12, 'userId' => 2,
             ],
-            'getProjectIdForFile' => fn () => 5,
+            'getProjectIdForFile' => fn (): int => 5,
         ]);
         $fileManager = $this->make(FileManager::class, [
             'getFile' => fn () => $this->fail('an odd-cased ticket file must not be served to a non-member'),
@@ -821,11 +821,11 @@ final class FilesServiceTest extends TestCase
 
     public function test_get_file_for_user_unknown_module_is_limited_to_the_uploader(): void
     {
-        $record = fn (int $owner) => [
+        $record = fn (int $owner): array => [
             'id' => 17, 'realName' => 'a.png', 'extension' => 'png',
             'module' => 'comments', 'moduleId' => 4, 'userId' => $owner,
         ];
-        $fileManager = $this->make(FileManager::class, ['getFile' => fn () => new Response('bytes', 200)]);
+        $fileManager = $this->make(FileManager::class, ['getFile' => fn (): Response => new Response('bytes', 200)]);
 
         $otherUsersFile = $this->make(FileRepository::class, ['getFileByEncName' => fn () => $record(2)]);
         $this->assertSame(403, $this->makeService($otherUsersFile, $fileManager, $this->allowingPermissions())->getFileForUser('enc', 1)->getStatusCode());
@@ -838,12 +838,12 @@ final class FilesServiceTest extends TestCase
     {
         // Legacy wiki images were stored with module '' on MySQL; other users must still see them.
         $repo = $this->make(FileRepository::class, [
-            'getFileByEncName' => fn () => [
+            'getFileByEncName' => fn (): array => [
                 'id' => 19, 'realName' => 'diagram.png', 'extension' => 'png',
                 'module' => '', 'moduleId' => 44, 'userId' => 2,
             ],
         ]);
-        $fileManager = $this->make(FileManager::class, ['getFile' => fn () => new Response('bytes', 200)]);
+        $fileManager = $this->make(FileManager::class, ['getFile' => fn (): Response => new Response('bytes', 200)]);
 
         $this->assertSame(200, $this->makeService($repo, $fileManager, $this->denyingPermissions())->getFileForUser('enc', 1)->getStatusCode());
 
@@ -856,7 +856,7 @@ final class FilesServiceTest extends TestCase
     {
         $repo = $this->make(FileRepository::class, [
             'getFilesByModule' => fn () => $this->fail('an empty module must not be listed'),
-            'getFile' => fn () => ['id' => 19, 'userId' => 2, 'module' => '', 'moduleId' => 44],
+            'getFile' => fn (): array => ['id' => 19, 'userId' => 2, 'module' => '', 'moduleId' => 44],
             'deleteFile' => fn () => $this->fail('a non-owner must not delete a legacy file'),
         ]);
         $service = $this->makeService($repo, null, $this->allowingPermissions());
@@ -870,14 +870,14 @@ final class FilesServiceTest extends TestCase
     {
         $checked = [];
         $perms = $this->make(PermissionService::class, [
-            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked) {
+            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked): bool {
                 $checked[] = [$permission, $projectId];
 
                 return $projectId === 7;
             },
         ]);
         $repo = $this->make(FileRepository::class, [
-            'getProjectIdForWikiArticle' => fn (int $articleId) => $articleId === 44 ? 7 : null,
+            'getProjectIdForWikiArticle' => fn (int $articleId): ?int => $articleId === 44 ? 7 : null,
         ]);
         $service = $this->makeService($repo, null, $perms);
 
@@ -894,7 +894,7 @@ final class FilesServiceTest extends TestCase
         session(['currentProject' => 9]);
         $checked = [];
         $perms = $this->make(PermissionService::class, [
-            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked) {
+            'currentUserCan' => function (string $permission, ?int $projectId = null) use (&$checked): bool {
                 $checked[] = [$permission, $projectId];
 
                 return true;
@@ -912,15 +912,15 @@ final class FilesServiceTest extends TestCase
     {
         $stored = null;
         $repo = $this->make(FileRepository::class, [
-            'getProjectIdForWikiArticle' => fn () => 7,
-            'addFile' => function (array $values, string $module) use (&$stored) {
+            'getProjectIdForWikiArticle' => fn (): int => 7,
+            'addFile' => function (array $values, string $module) use (&$stored): string {
                 $stored = [$module, $values['moduleId']];
 
                 return '55';
             },
         ]);
         $fileManager = $this->make(FileManager::class, [
-            'upload' => fn () => ['encName' => 'abc', 'realName' => 'img', 'extension' => 'png', 'userId' => 1],
+            'upload' => fn (): array => ['encName' => 'abc', 'realName' => 'img', 'extension' => 'png', 'userId' => 1],
         ]);
         $service = $this->makeService($repo, $fileManager, $this->allowingPermissions());
 
@@ -944,13 +944,13 @@ final class FilesServiceTest extends TestCase
     {
         // Rows stored with module 'wiki' (string-column installs) resolve through the article.
         $repo = $this->make(FileRepository::class, [
-            'getFileByEncName' => fn () => [
+            'getFileByEncName' => fn (): array => [
                 'id' => 20, 'realName' => 'a.png', 'extension' => 'png',
                 'module' => 'wiki', 'moduleId' => 44, 'userId' => 2,
             ],
-            'getProjectIdForWikiArticle' => fn () => 7,
+            'getProjectIdForWikiArticle' => fn (): int => 7,
         ]);
-        $fileManager = $this->make(FileManager::class, ['getFile' => fn () => new Response('bytes', 200)]);
+        $fileManager = $this->make(FileManager::class, ['getFile' => fn (): Response => new Response('bytes', 200)]);
 
         $this->assertSame(403, $this->makeService($repo, $fileManager, $this->denyingPermissions())->getFileForUser('enc', 1)->getStatusCode());
         $this->assertSame(200, $this->makeService($repo, $fileManager, $this->allowingPermissions())->getFileForUser('enc', 1)->getStatusCode());
@@ -959,7 +959,7 @@ final class FilesServiceTest extends TestCase
     public function test_delete_file_client_file_requires_clients_edit_even_for_uploader(): void
     {
         $repo = $this->make(FileRepository::class, [
-            'getFile' => fn () => ['id' => 18, 'userId' => 1, 'module' => 'client', 'moduleId' => 3],
+            'getFile' => fn (): array => ['id' => 18, 'userId' => 1, 'module' => 'client', 'moduleId' => 3],
             'deleteFile' => fn () => $this->fail('a client file must not be deleted without clients.edit'),
         ]);
 
@@ -980,7 +980,7 @@ final class FilesServiceTest extends TestCase
     {
         /** @var Files $service */
         $service = $this->make(Files::class, [
-            'upload' => function (): void {
+            'upload' => function (): never {
                 throw new AuthorizationException;
             },
         ]);
@@ -995,7 +995,7 @@ final class FilesServiceTest extends TestCase
     {
         /** @var Files $service */
         $service = $this->make(Files::class, [
-            'upload' => fn () => 'Error uploading file',
+            'upload' => fn (): string => 'Error uploading file',
         ]);
 
         $result = $service->handleFileAction(['upload' => '1'], ['file' => ['name' => 'a.png']], 'project', 5);
@@ -1010,7 +1010,7 @@ final class FilesServiceTest extends TestCase
     {
         $checked = [];
         $perms = $this->make(PermissionService::class, [
-            'currentUserCan' => function (string $permission) use (&$checked) {
+            'currentUserCan' => function (string $permission) use (&$checked): bool {
                 $checked[] = $permission;
 
                 return $permission === ClientsPermissions::VIEW;

@@ -26,11 +26,12 @@
     $overdueMoreCount = max(0, count($report['needsAttention']['overdueMilestones'] ?? []) - 5);
 
     // Denominator counts for KPI context — a raw "3 overdue" doesn't say
-    // "out of how many". Total milestones = completed + inFlight + overdue +
-    // upcoming; open = the not-yet-done subset (inFlight + overdue + upcoming).
+    // "out of how many". Total milestones = completed + open; open = the
+    // not-yet-done subset (inFlight + upcoming). inFlight already holds the
+    // overdue ones, so adding them again would count them twice.
     $inFlightCount = (int) ($stats['inFlight'] ?? 0);
     $upcomingCount = (int) ($stats['upcoming'] ?? 0);
-    $openMsCount = $inFlightCount + $overdueCount + $upcomingCount;
+    $openMsCount = $inFlightCount + $upcomingCount;
     $totalMsCount = $completedCount + $openMsCount;
     // Drill on "Goals on track" lists the ON-TRACK goals (the number the cell
     // represents). The count ($goalsOnTrack) comes from $stats, which the engine

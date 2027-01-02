@@ -2198,59 +2198,13 @@ leantime.ticketsController = (function () {
             jQuery(element).html(html);
         }
 
-        // ... and initialize the new content the way an htmx swap would (selects, tags, dates).
-        function showTicket(html)
-        {
-            replaceContent(html);
-            leantime.initLoadedContent(jQuery(element)[0]);
-            formSubmitHandler(element);
-        }
-
         replaceContent(loadingHtml);
 
-        function formSubmitHandler(element)
-        {
-
-            jQuery(element).find("form").each(function () {
-
-                jQuery(this).on("submit", function (e) {
-
-                    e.preventDefault();
-
-                    // Destroy any Tiptap editors before submitting
-                    if (window.leantime && window.leantime.tiptapController && window.leantime.tiptapController.registry) {
-                        leantime.tiptapController.registry.destroyAll();
-                    }
-
-                    var data = jQuery(this).serialize();
-                    var action = jQuery(this).attr("action");
-
-                    replaceContent(loadingHtml);
-
-                    jQuery.ajax({
-                        url: action,
-                        data: data,
-                        type: "post",
-                        success: function (data) {
-
-                            showTicket(data);
-
-                        },
-                        error: function () {
-
-                        }
-                    });
-                });
-
-            });
-        }
-
-
-
+        // ... and initialize the new content the way an htmx swap would (selects, tags, dates). It saves by itself
+        // (todoWindow.js).
         jQuery.get(leantime.appUrl + '/tickets/showTicket/' + id, function ( data ) {
-
-            showTicket(data);
-
+            replaceContent(data);
+            leantime.initLoadedContent(jQuery(element)[0]);
         });
 
     };
@@ -2260,6 +2214,11 @@ leantime.ticketsController = (function () {
         var content = leantime.i18n.__("text.discussion_on_todo").replace("%s", taskId)
         + "\n\r"
         + jQuery("#commentText-" + commentId).text();
+
+        // The to-do window has no tabs: its time form opens in the Details box.
+        if (leantime.todoWindow.openTimeForm(content, commentId)) {
+            return;
+        }
 
         jQuery('li a[href*="timesheet"]').click();
 

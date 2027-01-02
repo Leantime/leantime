@@ -80,9 +80,9 @@ class ShowAll extends Controller
 
         if (isset($_POST['saveInvoice'])) {
             $this->timesheetService->updateInvoices(
-                $_POST['invoicedEmpl'] ?? [],
-                $_POST['invoicedComp'] ?? [],
-                $_POST['paid'] ?? []
+                $this->tickedEntries('invoicedEmpl'),
+                $this->tickedEntries('invoicedComp'),
+                $this->tickedEntries('paid')
             );
         }
 
@@ -102,6 +102,19 @@ class ShowAll extends Controller
         );
 
         return $this->tpl->display('timesheets.showAll');
+    }
+
+    /**
+     * The entries ticked in one column: those on screen, and the ids of the other table pages in one field.
+     *
+     * @return array<int, int|string>
+     */
+    private function tickedEntries(string $name): array
+    {
+        $otherPages = $_POST['otherPages'][$name] ?? '';
+        $ids = is_string($otherPages) ? array_filter(explode(',', $otherPages), ctype_digit(...)) : [];
+
+        return [...(array) ($_POST[$name] ?? []), ...array_values($ids)];
     }
 
     /**

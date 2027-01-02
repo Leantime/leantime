@@ -6,6 +6,7 @@ use Leantime\Core\Controller\HxComponent;
 use Leantime\Domain\Api\Services\Api as ApiService;
 use Leantime\Domain\Calendar\Events\CalendarDisplayUpdated;
 use Leantime\Domain\Calendar\Services\Calendar as CalendarService;
+use Leantime\Domain\Calendar\Support\FullCalendarSources;
 use Symfony\Component\HttpFoundation\Response;
 
 class Calendar extends HxComponent
@@ -60,7 +61,12 @@ class Calendar extends HxComponent
 
         $this->tpl->assign('hideDoneTickets', $hideDoneTickets);
         $this->tpl->assign('externalCalendars', $this->calendarService->getMyExternalCalendars($userId));
-        $this->tpl->assign('calendar', $this->calendarService->getCalendar($userId, includeDoneTickets: ! $hideDoneTickets));
+        $firstDates = FullCalendarSources::firstDates();
+        $this->tpl->assign('calendarEntries', FullCalendarSources::entries(
+            $this->calendarService->getCalendar($userId, ...$firstDates, includeDoneTickets: ! $hideDoneTickets),
+            $firstDates,
+            $hideDoneTickets
+        ));
     }
 
     /**

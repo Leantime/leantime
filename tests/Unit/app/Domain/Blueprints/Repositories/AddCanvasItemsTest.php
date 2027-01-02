@@ -26,9 +26,9 @@ final class AddCanvasItemsTest extends TestCase
         $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
         $columns = ['title', 'assumptions', 'data', 'conclusion', 'author', 'created', 'modified', 'canvasId', 'status', 'relates', 'milestoneId', 'kpi', 'data1', 'startDate', 'endDate', 'setting', 'metricType', 'impact', 'effort', 'probability', 'action', 'assignedTo', 'startValue', 'currentValue', 'endValue', 'parent', 'tags', 'why_this_matters', 'starting_picture'];
         // box is NOT NULL, as an item always has one: an item without it fails to insert.
-        $this->connection->statement('CREATE TABLE zp_canvas_items (id INTEGER PRIMARY KEY, description TEXT, box TEXT NOT NULL, '.implode(', ', array_map(fn (string $column) => $column.' TEXT NULL', $columns)).')');
+        $this->connection->statement('CREATE TABLE zp_canvas_items (id INTEGER PRIMARY KEY, description TEXT, box TEXT NOT NULL, '.implode(', ', array_map(fn (string $column): string => $column.' TEXT NULL', $columns)).')');
 
-        $db = $this->make(Db::class, ['getConnection' => fn () => $this->connection]);
+        $db = $this->make(Db::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]);
 
         [$tickets, $helper] = [$this->make(Tickets::class), $this->make(DatabaseHelper::class)];
 

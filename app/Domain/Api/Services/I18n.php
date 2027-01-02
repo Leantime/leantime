@@ -6,8 +6,6 @@ use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Language;
 
 /**
- * Class I18n
- *
  * Assembles the i18n dictionary payload that is exposed to JavaScript.
  */
 class I18n

@@ -120,7 +120,7 @@ class Projects implements StoresProjectModules
         }
 
         // Merge comment status into results
-        return $results->map(function ($item) use ($latestComments) {
+        return $results->map(function ($item) use ($latestComments): array {
             $arr = (array) $item;
             $arr['status'] = $latestComments[$arr['id']] ?? null;
 
@@ -192,7 +192,7 @@ class Projects implements StoresProjectModules
         }
 
         // Merge comment status into results
-        return $results->map(function ($item) use ($latestComments) {
+        return $results->map(function ($item) use ($latestComments): array {
             $arr = (array) $item;
             $arr['status'] = $latestComments[$arr['id']] ?? null;
 
@@ -223,7 +223,7 @@ class Projects implements StoresProjectModules
     public function getTicketsPeopleIds(array $ticketIds): array
     {
         $people = [];
-        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id): bool => $id > 0)));
 
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             $rows = $this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'userId', 'editorId']);
@@ -244,7 +244,7 @@ class Projects implements StoresProjectModules
     public function getTicketsAssignees(array $ticketIds): array
     {
         $assignees = [];
-        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id): bool => $id > 0)));
 
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'editorId']) as $row) {
@@ -324,7 +324,7 @@ class Projects implements StoresProjectModules
         $results = $query->get();
 
         // Post-process to use firstname if available, otherwise username
-        return $results->map(function ($item) {
+        return $results->map(function ($item): array {
             $arr = (array) $item;
             $arr['firstname'] = $arr['firstname'] ?? $arr['username'];
 
@@ -394,7 +394,7 @@ class Projects implements StoresProjectModules
 
         $results = $query->orderBy('zp_user.lastname')->get();
 
-        return $results->map(function ($item) {
+        return $results->map(function ($item): array {
             $arr = (array) $item;
             $arr['firstname'] = $arr['firstname'] ?? $arr['username'];
 
@@ -502,10 +502,13 @@ class Projects implements StoresProjectModules
                 'parent.name as parentName',
             ])
             ->selectRaw('CASE WHEN favorite.id IS NULL THEN false ELSE true END as '.$this->dbHelper->wrapColumn('isFavorite'))
-            ->leftJoin('zp_relationuserproject as relation', 'project.id', '=', 'relation.projectId')
+            // Only this person's membership. Joining every member multiplied the rows by the size of the team.
+            ->leftJoin('zp_relationuserproject as relation', function ($join) use ($userId): void {
+                $join->on('project.id', '=', 'relation.projectId')
+                    ->where('relation.userId', $userId);
+            })
             ->leftJoin('zp_projects as parent', 'parent.id', '=', 'project.parent')
             ->leftJoin('zp_clients as client', 'project.clientId', '=', 'client.id')
-            ->leftJoin('zp_user as user', 'relation.userId', '=', 'user.id')
             ->leftJoin('zp_reactions as favorite', function ($join) use ($userId): void {
                 $join->on('project.id', '=', 'favorite.moduleId')
                     ->where('favorite.module', 'project')
@@ -590,7 +593,7 @@ class Projects implements StoresProjectModules
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     // This populates the projects show all tab and shows users all the projects that they could access
@@ -611,7 +614,11 @@ class Projects implements StoresProjectModules
                 'client.id as clientId',
             ])
             ->selectRaw('CASE WHEN favorite.id IS NULL THEN false ELSE true END as '.$this->dbHelper->wrapColumn('isFavorite'))
-            ->leftJoin('zp_relationuserproject as relation', 'project.id', '=', 'relation.projectId')
+            // Only this person's membership. Joining every member multiplied the rows by the size of the team.
+            ->leftJoin('zp_relationuserproject as relation', function ($join) use ($userId): void {
+                $join->on('project.id', '=', 'relation.projectId')
+                    ->where('relation.userId', $userId);
+            })
             ->leftJoin('zp_clients as client', 'project.clientId', '=', 'client.id')
             ->leftJoin('zp_reactions as favorite', function ($join) use ($userId): void {
                 $join->on('project.id', '=', 'favorite.moduleId')
@@ -664,7 +671,7 @@ class Projects implements StoresProjectModules
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -702,7 +709,7 @@ class Projects implements StoresProjectModules
             ->where('clientId', $clientId)
             ->orderBy('name')
             ->get()
-            ->map(fn ($project) => ['id' => (int) $project->id, 'name' => (string) $project->name])
+            ->map(fn ($project): array => ['id' => (int) $project->id, 'name' => (string) $project->name])
             ->all();
     }
 
@@ -745,7 +752,7 @@ class Projects implements StoresProjectModules
             ->orderBy('project.name')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getProjectTickets($projectId): false|array
@@ -766,7 +773,7 @@ class Projects implements StoresProjectModules
             ->orderBy('zp_tickets.editFrom')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -876,7 +883,7 @@ class Projects implements StoresProjectModules
             ->orderBy('workDate')
             ->get();
 
-        $results = array_map(fn ($item) => (array) $item, $results->toArray());
+        $results = array_map(fn ($item): array => (array) $item, $results->toArray());
 
         $chartArr = [];
 
@@ -1099,7 +1106,7 @@ class Projects implements StoresProjectModules
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -1190,7 +1197,7 @@ class Projects implements StoresProjectModules
             ->where('userId', $id)
             ->get();
 
-        $values = array_map(fn ($item) => (array) $item, $results->toArray());
+        $values = array_map(fn ($item): array => (array) $item, $results->toArray());
 
         // Add relations that don't exist
         foreach ($projects as $project) {
@@ -1303,7 +1310,7 @@ class Projects implements StoresProjectModules
             return [];
         }
 
-        return array_map(fn ($enabled) => (bool) $enabled, $modules);
+        return array_map(fn ($enabled): bool => (bool) $enabled, $modules);
     }
 
     /**
@@ -1321,7 +1328,7 @@ class Projects implements StoresProjectModules
         return $this->connection->table('zp_projects')
             ->whereIn('id', $projectIds)
             ->pluck('id')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->all();
     }
 
@@ -1352,7 +1359,7 @@ class Projects implements StoresProjectModules
 
         foreach ($metadataByProject as $projectId => $json) {
             $modules = $this->decodeMetadata($json)['modules'] ?? [];
-            $overridesByProject[(int) $projectId] = is_array($modules) ? array_map(fn ($enabled) => (bool) $enabled, $modules) : [];
+            $overridesByProject[(int) $projectId] = is_array($modules) ? array_map(fn ($enabled): bool => (bool) $enabled, $modules) : [];
         }
 
         return $overridesByProject;
@@ -1382,7 +1389,7 @@ class Projects implements StoresProjectModules
             $modules = $this->decodeMetadata($json)['modules'] ?? [];
 
             if (is_array($modules) && $modules !== []) {
-                $overridesByProject[(int) $projectId] = array_map(fn ($enabled) => (bool) $enabled, $modules);
+                $overridesByProject[(int) $projectId] = array_map(fn ($enabled): bool => (bool) $enabled, $modules);
             }
         }
 
@@ -1405,7 +1412,7 @@ class Projects implements StoresProjectModules
 
             $metadata = $this->decodeMetadata($json);
             $modules = is_array($metadata['modules'] ?? null) ? $metadata['modules'] : [];
-            $metadata['modules'] = (object) $change(array_map(fn ($enabled) => (bool) $enabled, $modules));
+            $metadata['modules'] = (object) $change(array_map(fn ($enabled): bool => (bool) $enabled, $modules));
 
             $this->connection->table('zp_projects')
                 ->where('id', $projectId)

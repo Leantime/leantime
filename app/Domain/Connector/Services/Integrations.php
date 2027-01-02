@@ -139,7 +139,7 @@ class Integrations
 
         // Only imports that hand plugin values back (ItemsImported) offer plugin fields.
         if (! in_array($entity, ItemsImported::ENTITIES, true)) {
-            $fields = array_filter($fields, fn ($key) => ! str_starts_with((string) $key, ImportFieldsFilter::PLUGIN_PREFIX), ARRAY_FILTER_USE_KEY);
+            $fields = array_filter($fields, fn ($key): bool => ! str_starts_with((string) $key, ImportFieldsFilter::PLUGIN_PREFIX), ARRAY_FILTER_USE_KEY);
         }
 
         return $fields;

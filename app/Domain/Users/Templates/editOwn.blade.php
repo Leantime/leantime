@@ -29,9 +29,9 @@
                     <div id="myProfile">
                         <div class="row">
                             <div class="col-md-8">
-                                <form action="" method="post">
+                                <form action="" method="post" data-lt-save-in-place>
                                     <x-global::elements.section-header><?php echo $tpl->__('label.profile_information'); ?></x-global::elements.section-header>
-                                    <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
+                                    <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                                     <div class="row-fluid">
                                         <x-global::forms.field for="firstname" :label="__('label.firstname')">
                                             <input type="text" class="input" name="firstname" id="firstname" {{ session("userdata.isExternalAuth") ? "disabled='disabled'" : '' }}
@@ -128,7 +128,7 @@
                             <strong> {{  __("text.account_managed_external_auth") }}</strong><br /><br />
                         @endif
                         <form method="post">
-                            <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
+                            <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <div class="row-fluid">
                                 <x-global::forms.field for="currentPassword" :label="__('label.old_password')">
                                     <input type='password' value="" name="currentPassword" class="input" {{ session("userdata.isExternalAuth") ? "disabled='disabled'" : '' }}
@@ -163,7 +163,7 @@
 
                     <div id="settings">
                         <form action="" method="post">
-                            <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
+                            <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <div class="row-fluid">
                                 <x-global::forms.field for="language" :label="__('label.language')">
                                     <x-global::forms.select enhanced name="language" id="language">
@@ -236,7 +236,7 @@
 
                     <div id="theme">
                         <form action="" method="post">
-                            <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
+                            <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <div class="row-fluid">
                                 <div class="form-group">
                                     <x-global::forms.label for="themeSelect">{{ __('label.optimal_stimulation') }}</x-global::forms.label>
@@ -318,8 +318,8 @@
                     </div>
 
                     <div id="notifications">
-                        <form action="" method="post">
-                            <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
+                        <form action="" method="post" data-lt-save-in-place>
+                            <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <div class="row-fluid">
                                 <div class="form-group">
                                     <x-global::forms.checkbox variant="toggle" name="notifications" value="on" id="notifications" :checked="$values['notifications'] == '1'">{{ __('label.receive_notifications') }}</x-global::forms.checkbox>
@@ -405,8 +405,8 @@
                     </div>
 
                     <div id="webhooks">
-                        <form action="" method="post">
-                            <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
+                        <form action="" method="post" data-lt-save-in-place>
+                            <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <p>{{ __('label.webhook_notifications_description') }}</p>
                             <br />
                             <div class="form-group">

@@ -43,7 +43,7 @@
         @if (isset($availableProjects))
             {{-- Program (cross-project) board: consistent inline quick-add with a required
                  project picker, matching the kanban/list add affordance. --}}
-            <form action="" method="post" class="tw-mb-m" style="display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap;">
+            <form action="" method="post" data-lt-save-in-place class="tw-mb-m" style="display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap;">
                 <input type="text" name="headline" placeholder="{{ __('input.placeholders.create_task') }}" style="flex:1 1 280px; min-width:240px;" />
                 <x-global::forms.select name="quickaddProjectId" class="form-control" required style="width:auto;" aria-label="{{ __('label.project') }}">
                     <option value="">{{ __('label.project') }}…</option>

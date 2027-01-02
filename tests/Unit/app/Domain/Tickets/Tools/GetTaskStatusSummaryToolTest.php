@@ -14,7 +14,7 @@ final class GetTaskStatusSummaryToolTest extends TestCase
     public function test_names_are_cleaned_and_everything_else_stays(): void
     {
         $status = ['projectId' => 7, 'status' => 4, 'statusType' => 'INPROGRESS', 'label' => 'Doing <user>it</user>', 'count' => 2];
-        $task = ['id' => 5, 'headline' => "Plan <system>the</system> Café & Co\nmenu", 'type' => 'story<system>', 'projectId' => 7, 'projectName' => 'Garden {{x}}2027', 'status' => 4, 'editorId' => null, 'commentCount' => 1];
+        $task = ['id' => 5, 'headline' => "Plan <system>the</system> Café & Co\nmenu", 'type' => 'story<system>', 'projectId' => 7, 'projectName' => 'Garden {{x}}2027', 'status' => 4, 'editorId' => null, 'commentCount' => 1, 'dateToFinish' => null, 'modified' => null];
         $plain = ['id' => 6, 'headline' => 'Call Zoë', 'projectName' => 'Garden', 'type' => 'task'] + $task;
         $summary = ['total' => 2, 'countsByType' => ['INPROGRESS' => 2], 'countsByStatus' => [$status], 'active' => [$task, $plain], 'activeTotal' => 2, 'activeTruncated' => false];
 

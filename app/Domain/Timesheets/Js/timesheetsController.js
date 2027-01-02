@@ -89,6 +89,40 @@ leantime.timesheetsController = (function () {
         ];
     };
 
+    /** Ids of the boxes ticked on table pages that are not on screen (those rows are not in the document), by name. */
+    var ticksOnOtherPages = function (table) {
+        var ticks = {};
+        table.$('input:checked').toArray().forEach(function (box) {
+            if (!box.isConnected) {
+                (ticks[box.name] = ticks[box.name] || []).push(box.value);
+            }
+        });
+
+        return ticks;
+    };
+
+    /** Save sends the ticks of every table page, and "Select all" shows the page on screen. */
+    var keepTicksAcrossPages = function (table) {
+        var form = jQuery('#allTimesheetsTable').closest('form');
+
+        form.on('submit', function () {
+            form.find('.tickOnOtherPage').remove();
+            // One field for all ids: PHP drops the fields of a request after the first 1000 (max_input_vars).
+            jQuery.each(ticksOnOtherPages(table), function (name, ids) {
+                jQuery('<input type="hidden" class="tickOnOtherPage" />')
+                    .attr('name', 'otherPages[' + name.replace('[]', '') + ']').val(ids.join(',')).appendTo(form);
+            });
+        });
+
+        jQuery('#allTimesheetsTable').on('draw.dt', function () {
+            var body = jQuery(this).find('tbody');
+            jQuery.each({ checkAllEmpl: 'invoicedEmpl', checkAllComp: 'invoicedComp', checkAllPaid: 'paid' }, function (selectAll, name) {
+                var boxes = body.find('input.' + name);
+                jQuery('#' + selectAll).prop('checked', boxes.length > 0 && boxes.not(':checked').length === 0);
+            });
+        });
+    };
+
     var initTimesheetsTable = function (groupBy) {
         jQuery(document).ready(function () {
             var rowsSource = document.getElementById('allTimesheetsRows');
@@ -134,6 +168,8 @@ leantime.timesheetsController = (function () {
                 "displayLength":100,
 
             }));
+
+            keepTicksAcrossPages(allTimesheets);
 
             var buttons = new jQuery.fn.dataTable.Buttons(allTimesheets, {
                 buttons: [
@@ -183,14 +219,14 @@ leantime.timesheetsController = (function () {
                     jQuery(".showDialogOnLoad").show();
                     if (closeModal === true) {
                         closeModal = false;
-                        location.reload();
+                        leantime.modals.closeModal();
                     }
                 },
                 afterShowCont: function () {
                     jQuery(".editTimeModal").nyroModal(canvasoptions);
                 },
                 beforeClose: function () {
-                    location.reload();
+                    leantime.modals.refreshAfterModalClose();
                 }
             },
             titleFromIframe: true
@@ -235,7 +271,7 @@ leantime.timesheetsController = (function () {
         var table = jQuery(tableSelector);
 
         table.find("input.hourCell").each(function () {
-            jQuery(this).attr("title", formatHoursMinutes(jQuery(this).val()));
+            jQuery(this).attr("title", formatHoursMinutes(jQuery(this).val().replace(',', '.')));
         });
 
         table.find(".rowSum strong").each(function () {
@@ -249,35 +285,105 @@ leantime.timesheetsController = (function () {
      *  - picking a project narrows the to-do list to that project's to-dos and clears the to-do;
      *  - picking a to-do selects its project.
      * To-do options carry `data-value="{projectId}"`. A project value of "" or "all" shows every to-do.
+     * A list with more to-dos than the page holds (data-lt-search-url) asks the server for them.
+     *
+     * With a client select (optional, "all" shows everything) the three go together: picking a client clears
+     * the project and the to-do and narrows both lists to that client, and a project selects its client.
+     * Project options carry `data-client-id`.
      */
-    var initProjectTicketSync = function (projectSelect, ticketSelect) {
+    var initProjectTicketSync = function (projectSelect, ticketSelect, clientSelect) {
         if (!projectSelect || !ticketSelect) {
             return;
         }
 
-        // The two handlers set each other's select, and setting a value fires `change`. These flags
+        // The handlers set each other's select, and setting a value fires `change`. These flags
         // stop the echo: a to-do pick sets the project (which must not then clear that to-do), and a
         // project pick clears the to-do (which must not then set the project again).
         var settingProjectFromTicket = false;
         var clearingTicket = false;
+        var settingClientFromProject = false;
+        var lastProject = projectSelect.value;
+        var lastClient = clientSelect ? clientSelect.value : 'all';
 
-        var showTicketsOfProject = function (projectId) {
-            var showAll = projectId === '' || projectId === 'all';
-            Array.prototype.forEach.call(ticketSelect.options, function (option) {
-                var belongsToProject = option.value === '' || option.getAttribute('data-value') === projectId;
-                option.style.display = (showAll || belongsToProject) ? '' : 'none';
+        var clientOfProject = function (projectId) {
+            var option = Array.prototype.find.call(projectSelect.options, function (candidate) {
+                return candidate.value === projectId;
+            });
+
+            return option ? option.getAttribute('data-client-id') : null;
+        };
+
+        var showOnly = function (select, belongs) {
+            Array.prototype.forEach.call(select.options, function (option) {
+                option.style.display = option.value === '' || belongs(option) ? '' : 'none';
             });
         };
 
+        var showTicketsOfProject = function (projectId) {
+            var showAll = projectId === '' || projectId === 'all';
+            var clientId = clientSelect ? clientSelect.value : 'all';
+            showOnly(ticketSelect, function (option) {
+                if (!showAll) {
+                    return option.getAttribute('data-value') === projectId;
+                }
+
+                return clientId === 'all' || clientOfProject(option.getAttribute('data-value')) === clientId;
+            });
+        };
+
+        // A long list has only the newest to-dos: get the newest ones of this project or client.
+        var loadTicketsOfProject = function (projectId) {
+            if (!ticketSelect.hasAttribute('data-lt-search-url')) {
+                return;
+            }
+            if (clientSelect) {
+                leantime.selectController.narrow(ticketSelect, 'clientId', clientSelect.value === 'all' ? 0 : clientSelect.value);
+            }
+            leantime.selectController.narrow(ticketSelect, 'projectId', projectId === '' || projectId === 'all' ? 0 : projectId);
+        };
+
+        var showProjectsOfClient = function () {
+            showOnly(projectSelect, function (option) {
+                return clientSelect.value === 'all' || option.getAttribute('data-client-id') === clientSelect.value;
+            });
+        };
+
+        var clearTicket = function () {
+            clearingTicket = true;
+            leantime.selectController.setValue(ticketSelect, '');
+            clearingTicket = false;
+        };
+
+        var selectClientOfProject = function () {
+            var clientId = clientOfProject(projectSelect.value);
+            var isListed = Array.prototype.some.call(clientSelect.options, function (option) {
+                return option.value === clientId;
+            });
+            if (isListed && clientSelect.value !== clientId) {
+                settingClientFromProject = true;
+                leantime.selectController.setValue(clientSelect, clientId);
+                settingClientFromProject = false;
+            }
+            lastClient = clientSelect.value;
+            showProjectsOfClient();
+        };
+
         projectSelect.addEventListener('change', function () {
+            // Picking the same project again is no change: the to-do stays.
+            if (clientSelect && projectSelect.value === lastProject) {
+                return;
+            }
+            lastProject = projectSelect.value;
             // Clear first, filter second: setting the value of an enhanced select rewrites its
             // <option>s from the dropdown's own copy, which would undo a filter applied before it.
             if (!settingProjectFromTicket) {
-                clearingTicket = true;
-                leantime.selectController.setValue(ticketSelect, '');
-                clearingTicket = false;
+                clearTicket();
+            }
+            if (clientSelect) {
+                selectClientOfProject();
             }
             showTicketsOfProject(projectSelect.value);
+            loadTicketsOfProject(projectSelect.value);
         });
 
         ticketSelect.addEventListener('change', function () {
@@ -293,11 +399,77 @@ leantime.timesheetsController = (function () {
             leantime.selectController.setValue(projectSelect, projectId);
             settingProjectFromTicket = false;
         });
+
+        if (!clientSelect) {
+            return;
+        }
+
+        clientSelect.addEventListener('change', function () {
+            if (settingClientFromProject || clientSelect.value === lastClient) {
+                return;
+            }
+            lastClient = clientSelect.value;
+            lastProject = '';
+            leantime.selectController.setValue(projectSelect, '');
+            clearTicket();
+            showProjectsOfClient();
+            showTicketsOfProject('');
+            loadTicketsOfProject('');
+        });
+
+        showProjectsOfClient();
+        showTicketsOfProject(projectSelect.value);
+    };
+
+    /**
+     * Edit Time: the to-do is a card that opens to pick another one. Another client or project clears the
+     * to-do, and the entry is only saved once one is picked.
+     */
+    var initEditTimeForm = function (form) {
+        var ticketSelect = form.querySelector('[name="tickets"]');
+        var card = form.querySelector('.lt-time-todo details');
+        var cardName = form.querySelector('.lt-time-todo-name');
+        var missing = form.querySelector('.lt-time-todo-missing');
+        var wasCleared = false;
+        var lastTicket = ticketSelect.value;
+
+        initProjectTicketSync(form.querySelector('[name="projects"]'), ticketSelect, form.querySelector('[name="clients"]'));
+
+        ticketSelect.addEventListener('change', function () {
+            var picked = ticketSelect.value !== '';
+            cardName.textContent = picked
+                ? ticketSelect.options[ticketSelect.selectedIndex].text
+                : ticketSelect.getAttribute('data-placeholder');
+            wasCleared = !picked;
+            if (!picked) {
+                card.open = true;
+            } else if (ticketSelect.value !== lastTicket) {
+                // Only for another to-do: a long list fires `change` again when its options arrive, and
+                // someone may be typing in another field by then.
+                card.open = false;
+                missing.hidden = true;
+                card.querySelector('summary').focus();
+            }
+            lastTicket = ticketSelect.value;
+        });
+
+        // Before the window's own submit handler, which sends the form.
+        form.addEventListener('submit', function (event) {
+            if (!wasCleared) {
+                return;
+            }
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            card.open = true;
+            missing.hidden = false;
+        }, true);
     };
 
     return {
         initProjectTicketSync:initProjectTicketSync,
+        initEditTimeForm:initEditTimeForm,
         initTimesheetsTable:initTimesheetsTable,
+        keepTicksAcrossPages:keepTicksAcrossPages,
         initEditTimeModal:initEditTimeModal,
         formatHoursMinutes:formatHoursMinutes,
         refreshHoursMinutesTitles:refreshHoursMinutesTitles,
