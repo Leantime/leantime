@@ -14,15 +14,12 @@ class Reports
 {
     private ConnectionInterface $db;
 
-    private DatabaseHelper $dbHelper;
-
     /**
      * __construct - get database connection
      */
-    public function __construct(DbCore $db, DatabaseHelper $dbHelper)
+    public function __construct(DbCore $db, private DatabaseHelper $dbHelper)
     {
         $this->db = $db->getConnection();
-        $this->dbHelper = $dbHelper;
     }
 
     /**

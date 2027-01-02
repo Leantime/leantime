@@ -13,12 +13,9 @@ class Reactions
 {
     private ConnectionInterface $db;
 
-    private DatabaseHelper $dbHelper;
-
-    public function __construct(DbCore $db, DatabaseHelper $dbHelper)
+    public function __construct(DbCore $db, private DatabaseHelper $dbHelper)
     {
         $this->db = $db->getConnection();
-        $this->dbHelper = $dbHelper;
     }
 
     /**

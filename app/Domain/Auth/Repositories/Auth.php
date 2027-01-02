@@ -37,18 +37,12 @@ class Auth
      */
     public int $pwResetLimit = 5;
 
-    private UserRepository $userRepo;
-
-    private DatabaseHelper $dbHelper;
-
     public function __construct(
         DbCore $db,
-        UserRepository $userRepo,
-        DatabaseHelper $dbHelper
+        private UserRepository $userRepo,
+        private DatabaseHelper $dbHelper
     ) {
         $this->db = $db->getConnection();
-        $this->userRepo = $userRepo;
-        $this->dbHelper = $dbHelper;
     }
 
     /**

@@ -26,18 +26,12 @@ class Ideas
 
     public array $statusClasses = ['idea' => 'label-info', 'validation' => 'label-warning', 'prototype' => 'label-warning', 'research' => 'label-warning', 'implemented' => 'label-success', 'deferred' => 'label-default'];
 
-    private LanguageCore $language;
-
-    private DatabaseHelper $dbHelper;
-
     /**
      * __construct - get db connection
      */
-    public function __construct(DbCore $db, LanguageCore $language, DatabaseHelper $dbHelper)
+    public function __construct(DbCore $db, private LanguageCore $language, private DatabaseHelper $dbHelper)
     {
         $this->db = $db->getConnection();
-        $this->language = $language;
-        $this->dbHelper = $dbHelper;
     }
 
     public function getSingleCanvas(int $canvasId): false|array

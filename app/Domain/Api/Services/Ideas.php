@@ -16,12 +16,9 @@ use Leantime\Domain\Ideas\Repositories\Ideas as IdeasRepository;
  */
 class Ideas
 {
-    private readonly IdeasRepository $ideasRepository;
-
-    public function __construct(IdeasRepository $ideasRepository)
-    {
-        $this->ideasRepository = $ideasRepository;
-    }
+    public function __construct(
+        private readonly IdeasRepository $ideasRepository,
+    ) {}
 
     public function updateIdeaSorting($payload): bool
     {

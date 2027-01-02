@@ -21,20 +21,13 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class FileManager implements FileManagerInterface
 {
-    private readonly FilesystemManager $filesystemManager;
-
-    private readonly Environment $config;
-
     /**
      * Constructor
      */
     public function __construct(
-        FilesystemManager $filesystemManager,
-        Environment $config,
-    ) {
-        $this->filesystemManager = $filesystemManager;
-        $this->config = $config;
-    }
+        private readonly FilesystemManager $filesystemManager,
+        private readonly Environment $config,
+    ) {}
 
     /**
      * Sanitize filename to prevent path traversal and other security issues

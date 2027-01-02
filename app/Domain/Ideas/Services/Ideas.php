@@ -26,33 +26,17 @@ use Leantime\Domain\Tickets\Services\Tickets as TicketService;
  */
 class Ideas extends BaseService
 {
-    private readonly IdeasRepository $ideasRepository;
-
-    private readonly CommentRepository $commentsRepository;
-
-    private ProjectService $projectService;
-
-    private readonly TicketService $ticketService;
-
-    private LanguageCore $language;
-
     /**
      * Constructor.
      */
     public function __construct(
-        IdeasRepository $ideasRepository,
-        CommentRepository $commentsRepository,
-        ProjectService $projectService,
-        TicketService $ticketService,
-        LanguageCore $language,
+        private readonly IdeasRepository $ideasRepository,
+        private readonly CommentRepository $commentsRepository,
+        private ProjectService $projectService,
+        private readonly TicketService $ticketService,
+        private LanguageCore $language,
         private ProjectModules $projectModules,
-    ) {
-        $this->ideasRepository = $ideasRepository;
-        $this->commentsRepository = $commentsRepository;
-        $this->projectService = $projectService;
-        $this->ticketService = $ticketService;
-        $this->language = $language;
-    }
+    ) {}
 
     /**
      * Resolve an idea board's owning project. Boards are zp_canvas rows (type 'idea').

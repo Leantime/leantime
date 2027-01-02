@@ -20,22 +20,11 @@ use Leantime\Domain\Wiki\Services\Wiki as WikiService;
  */
 class Reactions extends BaseService
 {
-    /**
-     * @var \Leantime\Domain\Reactions\Repositories\Reactions reactions repository
-     *
-     * @api
-     */
-    private \Leantime\Domain\Reactions\Repositories\Reactions $reactionsRepo;
-
-    private readonly CommentRepository $commentRepo;
-
     public function __construct(
-        \Leantime\Domain\Reactions\Repositories\Reactions $reactionsRepo,
-        CommentRepository $commentRepo
-    ) {
-        $this->reactionsRepo = $reactionsRepo;
-        $this->commentRepo = $commentRepo;
-    }
+        /** @api */
+        private \Leantime\Domain\Reactions\Repositories\Reactions $reactionsRepo,
+        private readonly CommentRepository $commentRepo,
+    ) {}
 
     /**
      * The entity a reaction sits on: a comment's reactions belong to what the comment is on.

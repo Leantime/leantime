@@ -106,14 +106,12 @@ class Canvas extends BlueprintsRepository
 
     protected DatabaseHelper $dbHelper;
 
-    private LanguageCore $language;
-
     /**
      * __construct - get db connection and initialise the underlying Blueprints repository
      */
     public function __construct(
         DbCore $db,
-        LanguageCore $language,
+        private LanguageCore $language,
         Tickets $ticketRepo,
         DatabaseHelper $dbHelper
     ) {
@@ -123,7 +121,6 @@ class Canvas extends BlueprintsRepository
         // Keep local copies for the config accessors and goal-specific queries below.
         $this->db = $db;
         $this->connection = $db->getConnection();
-        $this->language = $language;
         $this->dbHelper = $dbHelper;
     }
 

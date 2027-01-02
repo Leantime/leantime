@@ -24,12 +24,9 @@ class ReportEngine
 {
     private ConnectionInterface $connection;
 
-    private DatabaseHelper $dbHelper;
-
-    public function __construct(DbCore $db, DatabaseHelper $dbHelper)
+    public function __construct(DbCore $db, private DatabaseHelper $dbHelper)
     {
         $this->connection = $db->getConnection();
-        $this->dbHelper = $dbHelper;
     }
 
     /**

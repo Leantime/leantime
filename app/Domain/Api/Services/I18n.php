@@ -10,18 +10,13 @@ use Leantime\Core\Language;
  */
 class I18n
 {
-    private Language $language;
-
-    private readonly Environment $config;
-
     /**
      * @api
      */
-    public function __construct(Language $language, Environment $config)
-    {
-        $this->language = $language;
-        $this->config = $config;
-    }
+    public function __construct(
+        private Language $language,
+        private readonly Environment $config,
+    ) {}
 
     /**
      * Builds the JavaScript snippet that defines the global leantime.i18n object,

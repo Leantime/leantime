@@ -43,41 +43,16 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Reports extends BaseService
 {
-    private readonly AppSettingCore $appSettings;
-
-    private readonly EnvironmentCore $config;
-
-    private readonly ProjectRepository $projectRepository;
-
-    private readonly SprintRepository $sprintRepository;
-
-    private readonly ReportRepository $reportRepository;
-
-    private readonly SettingsService $settings;
-
-    private TicketRepository $ticketRepository;
-
-    private readonly SprintService $sprintService;
-
     public function __construct(
-        AppSettingCore $appSettings,
-        EnvironmentCore $config,
-        ProjectRepository $projectRepository,
-        SprintRepository $sprintRepository,
-        ReportRepository $reportRepository,
-        SettingsService $settings,
-        TicketRepository $ticketRepository,
-        SprintService $sprintService
-    ) {
-        $this->appSettings = $appSettings;
-        $this->config = $config;
-        $this->projectRepository = $projectRepository;
-        $this->sprintRepository = $sprintRepository;
-        $this->reportRepository = $reportRepository;
-        $this->settings = $settings;
-        $this->ticketRepository = $ticketRepository;
-        $this->sprintService = $sprintService;
-    }
+        private readonly AppSettingCore $appSettings,
+        private readonly EnvironmentCore $config,
+        private readonly ProjectRepository $projectRepository,
+        private readonly SprintRepository $sprintRepository,
+        private readonly ReportRepository $reportRepository,
+        private readonly SettingsService $settings,
+        private TicketRepository $ticketRepository,
+        private readonly SprintService $sprintService,
+    ) {}
 
     /**
      * Resolves which sprint burndown to display on the reports page.

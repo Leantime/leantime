@@ -16,12 +16,9 @@ class Files
 
     private ConnectionInterface $db;
 
-    private readonly FileManagerInterface $fileManager;
-
-    public function __construct(DbCore $db, FileManagerInterface $fileManager)
+    public function __construct(DbCore $db, private readonly FileManagerInterface $fileManager)
     {
         $this->db = $db->getConnection();
-        $this->fileManager = $fileManager;
     }
 
     public function addFile(array $values, string $module): false|string

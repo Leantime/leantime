@@ -35,25 +35,12 @@ class Comments extends BaseService
     /** How much of a question its notice quotes, in characters. */
     private const QUESTION_NOTICE_LENGTH = 140;
 
-    private readonly CommentRepository $commentRepository;
-
-    private ProjectService $projectService;
-
-    private LanguageCore $language;
-
-    private readonly ReactionsService $reactionsService;
-
     public function __construct(
-        CommentRepository $commentRepository,
-        ProjectService $projectService,
-        LanguageCore $language,
-        ReactionsService $reactionsService
-    ) {
-        $this->commentRepository = $commentRepository;
-        $this->projectService = $projectService;
-        $this->language = $language;
-        $this->reactionsService = $reactionsService;
-    }
+        private readonly CommentRepository $commentRepository,
+        private ProjectService $projectService,
+        private LanguageCore $language,
+        private readonly ReactionsService $reactionsService,
+    ) {}
 
     /**
      * Resolve the entity object backing a comment when the caller didn't

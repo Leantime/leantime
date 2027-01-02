@@ -13,26 +13,12 @@ class Menu
 {
     use DispatchesEvents;
 
-    private ProjectService $projectService;
-
-    private readonly Users $userService;
-
-    private readonly Setting $settingSvc;
-
-    private readonly MenuRepository $menuRepo;
-
     public function __construct(
-        ProjectService $projectService,
-        Users $userService,
-        Setting $settingSvc,
-        MenuRepository $menuRepo
-    ) {
-
-        $this->projectService = $projectService;
-        $this->userService = $userService;
-        $this->settingSvc = $settingSvc;
-        $this->menuRepo = $menuRepo;
-    }
+        private ProjectService $projectService,
+        private readonly Users $userService,
+        private readonly Setting $settingSvc,
+        private readonly MenuRepository $menuRepo,
+    ) {}
 
     public function getUserProjectList(int $userId, null|int|string $client = null): array
     {

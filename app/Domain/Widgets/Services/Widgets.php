@@ -25,11 +25,6 @@ class Widgets
      */
     public array $defaultWidgets = [];
 
-    /**
-     * @api
-     */
-    public Setting $settingRepo;
-
     private const WIDGET_HISTORY_KEY = 'usersettings.%d.widgetHistory';
 
     private const ACTIVE_WIDGETS_KEY = 'usersettings.%d.dashboardGrid';
@@ -42,13 +37,11 @@ class Widgets
      * @param  Setting  $settingRepo  The Setting repository object
      */
     public function __construct(
-        Setting $settingRepo,
+        /** @api */
+        public Setting $settingRepo,
         protected ProjectService $projectService,
-        protected ReportService $reportService
+        protected ReportService $reportService,
     ) {
-
-        $this->settingRepo = $settingRepo;
-
         $this->availableWidgets['welcome'] = app()->make("Leantime\Domain\Widgets\Models\Widget", [
             'id' => 'welcome',
             'name' => 'widgets.title.welcome',

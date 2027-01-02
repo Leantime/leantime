@@ -31,28 +31,15 @@ class Api
 {
     use DispatchesEvents;
 
-    private readonly ApiRepository $apiRepository;
-
-    private UserRepository $userRepo;
-
-    private readonly ProjectRepository $projectRepo;
-
-    private readonly MenuRepository $menuRepo;
-
     /**
      * @api
      */
     public function __construct(
-        ApiRepository $apiRepository,
-        UserRepository $userRepo,
-        ProjectRepository $projectRepo,
-        MenuRepository $menuRepo
-    ) {
-        $this->apiRepository = $apiRepository;
-        $this->userRepo = $userRepo;
-        $this->projectRepo = $projectRepo;
-        $this->menuRepo = $menuRepo;
-    }
+        private readonly ApiRepository $apiRepository,
+        private UserRepository $userRepo,
+        private readonly ProjectRepository $projectRepo,
+        private readonly MenuRepository $menuRepo,
+    ) {}
 
     /**
      * Resolve the user behind an `lt_{user}_{secret}` API key and establish its session.
