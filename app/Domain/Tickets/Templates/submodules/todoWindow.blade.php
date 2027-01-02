@@ -106,7 +106,8 @@
         {!! $tpl->displayNotification() !!}
 
         @if ($canEdit || trim(strip_tags((string) $ticket->description, '<img><iframe>')) !== '')
-        <x-global::elements.card class="lt-todo-description" :title="__('label.description')">
+        <x-global::elements.card class="lt-todo-description">
+            <x-slot:title><i class="fa fa-align-left" aria-hidden="true"></i> {{ __('label.description') }}</x-slot:title>
             @if ($isNew)
                 <div class="lt-editor-box"><textarea name="description" id="ticketDescription" class="tiptapComplex" data-todo-description aria-label="{{ __('label.description') }}">{!! htmlentities((string) $ticket->description) !!}</textarea>@if ($canEdit)<i class="fa fa-pencil" aria-hidden="true"></i>@endif</div>
                 <input type="hidden" name="acceptanceCriteria" value="" />
@@ -136,9 +137,11 @@
                 />
             </div>
 
+            @include('tickets::submodules.todoWindowFiles')
+
             <x-global::elements.card class="lt-todo-discussion">
                 {{-- The heading names what is shown, so it switches with it. --}}
-                <x-slot:title><span data-todo-panel="comments">{{ __('tabs.discussion') }}</span><span data-todo-panel="history" hidden>{{ __('tabs.history') }}</span></x-slot:title>
+                <x-slot:title><i class="fa fa-comments" aria-hidden="true"></i> <span data-todo-panel="comments">{{ __('tabs.discussion') }}</span><span data-todo-panel="history" hidden>{{ __('tabs.history') }}</span></x-slot:title>
                 <x-slot:header>
                     <x-global::forms.button-group segmented :label="__('tabs.discussion')">
                         <x-global::forms.button inputType="button" contentRole="default" class="active" aria-pressed="true" data-todo-show="comments">{{ __('text.comments') }} <span data-comments-count>{{ (int) ($numComments ?? 0) }}</span></x-global::forms.button>
@@ -154,8 +157,6 @@
                     <x-global::hx :for="\Leantime\Domain\Tickets\Hxcontrollers\TicketHistory::class" :id="$ticket->id" trigger="lt-todo-history" loaderCount="3" data-todo-history />
                 </div>
             </x-global::elements.card>
-
-            @include('tickets::submodules.todoWindowFiles')
         @endif
     </div>
 

@@ -216,7 +216,7 @@ leantime.todoWindow = (function () {
                     return JSON.stringify(valueOf(field)) !== field.ltSaved;
                 }) : [];
                 if (name === 'hours') {
-                    // Rows someone opened with "+ …" stay open.
+                    // Rows someone opened with "Add Field" stay open.
                     node.hidden = node.hidden && old.hidden;
                 }
                 if (name === 'time' || name === 'logged') {
@@ -340,7 +340,10 @@ leantime.todoWindow = (function () {
             uploader.use(Uppy.XHRUpload, { endpoint: endpoint, formData: true });
             uploader.use(Uppy.StatusBar, { target: card.querySelector('[data-todo-upload-progress]'), hideUploadButton: true });
             uploader.use(Uppy.Compressor);
+            // Dropping a file works while the part is closed: open it to show how the upload goes.
+            uploader.on('file-added', function () { toggleUpload(true); });
             var showProblem = function (message) {
+                toggleUpload(true);
                 card.querySelector('[data-todo-upload-error]').textContent = message;
             };
             uploader.on('restriction-failed', function (file, error) { showProblem(error.message || String(error)); });
@@ -350,6 +353,16 @@ leantime.todoWindow = (function () {
                     refresh(['files']);
                 }
             });
+        };
+
+        var toggleUpload = function (show) {
+            var area = find('#todo-upload');
+            area.hidden = show === undefined ? !area.hidden : !show;
+            find('[data-todo-toggle-upload]').setAttribute('aria-expanded', area.hidden ? 'false' : 'true');
+            if (area.hidden && find('[data-todo-capture=""]:not([hidden])')) {
+                // Nobody sees the camera any more, so it goes off.
+                capture('');
+            }
         };
 
         var addFiles = function (files) {
@@ -375,7 +388,19 @@ leantime.todoWindow = (function () {
             find('[data-todo-capture=""]').hidden = !plugin;
         };
 
-        // --- Rows behind "+ …" ----------------------------------------------------------------------
+        // --- Rows under "Add Field" -----------------------------------------------------------------
+
+        // The link goes when there is nothing left to add.
+        var showAdds = function () {
+            var adds = find('[data-todo-adds]');
+            if (adds) {
+                adds.hidden = !adds.querySelector('[data-todo-add]:not([hidden]), .lt-todo-after-dates > *');
+                // A to-do that repeats shows it: that is something it has, not something to add.
+                if (adds.querySelector('[name="recurring[enabled]"][checked]')) {
+                    adds.querySelector('details').open = true;
+                }
+            }
+        };
 
         var openRow = function (name) {
             var row = find('[data-todo-row="' + name + '"]');
@@ -386,7 +411,35 @@ leantime.todoWindow = (function () {
             if (button) {
                 button.hidden = true;
             }
+            showAdds();
             return row;
+        };
+
+        // The opposite: empties the row and puts it back under "Add Field". What was stored goes with Save.
+        var removeRow = function (button, byKeyboard) {
+            var name = button.getAttribute('data-todo-remove');
+            var row = find('[data-todo-row="' + name + '"]');
+            var chip = row.querySelector(CHIPS);
+            if (chip) {
+                leantime.chipController.pick(chip, button);
+            }
+            row.querySelectorAll('select[data-lt-select]').forEach(function (select) {
+                leantime.selectController.setValue(select, select.multiple ? [] : (name === 'type' ? 'task' : ''));
+            });
+            row.querySelectorAll('input[data-lt-datepicker], input[data-todo-save-field]').forEach(function (input) {
+                input.value = '';
+                jQuery(input).trigger('change');
+            });
+            if (name === 'hours' && find('#todo-time') && !find('#todo-time').hidden) {
+                toggleTime(false);
+            }
+            row.hidden = true;
+            find('[data-todo-add="' + name + '"]').hidden = false;
+            showAdds();
+            // The button is gone now. After a click with the mouse the outline around "Add Field" would look like a box.
+            if (byKeyboard) {
+                find('[data-todo-adds] summary').focus({ preventScroll: true });
+            }
         };
 
         var openRowsPicker = function (row) {
@@ -536,8 +589,12 @@ leantime.todoWindow = (function () {
                     return;
                 }
                 var heading = document.createElement('h5');
-                heading.className = 'lt-section-hd-eyebrow';
+                heading.className = 'lt-card-title';
                 heading.textContent = link.textContent.trim();
+                var icon = link.querySelector('i, .fa');
+                if (icon) {
+                    heading.prepend(icon.cloneNode(), ' ');
+                }
                 content.before(heading);
             });
         };
@@ -555,6 +612,7 @@ leantime.todoWindow = (function () {
             if (scope.querySelector(PLUGIN_FORMS)) {
                 rememberPluginForms();
             }
+            showAdds();
         };
 
         var bind = function () {
@@ -604,11 +662,6 @@ leantime.todoWindow = (function () {
                     event.preventDefault();
                     editor().view.focus();
                 }
-                // Links that act as buttons.
-                if (event.key === ' ' && event.target.matches('a[role="button"][data-todo-assign-me], a[role="button"][data-todo-toggle-time], a[role="button"][data-todo-toggle-hours], a[role="button"][data-todo-add-file], a[role="button"][data-todo-capture]')) {
-                    event.preventDefault();
-                    event.target.click();
-                }
             });
 
             root.addEventListener('submit', function (event) {
@@ -644,6 +697,13 @@ leantime.todoWindow = (function () {
                     var row = openRow(target.getAttribute('data-todo-add'));
                     // After this click, which would close the menu it opens.
                     setTimeout(function () { openRowsPicker(row); }, 0);
+                } else if ((target = hit('[data-todo-remove]'))) {
+                    removeRow(target, event.detail === 0);
+                } else if ((target = hit('[data-todo-adds] summary'))) {
+                    // At the end of the window the buttons would open below its edge.
+                    setTimeout(function () { find('#todo-adds').scrollIntoView({ block: 'nearest' }); });
+                } else if (hit('[data-todo-toggle-upload]')) {
+                    toggleUpload();
                 } else if ((target = hit('[data-todo-assign-me]'))) {
                     // The same as picking yourself in the list of people.
                     find('[data-todo-row="editor"] a[data-value="' + target.getAttribute('data-todo-assign-me') + '"]').click();

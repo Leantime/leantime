@@ -9,7 +9,8 @@
     $doneCount = count(array_filter($ticketSubtasks, $isDone));
 @endphp
 {!! $tpl->displayNotification() !!}
-<x-global::elements.card :title="__('subtitles.subtasks')">
+<x-global::elements.card>
+    <x-slot:title><i class="fa fa-list-check" aria-hidden="true"></i> {{ __('subtitles.subtasks') }}</x-slot:title>
     @if ($ticketSubtasks !== [])
         <x-slot:header><x-global::elements.badge>{{ sprintf(__('setup.count'), $doneCount, count($ticketSubtasks)) }}</x-global::elements.badge></x-slot:header>
         <ul class="lt-list">
