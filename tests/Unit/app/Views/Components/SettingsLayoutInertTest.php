@@ -181,7 +181,7 @@ final class SettingsLayoutInertTest extends TestCase
     }
 
     /**
-     * The section-tabs component as it is now, minus the opt-in `layout` prop and the class it adds, in a folder
+     * The section-tabs component as it is now, minus the opt-in `layout` prop and what it adds, in a folder
      * that render() searches first.
      */
     private function sectionTabsWithoutLayout(): string
@@ -189,14 +189,24 @@ final class SettingsLayoutInertTest extends TestCase
         $component = '/components/navigation/section-tabs.blade.php';
         $source = (string) file_get_contents(APP_ROOT.'/app/Views/Templates'.$component);
 
-        $prop = "    'layout' => null,\n";
-        $class = "@php\n    if (\$layout === 'menu') {\n        \$attributes = \$attributes->class(['lt-section-tabs--menu']);\n    }\n@endphp\n\n";
-        $this->assertSame(1, substr_count($source, $prop), 'the layout prop is where this test expects it');
-        $this->assertSame(1, substr_count($source, $class), 'the menu class is added where this test expects it');
+        // The prop, the block that reads it, and what the template prints only for the menu.
+        $parts = [
+            'the layout prop' => "/^    'layout' => null,\n/m",
+            'the menu setup' => '/^@php\n    \$isMenu = .*?^@endphp\n\n/ms',
+            'the side panel classes and id' => '/\{\{ \$isMenu \? .*? \}\}|@if \(\$isMenu\) id=.*?@endif/',
+            'the heading and the hide button' => '/^( *)@if \(\$isMenu\)\n.*?^\1@endif\n/ms',
+        ];
+        foreach ($parts as $what => $pattern) {
+            // A block leaves its indentation behind in the output, so an empty one takes its place.
+            $left = str_starts_with($pattern, '/^( *)') ? "$1@if (false)\n$1@endif\n" : '';
+            $source = (string) preg_replace($pattern, $left, $source, -1, $removed);
+            $this->assertGreaterThan(0, $removed, $what.' is where this test expects it');
+        }
+        $this->assertStringNotContainsString('$isMenu', $source);
 
         $dir = sys_get_temp_dir().'/lt-settings-inert-baseline-'.getmypid();
         (new Filesystem)->ensureDirectoryExists(dirname($dir.$component));
-        file_put_contents($dir.$component, str_replace([$prop, $class], '', $source));
+        file_put_contents($dir.$component, $source);
 
         return $dir;
     }

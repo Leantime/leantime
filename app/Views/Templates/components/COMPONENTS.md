@@ -855,11 +855,11 @@ Client, New project, Project settings), for ListItem and for ButtonGroup. The st
 fixture with every piece: `tests/Unit/app/Views/Components/fixtures/settings-layout-preview.blade.php`.
 - **`navigation.section-tabs layout="menu"`** → class `lt-section-tabs--menu` on the same box. The `ul > li >
   a[href=#id]` list and the panels stay direct children (nothing wraps them), so tab switching, `remember`, deep links
-  and plugin tabs keep working. From 992px the box is a grid: the list is a card in the left column (one row per tab:
-  the tab's first icon becomes a 32px tile, a row without an icon gets a neutral tile, a chevron at the end, the open
-  tab tinted as "you are here"), the open panel on the right, and a direct child `div.lt-section-tabs-actions` (Copy,
-  Delete; rendered by the component's actions slot where it has one) under the menu.
-  Below 992px nothing applies: today's scrolling tab row. `core/sectionTabs.js` gives such a list
+  and plugin tabs keep working. From 992px the box looks like Docs: the list is a grey panel on the left like Contents
+  (one row per tab with its plain icon, the open one filled), the open panel sits beside it, and the panel has the hide
+  button of `layout.content-box` (remembered per user, one setting for all of these menus). A direct child
+  `div.lt-section-tabs-actions` (Copy, Delete; rendered by the component's actions slot where it has one) goes under the
+  menu. Below 992px nothing applies: today's scrolling tab row. `core/sectionTabs.js` gives such a list
   `aria-orientation` (vertical from 992px) and Up/Down keys; boxes without the class are untouched. Plugin pages on raw
   `.tabbedwidget` markup opt in with the class, which does nothing on older cores. Never on the project switcher, the
   To-Do window or New To-Do.

@@ -229,7 +229,7 @@
                         </section>
 
                 <x-slot:right class="wiki-properties-panel" id="propertiesPanel">
-                    <x-global::elements.section-header icon="fa fa-info-circle">{{ __('label.details') }}</x-global::elements.section-header>
+                    <x-global::elements.section-header icon="fa fa-leaf">{{ __('label.details') }}</x-global::elements.section-header>
 
                     <!-- Properties Section -->
                     <div class="wiki-properties-section">

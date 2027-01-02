@@ -3,7 +3,7 @@
     Each switch posts modules[id]=0 from the hidden field and modules[id]=1 when checked.
 --}}
 <form method="post" action="{{ BASE_URL }}/modulemanager/projectModules/{{ $projectId }}">
-    <x-global::settings.section :title="__('headlines.project_modules')" :description="empty($modules) ? __('text.no_project_modules') : __('text.project_modules_intro')">
+    <x-global::settings.section icon="fa fa-puzzle-piece" :title="__('headlines.project_modules')" :description="empty($modules) ? __('text.no_project_modules') : __('text.project_modules_intro')">
         @foreach ($modules as $module)
             <x-global::settings.row :title="$module['title']" :for="'module-'.$module['id']" :help="$module['description']" :icon="$module['icon']">
                 <input type="hidden" name="modules[{{ $module['id'] }}]" value="0" />

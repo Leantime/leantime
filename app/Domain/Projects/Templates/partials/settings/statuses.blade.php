@@ -1,7 +1,7 @@
 {{-- Project settings → Statuses: the to-do statuses, one row each, in board order. --}}
 <form action="{{ BASE_URL }}/projects/showProject/{{ $project['id'] }}#todosettings" method="post" data-lt-save-in-place>
     <input type="hidden" name="labelsRevision" value="{{ $todoStatusRevision ?? '' }}" />
-    <x-global::settings.section :title="__('headlines.statuses_and_columns')" :count="count($todoStatus)" :list="false"
+    <x-global::settings.section icon="fa fa-list-ul" :title="__('headlines.statuses_and_columns')" :count="count($todoStatus)" :list="false"
         :description="sprintf(__('text.statuses_and_columns_help'), __('label.reportType'))">
         <div class="lt-settings-status-list">
             <div class="lt-settings-status lt-settings-status-head" aria-hidden="true">
