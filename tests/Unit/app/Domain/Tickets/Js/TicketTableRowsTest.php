@@ -45,7 +45,8 @@ final class TicketTableRowsTest extends TestCase
         const table = { node: () => tableNode, row: () => ({ any: () => true, invalidate: () => {} }), cell: (of, column) => ({ node: () => of.cells[column] }), draw: () => {} };
         const tables = { table: () => table, tables: () => ({ context: [0], nodes: () => ({ toArray: () => [tableNode] }) }), on: (name, does) => { on[name] = does; } };
 
-        global.document = { querySelector: (selector) => selector.startsWith('.quickDueDates') ? (isOpen && row.hasAttribute('data-lt-row') && ! row.hasDatePicker ? {} : null) : { content: '' }, body: { querySelector: () => null } };
+        global.window = { innerHeight: 900 };
+        global.document = { querySelectorAll: () => [], querySelector: (selector) => selector.startsWith('.quickDueDates') ? (isOpen && row.hasAttribute('data-lt-row') && ! row.hasDatePicker ? {} : null) : { content: '' }, body: { querySelector: () => null } };
         global.fetch = () => new Promise((resolve) => { answer = () => resolve({ ok: true, text: () => '' }); });
         global.DOMParser = class { parseFromString() { return { querySelectorAll: (selector) => selector.startsWith('tr') ? [loadedRow] : [] }; } };
         global.IntersectionObserver = class {
@@ -122,6 +123,74 @@ final class TicketTableRowsTest extends TestCase
             JS;
 
         $this->assertSame([[false]], $this->node($script, 'ticketsController.js'), 'draw(false) stays on the page, draw() goes to the first one.');
+    }
+
+    public function test_rows_that_grow_above_do_not_move_the_row_in_the_middle(): void
+    {
+        $script = <<<'JS'
+            // Ten rows of 40 pixels; the page is scrolled so that row 7 is in the middle of the window.
+            const heights = Array(10).fill(40);
+            let scrolled = 0;
+            const rows = heights.map((_, i) => ({ getBoundingClientRect: () => {
+                const top = heights.slice(0, i).reduce((a, b) => a + b, 0) - scrolled;
+                return { top, bottom: top + heights[i], height: heights[i] };
+            } }));
+            global.window = { innerHeight: 200, scrollBy: (to) => { scrolled += to.top; } };
+            global.document = { querySelectorAll: () => rows, contains: () => true };
+            global.leantime = {};
+            (0, eval)(require('fs').readFileSync(process.argv[1], 'utf8'));
+            scrolled = 180;
+            const before = rows[7].getBoundingClientRect().top;
+            leantime.ticketTableRows.keepPlace(() => { heights.fill(60); });
+            process.stdout.write(JSON.stringify([before, rows[7].getBoundingClientRect().top]));
+            JS;
+
+        $this->assertSame([100, 100], $this->node($script, 'ticketTableRows.js'));
+    }
+
+    public function test_the_table_is_drawn_after_the_click_that_saved_a_field(): void
+    {
+        $script = <<<'JS'
+            const draws = [];
+            const listeners = {};
+            let onChange = null;
+            const anything = new Proxy(function () {}, {
+                get: (target, name) => name === Symbol.toPrimitive ? () => 0 : name === 'length' ? 1 : name === 'draw' ? (...args) => { draws.push(args); return anything; } : anything,
+                apply: () => anything,
+                construct: () => anything,
+            });
+            const jq = (target) => {
+                if (typeof target === 'function') { target(); return anything; }
+                if (target === '.ticketTable input') { return { on: (name, does) => { onChange = does; } }; }
+                if (target === global.document) { return { ready: (does) => does() }; }
+                return anything;
+            };
+            global.jQuery = new Proxy(jq, { get: () => anything });
+            const page = {
+                querySelectorAll: () => [],
+                addEventListener: (name, does) => { (listeners[name] ??= new Set()).add(does); },
+                removeEventListener: (name, does) => { listeners[name].delete(does); },
+            };
+            global.document = new Proxy(page, { get: (target, name) => target[name] ?? anything });
+            global.window = global;
+            global.ResizeObserver = class { observe() {} disconnect() {} };
+            global.leantime = new Proxy({}, { get: (target, name) => target[name] ?? anything });
+            require(process.argv[1]);
+            leantime.ticketsController.initTicketsTable('all');
+            draws.length = 0;
+            const fire = (name) => [...listeners[name]].forEach((does) => does());
+            fire('pointerdown');
+            onChange.call({});
+            const whilePressed = draws.length;
+            fire('pointerup');
+            const onRelease = draws.length;
+            setTimeout(() => {
+                process.stdout.write(JSON.stringify([whilePressed, onRelease, draws.length]));
+                process.exit(0);
+            }, 10);
+            JS;
+
+        $this->assertSame([0, 0, 1], $this->node($script, 'ticketsController.js'), 'Drawn while the button is down, the browser drops the click.');
     }
 
     /**
