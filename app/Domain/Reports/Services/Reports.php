@@ -628,7 +628,7 @@ class Reports extends BaseService
 
         // Method 3: Check cgroup info (works on Linux hosts)
         try {
-            return strpos(file_get_contents('/proc/1/cgroup'), 'docker') !== false;
+            return str_contains(file_get_contents('/proc/1/cgroup'), 'docker');
         } catch (\Exception) {
             return false; // Return false if all detection methods fail
         }

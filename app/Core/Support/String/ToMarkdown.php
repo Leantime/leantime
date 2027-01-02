@@ -105,7 +105,7 @@ class ToMarkdown
                         $formattedValue = $sanitizeForMarkdown($value);
 
                         // Check if value is multi-line and format accordingly
-                        if (strpos($formattedValue, "\n") !== false) {
+                        if (str_contains($formattedValue, "\n")) {
                             $result .= str_repeat('  ', $indent)."```\n".$formattedValue."\n```\n\n";
                         } else {
                             $result .= str_repeat('  ', $indent).$formattedValue."\n\n";

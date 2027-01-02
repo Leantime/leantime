@@ -31,7 +31,7 @@ class FacadeRule implements Rule
 
         // Check if it's likely a facade
         $parts = $node->class->getParts();
-        if (strpos($className, 'Illuminate\\Support\\Facades\\') === 0 || count($parts) === 1) {
+        if (str_starts_with($className, 'Illuminate\\Support\\Facades\\') || count($parts) === 1) {
             $facadeName = count($parts) === 1 ? $parts[0] : end($parts);
 
             if (! in_array($facadeName, self::ALLOWED_FACADES)) {
