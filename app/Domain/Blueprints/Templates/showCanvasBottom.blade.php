@@ -1,3 +1,7 @@
+{{-- Right below the board, not with the scripts at the end of the page: by then the rows are on screen,
+     and the lower ones would slide down. --}}
+<script>leantime.blueprintsController.setRowHeights();</script>
+
 @if(! empty($disclaimer))
     {{-- The licence note is a translation with links and <em> (text.*.disclaimer), never user input. --}}
     <small class="align-center">{!! $disclaimer !!}</small>
@@ -14,7 +18,6 @@
             jQuery.nmTop().close();
         @endif
 
-        leantime.blueprintsController.setRowHeights();
         leantime.blueprintsController.setCanvasName('{{ $canvasSlug }}');
         leantime.blueprintsController.initFilterBar();
 
