@@ -99,7 +99,7 @@ leantime.searchController = (function () {
     // Both lists are floats, so their widths are only known at runtime. The search bar takes
     // the space left between them; when there is not enough for a usable input it becomes the
     // same icon + overlay panel used below the desktop breakpoint.
-    function measureDesktopLayout(headerInner, rightList) {
+    function measureDesktopWidth(headerInner, rightList) {
         var headerRect = headerInner.getBoundingClientRect();
         var rightItems = Array.prototype.filter.call(rightList.children, function (item) { return item !== root; });
         var rightEdge = headerRect.right - GAP;
@@ -119,16 +119,12 @@ leantime.searchController = (function () {
             }
         }
 
-        return {
-            right: Math.round(headerRect.right - rightEdge + GAP),
-            width: width
-        };
+        return width;
     }
 
     function positionDesktop() {
         if (window.innerWidth < DESKTOP_MIN_WIDTH) {
             root.classList.remove('globalSearch--compact');
-            root.style.right = '';
             root.style.width = '';
             return;
         }
@@ -142,21 +138,18 @@ leantime.searchController = (function () {
         // do we reclaim space, first from the timer text and then from work-mode labels.
         headerInner.classList.remove('headerinner--compact-timer');
         headerInner.classList.remove('headerinner--compact-work-modes');
-        var layout = measureDesktopLayout(headerInner, rightList);
-        var useCompact = layout.width < MIN_USABLE_WIDTH;
+        var width = measureDesktopWidth(headerInner, rightList);
+        var useCompact = width < MIN_USABLE_WIDTH;
 
-        if (useCompact && layout.width < COMPACT_WIDTH) {
+        if (useCompact && width < COMPACT_WIDTH) {
             headerInner.classList.add('headerinner--compact-timer');
-            layout = measureDesktopLayout(headerInner, rightList);
+            width = measureDesktopWidth(headerInner, rightList);
         }
-        if (useCompact && layout.width < COMPACT_WIDTH) {
+        if (useCompact && width < COMPACT_WIDTH) {
             headerInner.classList.add('headerinner--compact-work-modes');
-            layout = measureDesktopLayout(headerInner, rightList);
+            width = measureDesktopWidth(headerInner, rightList);
         }
 
-        root.style.right = layout.right + 'px';
-
-        var width = layout.width;
         if (useCompact) {
             root.classList.add('globalSearch--compact');
             // The compact control is a fixed-size icon. Keep it usable even in degenerate
