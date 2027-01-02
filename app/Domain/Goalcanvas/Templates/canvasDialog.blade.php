@@ -105,7 +105,7 @@
         .gv-msb-row{display:grid;grid-template-columns:9px minmax(0,1fr) 130px 38px;align-items:center;gap:12px;}
         .gv-msb-dot{width:9px;height:9px;border-radius:50%;}
         .gv-msb-name{font-size:var(--font-size-s);color:var(--gv-ink2);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-        .gv-msb-name:hover{color:var(--gv-acc);text-decoration:underline;text-underline-offset:3px;}
+        .gv-msb-name:hover{color:var(--gv-acc)}
         .gv-msb-track{height:5px;background:var(--gv-line-soft);border-radius:4px;overflow:hidden;}
         .gv-msb-fill{height:100%;border-radius:4px;opacity:.75;}
         .gv-msb-pct{font-size:var(--font-size-s);color:var(--gv-ink2);text-align:right;font-variant-numeric:tabular-nums;}
@@ -117,7 +117,7 @@
            drift with the name length). */
         .gv-ms-item{display:grid;grid-template-columns:9px minmax(0,1fr) auto 130px 38px 32px;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--gv-line-soft);}
         .gv-ms-name{font-size:var(--base-font-size);color:var(--gv-ink);text-decoration:none;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-        .gv-ms-name:hover{color:var(--gv-acc);text-decoration:underline;text-underline-offset:3px;}
+        .gv-ms-name:hover{color:var(--gv-acc)}
         .gv-ms-due{font-size:var(--font-size-s);color:var(--gv-ink2);white-space:nowrap;}
         /* The last row closes on the panel's own edge — a trailing rule under it
            is the "odd line above Save" and reads as a separator to nothing. */
@@ -132,7 +132,14 @@
         .gv-ms-actions{margin-left:auto;display:flex;align-items:center;gap:4px;}
 
 
-        @media (max-width:560px){.gv-values,.gv-values--new{grid-template-columns:1fr 1fr;}}
+        @media (max-width:560px){
+            .gv-values,.gv-values--new{grid-template-columns:1fr 1fr;}
+            /* The name gets a line of its own; beside the date and the bar there is no room left for it. */
+            .gv-ms-item{grid-template-columns:9px auto minmax(0,1fr) 38px 32px;}
+            .gv-ms-name{grid-column:2 / -2;}
+            .gv-ms-item > :last-child{grid-column:5;grid-row:1;}
+            .gv-ms-due{grid-column:2;}
+        }
     </style>
 
     <div class="gvDialog lt-detail-window">
