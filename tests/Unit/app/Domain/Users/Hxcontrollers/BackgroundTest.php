@@ -27,9 +27,9 @@ final class BackgroundTest extends TestCase
         $request = IncomingRequest::create('/hx/users/background/action', $method, $parameters);
 
         $tpl = $this->make(Template::class, [
-            'emptyResponse' => fn ($code = 200) => new Response('', $code),
-            'assign' => fn () => null,
-            'setNotification' => fn () => null,
+            'emptyResponse' => fn ($code = 200): Response => new Response('', $code),
+            'assign' => fn (): null => null,
+            'setNotification' => fn (): null => null,
         ]);
 
         $backgrounds = $this->make(Backgrounds::class, [
@@ -48,13 +48,13 @@ final class BackgroundTest extends TestCase
 
                 return true;
             },
-            'getCurrentBackground' => fn () => ['type' => 'gradient', 'image' => ''],
-            'isUnsplashEnabled' => fn () => false,
+            'getCurrentBackground' => fn (): array => ['type' => 'gradient', 'image' => ''],
+            'isUnsplashEnabled' => fn (): bool => false,
         ]);
 
         $theme = $this->make(Theme::class, [
-            'getPrimaryColor' => fn () => '#006d9f',
-            'getSecondaryColor' => fn () => '#00a886',
+            'getPrimaryColor' => fn (): string => '#006d9f',
+            'getSecondaryColor' => fn (): string => '#00a886',
         ]);
 
         $controller = (new \ReflectionClass(Background::class))->newInstanceWithoutConstructor();

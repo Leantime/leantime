@@ -60,6 +60,11 @@
     outline-offset: 2px;
 }
 
+/* "Last quarter" in front of the pill, when the report opened on this quarter by itself. */
+.lt-periodpicker-other {
+    margin-right: 8px;
+}
+
 /* Menu. Right-anchored: the picker lives at the right edge of a nav band, so a
    left-anchored menu would run off the viewport. */
 .lt-periodpicker-menu {

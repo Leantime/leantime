@@ -1,0 +1,807 @@
+/*
+ * The to-do window (tickets::submodules.todoWindow).
+ * The title area, the two columns and the detail rows are shared (detail-view.css); here is what only a window or a
+ * to-do needs. Every rule names one of those classes, so other windows don't change.
+ */
+
+/* ── The window: size, and its own scrolling with the buttons always in view ───────────────────────────── */
+.nyroModalCont:has(> * > .lt-todo-window) {
+    --lt-todo-width: 1060px;
+    box-sizing: border-box;
+    width: min(var(--lt-todo-width), calc(100vw - 32px)) !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    max-height: calc(100vh - 80px) !important;
+    /* Always from the top: it grows when a row opens, and the buttons have to stay on the screen. */
+    top: 40px !important;
+    left: calc((100vw - min(var(--lt-todo-width), calc(100vw - 32px))) / 2) !important;
+    height: auto !important;
+    overflow-y: auto !important;
+}
+
+.nyroModalCont:has(> * > .lt-todo-window--new) {
+    --lt-todo-width: 940px;
+}
+
+.nyroModalCont:has(.lt-todo-window) > :is(.nyroModalLink, .nyroModalForm) {
+    width: auto !important;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* The title: a heading people can type in. */
+.lt-todo-window .lt-modal-header:has(.lt-title-field) .lt-modal-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.lt-todo-band-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 12px;
+}
+
+/* Start / stop: a round button, farthest right. */
+.lt-todo-window .lt-todo-timer {
+    margin-inline-start: auto;
+}
+
+/* A long status name ends in "…" and leaves room for the timer. */
+.lt-todo-status,
+.lt-todo-status :is(.dropdown, .dropdown-toggle) {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.lt-todo-window .lt-todo-status .dropdown-toggle {
+    display: inline-flex;
+    align-items: center;
+}
+
+.lt-todo-status .dropdown-toggle .text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lt-todo-window .lt-todo-timer .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    min-width: 0;
+    height: 34px;
+    margin: 0;
+    padding: 0;
+    border-radius: 50%;
+}
+
+/* The triangle's weight is on its left, so it looks centered a little to the right. */
+.lt-todo-window .lt-todo-timer .fa-play {
+    transform: translateX(1px);
+}
+
+.lt-todo-timer .working {
+    font-size: var(--font-size-s);
+}
+
+.lt-todo-text-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.lt-todo-window .lt-todo-text-actions .btn {
+    margin: 0;
+}
+
+.lt-todo-window .lt-list-item[hidden],
+.lt-todo-window [data-todo-panel][hidden] {
+    display: none;
+}
+
+.lt-todo-window--new .lt-editor-box {
+    --lt-editor-box-height: 260px;
+}
+
+/* Buttons that read as links (Assign to me, Add a file, Add Field …). */
+.lt-todo-window .btn.lt-todo-link {
+    min-width: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--element-radius);
+    background: none;
+    box-shadow: none;
+    color: var(--primary-color-text, var(--primary-color));
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+    text-align: start;
+    text-transform: none;
+}
+
+.lt-todo-window .btn.lt-todo-link:is(:hover, :focus, :active) {
+    background: none;
+    box-shadow: none;
+    color: var(--primary-color-text, var(--primary-color));
+}
+
+.lt-todo-window .btn.lt-todo-link:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.lt-todo-window .btn.lt-todo-link[hidden] {
+    display: none;
+}
+
+/* ── Details ───────────────────────────────────────────────────────────────────────────────────────────── */
+/* Only priority keeps its chip color here (the status is in the band): the others read as plain values. */
+.lt-todo-window .lt-todo-details .ticketDropdown > a {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 3px 12px;
+    font-size: var(--base-font-size);
+    line-height: 1.4;
+}
+
+.lt-todo-window .lt-todo-details .ticketDropdown > a > .text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.lt-todo-window .lt-todo-details :is(.userDropdown, .milestoneDropdown, .effortDropdown, .sprintDropdown) > a {
+    padding-inline: 0;
+    border-radius: 0;
+    box-shadow: none;
+    color: var(--primary-font-color) !important;
+}
+
+.lt-todo-window .lt-todo-details :is(.userDropdown, .effortDropdown, .sprintDropdown) > a {
+    background: transparent !important;
+}
+
+/* People are round, as on the page around the window. */
+.lt-todo-window .lt-todo-details .userDropdown img {
+    border-radius: 50%;
+}
+
+/* The milestone's color becomes a dot: the chip's own background shows only behind its letters, which are
+   opaque, and the dot inherits it. */
+.lt-todo-window .lt-todo-details .milestoneDropdown > a {
+    background-clip: text;
+    -webkit-background-clip: text;
+}
+
+.lt-todo-window .lt-todo-details .milestoneDropdown > a::before {
+    content: '';
+    flex: none;
+    width: 9px;
+    height: 9px;
+    margin-inline-end: 7px;
+    border-radius: 50%;
+    background-color: inherit;
+}
+
+.lt-todo-window .lt-todo-details .priorityDropdown > a,
+.lt-todo-window .statusDropdown > a {
+    font-weight: var(--font-weight-semibold);
+}
+
+.lt-todo-window .statusDropdown > a {
+    padding: 3px 12px;
+    line-height: 1.4;
+}
+
+/* Long lists of people or milestones scroll inside their menu (core/menus.js sets the height). */
+.lt-todo-window .ticketDropdown > .dropdown-menu {
+    max-width: 340px;
+}
+
+.lt-todo-details .lt-tags {
+    width: 100%;
+}
+
+/* Tags keep one height, on one line or on several. */
+.lt-todo-window .lt-todo-details .lt-tags .ss-main .ss-values {
+    align-items: center;
+}
+
+.lt-todo-window .lt-todo-details .lt-tags .ss-main .ss-value {
+    min-height: 22px;
+}
+
+/* Every tag is in the row already, so what opens is for adding one: a plus instead of the caret. */
+.lt-todo-window .lt-todo-details .lt-list > .lt-list-item .lt-tags .ss-main .ss-arrow {
+    margin-inline-start: 8px;
+    background:
+        linear-gradient(currentColor, currentColor) center / 10px 1.5px no-repeat,
+        linear-gradient(currentColor, currentColor) center / 1.5px 10px no-repeat;
+}
+
+.lt-todo-window .lt-todo-details .lt-tags .ss-main .ss-arrow path {
+    display: none;
+}
+
+/* Someone who may only read: no controls that do nothing. */
+.lt-todo-window .lt-todo-details .ss-main.ss-disabled :is(.ss-arrow, .ss-value-delete, .ss-deselect) {
+    display: none;
+}
+
+.lt-todo-window .lt-todo-details input:disabled::placeholder {
+    color: transparent;
+}
+
+.lt-todo-date {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    min-width: 0;
+}
+
+body .lt-detail-side .lt-todo-date input[type="time"] {
+    width: 9.5ch;
+}
+
+.lt-todo-window .lt-todo-date input[type="time"]::-webkit-calendar-picker-indicator {
+    display: none;
+}
+
+.lt-todo-window .lt-todo-date input[hidden],
+.lt-todo-window .lt-todo-date .btn[hidden] {
+    display: none;
+}
+
+.lt-todo-window .lt-todo-hours-line input:hover {
+    border-color: var(--main-border-color-hover);
+}
+
+.lt-todo-window .lt-todo-hours-line input:focus {
+    border-color: var(--accent1);
+}
+
+.lt-todo-planned-dates {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 0 8px;
+    font-size: var(--base-font-size);
+}
+
+.lt-todo-planned-dates label {
+    margin: 0;
+    font-size: var(--font-size-s);
+}
+
+.lt-todo-details .lt-todo-planned .lt-list-item-main,
+.lt-todo-details [data-todo-row="hours"] .lt-list-item-main {
+    flex: 1 1 auto;
+}
+
+/* "Add hours" ends where the values of the other rows end; the caret ends there too, beside the numbers it opens. */
+.lt-todo-hours-head,
+.lt-todo-hours-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.lt-todo-details [data-todo-row="hours"] .progress {
+    margin: 6px 0 4px;
+    /* Over the dark theme's own color for bars, which is the color of this window. */
+    background: color-mix(in srgb, var(--primary-font-color) 14%, transparent) !important;
+}
+
+/* The two parts that open under Hours come before the next row, so it needs its line from here. */
+.lt-todo-details .lt-list > .lt-todo-time + .lt-list-item {
+    border-top: 1px solid var(--main-border-color);
+}
+
+.lt-todo-window .lt-todo-hours-line input {
+    box-sizing: content-box;
+    width: 4.5ch !important;
+    min-width: 0;
+    height: 18px;
+    margin: 0;
+    padding: 0 2px;
+    border: 1px solid transparent;
+    border-bottom-color: var(--main-border-color);
+    border-radius: 4px;
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
+    font-size: inherit;
+    text-align: center;
+}
+
+/* As wide as the number in it, where the browser can do that. */
+@supports (field-sizing: content) {
+    .lt-todo-window .lt-todo-hours-line input {
+        width: auto !important;
+        min-width: 2.5ch;
+        max-width: 8ch;
+        field-sizing: content;
+    }
+}
+
+/* Logging time, under Hours. */
+.lt-todo-time {
+    display: grid;
+    gap: 10px;
+    margin: 4px 0 8px;
+    padding: 12px;
+    border-radius: var(--box-radius-small);
+    background: var(--content-sidebar-bg);
+}
+
+.lt-todo-time[hidden] {
+    display: none;
+}
+
+.lt-todo-time form {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+}
+
+.lt-todo-time-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.lt-todo-time .lt-field {
+    min-width: 0;
+    margin: 0;
+}
+
+.lt-todo-time :is(input[type="text"], textarea, .ss-main) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.lt-todo-time textarea {
+    min-height: 0;
+    resize: vertical;
+}
+
+.lt-todo-window .lt-todo-hours-head .lt-todo-link {
+    font-weight: var(--font-weight-body);
+}
+
+.lt-todo-window .lt-todo-details .lt-todo-hours-line [data-todo-toggle-hours] {
+    padding-inline-start: 16px;
+    color: var(--primary-font-color);
+    line-height: 20px;
+}
+
+[data-todo-toggle-hours][aria-expanded="true"] > i {
+    transform: rotate(180deg);
+}
+
+/* About seven days, then it scrolls. */
+.lt-todo-time ul {
+    max-height: 170px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.lt-todo-time ul li {
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 0;
+}
+
+/* Parts plugins add, under the rows. */
+.lt-todo-plugins .lt-card-title {
+    margin: 20px 0 8px;
+}
+
+.lt-todo-plugins .lt-field--inline {
+    align-items: center;
+    gap: 0 10px;
+    margin: 0;
+    padding: 6px 0;
+    border-top: 1px solid var(--main-border-color);
+}
+
+.lt-todo-plugins .lt-field--inline > .lt-field-label {
+    flex: 0 1 40%;
+}
+
+.lt-todo-plugins .lt-field--inline :is(input[type="text"], input[type="number"], textarea, select, .ss-main) {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+}
+
+/* "+ Priority", "+ Effort" … */
+.lt-todo-adds {
+    margin-top: 20px;
+}
+
+/* A title like the others, that opens. */
+.lt-todo-adds .lt-accordion-summary {
+    color: var(--primary-color-text, var(--primary-color));
+}
+
+/* A file is its name: no box around an icon as in Details. */
+.lt-todo-files .lt-list > .lt-list-item .lt-list-item-title a {
+    color: var(--primary-color-text, var(--primary-color));
+    font-weight: var(--font-weight-body);
+    overflow-wrap: anywhere;
+}
+
+#todo-adds {
+    scroll-margin-bottom: 84px; /* the buttons under it */
+}
+
+.lt-todo-adds[hidden] {
+    display: none;
+}
+
+.lt-todo-adds-list,
+div.lt-todo-adds > .lt-todo-after-dates {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+/* The × of a row stands at its end. Every row keeps that space free, so the values share one edge. */
+.lt-todo-window .lt-todo-details:has(.lt-todo-remove) .lt-list > .lt-list-item {
+    position: relative;
+    padding-inline-end: 24px;
+}
+
+.lt-todo-window .lt-todo-details .lt-todo-remove {
+    position: absolute;
+    top: 50%;
+    inset-inline-end: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    min-width: 0;
+    height: 28px;
+    transform: translateY(-50%);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+}
+
+/* It shows on the row someone points at or is in. Without a mouse it always shows. */
+@media (hover: hover) {
+    .lt-todo-window .lt-todo-details .lt-list-item:not(:hover, :focus-within) > * .lt-todo-remove,
+    .lt-todo-window .lt-todo-details .lt-list-item:not(:hover, :focus-within) > .lt-todo-remove {
+        opacity: 0;
+    }
+}
+
+.lt-todo-window .lt-todo-details .lt-todo-remove:is(:hover, :focus-visible) {
+    color: var(--primary-font-color);
+}
+
+.lt-todo-window .lt-todo-adds .btn:not(.lt-todo-link),
+.lt-todo-window .lt-todo-after-dates .dropdown > a {
+    margin: 0;
+    padding: 4px 12px;
+    font-size: var(--font-size-s);
+    text-transform: none;
+}
+
+.lt-todo-window .lt-todo-adds .btn:not(.lt-todo-link)[hidden] {
+    display: none;
+}
+
+/* A plugin's button beside the dates (repeat) looks like the others. */
+.lt-todo-window .lt-todo-after-dates .dropdown > a {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--main-border-color);
+    border-radius: var(--element-radius);
+    background: var(--secondary-background);
+    color: var(--primary-font-color);
+    font-weight: var(--font-weight-semibold) !important;
+    line-height: 20px;
+}
+
+/* The arrow says it folds open, as on Hours. */
+.lt-todo-window .lt-todo-after-dates .dropdown > a::after {
+    content: "\f0d7"; /* fa-caret-down */
+    font-family: "Font Awesome 6 Free";
+    font-weight: 900;
+}
+
+.lt-todo-window .lt-todo-after-dates .dropdown.open > a::after {
+    transform: rotate(180deg);
+}
+
+/* Its menu opens in the column, below all the buttons, so nothing is covered and no button moves. */
+.lt-todo-window .lt-todo-adds-list :is(.lt-todo-after-dates, .lt-todo-after-dates > .dropdown) {
+    display: contents;
+}
+
+.lt-todo-window .lt-todo-after-dates .open > .dropdown-menu {
+    position: static;
+    z-index: auto;
+    float: none;
+    order: 1;
+    box-sizing: border-box;
+    width: 100% !important;
+    max-width: none;
+    margin: 4px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--box-radius-small);
+    background: var(--content-sidebar-bg);
+    box-shadow: none;
+    scroll-margin-bottom: 80px; /* the bar with Save stays below it */
+}
+
+/* The column scrolls, not a box in it. */
+.lt-todo-window .lt-todo-after-dates .recurring-form-content {
+    max-height: none;
+    overflow: visible;
+}
+
+/* Switched off there is nothing to save: Cancel and Save come with the settings. */
+.lt-todo-window .lt-todo-after-dates .recurring-task-form:not(:has([name="recurring[enabled]"]:checked)) :is(.btn-primary, .btn-ghost) {
+    display: none;
+}
+
+/* On phones a dialog's field groups show even when a script hid them. */
+.lt-todo-window .lt-todo-after-dates .form-group[style*="display: none"] {
+    display: none !important;
+}
+
+.lt-todo-window .lt-todo-after-dates:not(:has(*)) {
+    display: none;
+}
+
+/* ── Subtasks, discussion, files ───────────────────────────────────────────────────────────────────────── */
+.lt-todo-subtasks input[type="checkbox"] {
+    margin: 0;
+}
+
+/* A tick alone reads as "selected": the name of a finished subtask is crossed out. */
+.lt-todo-subtasks .lt-list-item:has([data-todo-subtask]:checked) .lt-list-item-title a {
+    color: var(--color-text-muted);
+    text-decoration: line-through;
+}
+
+.lt-todo-add-subtask,
+.lt-todo-upload {
+    margin-top: 10px;
+}
+
+.lt-todo-subtasks .lt-card-bd > .lt-todo-add-subtask:first-child,
+.lt-todo-files .lt-card-bd > .lt-todo-upload:first-child {
+    margin-top: 0;
+}
+
+.lt-todo-window .lt-todo-add-subtask .lt-add-toggle {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+}
+
+.lt-todo-add-subtask form {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+}
+
+.lt-todo-add-subtask input[type="text"] {
+    margin: 0;
+}
+
+.lt-todo-window .lt-btn-group .btn {
+    margin: 0;
+}
+
+/* The field for the next comment comes after the comments. */
+.lt-todo-discussion [data-comments-section] > form {
+    display: flex;
+    flex-direction: column;
+    margin: 10px 0 0;
+}
+
+.lt-todo-discussion [data-comments-section] > form > :is([class^="mainToggler"], .commenterFields) {
+    order: 2;
+}
+
+.lt-todo-discussion .commentReply.inactive {
+    margin: 0;
+    padding: 8px 14px;
+}
+
+.lt-todo-discussion .commentReply.inactive a {
+    display: block;
+    color: var(--color-text-muted);
+}
+
+/* History: what changed first, who and when under it. */
+.lt-todo-discussion .ticketHistory li > div {
+    display: flex;
+    flex-direction: column-reverse;
+}
+
+.lt-todo-discussion .ticketHistory li > div > div:first-child,
+.lt-todo-discussion .ticketHistory li > div > div:first-child strong {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    font-weight: var(--font-weight-body);
+}
+
+.lt-todo-discussion .ticketHistory li:last-child {
+    border-bottom: 0 !important;
+}
+
+.lt-todo-upload-area {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin-top: 10px;
+}
+
+.lt-todo-upload-area[hidden] {
+    display: none;
+}
+
+.lt-todo-upload-area > div {
+    flex-basis: 100%;
+}
+
+.lt-todo-upload-area > div:empty {
+    display: none;
+}
+
+.lt-todo-capture {
+    display: inline-flex;
+    gap: 10px;
+    margin-inline-start: auto;
+    font-size: var(--font-size-s);
+}
+
+.lt-todo-capture [hidden] {
+    display: none;
+}
+
+/* The toolbar stops above the buttons instead of under them. */
+.lt-todo-window .lt-editor-box .tiptap-wrapper .tiptap-toolbar {
+    bottom: 60px;
+}
+
+/* ── Buttons, always in view ───────────────────────────────────────────────────────────────────────────── */
+.lt-todo-foot-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.lt-todo-made {
+    margin-inline-start: auto;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+}
+
+/* One line: the title over the left column, status and timer over Details (362px wide, 20px gap, 22px padding in
+   .lt-detail-body). A longer title wraps. */
+@media (min-width: 801px) {
+    .lt-todo-band {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 340px;
+        gap: 0 42px;
+        align-items: start;
+        margin-top: 6px;
+    }
+
+    .lt-todo-window .lt-title-field {
+        margin-block: 0;
+    }
+
+    /* As high as one line of the title, so the row sits in the middle of it. */
+    .lt-todo-band-row {
+        min-height: 50px;
+    }
+
+    .lt-todo-band--read {
+        display: block;
+    }
+
+    .lt-todo-band--read .lt-todo-band-row {
+        min-height: 0;
+    }
+}
+
+/* Without a description (read-only, nothing written) the subtasks are the first part on the left. */
+@media (min-width: 801px) {
+    .lt-todo-body > .lt-todo-side:first-child + .lt-todo-subtasks {
+        margin-top: 0;
+        padding-top: 0;
+        border-top: 0;
+    }
+}
+
+/* ── One column on phones and small tablets ────────────────────────────────────────────────────────────── */
+@media (max-width: 800px) {
+    .nyroModalCont:has(> * > .lt-todo-window) {
+        width: calc(100vw - 16px) !important;
+        max-height: calc(100vh - 66px) !important;
+        top: 50px !important;
+        left: 8px !important;
+    }
+
+    .lt-detail-side .lt-list > .lt-list-item.lt-list-item:is([data-todo-row="hours"], .lt-todo-planned) > .lt-list-item-main.lt-list-item-main {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .lt-todo-window--new .lt-editor-box {
+        --lt-editor-box-height: 140px;
+    }
+}
+
+@media (max-width: 575px) {
+    .lt-todo-made {
+        display: none;
+    }
+}
+
+/* ── Beside the list (List view) ───────────────────────────────────────────────────────────────────────── */
+#ticketContent:has(> .lt-todo-window) {
+    padding: 0;
+}
+
+#ticketContent .lt-modal-header--band {
+    border-radius: 10px 10px 0 0;
+}
+
+/* There is no window to close here. */
+#ticketContent [data-todo-save="close"] {
+    display: none;
+}
+
+.lt-todo-window--narrow .lt-todo-band {
+    display: block;
+}
+
+.lt-todo-window--narrow .lt-todo-band-row {
+    margin-top: 10px;
+}
+
+.lt-todo-window--narrow .lt-detail-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+}
+
+.lt-todo-window--narrow .lt-detail-body > .lt-detail-side {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 18px;
+    padding: 14px 0 0;
+    border-inline-start: 0;
+    border-top: 1px solid var(--main-border-color);
+}

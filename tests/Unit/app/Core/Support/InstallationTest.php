@@ -32,7 +32,7 @@ final class InstallationTest extends \Unit\TestCase
     public function test_console_run_without_usable_database_counts_as_not_installed(): void
     {
         app()->instance(SettingRepository::class, $this->makeEmpty(SettingRepository::class, [
-            'checkIfInstalled' => fn () => throw new \TypeError('no database configuration'),
+            'checkIfInstalled' => fn (): never => throw new \TypeError('no database configuration'),
         ]));
 
         $this->assertFalse(Installation::isInstalled());

@@ -89,7 +89,7 @@ final class TicketTagsTest extends TestCase
         ]));
         app()->instance(LanguageCore::class, $this->language());
         app()->instance(UserRepository::class, $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => match ((int) $id) {
+            'getUser' => fn ($id): array|false => match ((int) $id) {
                 1 => ['id' => 1, 'firstname' => 'Gloria', 'lastname' => 'F'],
                 2 => ['id' => 2, 'firstname' => 'Ana', 'lastname' => 'B'],
                 64 => ['id' => 64, 'firstname' => 'Marcel', 'lastname' => 'H'],
@@ -211,7 +211,7 @@ final class TicketTagsTest extends TestCase
     private function buildService(int $storedAssignee = 1, array $storedCollaborators = [], bool $ticketExists = true, string $type = 'task'): TicketsService
     {
         $ticketRepository = $this->make(TicketRepository::class, [
-            'changeTicketTags' => function ($id, $projectId, callable $change) {
+            'changeTicketTags' => function ($id, $projectId, callable $change): bool {
                 // The lock is taken on the to-do in the project the caller was authorized for.
                 $this->assertSame(7, $projectId);
                 $new = $change($this->storedTags);
@@ -233,28 +233,28 @@ final class TicketTagsTest extends TestCase
                 'collaborators' => $storedCollaborators,
                 'dependingTicketId' => 0,
             ]),
-            'patchTicket' => function ($id, $values) {
+            'patchTicket' => function ($id, $values): bool {
                 $this->patches[] = $values;
 
                 return true;
             },
-            'addTicket' => function ($values) {
+            'addTicket' => function ($values): int {
                 $this->adds[] = $values;
 
                 return 77;
             },
-            'updateTicket' => function ($values) {
+            'updateTicket' => function ($values): bool {
                 $this->updates[] = $values;
 
                 return true;
             },
-            'removeCollaborators' => fn () => true,
-            'addCollaborators' => function ($id, $collaborators) {
+            'removeCollaborators' => fn (): bool => true,
+            'addCollaborators' => function ($id, $collaborators): bool {
                 $this->collaboratorWrites[] = $collaborators;
 
                 return true;
             },
-            'getStateLabels' => fn () => [
+            'getStateLabels' => fn (): array => [
                 0 => ['name' => 'Done', 'statusType' => 'DONE'],
                 3 => ['name' => 'New', 'statusType' => 'NEW'],
             ],
@@ -266,12 +266,12 @@ final class TicketTagsTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
-                'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $projectId === 7 && in_array((int) $userId, self::TEAM, true),
-                'getProject' => fn ($id) => ['id' => (int) $id, 'name' => 'Customer Service'],
-                'getProjectRole' => fn () => '',
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn ($userId, $projectId): bool => (int) $projectId === 7 && in_array((int) $userId, self::TEAM, true),
+                'getProject' => fn ($id): array => ['id' => (int) $id, 'name' => 'Customer Service'],
+                'getProjectRole' => fn (): string => '',
+                'notifyProjectUsers' => fn (): null => null,
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
             goalcanvasService: $this->make(Goalcanvas::class),
@@ -281,8 +281,8 @@ final class TicketTagsTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

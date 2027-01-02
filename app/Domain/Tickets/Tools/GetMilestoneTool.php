@@ -100,6 +100,6 @@ class GetMilestoneTool extends Tool
             'owner' => $owner === '' ? 'nobody' : Str::sanitizeForLLM($owner, true).' (ID: '.$ticket->editorId.')',
             'description' => PeopleText::wrap(strip_tags((string) ($ticket->description ?? ''))),
             'projectId' => (int) ($ticket->projectId ?? 0),
-        ], fn ($value) => $value !== '' && $value !== 0))."\n");
+        ], fn ($value): bool => $value !== '' && $value !== 0))."\n");
     }
 }

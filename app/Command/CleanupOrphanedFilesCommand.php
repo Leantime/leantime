@@ -74,7 +74,7 @@ class CleanupOrphanedFilesCommand extends Command
             $storage = $filesystemManager->disk($disk);
             $files = $storage->files();
 
-            $orphanedFiles = array_filter($files, function ($file) use ($dbFileNames) {
+            $orphanedFiles = array_filter($files, function ($file) use ($dbFileNames): bool {
                 $fileName = basename($file);
 
                 return ! in_array($fileName, $dbFileNames);

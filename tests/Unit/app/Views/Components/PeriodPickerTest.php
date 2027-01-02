@@ -9,6 +9,7 @@ use Illuminate\View\Engines\CompilerEngine;
 use Illuminate\View\Engines\EngineResolver;
 use Illuminate\View\Factory;
 use Illuminate\View\FileViewFinder;
+use Leantime\Domain\Reports\Models\ReportPeriod;
 use Unit\TestCase;
 
 /**
@@ -29,7 +30,7 @@ final class PeriodPickerTest extends TestCase
         $compiler->anonymousComponentNamespace('tickets::components', 'tickets');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');
@@ -147,5 +148,60 @@ final class PeriodPickerTest extends TestCase
         $html = $this->render('<x-global::periodpicker variant="stepper" id="plannerWeek" from="2026-12-07" to="2026-12-13" />');
         $this->assertSame(1, substr_count($html, 'id="plannerWeek"'));
         $this->assertStringNotContainsString('id="ltPeriodPicker', $html);
+    }
+
+    public function test_the_dropdown_keeps_the_pages_own_query(): void
+    {
+        $html = $this->render('<x-global::periodpicker :period="$period" url="/r?id=5&view=changes&tags[]=a%26b&preset=old&from=2026-01-01" hxUrl="/hx/r?id=5" target="#body" />', [
+            'period' => ReportPeriod::fromRequest(['preset' => ReportPeriod::PRESET_THIS_QUARTER]),
+        ]);
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="utf-8">'.$html);
+        $xpath = new \DOMXPath($dom);
+        $query = function (string $url): array {
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $fields);
+
+            return $fields;
+        };
+
+        $link = $xpath->query('//a[contains(@href, "preset='.ReportPeriod::PRESET_LAST_QUARTER.'")]')->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $link);
+        $page = ['id' => '5', 'view' => 'changes', 'tags' => ['a&b'], 'preset' => ReportPeriod::PRESET_LAST_QUARTER];
+        $this->assertSame($page, $query($link->getAttribute('href')));
+        $this->assertSame($page, $query($link->getAttribute('hx-push-url')));
+        $this->assertSame(['id' => '5', 'preset' => ReportPeriod::PRESET_LAST_QUARTER], $query($link->getAttribute('hx-get')));
+
+        // A GET form drops the query of its action, so the custom range carries it as fields.
+        $this->assertSame('/r', $xpath->query('//form')->item(0)->getAttribute('action'));
+        $hidden = [];
+        foreach ($xpath->query('//form//input[@type="hidden"]') as $input) {
+            $hidden[] = [$input->getAttribute('name'), $input->getAttribute('value')];
+        }
+        $this->assertSame([['id', '5'], ['view', 'changes'], ['tags[0]', 'a&b'], ['preset', ReportPeriod::PRESET_CUSTOM]], $hidden);
+    }
+
+    public function test_the_dropdown_works_as_before_for_a_url_without_a_query(): void
+    {
+        $html = $this->render('<x-global::periodpicker :period="$period" url="/reports/project" />', [
+            'period' => ReportPeriod::fromRequest(['preset' => ReportPeriod::PRESET_THIS_QUARTER]),
+        ]);
+
+        $this->assertStringContainsString('href="/reports/project?preset='.ReportPeriod::PRESET_LAST_QUARTER.'"', $html);
+        $this->assertStringContainsString('action="/reports/project"', $html);
+        $this->assertSame(1, substr_count($html, 'type="hidden"'), 'only the preset');
+    }
+
+    public function test_the_last_quarter_link_of_a_quarter_so_far_keeps_the_pages_own_query(): void
+    {
+        $html = $this->render('<x-global::periodpicker :period="$period" url="/r?id=5&view=changes" />', [
+            'period' => ReportPeriod::thisQuarterSoFar(),
+        ]);
+
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($html);
+        $link = (new \DOMXPath($dom))->query('//a[contains(@class, "lt-periodpicker-other")]')->item(0);
+
+        $this->assertNotNull($link);
+        $this->assertSame('/r?id=5&view=changes&preset='.ReportPeriod::PRESET_LAST_QUARTER, $link->getAttribute('href'));
     }
 }

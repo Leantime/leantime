@@ -128,11 +128,11 @@ class TrelloBoard
         }
         // Left to right, top to bottom, as the board shows them. Each open list comes before its
         // cards (only when the board has cards: a board without any has nothing to import).
-        $openLists = $cards === [] ? [] : array_filter($lists, fn (array $list) => empty($list['closed']));
+        $openLists = $cards === [] ? [] : array_filter($lists, fn (array $list): bool => empty($list['closed']));
         foreach ($openLists as $list) {
             $cards[] = ['__list' => $list, '__isList' => true];
         }
-        usort($cards, fn (array $a, array $b) => [(float) ($a['__list']['pos'] ?? 0), empty($a['__isList']), (float) ($a['pos'] ?? 0)]
+        usort($cards, fn (array $a, array $b): int => [(float) ($a['__list']['pos'] ?? 0), empty($a['__isList']), (float) ($a['pos'] ?? 0)]
             <=> [(float) ($b['__list']['pos'] ?? 0), empty($b['__isList']), (float) ($b['pos'] ?? 0)]);
 
         $rows = [];
@@ -198,10 +198,10 @@ class TrelloBoard
             ];
 
             $cardChecklists = $checklists[$cardId] ?? [];
-            usort($cardChecklists, fn (array $a, array $b) => (float) ($a['pos'] ?? 0) <=> (float) ($b['pos'] ?? 0));
+            usort($cardChecklists, fn (array $a, array $b): int => (float) ($a['pos'] ?? 0) <=> (float) ($b['pos'] ?? 0));
             foreach ($cardChecklists as $checklist) {
                 $items = array_filter((array) ($checklist['checkItems'] ?? []), is_array(...));
-                usort($items, fn (array $a, array $b) => (float) ($a['pos'] ?? 0) <=> (float) ($b['pos'] ?? 0));
+                usort($items, fn (array $a, array $b): int => (float) ($a['pos'] ?? 0) <=> (float) ($b['pos'] ?? 0));
                 foreach ($items as $item) {
                     $rows[] = [
                         'Card ID' => (string) ($item['id'] ?? ''),
@@ -223,7 +223,7 @@ class TrelloBoard
 
         // Each column: a heading and where its cells come from (the row, a custom field or a label).
         $reserved = array_map(mb_strtolower(...), array_merge(self::HEADINGS, self::LAST_HEADINGS, ['Labels']));
-        $columns = array_map(fn (string $heading) => [$heading, 'row', $heading], self::HEADINGS);
+        $columns = array_map(fn (string $heading): array => [$heading, 'row', $heading], self::HEADINGS);
         foreach ($fieldHeadings as $fieldId => $name) {
             // Compared the way the import reads and finds columns (invisible characters cleaned,
             // any case, without a "(2)" numbering), so "card id", "Card\u{00A0}ID" or "Parent (2)"
@@ -246,7 +246,7 @@ class TrelloBoard
 
         $grid = [1 => array_column($columns, 0)];
         foreach ($rows as $index => $row) {
-            $grid[$index + 2] = array_map(fn (array $column) => (string) match ($column[1]) {
+            $grid[$index + 2] = array_map(fn (array $column): string => (string) match ($column[1]) {
                 'field' => $row['__fields'][$column[2]] ?? '',
                 'label' => $row['__labels'][$column[2]] ?? '',
                 default => $row[$column[2]] ?? '',

@@ -16,16 +16,16 @@
 
         @foreach ($slippage['pushedOut'] as $milestone)
             <div>
-                <strong>{{ $tpl->escape($milestone->headline) }}</strong>
-                @if ($showProjects)<span class="tw-opacity-70">({{ $tpl->escape($milestone->projectName) }})</span>@endif
+                <strong>{{ $milestone->headline }}</strong>
+                @if ($showProjects)<span class="tw-opacity-70">({{ $milestone->projectName }})</span>@endif
                 {{ sprintf(__('text.slippage_moved_out'), $milestone->dueDateMoves, $milestone->dueDate?->formatDateForUser() ?? '—') }}
             </div>
         @endforeach
 
         @foreach ($slippage['addedMidPeriod'] as $milestone)
             <div>
-                <strong>{{ $tpl->escape($milestone->headline) }}</strong>
-                @if ($showProjects)<span class="tw-opacity-70">({{ $tpl->escape($milestone->projectName) }})</span>@endif
+                <strong>{{ $milestone->headline }}</strong>
+                @if ($showProjects)<span class="tw-opacity-70">({{ $milestone->projectName }})</span>@endif
                 {{ __('text.slippage_added_mid_period') }}
             </div>
         @endforeach

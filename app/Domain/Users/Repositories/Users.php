@@ -205,7 +205,7 @@ class Users
             ->orderBy('lastname')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -244,7 +244,7 @@ class Users
 
         $results = $query->orderBy('lastname')->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getAllBySource($source): false|array
@@ -274,7 +274,7 @@ class Users
 
         $results = $query->orderBy('lastname')->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -303,7 +303,7 @@ class Users
             ->orderBy('lastname')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function isAdmin($userId): bool

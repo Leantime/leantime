@@ -17,9 +17,6 @@
             @dispatchEvent('filters.afterLefthandSectionOpen')
             @include('tickets::submodules.ticketNewBtn')
             @include('tickets::submodules.ticketFilter')
-            @isset($roadmapView)
-                @include('tickets::partials.ganttTimeframe')
-            @endisset
             @dispatchEvent('filters.beforeLefthandSectionClose')
             @if ($tableButtons ?? false)
                 {{-- The table is this page's content, so its Export / Columns live in the bar too

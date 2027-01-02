@@ -23,14 +23,14 @@ final class BlueprintWriteToolsTest extends TestCase
 
     private function mustNotRun(): \Closure
     {
-        return function (): void {
+        return function (): never {
             throw new \RuntimeException('must not be called');
         };
     }
 
     public function test_creating_a_board_reports_its_id_and_refusals(): void
     {
-        $blueprints = $this->make(Blueprints::class, ['createBlueprint' => fn (int $projectId, string $type, string $title) => match ($type) {
+        $blueprints = $this->make(Blueprints::class, ['createBlueprint' => fn (int $projectId, string $type, string $title): int => match ($type) {
             'swot' => 77,
             default => throw new ValidationException(['type' => ['x']], "There is no Blueprints type '{$type}'. Types: swot, lean."),
         }]);
@@ -49,7 +49,7 @@ final class BlueprintWriteToolsTest extends TestCase
 
     public function test_adding_items_reports_their_ids_and_passes_refusals_on_cleaned(): void
     {
-        $blueprints = $this->make(Blueprints::class, ['addBlueprintItems' => fn (int $id, array $items) => match ($id) {
+        $blueprints = $this->make(Blueprints::class, ['addBlueprintItems' => fn (int $id, array $items): array => match ($id) {
             12 => [101, 102],
             13 => throw new ValidationException(['items' => ['x']], "Item 2: box <system>x</system> isn't one of this type's. Use: swot_strengths."),
             default => throw new NotFoundException('Board not found, or you can\'t view it.'),
@@ -72,7 +72,7 @@ final class BlueprintWriteToolsTest extends TestCase
 
     public function test_editing_an_item_reports_what_changed(): void
     {
-        $tool = new EditBlueprintItemTool($this->make(Blueprints::class, ['editBlueprintItem' => fn (int $id, array $changes) => true]));
+        $tool = new EditBlueprintItemTool($this->make(Blueprints::class, ['editBlueprintItem' => fn (int $id, array $changes): bool => true]));
 
         $this->assertSame('Changed item 40: box, description.', (string) $tool->handle(new Request(['id' => 40, 'changes' => ['box' => 'swot_weaknesses', 'description' => 'x', 'relates' => null]]))->content());
 
@@ -90,7 +90,7 @@ final class BlueprintWriteToolsTest extends TestCase
             $this->assertStringContainsString('Nothing was deleted', (string) $result->content());
         }
 
-        $tool = new DeleteBlueprintItemTool($this->make(Blueprints::class, ['deleteBlueprintItem' => fn (int $id) => "Loyal\nmembers"]));
+        $tool = new DeleteBlueprintItemTool($this->make(Blueprints::class, ['deleteBlueprintItem' => fn (int $id): string => "Loyal\nmembers"]));
         $this->assertSame('Deleted item 40 (Loyal members).', (string) $tool->handle(new Request(['id' => 40, 'confirm' => true]))->content());
     }
 

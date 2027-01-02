@@ -376,4 +376,20 @@ class Clients extends BaseService
             'files' => $this->fileService->getFilesByModule('client', $id),
         ];
     }
+
+    /**
+     * Where a client's website link goes. "acme.com" gets https:// in front, or it would open a page of this Leantime.
+     *
+     * @param  string|null  $website  What was typed in the URL field.
+     * @return string The web address, or '' when it isn't one.
+     */
+    public static function websiteLink(?string $website): string
+    {
+        $website = trim((string) $website);
+        if (preg_match('#^https?://#i', $website) === 1) {
+            return $website;
+        }
+
+        return preg_match('~^[\pL\pM\pN-]+(\.[\pL\pM\pN-]+)+(:\d+)?([/?\#]|$)~u', $website) === 1 ? 'https://'.$website : '';
+    }
 }

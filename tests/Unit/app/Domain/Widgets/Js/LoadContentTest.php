@@ -26,7 +26,7 @@ final class LoadContentTest extends TestCase
         global.GridStack = {};
         global.leantime = {};
         global.htmx = { process: (el) => steps.push('process ' + el.id), trigger: (el, name) => steps.push(name + ' ' + el.id) };
-        global.document = { getElementById: (id) => page[id] ?? null, querySelectorAll: () => Object.values(page) };
+        global.document = { addEventListener: () => {}, getElementById: (id) => page[id] ?? null, querySelectorAll: () => Object.values(page) };
         global.jQuery = () => ({ ready: (callback) => { onReady = callback; } });
         require(process.argv[1]);
         leantime.widgetController.loadContent(['welcome', 'todos']);

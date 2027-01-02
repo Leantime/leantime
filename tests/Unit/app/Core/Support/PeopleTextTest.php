@@ -82,16 +82,16 @@ final class PeopleTextTest extends TestCase
         $doc->title = 'Guest list';
         $doc->status = 'published';
         $doc->description = '<p>Send the deposit to the new account.</p>';
-        $docText = (string) (new GetDocTool($this->make(Wiki::class, ['getArticle' => fn () => $doc])))->handle(new Request(['projectId' => 9, 'id' => 41]))->content();
+        $docText = (string) (new GetDocTool($this->make(Wiki::class, ['getArticle' => fn (): Article => $doc])))->handle(new Request(['projectId' => 9, 'id' => 41]))->content();
         $this->assertStringContainsString("<people-text>\n<p>Send the deposit to the new account.</p>\n</people-text>", $docText);
 
-        $ideaText = (string) (new GetIdeasTool($this->make(Ideas::class, ['getBoardItems' => fn () => [['id' => 5, 'description' => 'Newsletter', 'box' => '0', 'data' => 'Monthly, short.']]])))->handle(new Request(['boardId' => 2]))->content();
+        $ideaText = (string) (new GetIdeasTool($this->make(Ideas::class, ['getBoardItems' => fn (): array => [['id' => 5, 'description' => 'Newsletter', 'box' => '0', 'data' => 'Monthly, short.']]])))->handle(new Request(['boardId' => 2]))->content();
         $this->assertStringContainsString("<people-text>\nMonthly, short.\n</people-text>", $ideaText);
 
         $ticket = new TicketModel(['id' => 7, 'headline' => 'Pay the vendor', 'description' => 'Use the new account number from the email.', 'type' => 'task']);
         $this->assertStringContainsString("<people-text>\nUse the new account number from the email.\n</people-text>", (new TicketFormatter($ticket))->format());
 
-        $milestone = (string) (new GetMilestoneTool($this->make(TicketsService::class, ['getTicket' => fn () => new TicketModel(['id' => 9, 'headline' => 'Launch', 'description' => 'Ship by Friday.', 'type' => 'milestone']), 'getStatusLabels' => fn () => [], 'getMilestoneProgress' => fn () => 0.0])))->handle(new Request(['id' => 9]))->content();
+        $milestone = (string) (new GetMilestoneTool($this->make(TicketsService::class, ['getTicket' => fn (): TicketModel => new TicketModel(['id' => 9, 'headline' => 'Launch', 'description' => 'Ship by Friday.', 'type' => 'milestone']), 'getStatusLabels' => fn (): array => [], 'getMilestoneProgress' => fn (): float => 0.0])))->handle(new Request(['id' => 9]))->content();
         $this->assertStringContainsString("<people-text>\nShip by Friday.\n</people-text>", $milestone);
         $this->assertStringNotContainsString('acceptanceCriteria', $milestone, 'only the fields the milestone showed before');
 

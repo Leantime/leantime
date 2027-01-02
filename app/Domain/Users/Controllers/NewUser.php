@@ -96,6 +96,7 @@ class NewUser extends Controller
             // user_exists, role_not_allowed, invite_project_not_found, ...).
             if ($result === 'success') {
                 $this->tpl->setNotification('notification.user_invited_successfully', 'success', 'user_invited');
+                $this->tpl->assign('invited', true);
             } else {
                 $this->tpl->setNotification($this->language->__('notification.'.$result), 'error');
             }

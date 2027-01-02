@@ -101,10 +101,10 @@ class ImportPreview
         // The status each updated to-do has now, read for all of them at once: an update that sets
         // none keeps it, and its milestone's progress counts it.
         $this->storedStatuses = $this->connector->storedStatuses(array_map(
-            fn (array $row) => is_numeric($id = trim((string) ($row['reviewed'][$idColumn] ?? $row['reviewed'][Connector::IMPORTED_ID] ?? ''))) ? (int) $id : 0,
+            fn (array $row): int => is_numeric($id = trim((string) ($row['reviewed'][$idColumn] ?? $row['reviewed'][Connector::IMPORTED_ID] ?? ''))) ? (int) $id : 0,
             $rowsByIndex,
         ));
-        $milestoneProjectById = $this->connector->projectsOfItems(array_map(fn (array $row) => (int) ($row['raw'][Connector::MILESTONE_ID] ?? 0), $rowsByIndex));
+        $milestoneProjectById = $this->connector->projectsOfItems(array_map(fn (array $row): int => (int) ($row['raw'][Connector::MILESTONE_ID] ?? 0), $rowsByIndex));
         $keyOf = fn (array $raw): string => (string) ($raw[Connector::MILESTONE_KEY] ?? '');
 
         $todos = [];
@@ -187,13 +187,13 @@ class ImportPreview
 
         foreach ($milestones as &$milestone) {
             // Only the to-dos in the milestone's own project go into it.
-            $children = array_column(array_filter($milestoneTodos[$milestone['key']] ?? [], fn (array $child) => $child['project'] !== 0 && $child['project'] === $milestone['project']), 'todo');
+            $children = array_column(array_filter($milestoneTodos[$milestone['key']] ?? [], fn (array $child): bool => $child['project'] !== 0 && $child['project'] === $milestone['project']), 'todo');
             $milestone['todos'] = array_slice($children, 0, self::SHOWN);
             $milestone['todoCount'] = count($children);
             // How far along it starts, as its progress bar will show it: Leantime's own milestone
             // progress (effort and priority weighted, see Tickets::getMilestoneProgress()) of its to-dos.
             $milestone['percentDone'] = (int) round(Tickets::progressOf(
-                array_map(fn (array $todo) => ['storypoints' => $todo['storypoints'], 'priority' => $todo['priority'], 'status' => $todo['done'] ? 'done' : 'open'], $children),
+                array_map(fn (array $todo): array => ['storypoints' => $todo['storypoints'], 'priority' => $todo['priority'], 'status' => $todo['done'] ? 'done' : 'open'], $children),
                 ['done' => ['statusType' => 'DONE']],
             ));
             unset($milestone['project']);

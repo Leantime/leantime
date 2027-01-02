@@ -23,6 +23,14 @@
       target/swap  Standard htmx overrides. swap defaults to the component's $swap, else innerHTML.
       vals         Array serialized into hx-vals.
       loader       loadingText skeleton type. loaderCount  number of skeleton rows.
+      near         Load once, 500px before it comes into view, and before printing (app/htmx.js). For
+                   rows and cards a page can have many of. Replaces trigger. Put parameters in the
+                   endpoint: printing does not send vals.
+      tag          The element. Default "div"; "span" for a piece inside a line of text.
+      indicator    CSS selector of what shows while it loads; false = only what is inside it.
+
+    The slot, when it has content, is shown until the answer arrives, instead of the skeleton. For
+    a placeholder of the final size, so the page doesn't move. loader="none" shows nothing.
 --}}
 @props([
     'for' => null,
@@ -38,6 +46,8 @@
     'indicator' => '.htmx-indicator',
     'loader' => 'text',
     'loaderCount' => 1,
+    'near' => false,
+    'tag' => 'div',
 ])
 
 @php
@@ -64,22 +74,26 @@
 
     $resolvedSwap = $resolvedSwap ?? 'innerHTML';
 
-    $triggerParts = array_merge([$trigger], array_map(fn ($event) => $event.' from:body', $listenEvents));
+    $triggerParts = array_merge([$near ? 'intersect once' : $trigger], array_map(fn ($event) => $event.' from:body', $listenEvents));
     $triggerAttr = implode(', ', array_filter($triggerParts));
 
     $url = rtrim(BASE_URL, '/').'/hx/'.$path;
 @endphp
 
-<div
+<{{ $tag }}
     @if($wrapperId) id="{{ $wrapperId }}" @endif
     hx-get="{{ $url }}"
-    hx-trigger="{{ $triggerAttr }}"
+    hx-trigger="{{ $triggerAttr }}"{{ $near ? ' data-lt-load-near' : '' }}
     @if($target) hx-target="{{ $target }}" @endif
     hx-swap="{{ $resolvedSwap }}"
     {{-- JSON_HEX_* escapes ' " < & so a value can't break out of the single-quoted attribute. --}}
     @if($vals !== null) hx-vals='{!! json_encode($vals, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) !!}' @endif
-    hx-indicator="{{ $indicator }}"
+    @if($indicator) hx-indicator="{{ $indicator }}" @endif
     {{ $attributes }}
 >
-    <x-global::loadingText :type="$loader" :count="$loaderCount" includeHeadline="false" />
-</div>
+    @if (trim((string) $slot) !== '')
+        {{ $slot }}
+    @elseif ($loader !== 'none')
+        <x-global::loadingText :type="$loader" :count="$loaderCount" includeHeadline="false" />
+    @endif
+</{{ $tag }}>

@@ -40,9 +40,9 @@ class AddProjectTool extends Tool
             'details' => $schema->string()
                 ->description('Project description.'),
             'start' => $schema->string()
-                ->description('Start date in ISO 8601 format.'),
+                ->description('Start date: YYYY-MM-DD (that day in the user\'s timezone) or an ISO8601 date and time.'),
             'end' => $schema->string()
-                ->description('End date in ISO 8601 format.'),
+                ->description('End date: YYYY-MM-DD (that day in the user\'s timezone) or an ISO8601 date and time.'),
             'hourBudget' => $schema->integer()
                 ->description('Hour budget for the project.'),
             'dollarBudget' => $schema->integer()
@@ -77,7 +77,7 @@ class AddProjectTool extends Tool
         $arguments = $request->all();
 
         $values = [
-            'name' => $arguments['name'],
+            'name' => $arguments['name'] ?? null,
             'details' => ($arguments['details'] ?? ''),
             // Passed as given so the service can check it; left out, addProject() uses the default client.
             'clientId' => $arguments['clientId'] ?? null,

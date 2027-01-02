@@ -10,8 +10,6 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputOption;
 
 /**
- * Class RemovePluginCommand
- *
  * This class represents a command that deletes plugins, with their files and data.
  */
 #[AsCommand(

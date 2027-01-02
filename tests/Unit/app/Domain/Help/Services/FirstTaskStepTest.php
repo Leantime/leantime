@@ -44,7 +44,7 @@ final class FirstTaskStepTest extends TestCase
     private function makeStep(?\Throwable $ticketFailure = null): FirstTaskStep
     {
         $settingsRepo = $this->make(SettingRepository::class, [
-            'saveSetting' => function ($key, $value) {
+            'saveSetting' => function ($key, $value): bool {
                 $this->savedSettings[] = [$key, $value];
 
                 return true;
@@ -52,7 +52,7 @@ final class FirstTaskStepTest extends TestCase
         ]);
 
         $ticketService = $this->make(TicketService::class, [
-            'quickAddTicket' => function ($params) use ($ticketFailure) {
+            'quickAddTicket' => function ($params) use ($ticketFailure): int {
                 if ($ticketFailure !== null) {
                     throw $ticketFailure;
                 }

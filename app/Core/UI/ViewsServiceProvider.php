@@ -45,7 +45,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         // states load once (UiState::all()).
         // Built without a connection on purpose: it connects on first use, so pages and tests
         // without a usable database still render (with default states).
-        $this->app->scoped(UiState::class, fn () => new UiState);
+        $this->app->scoped(UiState::class, fn (): UiState => new UiState);
 
         // The apps on the right-hand rail (core domains and plugins register into it).
         $this->app->singleton(SideApps\SideAppRegistry::class);
@@ -73,7 +73,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
             $factory = $this->createFactory($resolver, $finder, $app['events']);
 
             // Legacy template extensions — still needed for plugins with .tpl.php/.sub.php/.inc.php
-            array_map(fn ($ext) => $factory->addExtension($ext, 'php'), ['inc.php', 'sub.php', 'tpl.php']);
+            array_map(fn (string $ext) => $factory->addExtension($ext, 'php'), ['inc.php', 'sub.php', 'tpl.php']);
 
             // Use blade engine for all things blade (registered last to take priority)
             $factory->addExtension('blade.php', 'blade');
@@ -127,7 +127,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
      */
     public function registerViewFinder()
     {
-        $this->app->bind('view.finder', function ($app) {
+        $this->app->bind('view.finder', function ($app): FileViewFinder {
 
             $fileViewFinder = new FileViewFinder($app['files'], []);
 
@@ -162,7 +162,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
             $namespaces = array_keys($this->viewPaths);
             array_map(
                 [$compiler, 'anonymousComponentNamespace'],
-                array_map(fn ($namespace) => "$namespace::components", $namespaces),
+                array_map(fn (int|string $namespace): string => "$namespace::components", $namespaces),
                 $namespaces
             );
 
@@ -237,7 +237,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
      */
     public function registerFileEngine($resolver)
     {
-        $resolver->register('file', function () {
+        $resolver->register('file', function (): FileEngine {
             return new FileEngine(Container::getInstance()->make('files'));
         });
     }
@@ -250,7 +250,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
      */
     public function registerPhpEngine($resolver)
     {
-        $resolver->register('php', function () {
+        $resolver->register('php', function (): PhpEngine {
             return new PhpEngine(Container::getInstance()->make('files'));
         });
     }
@@ -263,7 +263,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
      */
     public function registerBladeEngine($resolver)
     {
-        $resolver->register('blade', function () {
+        $resolver->register('blade', function (): CompilerEngine {
             $app = Container::getInstance();
 
             $compiler = new CompilerEngine(
@@ -378,37 +378,37 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
 
         app('blade.compiler')->directive(
             'dispatchEvent',
-            fn ($args) => "<?php \$tpl->dispatchTplEvent($args); ?>",
+            fn ($args): string => "<?php \$tpl->dispatchTplEvent($args); ?>",
         );
 
         app('blade.compiler')->directive(
             'dispatchFilter',
-            fn ($args) => "<?php echo \$tpl->dispatchTplFilter($args); ?>",
+            fn ($args): string => "<?php echo \$tpl->dispatchTplFilter($args); ?>",
         );
 
         app('blade.compiler')->directive(
             'spaceless',
-            fn ($args) => '<?php ob_start(); ?>',
+            fn ($args): string => '<?php ob_start(); ?>',
         );
 
         app('blade.compiler')->directive(
             'endspaceless',
-            fn ($args) => "<?php echo preg_replace('/>\\s+</', '><', ob_get_clean()); ?>",
+            fn ($args): string => "<?php echo preg_replace('/>\\s+</', '><', ob_get_clean()); ?>",
         );
 
         app('blade.compiler')->directive(
             'formatDate',
-            fn ($args) => "<?php echo format($args)->date(); ?>",
+            fn ($args): string => "<?php echo format($args)->date(); ?>",
         );
 
         app('blade.compiler')->directive(
             'formatTime',
-            fn ($args) => "<?php echo format($args)->time(); ?>",
+            fn ($args): string => "<?php echo format($args)->time(); ?>",
         );
 
         app('blade.compiler')->directive(
             'displayNotification',
-            fn ($args) => '<?php echo $tpl->displayNotification(); ?>',
+            fn ($args): string => '<?php echo $tpl->displayNotification(); ?>',
         );
 
     }
@@ -448,7 +448,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
     private function discoverViewPaths()
     {
         $domainPaths = collect(glob($this->app->basePath().'/app/Domain/*'))
-            ->mapWithKeys(function ($path) {
+            ->mapWithKeys(function ($path): array {
                 if (is_dir($path.'/Templates')) {
                     return [
                         $basename = strtolower(basename($path)) => [
@@ -463,7 +463,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
         // Get all plugin paths (both enabled and disabled) since views are discovered at service provider registration
         // For view paths we need to include all plugins, not just enabled ones, to avoid database calls during registration
         $pluginPaths = collect($this->pluginFolders($this->app->basePath().'/app/Plugins'))
-            ->mapWithKeys(function ($path) {
+            ->mapWithKeys(function ($path): array {
 
                 $pluginFolder = basename($path);
 

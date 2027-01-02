@@ -152,6 +152,7 @@ final class WindowProjectSelectRenderTest extends TestCase
             'milestones' => [],
             'sprints' => [],
             'ticketParents' => [],
+            'moreTicketParents' => false,
             'users' => [],
             'comments' => [],
         ])->render();

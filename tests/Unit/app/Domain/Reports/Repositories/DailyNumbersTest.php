@@ -26,7 +26,7 @@ final class DailyNumbersTest extends TestCase
         $day->sum_todos = 2;
         $day->tickets = '3,4';
 
-        $queries = $connection->pretend(function () use ($reports, $day) {
+        $queries = $connection->pretend(function () use ($reports, $day): void {
             $reports->addReport($day);
             $reports->getFullReport(5);
         });

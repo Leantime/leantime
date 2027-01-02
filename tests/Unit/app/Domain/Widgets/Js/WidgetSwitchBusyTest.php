@@ -45,6 +45,7 @@ final class WidgetSwitchBusyTest extends TestCase
         global.leantime = { appUrl: '' };
         global.console.error = () => {};
         global.document = {
+            addEventListener: () => {},
             querySelector: () => ({ gridstack: grid }),
             querySelectorAll: () => [],
             getElementById: () => null,

@@ -21,8 +21,8 @@ final class AuthCheckTokenAttributeTest extends \Unit\TestCase
         session(['userdata' => ['id' => 7]]);
 
         $auth = $this->makeEmpty(AuthFactory::class, [
-            'guard' => fn ($name = null) => $this->makeEmpty(Guard::class, ['check' => fn () => $name === $passingGuard]),
-            'shouldUse' => fn () => null,
+            'guard' => fn ($name = null) => $this->makeEmpty(Guard::class, ['check' => fn (): bool => $name === $passingGuard]),
+            'shouldUse' => fn (): null => null,
         ]);
 
         $authCheck = $this->make(AuthCheck::class, ['auth' => $auth]);

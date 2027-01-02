@@ -13,9 +13,10 @@
       remember  string  Where the open tab is kept, so a reload shows it again: 'hash' (URL hash; page-level
                         sets whose forms post back to `…#section`), 'query:{param}' (a query parameter),
                         'local:{key}' (localStorage). The URL hash naming a tab always opens that tab.
-      layout    string  Optional. 'menu' shows the tabs as a menu card beside the open section (settings pages):
-                        one row per tab with an icon tile and a chevron, the open one marked. Same markup, so
-                        plugin tabs get the look too; below 992px it falls back to the scrolling tab row.
+      layout    string  Optional. 'menu' shows the tabs in a grey panel beside the open section, like Contents in Docs
+                        (settings pages): one row per tab, the open one marked, and the hide button of
+                        layout.content-box, remembered per user for all of these menus. Same markup, so plugin
+                        tabs get the look too; below 992px it falls back to the scrolling tab row.
                         Leave it out for the default look. Never on the project switcher or the To-Do window.
                         Raw `.tabbedwidget` markup (plugin pages) can add the class `lt-section-tabs--menu`.
 
@@ -35,8 +36,16 @@
 ])
 
 @php
-    if ($layout === 'menu') {
-        $attributes = $attributes->class(['lt-section-tabs--menu']);
+    $isMenu = $layout === 'menu';
+    if ($isMenu) {
+        $menuHidden = app(\Leantime\Core\UI\UiState::class)->get('content-box_settings-menu_left_collapsed') === 'closed';
+        $menuId = 'lt-section-tabs-'.bin2hex(random_bytes(4));
+        $attributes = $attributes->class([
+            'lt-section-tabs--menu',
+            'lt-content',
+            'lt-content--collapsible',
+            'lt-content--left-collapsed' => $menuHidden,
+        ])->merge(['data-lt-content' => 'settings-menu']);
     }
 @endphp
 
@@ -46,9 +55,19 @@
     @isset ($actions)
         <div {{ $actions->attributes->merge(['class' => 'lt-section-tabs-actions']) }}>{{ $actions }}</div>
     @endisset
-    <ul class="lt-section-tabs-nav" aria-label="{{ $label }}">
+    <ul class="lt-section-tabs-nav{{ $isMenu ? ' lt-content-side lt-content-side--left' : '' }}"@if ($isMenu) id="{{ $menuId }}"@endif aria-label="{{ $label }}">
         {{ $tabs }}
     </ul>
+    @if ($isMenu)
+        <div class="lt-content-edge lt-content-edge--left">
+            <button type="button" class="lt-content-toggle" data-lt-side="left"
+                    aria-controls="{{ $menuId }}" aria-expanded="{{ $menuHidden ? 'false' : 'true' }}"
+                    aria-label="{{ $menuHidden ? __('label.show_sidebar') : __('label.hide_sidebar') }}" title="{{ $menuHidden ? __('label.show_sidebar') : __('label.hide_sidebar') }}"
+                    data-lt-label-show="{{ __('label.show_sidebar') }}" data-lt-label-hide="{{ __('label.hide_sidebar') }}">
+                <i class="fa fa-chevron-left" aria-hidden="true"></i>
+            </button>
+        </div>
+    @endif
     {{ $slot }}
     {{-- Open the right section before the first paint. Left to the page's ready event (sectionTabs.js), it
          would wait for the text editor's script, and the page would move when it arrives. In dialogs and

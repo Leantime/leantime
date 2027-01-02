@@ -10,6 +10,7 @@ use Leantime\Domain\Blueprints\Models\CanvasTemplate;
 use Leantime\Domain\Blueprints\Services\Blueprints as BlueprintsService;
 use Leantime\Domain\Blueprints\Services\TemplateRegistry;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
+use Leantime\Domain\Comments\Services\Comments as CommentService;
 use Leantime\Domain\Goalcanvas\Controllers\EditCanvasComment as GoalEditCanvasComment;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas as GoalcanvasRepository;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas as GoalcanvasService;
@@ -253,6 +254,31 @@ final class EditCanvasCommentNotificationTest extends TestCase
         );
         $controller->post(['comment' => '1', 'text' => 'Ask @someone', 'father' => '0']);
 
+        $this->assertSame([], $this->sentNotifications);
+    }
+
+    public function test_an_edited_comment_is_changed_without_a_new_one_or_a_notification(): void
+    {
+        $edits = [];
+        $commentService = $this->createMock(CommentService::class);
+        $commentService->method('editComment')->willReturnCallback(function (array $values, int $id) use (&$edits): bool {
+            $edits[] = [$values['text'], $id];
+
+            return true;
+        });
+        app()->instance(CommentService::class, $commentService);
+
+        $repository = $this->createMock(CommentRepository::class);
+        $repository->expects($this->never())->method('addComment');
+
+        // The form also sends the thread's first comment as the "father" of an edit.
+        $this->blueprintsController(
+            ['comment' => '1', 'text' => 'Friday', 'father' => '12', 'edit-comment-helper' => '14'],
+            $this->blueprintsService(),
+            $repository,
+        )->post('swot', '5');
+
+        $this->assertSame([['Friday', 14]], $edits);
         $this->assertSame([], $this->sentNotifications);
     }
 }

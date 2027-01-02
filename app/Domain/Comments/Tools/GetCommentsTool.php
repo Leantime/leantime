@@ -142,7 +142,7 @@ class GetCommentsTool extends Tool
         return [
             'id' => $comment['id'],
             'text' => PeopleText::wrap($comment['text']),
-            'date' => $comment['date'],
+            'date' => format($comment['date'])->isoDateTimeWithOffset(),
             'userId' => $comment['userId'],
             'author' => $comment['firstname'].' '.$comment['lastname'],
             'status' => $comment['status'] ?: 'None',

@@ -90,7 +90,7 @@ class Presets
                 $tools[$slug] = ['name' => $name, 'steps' => $steps];
             }
         }
-        uasort($tools, fn (array $a, array $b) => strcasecmp($a['name'], $b['name']));
+        uasort($tools, fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
 
         return $tools;
     }
@@ -107,7 +107,7 @@ class Presets
      */
     public function recognise(array $headings, ?string $entity = null): ?array
     {
-        $have = array_map(fn (string $heading) => mb_strtolower(self::baseHeading($heading)), $headings);
+        $have = array_map(fn (string $heading): string => mb_strtolower(self::baseHeading($heading)), $headings);
         $best = null;
         $bestShare = 0.0;
 
@@ -115,7 +115,7 @@ class Presets
             if ($entity !== null && ! in_array($entity, (array) ($preset['entities'] ?? []), true)) {
                 continue;
             }
-            $expected = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['recognise']['headings'] ?? []));
+            $expected = array_map(fn ($heading): string => mb_strtolower((string) $heading), (array) ($preset['recognise']['headings'] ?? []));
             if ($expected === []) {
                 continue;
             }
@@ -139,7 +139,7 @@ class Presets
      */
     public function defaultEntity(?array $preset): ?string
     {
-        $entities = array_values(array_filter(array_map(strval(...), (array) ($preset['entities'] ?? [])), fn (string $entity) => $entity !== ''));
+        $entities = array_values(array_filter(array_map(strval(...), (array) ($preset['entities'] ?? [])), fn (string $entity): bool => $entity !== ''));
 
         return count($entities) === 1 ? $entities[0] : null;
     }
@@ -185,13 +185,13 @@ class Presets
 
         // Columns the preset knows Leantime can't import yet (Jira's Sprint holds Jira sprint names)
         // are never suggested, even when a Leantime field has the same name.
-        $leftovers = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['leftovers'] ?? []));
+        $leftovers = array_map(fn ($heading): string => mb_strtolower((string) $heading), (array) ($preset['leftovers'] ?? []));
 
         // The preset's own columns take their field first, wherever they are in the file: Asana's
         // Assignee Email wins Assigned To over its Assignee, which only shows a name.
-        $presetHeadings = array_map(fn ($heading) => mb_strtolower((string) $heading), array_keys((array) ($preset['columns'] ?? [])));
-        $isPresets = fn ($heading) => in_array(mb_strtolower(self::baseHeading((string) $heading)), $presetHeadings, true);
-        $ordered = array_merge(array_filter($headings, $isPresets), array_filter($headings, fn ($heading) => ! $isPresets($heading)));
+        $presetHeadings = array_map(fn (int|string $heading): string => mb_strtolower((string) $heading), array_keys((array) ($preset['columns'] ?? [])));
+        $isPresets = fn ($heading): bool => in_array(mb_strtolower(self::baseHeading((string) $heading)), $presetHeadings, true);
+        $ordered = array_merge(array_filter($headings, $isPresets), array_filter($headings, fn (string $heading): bool => ! $isPresets($heading)));
 
         $suggested = [];
         $taken = [];
@@ -283,7 +283,7 @@ class Presets
         $units = ['seconds' => 3600, 'milliseconds' => 3600000];
         $toHours = [];
         foreach ($units as $unit => $perHour) {
-            $named = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset[$unit] ?? []));
+            $named = array_map(fn ($heading): string => mb_strtolower((string) $heading), (array) ($preset[$unit] ?? []));
             foreach ($fields as $field) {
                 $heading = $field['sourceField'];
                 if (in_array($field['leantimeField'], self::HOUR_FIELDS, true) && in_array(mb_strtolower(self::baseHeading($heading)), $named, true)) {
@@ -313,13 +313,56 @@ class Presets
     }
 
     /**
-     * The rows with a tool's own way of writing values read as plain ones (ClickUp's export):
-     * - "empty": cells that say nothing ("null", "NaN") are empty;
+     * A date as JavaScript writes it ("Sun May 11 2025 07:39:40 GMT+0000 (GMT)", Linear's export),
+     * as a date Leantime reads: the moment with its offset ("2025-05-11T07:39:40+00:00"). A due or
+     * end date written as midnight, in the offset or in UTC, is that day ("2023-02-28"), so it stays
+     * a whole day. Null when the text isn't such a date, or names a day that doesn't exist
+     * ("Feb 30", a wrong weekday), so the check step flags it instead of moving it to another day.
+     *
+     * @param  string  $text  The cell.
+     * @param  bool  $end  Whether the column is a due or end date.
+     */
+    public static function writtenDate(string $text, bool $end): ?string
+    {
+        // The offset is the zone; the name in brackets after it says the same. Nothing else may
+        // follow, so "GMT+00001" isn't read as "GMT+0000".
+        if (! preg_match('/^([A-Za-z]{3} [A-Za-z]{3} \d{2} \d{4} \d{2}:\d{2}:\d{2} GMT[+-]\d{4})(?:\s+\([^()]*\))?$/', trim($text), $match)) {
+            return null;
+        }
+
+        $format = 'D M d Y H:i:s \G\M\TO';
+        try {
+            $date = CarbonImmutable::createFromFormat('!'.$format, $match[1]);
+        } catch (\Exception) {
+            return null;
+        }
+        // "Feb 30" or a wrong weekday would roll over to another day: not a date.
+        if ($date === null || $date->format($format) !== $match[1]) {
+            return null;
+        }
+        if ($end) {
+            foreach ([$date, $date->utc()] as $moment) {
+                if ($moment->format('H:i:s') === '00:00:00') {
+                    return $moment->format('Y-m-d');
+                }
+            }
+        }
+
+        return $date->format('Y-m-d\TH:i:sP');
+    }
+
+    /**
+     * The rows with a tool's own way of writing values read as plain ones (ClickUp's and Linear's
+     * exports):
+     * - "empty": cells that say nothing ("null", "NaN") are empty; given per column ({Priority:
+     *   [No priority]}), only in that column;
      * - "lists": a list in brackets ("[Ada Park, Sam Rivera]", "[]") loses its brackets;
      * - "milliseconds": a time in milliseconds since 1970 in a column matched to a date field
      *   becomes a date. Created On keeps the moment ("2024-12-02T12:40:52Z"); a due, start or end
      *   date is the day it falls on for the person importing ("2024-12-02"), so it stays a whole
      *   day, not a time box. Matched to anything else, it stays (see inHours() for estimates).
+     * - "writtenDates": a date written out by JavaScript in a column matched to a date field
+     *   becomes a date (see writtenDate()). Other dates stay as they are.
      * - "sharedProject": see withSharedProject().
      * Other cells, and rows of files no preset recognises, stay as they are.
      *
@@ -330,8 +373,15 @@ class Presets
      */
     public function cleaned(?array $preset, array $rows, array $fields): array
     {
-        $empty = array_map(fn ($value) => mb_strtolower((string) $value), (array) ($preset['empty'] ?? []));
-        $named = fn (string $key) => array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset[$key] ?? []));
+        // "empty" is a list for every cell, or per column: {Priority: [No priority]}.
+        $emptyConfig = (array) ($preset['empty'] ?? []);
+        $lower = fn (array $values): array => array_map(fn ($value): string => mb_strtolower((string) $value), $values);
+        $empty = array_is_list($emptyConfig) ? $lower($emptyConfig) : [];
+        $emptyIn = [];
+        foreach (array_is_list($emptyConfig) ? [] : $emptyConfig as $heading => $values) {
+            $emptyIn[mb_strtolower((string) $heading)] = $lower((array) $values);
+        }
+        $named = fn (string $key): array => array_map(fn ($heading): string => mb_strtolower((string) $heading), (array) ($preset[$key] ?? []));
         $lists = $named('lists');
         $milliseconds = [];
         foreach ($fields as $field) {
@@ -339,7 +389,13 @@ class Presets
                 $milliseconds[$field['sourceField']] = $field['leantimeField'];
             }
         }
-        if ($empty === [] && $lists === [] && $milliseconds === []) {
+        $writtenDates = [];
+        foreach (! empty($preset['writtenDates']) ? $fields : [] as $field) {
+            if (in_array($field['leantimeField'], Connector::DATE_FIELDS, true)) {
+                $writtenDates[$field['sourceField']] = $field['leantimeField'];
+            }
+        }
+        if ($empty === [] && $emptyIn === [] && $lists === [] && $milliseconds === [] && $writtenDates === []) {
             return $this->withSharedProject($preset, $rows, $fields);
         }
 
@@ -349,7 +405,8 @@ class Presets
                     continue;
                 }
                 $cell = trim($value);
-                if (in_array(mb_strtolower($cell), $empty, true)) {
+                $lowerCell = mb_strtolower($cell);
+                if (in_array($lowerCell, $empty, true) || in_array($lowerCell, $emptyIn[mb_strtolower(self::baseHeading((string) $heading))] ?? [], true)) {
                     $cell = '';
                 }
                 if (in_array(mb_strtolower(self::baseHeading((string) $heading)), $lists, true) && preg_match('/^\[(.*)\]$/s', $cell, $match)) {
@@ -360,6 +417,9 @@ class Presets
                     $cell = $milliseconds[$heading] === 'date'
                         ? $moment->format('Y-m-d\TH:i:s\Z')
                         : $moment->setTimezone(dtHelper()->userNow()->getTimezone())->format('Y-m-d');
+                }
+                if (isset($writtenDates[$heading]) && $cell !== '') {
+                    $cell = self::writtenDate($cell, in_array($writtenDates[$heading], ['dateToFinish', 'editTo'], true)) ?? $cell;
                 }
                 $row[$heading] = $cell === trim($value) ? $value : $cell;
             }
@@ -391,7 +451,7 @@ class Presets
      */
     private function withSharedProject(?array $preset, array $rows, array $fields): array
     {
-        $named = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['sharedProject'] ?? []));
+        $named = array_map(fn ($heading): string => mb_strtolower((string) $heading), (array) ($preset['sharedProject'] ?? []));
         $column = null;
         foreach ($fields as $field) {
             if ($field['leantimeField'] === 'projectName' && in_array(mb_strtolower(self::baseHeading($field['sourceField'])), $named, true)) {
@@ -493,7 +553,7 @@ class Presets
      */
     public function withoutLabelColours(?array $preset, array $rows, array $fields): array
     {
-        $named = array_map(fn ($heading) => mb_strtolower((string) $heading), (array) ($preset['labelColours'] ?? []));
+        $named = array_map(fn ($heading): string => mb_strtolower((string) $heading), (array) ($preset['labelColours'] ?? []));
         $columns = [];
         foreach ($fields as $field) {
             if ($field['leantimeField'] === 'tags' && in_array(mb_strtolower(self::baseHeading($field['sourceField'])), $named, true)) {
@@ -510,8 +570,8 @@ class Presets
                 if (! is_string($value) || $value === '') {
                     continue;
                 }
-                $labels = array_map(fn (string $label) => trim((string) preg_replace(self::LABEL_COLOUR, '', trim($label))), explode(',', $value));
-                $row[$heading] = implode(', ', array_filter($labels, fn (string $label) => $label !== ''));
+                $labels = array_map(fn (string $label): string => trim((string) preg_replace(self::LABEL_COLOUR, '', trim($label))), explode(',', $value));
+                $row[$heading] = implode(', ', array_filter($labels, fn (string $label): bool => $label !== ''));
             }
         }
         unset($row);
@@ -675,7 +735,7 @@ class Presets
         }
 
         $common = $this->load(__DIR__.'/../Presets/common.yaml');
-        $this->common = array_map(fn ($names) => array_map(strval(...), (array) $names), (array) ($common['columns'] ?? []));
+        $this->common = array_map(fn ($names): array => array_map(strval(...), (array) $names), (array) ($common['columns'] ?? []));
         $this->commonEntities = array_map(strval(...), (array) ($common['entities'] ?? []));
     }
 

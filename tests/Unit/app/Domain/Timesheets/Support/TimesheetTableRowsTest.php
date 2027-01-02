@@ -54,6 +54,17 @@ class TimesheetTableRowsTest extends TestCase
         }
     }
 
+    public function test_a_stored_label_shows_as_its_type(): void
+    {
+        [$label, $madeUp] = (new TimesheetTableRows(self::KINDS))->build([
+            $this->entry(['kind' => 'label.testing']),
+            $this->entry(['kind' => 'Consulting']),
+        ]);
+
+        $this->assertSame(__('label.testing'), $label[14]);
+        $this->assertSame(__('label.general_billable'), $madeUp[14]);
+    }
+
     public function test_an_entry_that_is_not_invoiced_is_not_the_same_as_one_without_a_date(): void
     {
         [$notInvoiced, $noDate] = (new TimesheetTableRows(self::KINDS))->build([

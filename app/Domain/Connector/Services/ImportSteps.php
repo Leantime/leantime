@@ -122,7 +122,7 @@ class ImportSteps
             'presetId' => $presetUsed ? (string) $preset['id'] : null,
             'chosenProjectId' => $samePage && is_numeric($params['importProjectId'] ?? null) ? (int) $params['importProjectId'] : null,
             'leftovers' => array_map(mb_strtolower(...), (array) ($preset['leftovers'] ?? [])),
-            'structureColumns' => array_map(fn ($name) => mb_strtolower((string) $name), $structureNames),
+            'structureColumns' => array_map(fn ($name): string => mb_strtolower((string) $name), $structureNames),
             // Jira's Issue key: remembered with each to-do, so the same file can update them later.
             'keyColumn' => $entity === 'tickets' ? $this->presets->keyColumn($preset, $headings) : null,
             // Trello's Archived: archived cards get the Archived status whatever Status says.
@@ -246,7 +246,7 @@ class ImportSteps
                 $questions[$choice['kind']][] = $choice;
             }
         }
-        uksort($questions, fn ($a, $b) => $this->questionRank((string) $a) <=> $this->questionRank((string) $b));
+        uksort($questions, fn ($a, $b): int => $this->questionRank((string) $a) <=> $this->questionRank((string) $b));
         // A kind answered now joins the asked ones, so "Question 2 of 3" keeps counting. While
         // some of its values are still open (an answer was refused), the ones answered wait in
         // "answering", so Back from the next question asks all of them again, not only the last.
@@ -275,9 +275,9 @@ class ImportSteps
             }
         }
         // In question order, so the numbering and Back follow the order the questions come in.
-        uksort($asked, fn ($a, $b) => $this->questionRank((string) $a) <=> $this->questionRank((string) $b));
+        uksort($asked, fn ($a, $b): int => $this->questionRank((string) $a) <=> $this->questionRank((string) $b));
         $current = array_key_first($questions);
-        $before = $current === null ? [] : array_keys(array_filter($asked, fn ($keys, $kind) => $this->questionRank((string) $kind) < $this->questionRank((string) $current), ARRAY_FILTER_USE_BOTH));
+        $before = $current === null ? [] : array_keys(array_filter($asked, fn ($keys, $kind): bool => $this->questionRank((string) $kind) < $this->questionRank((string) $current), ARRAY_FILTER_USE_BOTH));
         if ($listsAsked) {
             array_unshift($before, self::LISTS_QUESTION);
         }
@@ -300,8 +300,8 @@ class ImportSteps
         // What the board's lists are comes before every other question, but not before problems
         // no question answers (a missing column, a date that isn't one): those are fixed first.
         $listsAsk = $review['listsAsk'] ?? null;
-        $flags = array_values(array_filter($review['flags'], fn ($flag) => $flag !== $listsAsk));
-        $generalProblems = array_values(array_filter($review['problems']['general'], fn ($problem) => $problem !== $listsAsk));
+        $flags = array_values(array_filter($review['flags'], fn ($flag): bool => $flag !== $listsAsk));
+        $generalProblems = array_values(array_filter($review['problems']['general'], fn ($problem): bool => $problem !== $listsAsk));
         $cellsNeedFix = $this->reviewFixes->hasUnanswerableCells($fields, $review['problems']['cells'], $review['problems']['fixable']);
         $needsFix = $flags !== [] && ($questions === [] || $generalProblems !== [] || $cellsNeedFix);
         if ($lists !== [] && $review['structure']['listChoice'] === '' && ! $needsFix) {
@@ -345,7 +345,7 @@ class ImportSteps
             // The matching is sent again with the choices, so the check runs on the same columns.
             'matchParams' => array_filter(
                 $params,
-                fn ($value, $name) => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importEpics', 'importLists', 'newSprints', 'importUpload', 'importEntity', 'importTable', 'presetId', 'completedTasks'], true)),
+                fn ($value, $name): bool => is_string($value) && (str_starts_with((string) $name, 'field_') || in_array($name, ['importProjectId', 'importedBefore', 'importEpics', 'importLists', 'newSprints', 'importUpload', 'importEntity', 'importTable', 'presetId', 'completedTasks'], true)),
                 ARRAY_FILTER_USE_BOTH
             ),
             'importedBefore' => array_keys($review['importedBefore']),
@@ -414,7 +414,7 @@ class ImportSteps
         $asked = [];
         foreach ((array) ($params[$name] ?? []) as $kind => $keys) {
             if (is_string($kind) && in_array($kind, self::QUESTION_ORDER, true) && is_string($keys)) {
-                $asked[$kind] = array_values(array_filter(explode(',', $keys), fn (string $key) => preg_match('/^[0-9a-f]{32}$/', $key) === 1));
+                $asked[$kind] = array_values(array_filter(explode(',', $keys), fn (string $key): bool => preg_match('/^[0-9a-f]{32}$/', $key) === 1));
             }
         }
 
@@ -608,7 +608,7 @@ class ImportSteps
     private function projectsByName(): array
     {
         $projects = $this->projectService->todoProjects($this->projectService->getAllProjects());
-        usort($projects, fn (array $a, array $b) => strnatcasecmp((string) $a['name'], (string) $b['name']));
+        usort($projects, fn (array $a, array $b): int => strnatcasecmp((string) $a['name'], (string) $b['name']));
 
         return $projects;
     }

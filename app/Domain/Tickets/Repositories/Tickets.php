@@ -16,6 +16,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Support\EntityRelationshipEnum;
 use Leantime\Domain\Auth\Models\Roles;
+use Leantime\Domain\Search\Models\SearchQuery;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
 use Leantime\Domain\Tickets\Events\TicketStatusUpdated;
 use Leantime\Domain\Users\Services\Users;
@@ -26,6 +27,9 @@ class Tickets
 
     /** Length of zp_tickethistory.changeValue (varchar(150)); longer values are cut to fit. */
     public const HISTORY_VALUE_MAX_LENGTH = 150;
+
+    /** The largest id an INT column holds. */
+    private const MAX_ID = 2147483647;
 
     public ?object $result = null;
 
@@ -132,8 +136,10 @@ class Tickets
      */
     public function getStateLabels($projectId = null, bool $fresh = false): array
     {
-        if (! $fresh && Cache::has('projectsettings.'.$projectId.'.ticketlabels')) {
-            return self::withSafeLabelClasses((array) Cache::get('projectsettings.'.$projectId.'.ticketlabels'));
+        // Read once: asking has() first reads the whole entry a second time, on every call.
+        $cached = $fresh ? null : Cache::get('projectsettings.'.$projectId.'.ticketlabels');
+        if ($cached !== null) {
+            return self::withSafeLabelClasses((array) $cached);
         }
 
         if ($projectId == null) {
@@ -145,12 +151,24 @@ class Tickets
             ->where('key', 'projectsettings.'.$projectId.'.ticketlabels')
             ->first();
 
-        $labels = [];
+        $statusList = $this->readStateLabels($result === null ? null : (string) $result->value);
 
-        $statusList = $this->statusListSeed;
+        Cache::put('projectsettings.'.$projectId.'.ticketlabels', $statusList, 3600);
+
+        return $statusList;
+    }
+
+    /**
+     * A project's statuses from its stored setting, without touching the cache.
+     *
+     * @param  string|null  $stored  The value of its ticketlabels setting; null when it has none.
+     * @return array<int, array<string, mixed>>
+     */
+    public function readStateLabels(?string $stored): array
+    {
 
         // Override the state values that are in the db
-        if ($result !== null) {
+        if ($stored !== null) {
 
             $statusList = [];
 
@@ -158,7 +176,7 @@ class Tickets
             // Adding the original version back in case folks removed it
             $statusList[-1] = $this->statusListSeed[-1];
 
-            foreach (safe_unserialize($result->value, []) as $key => $status) {
+            foreach (safe_unserialize($stored, []) as $key => $status) {
                 if (is_int($key)) {
                     // Backwards Compatibility with existing labels in db
                     // Prior to 2.1.9 labels were stored as <<statuskey>>:<<labelString>>
@@ -180,16 +198,12 @@ class Tickets
         }
 
         // Sort by order number
-        uasort($statusList, function ($a, $b) {
+        uasort($statusList, function ($a, $b): int {
             return $a['sortKey'] <=> $b['sortKey'];
         });
 
         // Label settings saved before class validation existed may hold arbitrary strings.
-        $statusList = self::withSafeLabelClasses($statusList);
-
-        Cache::put('projectsettings.'.$projectId.'.ticketlabels', $statusList, 3600);
-
-        return $statusList;
+        return self::withSafeLabelClasses($statusList);
     }
 
     /**
@@ -206,7 +220,7 @@ class Tickets
         }
         unset($status);
 
-        uasort($statusList, fn ($a, $b) => $a['sortKey'] <=> $b['sortKey']);
+        uasort($statusList, fn ($a, $b): int => $a['sortKey'] <=> $b['sortKey']);
 
         return self::withSafeLabelClasses($statusList);
     }
@@ -252,10 +266,10 @@ class Tickets
 
                 return $work();
             });
-        } catch (LockTimeoutException) {
+        } catch (LockTimeoutException $e) {
             $message = 'Someone is changing this project\'s statuses right now. Try again in a moment.';
 
-            throw new ValidationException(['projectId' => [$message]], $message);
+            throw new ValidationException(['projectId' => [$message]], $message, $e);
         }
     }
 
@@ -317,7 +331,7 @@ class Tickets
         $states = $this->getStateLabels($projectId);
 
         foreach ($states as $key => $value) {
-            $statusByType[$value['statusType']][] = $key;
+            $statusByType[self::progressStatusType($key, $value)][] = $key;
         }
 
         $doneQuery = 'IN('.implode(',', $statusByType['DONE']).')';
@@ -325,17 +339,18 @@ class Tickets
         $newQuery = 'IN('.implode(',', $statusByType['NEW']).')';
         $openTodos = 'IN('.implode(',', array_merge($statusByType['NEW'], $statusByType['INPROGRESS'])).')';
 
+        // IN(NULL) matches nothing. IN(FALSE) would match status 0, the default Done.
         if ($doneQuery == 'IN()') {
-            $doneQuery = 'IN(FALSE)';
+            $doneQuery = 'IN(NULL)';
         }
         if ($inProgressQuery == 'IN()') {
-            $inProgressQuery = 'IN(FALSE)';
+            $inProgressQuery = 'IN(NULL)';
         }
         if ($newQuery == 'IN()') {
-            $newQuery = 'IN(FALSE)';
+            $newQuery = 'IN(NULL)';
         }
         if ($openTodos == 'IN()') {
-            $openTodos = 'IN(FALSE)';
+            $openTodos = 'IN(NULL)';
         }
 
         $statusByTypeQuery = [
@@ -346,6 +361,67 @@ class Tickets
         ];
 
         return $statusByTypeQuery;
+    }
+
+    /**
+     * The type a status counts as wherever open and done to-dos are told apart: its own type, but
+     * archived is done also when its type is set to New or In progress. An archived status set to
+     * "Not counted" stays NONE.
+     *
+     * @param  int|string  $statusId  The status id, -1 for archived.
+     * @param  mixed  $label  The status, from getStateLabels().
+     * @return string NEW, INPROGRESS, DONE, NONE, or '' for a status without a type.
+     */
+    public static function progressStatusType(int|string $statusId, mixed $label): string
+    {
+        $statusType = is_array($label) ? strtoupper((string) ($label['statusType'] ?? '')) : '';
+
+        return (int) $statusId === -1 && in_array($statusType, ['NEW', 'INPROGRESS'], true) ? 'DONE' : $statusType;
+    }
+
+    /**
+     * The ids of the statuses set to "Not counted" (status type NONE).
+     *
+     * To-dos in these statuses count neither as done nor in the total, everywhere progress is
+     * worked out: projects, milestones, goals and reports. The archived status is only one of them
+     * when its type is set to "Not counted"; otherwise archived to-dos count as done. A status that
+     * was removed from the project is not "Not counted": its to-dos stay in the total.
+     *
+     * @param  array<int|string, mixed>  $statusLabels  A project's statuses, from getStateLabels().
+     * @return int[]
+     */
+    public static function notCountedStatusIds(array $statusLabels): array
+    {
+        $ids = [];
+        foreach ($statusLabels as $statusId => $label) {
+            if (is_array($label) && strtoupper((string) ($label['statusType'] ?? '')) === 'NONE') {
+                $ids[] = (int) $statusId;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Leaves the to-dos in a project's "Not counted" statuses out of a query: notCountedStatusIds()
+     * for the progress totals that are worked out in the database.
+     *
+     * @param  \Illuminate\Database\Query\Builder  $query  A query on zp_tickets.
+     * @param  int|string  $projectId  The project whose statuses apply.
+     * @param  string  $statusColumn  The status column, with its table alias.
+     */
+    public function onlyCountedTickets($query, int|string $projectId, string $statusColumn = 'zp_tickets.status'): void
+    {
+        $notCounted = self::notCountedStatusIds($this->getStateLabels($projectId));
+        if ($notCounted === []) {
+            return;
+        }
+
+        // NOT IN never matches an empty status, and a to-do without one still counts.
+        $query->where(function ($counted) use ($statusColumn, $notCounted): void {
+            $counted->whereNotIn($statusColumn, $notCounted)
+                ->orWhereNull($statusColumn);
+        });
     }
 
     public function getStatusIdByName($statusLabel, $projectId): int|false
@@ -409,7 +485,7 @@ class Tickets
         if (isset($searchCriteria['projects']) && $searchCriteria['projects'] != '') {
             return array_values(array_filter(
                 array_map(intval(...), explode(',', (string) $searchCriteria['projects'])),
-                static fn ($id) => $id > 0
+                static fn (int $id): bool => $id > 0
             ));
         }
 
@@ -418,6 +494,35 @@ class Tickets
         }
 
         return [];
+    }
+
+    /**
+     * Only what a calendar shows between two UTC times (null: no limit): to-dos that are due then,
+     * and to-dos whose planned time touches it. Archived to-dos are on no calendar.
+     *
+     * @param  \Illuminate\Database\Query\Builder  $query  The zp_tickets query.
+     * @param  string|null  $from  Start, as stored in the database.
+     * @param  string|null  $until  End, as stored in the database.
+     */
+    private function applyCalendarFilter($query, ?string $from, ?string $until): void
+    {
+        // Later than the legacy "no date" values ('0000-00-00 …' and '1969-12-31 …').
+        $anyDate = '1969-12-31 00:00:01';
+
+        $query->where('zp_tickets.status', '<>', -1)
+            ->where(function ($dates) use ($from, $until, $anyDate): void {
+                $dates->where(function ($due) use ($from, $until, $anyDate): void {
+                    $due->where('zp_tickets.dateToFinish', '>=', $from ?? $anyDate)
+                        ->when($until !== null, fn ($q) => $q->where('zp_tickets.dateToFinish', '<=', $until));
+                })->orWhere(function ($planned) use ($from, $until, $anyDate): void {
+                    // A plan without an end is a single moment.
+                    $planned->where('zp_tickets.editFrom', '>=', $anyDate)
+                        ->when($from !== null, fn ($q) => $q->where(fn ($ends) => $ends
+                            ->where('zp_tickets.editFrom', '>=', $from)
+                            ->orWhere('zp_tickets.editTo', '>=', $from)))
+                        ->when($until !== null, fn ($q) => $q->where('zp_tickets.editFrom', '<=', $until));
+                });
+            });
     }
 
     /**
@@ -448,8 +553,8 @@ class Tickets
     }
 
     /**
-     * Base query for the compact status summary (#3703): non-milestone, non-archived tickets the
-     * session user can access, optionally limited to one project, changed since a time, and
+     * Base query for the compact status summary (#3703): non-milestone tickets, archived ones
+     * included, the session user can access, optionally limited to one project, changed since a time, and
      * without subtasks. Closed projects are skipped unless a project is given explicitly.
      *
      * @param  int|null  $projectId  One project, or null for all accessible projects.
@@ -469,8 +574,7 @@ class Tickets
 
         $this->applyProjectAccessScope($query, session('userdata.id') ?? '-1', session('userdata.clientId') ?? '-1');
 
-        $query->where('zp_tickets.type', '<>', 'milestone')
-            ->where('zp_tickets.status', '<>', -1);
+        $query->where('zp_tickets.type', '<>', 'milestone');
 
         if (! $includeSubtasks) {
             $query->where('zp_tickets.type', '<>', 'subtask');
@@ -499,7 +603,7 @@ class Tickets
      * @param  int|null  $projectId  One project, or null for all accessible projects.
      * @param  string  $modifiedAfter  UTC database datetime, or '' for no limit.
      * @param  bool  $includeSubtasks  Whether subtasks are counted.
-     * @return array<int, array{projectId: int, status: int, count: int}>
+     * @return array<int, array{projectId: int, status: int|null, count: int}> status is null for to-dos without one.
      */
     public function countTicketsByProjectAndStatus(?int $projectId, string $modifiedAfter, bool $includeSubtasks): array
     {
@@ -509,9 +613,9 @@ class Tickets
             ->groupBy('zp_tickets.projectId', 'zp_tickets.status')
             ->get();
 
-        return $rows->map(fn ($row) => [
+        return $rows->map(fn ($row): array => [
             'projectId' => (int) $row->projectId,
-            'status' => (int) $row->status,
+            'status' => $row->status === null ? null : (int) $row->status,
             'count' => (int) $row->ticketCount,
         ])->all();
     }
@@ -528,7 +632,9 @@ class Tickets
      */
     public function getActiveTicketSummaries(?int $projectId, string $modifiedAfter, bool $includeSubtasks, string $statusTypes, int $limit): array
     {
-        $query = $this->statusSummaryBaseQuery($projectId, $modifiedAfter, $includeSubtasks);
+        // Archived to-dos are in the counts, as done, but never in the list.
+        $query = $this->statusSummaryBaseQuery($projectId, $modifiedAfter, $includeSubtasks)
+            ->where('zp_tickets.status', '<>', -1);
         $this->applyStatusTypeFilter($query, $projectId !== null ? [$projectId] : [], $statusTypes);
 
         $total = (int) (clone $query)->distinct()->count('zp_tickets.id');
@@ -557,7 +663,7 @@ class Tickets
             ->get();
 
         return [
-            'rows' => array_map(fn ($row) => (array) $row, $rows->all()),
+            'rows' => array_map(fn ($row): array => (array) $row, $rows->all()),
             'total' => $total,
         ];
     }
@@ -576,7 +682,7 @@ class Tickets
     private function applyStatusTypeFilter($query, array $scopedProjectIds, string $statusTypes): void
     {
         $wantedTypes = array_values(array_filter(array_map(
-            fn ($type) => strtoupper(str_replace([' ', '_', '-'], '', trim($type))),
+            fn (string $type): string => strtoupper(str_replace([' ', '_', '-'], '', trim($type))),
             explode(',', $statusTypes)
         )));
         $includeNotDone = in_array('NOTDONE', $wantedTypes, true);
@@ -587,16 +693,17 @@ class Tickets
                 ->select('zp_tickets.projectId')
                 ->distinct()
                 ->pluck('projectId')
-                ->map(fn ($projectId) => (int) $projectId)
+                ->map(fn ($projectId): int => (int) $projectId)
                 ->all();
         }
 
         $statusKeysByProject = [];
         foreach ($projectIds as $projectId) {
             foreach ($this->getStateLabels($projectId) as $statusKey => $label) {
-                $statusType = strtoupper((string) ($label['statusType'] ?? ''));
+                $statusType = self::progressStatusType($statusKey, $label);
+                // Archived to-dos are never open, whatever type the archived status is set to.
                 $matches = in_array($statusType, $wantedTypes, true)
-                    || ($includeNotDone && $statusType !== 'DONE');
+                    || ($includeNotDone && $statusType !== 'DONE' && (int) $statusKey !== -1);
 
                 if ($matches) {
                     $statusKeysByProject[$projectId][] = (int) $statusKey;
@@ -669,20 +776,10 @@ class Tickets
             ->leftJoin('zp_user as t2', function ($join): void {
                 $join->on('ticket.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('t2.id'), 'text')));
             })
-            ->where(function ($q) use ($id, $user): void {
-                $q->whereIn('ticket.projectId', function ($subquery) use ($id): void {
-                    $subquery->select('projectId')
-                        ->from('zp_relationuserproject')
-                        ->where('zp_relationuserproject.userId', $id);
-                })
-                    ->orWhere('project.psettings', 'all')
-                    ->orWhere(function ($q2) use ($user): void {
-                        $q2->where('project.psettings', 'clients')
-                            ->where('project.clientId', $user['clientId'] ?? '');
-                    });
-            })
             ->where('ticket.type', '<>', 'milestone')
             ->orderByDesc('ticket.id');
+
+        $this->onlyProjectsOfUser($query, $id, $user['clientId'] ?? '');
 
         if ($limit > -1) {
             $query->limit($limit);
@@ -690,7 +787,133 @@ class Tickets
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
+    }
+
+    /**
+     * Limits a query on zp_tickets "ticket" and zp_projects "project" to a person's own projects,
+     * projects open to everyone, and projects open to their client.
+     */
+    private function onlyProjectsOfUser(Builder $query, mixed $userId, mixed $clientId): void
+    {
+        $query->where(function ($q) use ($userId, $clientId): void {
+            $q->whereIn('ticket.projectId', function ($subquery) use ($userId): void {
+                $subquery->select('projectId')
+                    ->from('zp_relationuserproject')
+                    ->where('zp_relationuserproject.userId', $userId);
+            })
+                ->orWhere('project.psettings', 'all')
+                ->orWhere(function ($q2) use ($clientId): void {
+                    $q2->where('project.psettings', 'clients')
+                        ->where('project.clientId', $clientId);
+                });
+        });
+    }
+
+    /**
+     * Id, title and project of the to-dos getUsersTickets() returns, newest first: just enough to
+     * offer them in a list.
+     *
+     * @param  int  $projectId  One project, or 0 for all of them.
+     * @param  string  $term  Part of the title or the id, '' for every to-do.
+     * @param  int[]  $without  To-dos to leave out.
+     * @return array<int, object{id: int, headline: string, projectId: int}>
+     */
+    public function getUsersTicketChoices(int $userId, int $projectId, string $term, int $limit, array $without = []): array
+    {
+        $user = app()->make(Users::class)->getUser($userId);
+
+        $query = $this->connection->table('zp_tickets as ticket')
+            ->select(['ticket.id', 'ticket.headline', 'ticket.projectId'])
+            ->leftJoin('zp_projects as project', 'ticket.projectId', '=', 'project.id')
+            ->where('ticket.type', '<>', 'milestone')
+            ->limit($limit);
+
+        $this->onlyProjectsOfUser($query, $userId, $user['clientId'] ?? '');
+
+        if ($projectId > 0) {
+            $query->where('ticket.projectId', $projectId);
+        }
+
+        if ($without !== []) {
+            $query->whereNotIn('ticket.id', $without);
+        }
+
+        $this->onlyMatching($query, $term, 'ticket.headline', 'ticket.id');
+
+        return $query->orderByDesc('ticket.id')->get()->all();
+    }
+
+    /**
+     * Id, title and project of the to-dos and milestones the signed-in person can see, newest first.
+     * Same rows as getAllBySearchCriteria() without filters: nothing archived, no closed projects.
+     *
+     * @param  int  $projectId  One project, or 0 for all of them.
+     * @param  string  $term  Part of the title or the id, '' for everything.
+     * @param  int  $only  Just this one, also when it is archived or its project is closed. 0 for all.
+     * @param  int  $clientId  The projects of one client, or 0 for all of them.
+     * @return array<int, object{id: int, headline: string, projectId: int}>
+     */
+    public function getVisibleTicketChoices(int $projectId, string $term, int $limit, int $only = 0, int $clientId = 0): array
+    {
+        $query = $this->connection->table('zp_tickets')
+            ->select(['zp_tickets.id', 'zp_tickets.headline', 'zp_tickets.projectId'])
+            ->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
+            ->leftJoin('zp_user as requestor', function ($join): void {
+                $join->on('requestor.id', '=', $this->connection->raw((int) (session('userdata.id') ?? -1)));
+            })
+            // Some people are assigned to a project twice.
+            ->groupBy(['zp_tickets.id', 'zp_tickets.headline', 'zp_tickets.projectId', 'zp_tickets.date'])
+            ->limit($limit);
+
+        $this->applyProjectAccessScope($query, session('userdata.id') ?? '-1', session('userdata.clientId') ?? '-1');
+
+        if ($only > 0) {
+            return $query->where('zp_tickets.id', $only)->get()->all();
+        }
+
+        $query->where('zp_tickets.status', '<>', -1)
+            ->where(function ($q): void {
+                $q->where('zp_projects.state', '<>', -1)
+                    ->orWhereNull('zp_projects.state');
+            });
+
+        if ($projectId > 0) {
+            $query->where('zp_tickets.projectId', $projectId);
+        }
+
+        if ($clientId > 0) {
+            $query->where('zp_projects.clientId', $clientId);
+        }
+
+        $this->onlyMatching($query, $term, 'zp_tickets.headline', 'zp_tickets.id');
+
+        return $query->orderByDesc('zp_tickets.date')->orderByDesc('zp_tickets.id')->get()->all();
+    }
+
+    /**
+     * Limits a query to rows whose title contains the term, or whose id is the term. Exact matches
+     * come first: a long list shows only some of the rows, and there is nothing more to type.
+     */
+    private function onlyMatching(Builder $query, string $term, string $headline, string $id): void
+    {
+        $term = trim($term);
+        if ($term === '') {
+            return;
+        }
+
+        $titleIsLike = $this->dbHelper->wrapColumn($headline).' '.$this->dbHelper->likeOperator().' ?'.$this->dbHelper->likeEscapeClause();
+        $title = SearchQuery::escapeLike($term);
+        // PostgreSQL refuses to compare a number that doesn't fit the column.
+        $number = (int) filter_var($term, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => self::MAX_ID]]);
+
+        $query->where(function ($q) use ($titleIsLike, $title, $id, $number): void {
+            $q->whereRaw($titleIsLike, ['%'.$title.'%']);
+            if ($number > 0) {
+                $q->orWhere($id, $number);
+            }
+        })
+            ->orderByRaw('CASE WHEN '.$titleIsLike.' OR '.$this->dbHelper->wrapColumn($id).' = ? THEN 0 ELSE 1 END', [$title, $number]);
     }
 
     /**
@@ -813,17 +1036,11 @@ class Tickets
             ])
             ->selectRaw("CASE WHEN zp_tickets.type <> '' THEN zp_tickets.type ELSE 'task' END AS type")
             ->selectRaw('CASE WHEN ('.$this->dbHelper->wrapColumn('milestone.tags').' IS NULL OR '.$this->dbHelper->wrapColumn('milestone.tags')." = '') THEN 'var(--grey)' ELSE ".$this->dbHelper->wrapColumn('milestone.tags').' END AS '.$this->dbHelper->wrapColumn('milestoneColor'))
-            ->selectRaw('COALESCE(timesheet_agg.total_hours, 0) AS '.$this->dbHelper->wrapColumn('bookedHours'));
-
-        if ($includeCounts) {
-            $query->selectRaw('COALESCE(comment_agg.comment_count, 0) AS '.$this->dbHelper->wrapColumn('commentCount'))
-                ->selectRaw('COALESCE(file_agg.file_count, 0) AS '.$this->dbHelper->wrapColumn('fileCount'))
-                ->selectRaw('COALESCE(subtask_agg.subtask_count, 0) AS '.$this->dbHelper->wrapColumn('subtaskCount'));
-        } else {
-            $query->selectRaw('0 AS '.$this->dbHelper->wrapColumn('commentCount'))
-                ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('fileCount'))
-                ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('subtaskCount'));
-        }
+            // Filled in by withHoursAndCounts() for the rows that come back.
+            ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('bookedHours'))
+            ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('commentCount'))
+            ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('fileCount'))
+            ->selectRaw('0 AS '.$this->dbHelper->wrapColumn('subtaskCount'));
 
         $query->leftJoin('zp_projects', 'zp_tickets.projectId', '=', 'zp_projects.id')
             ->leftJoin('zp_clients', 'zp_projects.clientId', '=', 'zp_clients.id')
@@ -840,53 +1057,7 @@ class Tickets
                     ->where('zp_tickets.milestoneid', '>', 0)
                     ->where('milestone.type', '=', 'milestone');
             })
-            ->leftJoin('zp_tickets as parent', 'zp_tickets.dependingTicketId', '=', 'parent.id')
-            ->leftJoinSub(
-                $this->connection->table('zp_timesheets')
-                    ->select('ticketId')
-                    ->selectRaw('CAST(SUM(hours) AS DECIMAL(10,2)) as total_hours')
-                    ->groupBy('ticketId'),
-                'timesheet_agg',
-                'zp_tickets.id',
-                '=',
-                'timesheet_agg.ticketId'
-            );
-
-        if ($includeCounts) {
-            $query->leftJoinSub(
-                $this->connection->table('zp_comment')
-                    ->select('moduleId')
-                    ->selectRaw('COUNT(*) as comment_count')
-                    ->where('module', 'ticket')
-                    ->groupBy('moduleId'),
-                'comment_agg',
-                'zp_tickets.id',
-                '=',
-                'comment_agg.moduleId'
-            )
-                ->leftJoinSub(
-                    $this->connection->table('zp_file')
-                        ->select('moduleId')
-                        ->selectRaw('COUNT(*) as file_count')
-                        ->where('module', 'ticket')
-                        ->groupBy('moduleId'),
-                    'file_agg',
-                    'zp_tickets.id',
-                    '=',
-                    'file_agg.moduleId'
-                )
-                ->leftJoinSub(
-                    $this->connection->table('zp_tickets')
-                        ->select('dependingTicketId')
-                        ->selectRaw('COUNT(*) as subtask_count')
-                        ->where('dependingTicketId', '>', 0)
-                        ->groupBy('dependingTicketId'),
-                    'subtask_agg',
-                    'zp_tickets.id',
-                    '=',
-                    'subtask_agg.dependingTicketId'
-                );
-        }
+            ->leftJoin('zp_tickets as parent', 'zp_tickets.dependingTicketId', '=', 'parent.id');
 
         $this->applyProjectAccessScope($query, $userId, $clientId);
 
@@ -963,7 +1134,7 @@ class Tickets
             // so match both, while still honoring any real milestone ids selected
             // alongside it.
             $includeUnassigned = in_array('0', $milestoneIds, true);
-            $realMilestoneIds = array_values(array_filter($milestoneIds, fn ($id) => $id !== '0' && $id !== ''));
+            $realMilestoneIds = array_values(array_filter($milestoneIds, fn (string $id): bool => $id !== '0' && $id !== ''));
 
             $query->where(function ($q) use ($realMilestoneIds, $includeUnassigned): void {
                 if ($realMilestoneIds !== []) {
@@ -1022,6 +1193,10 @@ class Tickets
                 ->where('zp_tickets.dateToFinish', '<', (string) $searchCriteria['dueBefore']);
         }
 
+        if (isset($searchCriteria['onCalendar'])) {
+            $this->applyCalendarFilter($query, $searchCriteria['onCalendar']['from'] ?? null, $searchCriteria['onCalendar']['until'] ?? null);
+        }
+
         if (isset($searchCriteria['type']) && $searchCriteria['type'] != '') {
             $types = array_map(strtolower(...), explode(',', $searchCriteria['type']));
             $query->whereIn($this->connection->raw('LOWER(zp_tickets.type)'), $types);
@@ -1035,7 +1210,7 @@ class Tickets
         if (isset($searchCriteria['tags']) && $searchCriteria['tags'] !== '') {
             $tags = array_values(array_filter(
                 array_map(trim(...), explode(',', (string) $searchCriteria['tags'])),
-                static fn ($tag) => $tag !== ''
+                static fn (string $tag): bool => $tag !== ''
             ));
             if ($tags !== []) {
                 $findTagSql = $this->dbHelper->findInSet('LOWER(?)', 'LOWER(zp_tickets.tags)');
@@ -1050,19 +1225,20 @@ class Tickets
         if (isset($searchCriteria['term']) && $searchCriteria['term'] != '') {
             $term = $searchCriteria['term'];
             $termWild = '%'.$term.'%';
-            $findInSetSql = $this->dbHelper->findInSet('?', 'zp_tickets.tags');
-            $query->where(function ($q) use ($term, $termWild, $findInSetSql): void {
+            $like = $this->dbHelper->likeOperator();
+            $findInSetSql = $this->dbHelper->findInSet('LOWER(?)', 'LOWER(zp_tickets.tags)');
+            $query->where(function ($q) use ($term, $termWild, $like, $findInSetSql): void {
                 $q->whereRaw($findInSetSql, [$term])
-                    ->orWhere('zp_tickets.headline', 'LIKE', $termWild)
-                    ->orWhere('zp_tickets.description', 'LIKE', $termWild)
-                    ->orWhere('zp_tickets.id', 'LIKE', $termWild);
+                    ->orWhere('zp_tickets.headline', $like, $termWild)
+                    ->orWhere('zp_tickets.description', $like, $termWild)
+                    ->orWhere('zp_tickets.id', $like, $termWild);
             });
         }
 
         if (isset($searchCriteria['sprint']) && $searchCriteria['sprint'] !== '' && $searchCriteria['sprint'] !== 'backlog') {
             $sprintIds = array_values(array_filter(
                 array_map(trim(...), explode(',', (string) $searchCriteria['sprint'])),
-                static fn ($token) => ctype_digit($token) && (int) $token > 0
+                static fn (string $token): bool => ctype_digit($token) && (int) $token > 0
             ));
 
             if ($sprintIds !== []) {
@@ -1095,14 +1271,7 @@ class Tickets
             'milestone.tags',
             'parent.headline',
             'zp_tickets.type',
-            'timesheet_agg.total_hours',
         ];
-
-        if ($includeCounts) {
-            $groupByColumns[] = 'comment_agg.comment_count';
-            $groupByColumns[] = 'file_agg.file_count';
-            $groupByColumns[] = 'subtask_agg.subtask_count';
-        }
 
         $query->groupBy($groupByColumns);
 
@@ -1115,9 +1284,45 @@ class Tickets
             }
         }
 
-        $results = $query->get();
+        $tickets = array_map(fn ($item) => (array) $item, $query->get()->toArray());
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return $this->withHoursAndCounts($tickets, (bool) $includeCounts);
+    }
+
+    /**
+     * Adds each to-do's logged hours and, on request, its numbers of comments, files and subtasks.
+     * They are read for these to-dos only: joined to the list's query, they would be added up for
+     * every to-do in the workspace each time a list opens.
+     *
+     * @param  array<int, array<string, mixed>>  $tickets  Rows with an id
+     * @return array<int, array<string, mixed>>
+     */
+    private function withHoursAndCounts(array $tickets, bool $includeCounts): array
+    {
+        if ($tickets === []) {
+            return [];
+        }
+
+        $ids = array_column($tickets, 'id');
+        $perTicket = fn (string $table, string $ticketColumn, string $sql) => $this->connection->table($table)
+            ->select($ticketColumn)
+            ->selectRaw($sql.' as total')
+            ->whereIntegerInRaw($ticketColumn, $ids)
+            ->groupBy($ticketColumn);
+
+        $hours = $perTicket('zp_timesheets', 'ticketId', 'CAST(SUM(hours) AS DECIMAL(10,2))')->pluck('total', 'ticketId');
+        $comments = $includeCounts ? $perTicket('zp_comment', 'moduleId', 'COUNT(*)')->where('module', 'ticket')->pluck('total', 'moduleId') : [];
+        $files = $includeCounts ? $perTicket('zp_file', 'moduleId', 'COUNT(*)')->where('module', 'ticket')->pluck('total', 'moduleId') : [];
+        $subtasks = $includeCounts ? $perTicket('zp_tickets', 'dependingTicketId', 'COUNT(*)')->pluck('total', 'dependingTicketId') : [];
+
+        foreach ($tickets as &$ticket) {
+            $ticket['bookedHours'] = $hours[$ticket['id']] ?? '0.00';
+            $ticket['commentCount'] = $comments[$ticket['id']] ?? 0;
+            $ticket['fileCount'] = $files[$ticket['id']] ?? 0;
+            $ticket['subtaskCount'] = $subtasks[$ticket['id']] ?? 0;
+        }
+
+        return $tickets;
     }
 
     /**
@@ -1128,20 +1333,46 @@ class Tickets
      *                                 a user id when there is no session (the scheduler); their own
      *                                 client is used for client-shared projects.
      * @param  array<int, int>|null  $ticketIds  Only these tickets (instead of narrowing by person).
+     * @param  array<int, array<int, int>>|null  $statusesByProject  Only these statuses, by project id.
+     *                                                               Projects that aren't in it are left out.
+     *                                                               Key '' is for tickets without a project.
      */
-    public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false, ?int $requestorId = null, ?array $ticketIds = null): array|false
+    public function simpleTicketQuery(?int $userId, ?int $projectId, array $types = [], bool $excludeClosedProjects = false, ?int $requestorId = null, ?array $ticketIds = null, ?array $statusesByProject = null): array|false
     {
-        if ($ticketIds === []) {
+        // A project without statuses has nothing to find.
+        $statusesByProject = $statusesByProject === null ? null : array_filter($statusesByProject);
+        if ($ticketIds === [] || $statusesByProject === []) {
             return [];
         }
 
         $results = $this->simpleTicketsBase($userId, $projectId, $types, $excludeClosedProjects, $requestorId, $ticketIds)
+            ->when($statusesByProject !== null, fn ($query) => $query->where(function ($anyProject) use ($statusesByProject): void {
+                // Most projects have the same open statuses: those share one condition.
+                $projectsByStatuses = [];
+                foreach ($statusesByProject as $id => $statuses) {
+                    sort($statuses);
+                    $projectsByStatuses[implode(',', $statuses)][] = $id;
+                }
+
+                foreach ($projectsByStatuses as $statuses => $projectIds) {
+                    $anyProject->orWhere(function ($project) use ($statuses, $projectIds): void {
+                        $project->whereIntegerInRaw('zp_tickets.status', explode(',', (string) $statuses))
+                            ->where(function ($q) use ($projectIds): void {
+                                $q->whereIntegerInRaw('zp_tickets.projectId', array_filter($projectIds, is_int(...)));
+                                // To-dos without a project: PHP turns their null key into ''.
+                                if (in_array('', $projectIds, true)) {
+                                    $q->orWhereNull('zp_tickets.projectId');
+                                }
+                            });
+                    });
+                }
+            }))
             ->orderByDesc('zp_tickets.dateToFinish')
             ->orderBy('zp_tickets.sortindex', 'ASC')
             ->orderByDesc('zp_tickets.id')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -1164,7 +1395,7 @@ class Tickets
             ->groupByRaw($type)
             ->groupByRaw($milestone)
             ->get()
-            ->map(fn ($row) => [
+            ->map(fn ($row): array => [
                 'projectId' => $row->projectId,
                 'status' => $row->status,
                 'type' => (string) $row->type,
@@ -1236,18 +1467,19 @@ class Tickets
         }
 
         if (isset($userId) && $userId > 0) {
-            $query->where(function ($q) use ($userId): void {
-                $q->where('zp_tickets.editorId', (string) $userId)
-                    ->orWhereExists(function ($subquery) use ($userId): void {
-                        $subquery->selectRaw('1')
-                            ->from('zp_entity_relationship')
-                            ->whereColumn('zp_entity_relationship.entityA', 'zp_tickets.id')
-                            ->where('zp_entity_relationship.entityAType', 'Ticket')
-                            ->where('zp_entity_relationship.entityBType', 'User')
-                            ->where('zp_entity_relationship.relationship', EntityRelationshipEnum::Collaborator->value)
-                            ->where('zp_entity_relationship.entityB', $userId);
-                    });
-            });
+            // As a list of ids, so the database looks them up by person. "Assigned to them or they
+            // collaborate on it" as one condition makes it read every to-do in the workspace.
+            $assigned = $this->connection->table('zp_tickets')
+                ->select('id')
+                ->where('editorId', (string) $userId)
+                ->when($projectId > 0, fn ($query) => $query->where('projectId', $projectId));
+            $collaborating = $this->connection->table('zp_entity_relationship')
+                ->select('entityA')
+                ->where('entityAType', 'Ticket')
+                ->where('entityBType', 'User')
+                ->where('relationship', EntityRelationshipEnum::Collaborator->value)
+                ->where('entityB', $userId);
+            $query->whereIn('zp_tickets.id', fn ($ids) => $ids->select('id')->fromSub($assigned->union($collaborating), 'theirs'));
         }
 
         if ($ticketIds !== null) {
@@ -1367,7 +1599,7 @@ class Tickets
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getAllByProjectId($projectId): false|array
@@ -1513,7 +1745,7 @@ class Tickets
             ->where('zp_tickets.type', '<>', 'milestone')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -1603,6 +1835,38 @@ class Tickets
             ->sum('hours');
     }
 
+    /**
+     * Hours logged on each milestone and on its to-dos in the same project, in one query. Milestones
+     * without hours are missing from the result.
+     *
+     * @param  array<int, int>  $milestoneIds  Milestone ids (callers authorize them first)
+     * @return array<int, float> Hours by milestone id
+     */
+    public function sumLoggedHoursByMilestone(array $milestoneIds): array
+    {
+        if ($milestoneIds === []) {
+            return [];
+        }
+
+        // A milestone can depend on another one through the same column: its hours stay its own.
+        $milestoneId = "CASE WHEN LOWER(zp_tickets.type) = 'milestone' THEN zp_tickets.id ELSE zp_tickets.milestoneid END";
+
+        return $this->connection->table('zp_timesheets')
+            ->join('zp_tickets', 'zp_timesheets.ticketId', '=', 'zp_tickets.id')
+            ->leftJoin('zp_tickets as milestone', 'zp_tickets.milestoneid', '=', 'milestone.id')
+            ->where(fn ($query) => $query
+                ->whereIntegerInRaw('zp_tickets.id', $milestoneIds)
+                ->orWhere(fn ($query) => $query
+                    ->whereIntegerInRaw('zp_tickets.milestoneid', $milestoneIds)
+                    ->whereColumn('zp_tickets.projectId', 'milestone.projectId')))
+            ->whereNotNull('zp_timesheets.workDate')
+            ->groupByRaw($milestoneId)
+            ->selectRaw($milestoneId.' AS milestone_id, SUM(zp_timesheets.hours) AS hours')
+            ->pluck('hours', 'milestone_id')
+            ->map(fn ($hours): float => (float) $hours)
+            ->all();
+    }
+
     public function getAllSubtasks($id): false|array
     {
         $dateFormatSql = match ($this->dbHelper->getDriverName()) {
@@ -1662,7 +1926,60 @@ class Tickets
             ->orderByDesc('zp_tickets.date')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
+    }
+
+    /**
+     * Limits a query on zp_tickets to what can be the parent of a to-do.
+     *
+     * @param  int  $ticketId  The to-do, 0 for a new one.
+     * @param  mixed  $projectId  Its project, 0 for any.
+     */
+    private function onlyPossibleParents(Builder $query, int $ticketId, mixed $projectId): void
+    {
+        $query->where('zp_tickets.id', '<>', $ticketId)
+            ->where('zp_tickets.type', '<>', 'milestone');
+
+        // Exclude this ticket's own children (they can't also be its parent). Only meaningful for a
+        // saved ticket: for a new one the id is empty, and comparing against 0 dropped every
+        // top-level ticket (dependingTicketId = 0), so stories were missing from "Related to"
+        // until the ticket was saved once (#3147).
+        if ($ticketId !== 0) {
+            $query->where(function ($q) use ($ticketId): void {
+                $q->where('zp_tickets.dependingTicketId', '<>', $ticketId)
+                    ->orWhereNull('zp_tickets.dependingTicketId');
+            });
+        }
+
+        if ($projectId !== 0) {
+            $query->where('zp_tickets.projectId', $projectId);
+        }
+    }
+
+    /**
+     * Id and title of the to-dos getAllPossibleParents() returns, newest first: just enough to
+     * offer them in a list.
+     *
+     * @param  int  $ticketId  The to-do whose parent is picked, 0 for a new one.
+     * @param  string  $term  Part of the title or the id, '' for every to-do.
+     * @param  int  $only  Just this one, if it can be the parent. 0 for all.
+     * @return array<int, object{id: int, headline: string}>
+     */
+    public function getParentChoices(int $ticketId, int $projectId, string $term, int $limit, int $only = 0): array
+    {
+        $query = $this->connection->table('zp_tickets')
+            ->select(['zp_tickets.id', 'zp_tickets.headline'])
+            ->limit($limit);
+
+        $this->onlyPossibleParents($query, $ticketId, $projectId);
+
+        if ($only > 0) {
+            return $query->where('zp_tickets.id', $only)->get()->all();
+        }
+
+        $this->onlyMatching($query, $term, 'zp_tickets.headline', 'zp_tickets.id');
+
+        return $query->orderByDesc('zp_tickets.date')->orderByDesc('zp_tickets.id')->get()->all();
     }
 
     public function getAllPossibleParents(\Leantime\Domain\Tickets\Models\Tickets $ticket, $projectId): false|array
@@ -1706,24 +2023,9 @@ class Tickets
             ->leftJoin('zp_user', 'zp_tickets.userId', '=', 'zp_user.id')
             ->leftJoin('zp_user as t3', function ($join): void {
                 $join->on('zp_tickets.editorId', '=', $this->connection->raw($this->dbHelper->castAs($this->dbHelper->wrapColumn('t3.id'), 'text')));
-            })
-            ->where('zp_tickets.id', '<>', $ticket->id ?? 0)
-            ->where('zp_tickets.type', '<>', 'milestone');
-
-        // Exclude this ticket's own children (they can't also be its parent). Only meaningful for a
-        // saved ticket: for a new one the id is empty, and comparing against 0 dropped every
-        // top-level ticket (dependingTicketId = 0), so stories were missing from "Related to"
-        // until the ticket was saved once (#3147).
-        if (! empty($ticket->id)) {
-            $query->where(function ($q) use ($ticket): void {
-                $q->where('zp_tickets.dependingTicketId', '<>', $ticket->id)
-                    ->orWhereNull('zp_tickets.dependingTicketId');
             });
-        }
 
-        if ($projectId !== 0) {
-            $query->where('zp_tickets.projectId', $projectId);
-        }
+        $this->onlyPossibleParents($query, (int) ($ticket->id ?? 0), $projectId);
 
         $results = $query->orderByDesc('zp_tickets.date')->get();
 
@@ -1878,7 +2180,7 @@ class Tickets
             // so match both, while still honoring any real milestone ids selected
             // alongside it.
             $includeUnassigned = in_array('0', $milestoneIds, true);
-            $realMilestoneIds = array_values(array_filter($milestoneIds, fn ($id) => $id !== '0' && $id !== ''));
+            $realMilestoneIds = array_values(array_filter($milestoneIds, fn (string $id): bool => $id !== '0' && $id !== ''));
 
             $query->where(function ($q) use ($realMilestoneIds, $includeUnassigned): void {
                 if ($realMilestoneIds !== []) {
@@ -1924,19 +2226,20 @@ class Tickets
         if (isset($searchCriteria['term']) && $searchCriteria['term'] != '') {
             $term = $searchCriteria['term'];
             $termWild = '%'.$term.'%';
-            $findInSetSql = $this->dbHelper->findInSet('?', 'zp_tickets.tags');
-            $query->where(function ($q) use ($term, $termWild, $findInSetSql): void {
+            $like = $this->dbHelper->likeOperator();
+            $findInSetSql = $this->dbHelper->findInSet('LOWER(?)', 'LOWER(zp_tickets.tags)');
+            $query->where(function ($q) use ($term, $termWild, $like, $findInSetSql): void {
                 $q->whereRaw($findInSetSql, [$term])
-                    ->orWhere('zp_tickets.headline', 'LIKE', $termWild)
-                    ->orWhere('zp_tickets.description', 'LIKE', $termWild)
-                    ->orWhere('zp_tickets.id', 'LIKE', $termWild);
+                    ->orWhere('zp_tickets.headline', $like, $termWild)
+                    ->orWhere('zp_tickets.description', $like, $termWild)
+                    ->orWhere('zp_tickets.id', $like, $termWild);
             });
         }
 
         if (isset($searchCriteria['sprint']) && $searchCriteria['sprint'] !== '' && $searchCriteria['sprint'] !== 'backlog') {
             $sprintIds = array_values(array_filter(
                 array_map(trim(...), explode(',', (string) $searchCriteria['sprint'])),
-                static fn ($token) => ctype_digit($token) && (int) $token > 0
+                static fn (string $token): bool => ctype_digit($token) && (int) $token > 0
             ));
 
             if ($sprintIds !== []) {
@@ -2084,6 +2387,7 @@ class Tickets
 
         if (! is_null($projectId)) {
             $query->where('zp_tickets.projectId', $projectId);
+            $this->onlyCountedTickets($query, $projectId);
         }
 
         return $query->count();
@@ -2142,24 +2446,28 @@ class Tickets
 
     public function getEffortOfAllTickets($projectId, $averageStorySize): mixed
     {
-        $result = $this->connection->table('zp_tickets')
+        $query = $this->connection->table('zp_tickets')
             ->selectRaw('SUM(CASE WHEN zp_tickets.storypoints IS NOT NULL AND zp_tickets.storypoints <> 0 THEN zp_tickets.storypoints ELSE ? END) AS '.$this->dbHelper->wrapColumn('allEffort'), [$averageStorySize])
             ->where('zp_tickets.type', '<>', 'milestone')
-            ->where('zp_tickets.projectId', $projectId)
-            ->first();
+            ->where('zp_tickets.projectId', $projectId);
+        $this->onlyCountedTickets($query, $projectId);
+
+        $result = $query->first();
 
         return $result->allEffort ?? 0;
     }
 
     public function getAverageTodoSize($projectId): mixed
     {
-        $result = $this->connection->table('zp_tickets')
+        $query = $this->connection->table('zp_tickets')
             ->selectRaw('AVG(zp_tickets.storypoints) as '.$this->dbHelper->wrapColumn('avgSize'))
             ->where('zp_tickets.type', '<>', 'milestone')
             ->where('zp_tickets.storypoints', '<>', 0)
             ->whereNotNull('zp_tickets.storypoints')
-            ->where('zp_tickets.projectId', $projectId)
-            ->first();
+            ->where('zp_tickets.projectId', $projectId);
+        $this->onlyCountedTickets($query, $projectId);
+
+        $result = $query->first();
 
         return $result->avgSize ?? null;
     }
@@ -2171,6 +2479,7 @@ class Tickets
      *
      * The effort expression mirrors the standalone effort methods exactly: a ticket's
      * storypoints, or the project's average story size as a fallback when unset/zero.
+     * To-dos in a "Not counted" status are in none of the four numbers.
      *
      * @param  int|string  $projectId
      * @param  mixed  $averageStorySize  Fallback effort for tickets without storypoints.
@@ -2199,11 +2508,13 @@ class Tickets
             $bindings = array_merge([$averageStorySize], $doneStatuses, $doneStatuses, [$averageStorySize]);
         }
 
-        $result = $this->connection->table('zp_tickets')
+        $query = $this->connection->table('zp_tickets')
             ->selectRaw($select, $bindings)
             ->where('zp_tickets.type', '<>', 'milestone')
-            ->where('zp_tickets.projectId', $projectId)
-            ->first();
+            ->where('zp_tickets.projectId', $projectId);
+        $this->onlyCountedTickets($query, $projectId);
+
+        $result = $query->first();
 
         return [
             'allCount' => (int) ($result->allCount ?? 0),
@@ -2214,43 +2525,62 @@ class Tickets
     }
 
     /**
-     * addTicket - add a Ticket with postback test
+     * Adds a to-do or milestone.
+     *
+     * @param  array<string, mixed>  $values  The zp_tickets values, and `collaborators` (user ids).
+     * @param  bool  $finishedNow  Whether its status goes into the history as set now. For a to-do that is
+     *                             added as finished: reports of finished work read the history. Leave it off
+     *                             for copies and imports, whose to-dos were finished earlier.
+     * @return bool|int The new id.
      */
-    public function addTicket(array $values): bool|int
+    public function addTicket(array $values, bool $finishedNow = false): bool|int
     {
-        $ticketId = $this->connection->table('zp_tickets')->insertGetId([
-            'headline' => $values['headline'],
-            'type' => $values['type'],
-            'description' => $values['description'],
-            'date' => $values['date'],
-            'dateToFinish' => $values['dateToFinish'],
-            'projectId' => $values['projectId'],
-            'status' => $values['status'],
-            'userId' => $values['userId'],
-            'tags' => $values['tags'],
-            'sprint' => $values['sprint'],
-            'storypoints' => $values['storypoints'],
-            'priority' => self::normalizePriority($values['priority'] ?? '') ?? '',
-            'hourRemaining' => $values['hourRemaining'],
-            'planHours' => $values['planHours'],
-            'acceptanceCriteria' => $values['acceptanceCriteria'],
-            'outcomeImpact' => $values['outcomeImpact'] ?? null,
-            'editFrom' => $values['editFrom'],
-            'editTo' => $values['editTo'],
-            'editorId' => $values['editorId'],
-            'dependingTicketId' => $values['dependingTicketId'] ?? null,
-            'milestoneid' => $values['milestoneid'] ?? null,
-            'sortindex' => $values['sortIndex'] ?? null,
-            'kanbanSortIndex' => 0,
-            'modified' => dtHelper()->userNow()->formatDateTimeForDb(),
-        ]);
+        // One transaction: a to-do without its history row would be missing from those reports.
+        return $this->connection->transaction(function () use ($values, $finishedNow): int {
+            $ticketId = $this->connection->table('zp_tickets')->insertGetId([
+                'headline' => $values['headline'],
+                'type' => $values['type'],
+                'description' => $values['description'],
+                'date' => $values['date'],
+                'dateToFinish' => $values['dateToFinish'],
+                'projectId' => $values['projectId'],
+                'status' => $values['status'],
+                'userId' => $values['userId'],
+                'tags' => $values['tags'],
+                'sprint' => $values['sprint'],
+                'storypoints' => $values['storypoints'],
+                'priority' => self::normalizePriority($values['priority'] ?? '') ?? '',
+                'hourRemaining' => $values['hourRemaining'],
+                'planHours' => $values['planHours'],
+                'acceptanceCriteria' => $values['acceptanceCriteria'],
+                'outcomeImpact' => $values['outcomeImpact'] ?? null,
+                'editFrom' => $values['editFrom'],
+                'editTo' => $values['editTo'],
+                'editorId' => $values['editorId'],
+                'dependingTicketId' => $values['dependingTicketId'] ?? null,
+                'milestoneid' => $values['milestoneid'] ?? null,
+                'sortindex' => $values['sortIndex'] ?? null,
+                'kanbanSortIndex' => 0,
+                'modified' => dtHelper()->userNow()->formatDateTimeForDb(),
+            ]);
 
-        $collaborators = $this->normalizeCollaborators($values['collaborators'] ?? [], $values['editorId'] ?? null);
-        if ($collaborators !== []) {
-            $this->addCollaborators($ticketId, $collaborators, $values['userId']);
-        }
+            $collaborators = $this->normalizeCollaborators($values['collaborators'] ?? [], $values['editorId'] ?? null);
+            if ($collaborators !== []) {
+                $this->addCollaborators($ticketId, $collaborators, $values['userId']);
+            }
 
-        return $ticketId;
+            if ($finishedNow) {
+                $this->connection->table('zp_tickethistory')->insert([
+                    'userId' => $values['userId'],
+                    'ticketId' => $ticketId,
+                    'changeType' => 'status',
+                    'changeValue' => $values['status'],
+                    'dateModified' => dtHelper()->dbNow()->formatDateTimeForDb(),
+                ]);
+            }
+
+            return $ticketId;
+        });
     }
 
     /**
@@ -2826,7 +3156,7 @@ class Tickets
             ->whereNotNull('moduleId')
             ->distinct()
             ->pluck('moduleId')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->filter() // belt-and-suspenders: drop any 0 (e.g. an empty-string id)
             ->values()
             ->all();
@@ -2840,7 +3170,7 @@ class Tickets
      */
     public function getTicketsTypeAndProject(array $ticketIds): array
     {
-        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id): bool => $id > 0)));
         $tickets = [];
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'type', 'projectId']) as $row) {
@@ -2859,7 +3189,7 @@ class Tickets
      */
     public function getTicketsStatusAndProject(array $ticketIds): array
     {
-        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id): bool => $id > 0)));
         $tickets = [];
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'status', 'projectId']) as $row) {
@@ -2897,7 +3227,7 @@ class Tickets
      */
     public function getProjectIdsOfTickets(array $ticketIds): array
     {
-        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id): bool => $id > 0)));
         $projects = [];
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'projectId']) as $row) {
@@ -2944,7 +3274,7 @@ class Tickets
             ->orderBy('zp_tickets.id')
             ->get();
 
-        return array_map(fn ($row) => (array) $row, $rows->all());
+        return array_map(fn ($row): array => (array) $row, $rows->all());
     }
 
     /**
@@ -2967,7 +3297,7 @@ class Tickets
             ->orderBy('id', 'DESC')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -2984,7 +3314,7 @@ class Tickets
             ->orderBy('id', 'DESC')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -3066,7 +3396,7 @@ class Tickets
         }
 
         $now = dtHelper()->dbNow()->formatDateTimeForDb(); // UTC, not the request user's tz
-        $rows = array_map(fn ($userId) => [
+        $rows = array_map(fn ($userId): array => [
             'entityA' => $ticketId,
             'entityAType' => 'Ticket',
             'entityB' => $userId,
@@ -3097,7 +3427,7 @@ class Tickets
             ->where('entityBType', 'User')
             ->where('relationship', EntityRelationshipEnum::Collaborator->value)
             ->pluck('userId')
-            ->map(fn ($userId) => (int) $userId)
+            ->map(fn ($userId): int => (int) $userId)
             ->unique()
             ->values()
             ->toArray();

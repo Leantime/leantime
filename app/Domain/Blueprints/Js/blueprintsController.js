@@ -86,7 +86,7 @@ leantime.blueprintsController = (function () {
                     jQuery(".showDialogOnLoad").show();
                     if (closeModal == true) {
                         closeModal = false;
-                        location.reload();
+                        leantime.modals.closeModal();
                     }
                 },
                 afterShowCont: function () {
@@ -94,7 +94,7 @@ leantime.blueprintsController = (function () {
                     jQuery(".blueprintsCanvasModal, #commentForm, .blueprintsCanvasMilestone .deleteMilestone").nyroModal(canvasoptions());
                 },
                 beforeClose: function () {
-                    location.reload();
+                    leantime.modals.refreshAfterModalClose();
                 }
             },
             titleFromIframe: true

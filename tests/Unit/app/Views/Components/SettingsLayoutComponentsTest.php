@@ -29,7 +29,7 @@ final class SettingsLayoutComponentsTest extends TestCase
         $compiler->anonymousComponentNamespace('global::components', 'global');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');
@@ -44,7 +44,7 @@ final class SettingsLayoutComponentsTest extends TestCase
         return (string) $factory->file($file, $data)->render();
     }
 
-    public function test_section_tabs_menu_layout_is_a_class_on_the_same_markup(): void
+    public function test_section_tabs_menu_layout_keeps_the_list_and_panels_plugins_print_into(): void
     {
         $html = $this->render(
             '<x-global::navigation.section-tabs class="projectTabs" label="Project" remember="hash" layout="menu">'
@@ -56,13 +56,28 @@ final class SettingsLayoutComponentsTest extends TestCase
             .'</x-global::navigation.section-tabs>',
         );
 
-        $this->assertStringContainsString('class="tabbedwidget lt-section-tabs lt-section-tabs--menu projectTabs"', $html);
+        $this->assertStringContainsString('class="tabbedwidget lt-section-tabs lt-section-tabs--menu lt-content lt-content--collapsible projectTabs"', $html);
         $this->assertStringContainsString('data-tabs-remember="hash"', $html);
         // The list and the panels stay direct children of the box: core/sectionTabs.js and plugins rely on it.
-        $this->assertMatchesRegularExpression('/data-tabs-remember="hash" >\s*<ul class="lt-section-tabs-nav" aria-label="Project">/', $html);
+        $this->assertMatchesRegularExpression('/data-tabs-remember="hash" >\s*<ul class="lt-section-tabs-nav lt-content-side lt-content-side--left" id="[\w-]+" aria-label="Project">/', $html);
         $this->assertStringContainsString('<li><a href="#details"><span class="fa fa-leaf" aria-hidden="true"></span> Details</a></li>', $html);
         $this->assertStringContainsString("<li><a href='#aisettings'>", $html);
-        $this->assertMatchesRegularExpression('/<\/ul>\s*<div id="details">details<\/div><div id="aisettings">ai<\/div>\s*<script>/', $html);
+        $this->assertMatchesRegularExpression('/<div id="details">details<\/div><div id="aisettings">ai<\/div>\s*<script>/', $html);
+    }
+
+    public function test_the_menu_has_the_hide_button_of_the_content_box(): void
+    {
+        $html = $this->render(
+            '<x-global::navigation.section-tabs label="Project" layout="menu">'
+            .'<x-slot:tabs><x-global::navigation.section-tabs.tab for="team">Team</x-global::navigation.section-tabs.tab></x-slot:tabs>'
+            .'<div id="team"></div>'
+            .'</x-global::navigation.section-tabs>',
+        );
+
+        // core/contentBox.js finds the button and the side through these, and saves under data-lt-content.
+        $this->assertStringContainsString('data-lt-content="settings-menu"', $html);
+        $this->assertSame(1, preg_match('/<ul [^>]*id="([\w-]+)"/', $html, $list));
+        $this->assertMatchesRegularExpression('/lt-content-edge--left">\s*<button type="button" class="lt-content-toggle" data-lt-side="left"\s+aria-controls="'.$list[1].'" aria-expanded="true"/', $html);
     }
 
     public function test_section_tabs_ignore_an_unknown_layout(): void

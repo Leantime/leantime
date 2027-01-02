@@ -33,10 +33,10 @@
                         <i class="fa fa-check-circle" style="color: var(--color-text-green);"></i>
                     @endif
                     <strong>
-                        <a href="{{ BASE_URL }}/tickets/editMilestone/{{ $milestone->id }}" class="milestoneModal hideLinkOnPrint">{{ $tpl->escape($milestone->headline) }}</a>
+                        <a href="{{ BASE_URL }}/tickets/editMilestone/{{ $milestone->id }}" class="milestoneModal hideLinkOnPrint">{{ $milestone->headline }}</a>
                     </strong>
                     @if ($showProjects)
-                        <span class="milestoneProject">{{ $tpl->escape($milestone->projectName) }}</span>
+                        <span class="milestoneProject">{{ $milestone->projectName }}</span>
                     @endif
 
                     <span class="milestoneMeta">
@@ -68,7 +68,7 @@
                                 @foreach ($milestone->keyTasks as $task)
                                     <li>
                                         <i class="fa fa-fw {{ $task->isDone ? 'fa-check tw-opacity-60' : 'fa-circle-o' }}"></i>
-                                        {{ $tpl->escape($task->headline) }}@if ($task->isDone) <span class="sr-only">({{ __('status.done') }})</span>@endif
+                                        {{ $task->headline }}@if ($task->isDone) <span class="sr-only">({{ __('status.done') }})</span>@endif
 
                                     </li>
                                 @endforeach

@@ -28,8 +28,6 @@ class FileValidationException extends Exception
     protected $userMessage;
 
     /**
-     * Constructor
-     *
      * @param  string  $message  The error message
      * @param  int  $code  The error code
      * @param  Exception|null  $previous  The previous exception

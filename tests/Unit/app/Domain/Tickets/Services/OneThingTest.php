@@ -95,10 +95,10 @@ final class OneThingTest extends TestCase
     {
         $ticketRepository = $this->make(TicketRepository::class, [
             'getTicket' => fn ($id) => $this->tickets[(int) $id] ?? false,
-            'patchTicket' => function (): void {
+            'patchTicket' => function (): never {
                 throw new \RuntimeException('one thing must not change the to-do');
             },
-            'updateTicket' => function (): void {
+            'updateTicket' => function (): never {
                 throw new \RuntimeException('one thing must not change the to-do');
             },
         ]);

@@ -93,7 +93,7 @@ final class IntegrationsServiceTest extends TestCase
 
         $patchCalls = [];
         $service = $this->makeService([
-            'patch' => function ($id, $params) use (&$patchCalls) {
+            'patch' => function ($id, $params) use (&$patchCalls): bool {
                 $patchCalls[] = [$id, $params];
 
                 return true;
@@ -117,7 +117,7 @@ final class IntegrationsServiceTest extends TestCase
 
         $patchCalls = [];
         $service = $this->makeService([
-            'patch' => function ($id, $params) use (&$patchCalls) {
+            'patch' => function ($id, $params) use (&$patchCalls): bool {
                 $patchCalls[] = [$id, $params];
 
                 return true;
@@ -140,7 +140,7 @@ final class IntegrationsServiceTest extends TestCase
 
         $patched = false;
         $service = $this->makeService([
-            'patch' => function () use (&$patched) {
+            'patch' => function () use (&$patched): bool {
                 $patched = true;
 
                 return true;
@@ -185,7 +185,7 @@ final class IntegrationsServiceTest extends TestCase
     {
         \Leantime\Core\Events\EventDispatcher::add_filter_listener(
             \Leantime\Domain\Connector\Events\ImportFieldsFilter::class,
-            fn (array $fields, \Leantime\Domain\Connector\Events\ImportFieldsFilter $filter) => $filter->entity === 'tickets'
+            fn (array $fields, \Leantime\Domain\Connector\Events\ImportFieldsFilter $filter): array => $filter->entity === 'tickets'
                 ? $fields + ['plugin:CustomFields:12' => ['name' => 'Budget code (custom field)']]
                 : $fields
         );

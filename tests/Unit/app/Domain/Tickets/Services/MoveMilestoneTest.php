@@ -113,18 +113,18 @@ final class MoveMilestoneTest extends TestCase
             'getTicket' => fn ($id) => isset($this->rows[(int) $id])
                 ? $this->make(TicketModel::class, $this->rows[(int) $id])
                 : false,
-            'patchTicket' => function ($id, array $params) {
+            'patchTicket' => function ($id, array $params): bool {
                 foreach ($params as $field => $value) {
                     $this->rows[(int) $id][$field] = $value;
                 }
 
                 return true;
             },
-            'getAllBySearchCriteria' => fn (array $searchCriteria) => array_values(array_filter(
+            'getAllBySearchCriteria' => fn (array $searchCriteria): array => array_values(array_filter(
                 $this->rows,
-                fn (array $row) => (int) $row['milestoneid'] === (int) ($searchCriteria['milestone'] ?? -1),
+                fn (array $row): bool => (int) $row['milestoneid'] === (int) ($searchCriteria['milestone'] ?? -1),
             )),
-            'getStateLabels' => fn () => [
+            'getStateLabels' => fn (): array => [
                 0 => ['name' => 'Done', 'statusType' => 'DONE'],
                 3 => ['name' => 'New', 'statusType' => 'NEW'],
             ],
@@ -136,13 +136,13 @@ final class MoveMilestoneTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
-                'isUserAssignedToProject' => fn () => true,
-                'canHoldTodos' => fn () => true,
-                'getProjectRole' => fn () => '',
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn (): bool => true,
+                'canHoldTodos' => fn (): bool => true,
+                'getProjectRole' => fn (): string => '',
+                'notifyProjectUsers' => fn (): null => null,
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
-            sprintService: $this->make(SprintService::class, ['getAllSprints' => fn () => []]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
+            sprintService: $this->make(SprintService::class, ['getAllSprints' => fn (): array => []]),
             ticketHistoryRepo: $this->make(TicketHistory::class),
             goalcanvasService: $this->make(Goalcanvas::class),
             dateTimeHelper: $this->make(DateTimeHelper::class, ['userNow' => fn () => CarbonImmutable::now('UTC')]),
@@ -151,8 +151,8 @@ final class MoveMilestoneTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

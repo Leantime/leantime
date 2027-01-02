@@ -171,7 +171,7 @@ final class OpenForPageLoadTest extends TestCase
             ->onlyMethods(['changeCurrentSessionProject'])
             ->getMock();
 
-        $service->method('changeCurrentSessionProject')->willReturnCallback(function ($projectId) {
+        $service->method('changeCurrentSessionProject')->willReturnCallback(function ($projectId): bool {
             $this->switched[] = (int) $projectId;
             if ($this->switchResult === 'ok') {
                 session(['currentProject' => (int) $projectId]);

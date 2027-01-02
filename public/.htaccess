@@ -4,3 +4,18 @@ RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [L,QSA]
+
+# Send scripts and styles zipped.
+<IfModule mod_deflate.c>
+    <IfModule mod_filter.c>
+        AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml text/javascript application/javascript application/x-javascript application/json image/svg+xml
+    </IfModule>
+</IfModule>
+
+# Scripts and styles, also a theme's, with a version in their address (?v=...) get a new address with
+# every update, so browsers can keep them for a week.
+RewriteCond %{QUERY_STRING} (^|&)v=
+RewriteRule ^(dist|theme)/.*\.(css|js)$ - [E=LEANTIME_VERSIONED:1]
+<IfModule mod_headers.c>
+    Header set Cache-Control "public, max-age=604800" env=LEANTIME_VERSIONED
+</IfModule>

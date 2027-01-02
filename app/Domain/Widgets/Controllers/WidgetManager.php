@@ -7,8 +7,6 @@ use Leantime\Domain\Widgets\Services\Widgets;
 use Symfony\Component\HttpFoundation;
 
 /**
- * Class WidgetManager
- *
  * This class represents a widget manager.
  */
 class WidgetManager extends Controller

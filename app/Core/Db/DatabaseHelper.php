@@ -13,8 +13,6 @@ use Illuminate\Database\ConnectionInterface;
 class DatabaseHelper
 {
     /**
-     * Constructor
-     *
      * @param  ConnectionInterface  $db  The database connection
      */
     public function __construct(private ConnectionInterface $db) {}
@@ -86,7 +84,7 @@ class DatabaseHelper
             if (preg_match('/IN\s*\(([\d,\s-]+)\)/', $sqlString, $matches)) {
                 // Split by comma, trim whitespace, convert to integers
                 $values = explode(',', $matches[1]);
-                $statusGroups[$key] = array_map(fn ($val) => (int) trim($val), $values);
+                $statusGroups[$key] = array_map(fn (string $val): int => (int) trim($val), $values);
             } else {
                 // If pattern doesn't match, return empty array
                 $statusGroups[$key] = [];

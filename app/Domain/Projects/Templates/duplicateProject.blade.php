@@ -5,7 +5,7 @@
 <form class="formModal" method="post" action="{{ BASE_URL }}/projects/duplicateProject/{{ $project['id'] }}">
 
     <x-global::forms.field for="duplicateProjectName" :label="__('label.newProjectName')">
-        <x-global::forms.text-input name="projectName" id="duplicateProjectName" value="{!! __('label.copy_of') !!} {{ $project['name'] }}" />
+        <x-global::forms.text-input name="projectName" id="duplicateProjectName" required value="{!! __('label.copy_of') !!} {{ $project['name'] }}" />
     </x-global::forms.field>
 
     <x-global::forms.field for="duplicateStartDate" :label="__('label.planned_start_date')">

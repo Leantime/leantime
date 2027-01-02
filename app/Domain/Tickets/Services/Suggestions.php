@@ -9,6 +9,7 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
+use Leantime\Domain\Tickets\Support\WorkStart;
 
 /**
  * Suggestions for what to work on, from your own open to-dos: "Tasks to consider" and "Quick wins".
@@ -126,8 +127,7 @@ class Suggestions extends BaseService
 
         $quickWins = [];
         foreach ($this->openTasks() as $task) {
-            $effort = is_numeric($task['storypoints'] ?? null) ? (float) $task['storypoints'] : 0.0;
-            if ($effort <= 0 || $effort > self::QUICK_WIN_MAX_EFFORT) {
+            if (! self::isQuickWinSize($task['storypoints'] ?? null)) {
                 continue;
             }
 
@@ -144,6 +144,83 @@ class Suggestions extends BaseService
             <=> [$b['dueDay'], self::priority($b['priority'] ?? null), (int) ($b['id'] ?? 0)]);
 
         return self::page($quickWins, $limit);
+    }
+
+    /**
+     * What is planned for tomorrow, and the open to-dos to pick from for it, in the order they're
+     * likely to matter. Only to-dos assigned to you: the plan is stored on the to-do, so planning
+     * one you only collaborate on would change its assignee's plan. Each suggestion's `reason` is the first of these that fits:
+     *
+     * - due_tomorrow
+     * - left_from_today: due or planned today, and still open
+     * - quick_win: see {@see getQuickWins()}
+     * - due_soon: due within the next 7 days
+     * - from_earlier: past due, or planned for a day that has passed
+     * - other: every other open to-do, so there is always something to pick
+     *
+     * Left out of the suggestions: to-dos you can't edit (a plan is an edit), and to-dos that have a
+     * set time or a plan for a later day, because picking one here would move it.
+     *
+     * @param  int  $limit  How many suggestions to return.
+     * @return array{day: string, openCount: int, planned: list<array<string, mixed>>, suggestions: list<array<string, mixed>>} `day` is tomorrow, YYYY-MM-DD in your timezone. Planned to-dos carry `timeBoxed` and `canClear` (yours to edit, and planned for that day only).
+     */
+    public function forTomorrow(int $limit = 5): array
+    {
+        $now = dtHelper()->userNow();
+        $timezone = $now->getTimezone()->getName();
+        $today = $now->format('Y-m-d');
+        $tomorrow = $now->startOfDay()->addDay()->format('Y-m-d');
+        $lastDay = $now->startOfDay()->addDays(self::QUICK_WIN_DAYS)->format('Y-m-d');
+
+        $canEdit = [];
+        $planned = [];
+        $candidates = [];
+        $userId = $this->currentUserId();
+        $tasks = array_filter($this->openTasks(), fn (array $task): bool => (int) ($task['editorId'] ?? 0) === $userId);
+        foreach ($tasks as $task) {
+            $projectId = (int) $task['projectId'];
+            $canEdit[$projectId] ??= $this->can(TicketsPermissions::EDIT, $projectId);
+            $days = WorkStart::plannedDays($task['editFrom'] ?? null, $task['editTo'] ?? null, $timezone);
+            $timeBoxed = WorkStart::isTimeBoxed($task['editFrom'] ?? null, $task['editTo'] ?? null, $timezone);
+            $lastPlannedDay = $days === [] ? null : end($days);
+
+            if (in_array($tomorrow, $days, true)) {
+                $planned[] = $task + ['timeBoxed' => $timeBoxed, 'canClear' => $canEdit[$projectId] && ! $timeBoxed && $days === [$tomorrow]];
+
+                continue;
+            }
+
+            if (! $canEdit[$projectId] || $timeBoxed || ($lastPlannedDay !== null && $lastPlannedDay > $tomorrow)) {
+                continue;
+            }
+
+            $dueDay = self::dueDay($task['dateToFinish'] ?? null, $timezone);
+            [$rank, $reason] = match (true) {
+                $dueDay === $tomorrow => [1, 'due_tomorrow'],
+                $dueDay === $today, $lastPlannedDay === $today => [2, 'left_from_today'],
+                $dueDay !== null && $dueDay <= $lastDay && self::isQuickWinSize($task['storypoints'] ?? null) => [3, 'quick_win'],
+                $dueDay !== null && $dueDay > $today && $dueDay <= $lastDay => [4, 'due_soon'],
+                ($dueDay !== null && $dueDay < $today) || $lastPlannedDay !== null => [5, 'from_earlier'],
+                default => [6, 'other'],
+            };
+
+            $candidates[] = $task + ['reason' => $reason, 'dueDay' => $dueDay, 'rank' => $rank];
+        }
+
+        // Set times first, in the order of the day; then the rest, so a pick keeps its place.
+        usort($planned, fn (array $a, array $b): int => [! $a['timeBoxed'], $a['timeBoxed'] ? $a['editFrom'] : '', (int) $a['id']]
+            <=> [! $b['timeBoxed'], $b['timeBoxed'] ? $b['editFrom'] : '', (int) $b['id']]);
+
+        // Within a reason: earliest due, then priority, then the newest to-do.
+        usort($candidates, fn (array $a, array $b): int => [$a['rank'], $a['dueDay'] ?? '9999', self::priority($a['priority'] ?? null), (int) $b['id']]
+            <=> [$b['rank'], $b['dueDay'] ?? '9999', self::priority($b['priority'] ?? null), (int) $a['id']]);
+
+        return [
+            'day' => $tomorrow,
+            'openCount' => count($tasks),
+            'planned' => $planned,
+            'suggestions' => array_slice($candidates, 0, $limit),
+        ];
     }
 
     /**
@@ -188,6 +265,16 @@ class Suggestions extends BaseService
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Whether an effort is set and small enough for a quick win.
+     */
+    private static function isQuickWinSize(mixed $storypoints): bool
+    {
+        $effort = is_numeric($storypoints) ? (float) $storypoints : 0.0;
+
+        return $effort > 0 && $effort <= self::QUICK_WIN_MAX_EFFORT;
     }
 
     /**

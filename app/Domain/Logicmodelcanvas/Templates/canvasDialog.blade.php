@@ -267,7 +267,7 @@
                     @dispatchEvent('canvas.dialog.afterDetails', [
                         'canvasItem' => $canvasItem,
                         'canvasName' => $canvasName,
-                        'canvasId' => (int) session('currentLOGICMODELCanvas'),
+                        'canvasId' => (int) ($canvasItem['canvasId'] ?? $tpl->get('currentCanvas')),
                     ])
                 @endif
 

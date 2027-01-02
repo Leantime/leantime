@@ -14,8 +14,6 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Class TestEmailCommand
- *
  * This class represents a command that sends an email to test the system configuration.
  */
 #[AsCommand(

@@ -103,7 +103,7 @@ final class TrelloBoardTest extends TestCase
     private function reader(): FileReader
     {
         $language = $this->make(Language::class, [
-            '__' => fn (string $index, string $default = '') => $index.'|%s',
+            '__' => fn (string $index, string $default = ''): string => $index.'|%s',
         ]);
 
         return new FileReader(new TableBuilder($language), $language);
@@ -181,7 +181,7 @@ final class TrelloBoardTest extends TestCase
 
     public function test_a_board_too_large_to_import_is_refused_before_it_is_decoded(): void
     {
-        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = ''): string => $index.'|%s']);
         $reader = new FileReader(new TableBuilder($language), $language, FileReader::MAX_CELLS, 100);
 
         $this->expectException(ImportFileException::class);
@@ -255,7 +255,7 @@ final class TrelloBoardTest extends TestCase
         $table = $this->reader()->read($this->file(json_encode($board)));
 
         $this->assertSame(4, $table->archived);
-        $this->assertSame(['Yes'], array_values(array_unique(array_column(array_filter($table->rows, fn (array $row) => $row['Type'] === TrelloBoard::TYPE_CARD), 'Archived'))));
+        $this->assertSame(['Yes'], array_values(array_unique(array_column(array_filter($table->rows, fn (array $row): bool => $row['Type'] === TrelloBoard::TYPE_CARD), 'Archived'))));
     }
 
     public function test_text_is_read_as_csv_even_when_it_is_a_board(): void
@@ -303,7 +303,7 @@ final class TrelloBoardTest extends TestCase
 
     public function test_a_board_with_more_cells_than_an_import_may_hold_is_refused_before_the_table_is_built(): void
     {
-        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = '') => $index.'|%s']);
+        $language = $this->make(Language::class, ['__' => fn (string $index, string $default = ''): string => $index.'|%s']);
         $reader = new FileReader(new TableBuilder($language), $language, 20);
 
         $this->expectExceptionMessage('notification.import_file_too_large|20');

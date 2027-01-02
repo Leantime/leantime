@@ -23,7 +23,7 @@ final class I18nServiceTest extends TestCase
                 'language.dateformat' => 'IGNORED',
                 'language.timeformat' => 'IGNORED',
             ],
-            '__' => fn (string $index) => $index === 'language.dateformat' ? 'm/d/Y' : 'H:i',
+            '__' => fn (string $index): string => $index === 'language.dateformat' ? 'm/d/Y' : 'H:i',
         ]);
 
         $payload = (new I18nService($language, $this->config('Europe/Berlin')))->buildJsDictionary();
@@ -87,7 +87,7 @@ final class I18nServiceTest extends TestCase
     {
         $language = $this->make(Language::class, [
             'ini_array' => $words,
-            '__' => fn (string $index) => $index === 'language.dateformat' ? $dateFormat : 'H:i',
+            '__' => fn (string $index): string => $index === 'language.dateformat' ? $dateFormat : 'H:i',
         ]);
 
         return (new I18nService($language, $this->config('Europe/Berlin')))->jsDictionaryVersion();
@@ -97,7 +97,7 @@ final class I18nServiceTest extends TestCase
     {
         $language = $this->make(Language::class, [
             'ini_array' => [],
-            '__' => fn (string $index) => $index,
+            '__' => fn (string $index): string => $index,
         ]);
 
         $payload = (new I18nService($language, $this->config($defaultTimezone)))->buildJsDictionary();

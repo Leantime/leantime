@@ -87,7 +87,7 @@ final class SettingRepositoryTest extends TestCase
         $connection = Mockery::mock(ConnectionInterface::class);
         /** @var \Mockery\Expectation $tableExpectation */
         $tableExpectation = $connection->shouldReceive('table');
-        $tableExpectation->andReturnUsing(fn (string $table) => new class($database)
+        $tableExpectation->andReturnUsing(fn (string $table): object => new class($database)
         {
             private string $key = '';
 

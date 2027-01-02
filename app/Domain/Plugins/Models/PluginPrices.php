@@ -41,7 +41,7 @@ final class PluginPrices
 
         $everySize = array_unique([...self::SIZES, ...array_keys($offered)]);
         sort($everySize);
-        $fitting = collect($everySize)->first(fn (int $size) => $size >= $people);
+        $fitting = collect($everySize)->first(fn (int $size): bool => $size >= $people);
 
         $sizes = [];
         foreach ($offered as $size => $tier) {
@@ -56,8 +56,8 @@ final class PluginPrices
 
         return new self(
             $sizes,
-            $offered !== [] && collect($offered)->every(fn (array $tier) => (float) $tier['price'] === 0.0),
-            $offered !== [] && collect($offered)->every(fn (array $tier) => ($tier['renews']['period'] ?? null) === 'year' && (int) ($tier['renews']['interval'] ?? 0) === 1),
+            $offered !== [] && collect($offered)->every(fn (array $tier): bool => (float) $tier['price'] === 0.0),
+            $offered !== [] && collect($offered)->every(fn (array $tier): bool => ($tier['renews']['period'] ?? null) === 'year' && (int) ($tier['renews']['interval'] ?? 0) === 1),
         );
     }
 

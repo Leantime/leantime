@@ -1,0 +1,36 @@
+name: Acceptance Tests on PostgreSQL
+
+# Sibling to acceptancetests.yml: the same tests on PostgreSQL, which Leantime supports as well.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "master", "*.*-dev" ]
+  pull_request:
+    branches: [ "master", "*.*-dev" ]
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance-postgresql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: redis, gd, ldap, mbstring, pdo_mysql, pdo_pgsql, zip, bcmath, exif, pcntl
+
+      - name: Run Acceptance Tests on PostgreSQL
+        run: make acceptance-test-pgsql-ci
+
+      - name: Store screenshots
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: acceptance-test-postgresql
+          path: tests/_output

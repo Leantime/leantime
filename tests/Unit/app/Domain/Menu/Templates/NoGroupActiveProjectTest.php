@@ -32,7 +32,7 @@ final class NoGroupActiveProjectTest extends TestCase
         $compiler = new BladeCompiler($files, $this->cache);
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, []);
         $finder->addNamespace('menu', $this->cache.'/stubs');

@@ -414,6 +414,76 @@
     min-height: 44px;
 }
 
+/* "Set a quick plan for tomorrow?": the question in the bell and its dialog. The day is a board
+   column (its header, then the to-dos on the muted column colour), as on the Weekly Planner. */
+.lt-alert.lt-quick-plan-ask {
+    margin: 10px;
+}
+
+/* The head menu sets its links in capitals; these are normal buttons. */
+.lt-quick-plan-ask .btn {
+    text-transform: none;
+}
+
+.lt-quick-plan .board-column-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    outline: none;
+}
+
+/* kanban.css spaces the spans in a .widgettitle; the header's gap does that here. */
+.lt-quick-plan .board-column-header .lt-badge {
+    margin: 0;
+    line-height: 20px;
+}
+
+.lt-quick-plan-day {
+    margin-bottom: 18px;
+    padding: 8px 12px;
+    border-radius: 0 0 var(--box-radius-small) var(--box-radius-small);
+    background: var(--color-bg-muted);
+}
+
+/* One small button per row, so it stays beside the title on phones too. The doubled class beats
+   cards.css, which puts a row's controls on their own line there. */
+.lt-quick-plan .lt-list > .lt-list-item.lt-list-item {
+    flex-wrap: nowrap;
+}
+
+.lt-quick-plan .lt-list > .lt-list-item.lt-list-item > .lt-list-item-trail {
+    flex: none;
+}
+
+.lt-quick-plan-new,
+.lt-quick-plan-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.lt-quick-plan-new :is(input, select, .btn) {
+    margin: 0;
+}
+
+.lt-quick-plan-new input[name="headline"] {
+    flex: 1 1 220px;
+}
+
+/* Bootstrap paints a focused, empty required field red; one that just opened isn't an error. */
+.lt-quick-plan-new input:focus:invalid {
+    border-color: var(--main-border-color-hover);
+    color: inherit;
+    box-shadow: none;
+}
+
+.lt-quick-plan-actions .btn {
+    margin-left: auto;
+}
+
 /* "Your week": one group per day under This week. */
 .lt-your-week-day {
     margin-top: 8px;

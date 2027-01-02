@@ -792,6 +792,30 @@ th .lt-cell-note {
     width: 7.5em;
 }
 
+/* Until ticketsController has set the table up (DataTables adds .dataTable), the browser would
+   draw every column, also those that are hidden a moment later, and the page would jump from too
+   big to its real size. So the table keeps its place without showing, with the columns that start
+   hidden left out. Grouped, the group headings wait too, as they move with the tables. Should the
+   script fail, everything shows by itself after three seconds. */
+.lt-table-pending:not(.dataTable) {
+    display: block;
+    overflow: hidden;
+}
+
+.lt-table-pending:not(.dataTable),
+.lt-accordion:has(.lt-table-pending:not(.dataTable)) {
+    visibility: hidden;
+    animation: lt-table-show 0s 3s forwards;
+}
+
+.lt-table-pending:not(.dataTable) :is(th, tbody td):is(:nth-child(11), :nth-child(12), :nth-child(15)) {
+    display: none;
+}
+
+@keyframes lt-table-show {
+    to { visibility: visible; }
+}
+
 /* Grouped to-do tables share one set of column widths (ticketsController sets them on the
    header cells), so columns line up from group to group. */
 .lt-table-scroll > .ticketTable.lt-table-aligned {

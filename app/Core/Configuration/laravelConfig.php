@@ -236,7 +236,7 @@ return [
                 // including during installation (#3203).
                 'channels' => array_values(array_filter(
                     array_map(trim(...), explode(',', env('LEAN_LOG_CHANNELS', 'single,syslog,sentry'))),
-                    fn (string $channel) => $channel !== 'syslog' || (function_exists('syslog') && function_exists('openlog'))
+                    fn (string $channel): bool => $channel !== 'syslog' || (function_exists('syslog') && function_exists('openlog'))
                 )),
                 'ignore_exceptions' => false,
             ],
@@ -595,7 +595,7 @@ return [
                 ],
                 'engine' => 'InnoDB',
                 'sslmode' => env('LEAN_DB_SSLMODE', ''),
-                'options' => (function () {
+                'options' => (function (): array {
                     if (! extension_loaded('pdo_mysql')) {
                         return [];
                     }
@@ -630,7 +630,7 @@ return [
                         }
                     }
 
-                    return array_filter($options, fn ($v) => $v !== null && $v !== '');
+                    return array_filter($options, fn ($v): bool => $v !== null && $v !== '');
                 })(),
             ],
             'pgsql' => [

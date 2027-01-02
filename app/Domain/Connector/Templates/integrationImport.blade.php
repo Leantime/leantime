@@ -46,7 +46,7 @@
         : sprintf(__($review['total'] === 1 ? 'headlines.import_ready_one' : 'headlines.import_ready'), number_format($review['total']));
 @endphp
 
-<x-global::layout.page-header icon="fa-solid fa-circle-nodes">
+<x-global::layout.page-header icon="fa-solid fa-right-left">
     {{ __('headlines.integrations') }} / {{ $provider->name }}
 </x-global::layout.page-header>
 

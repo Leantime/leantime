@@ -78,6 +78,11 @@ class MarkTimeInvoicedTool extends Tool
         if ($result['alreadyInvoiced'] > 0) {
             $lines[] = $result['alreadyInvoiced'].' were already invoiced and keep their invoice date.';
         }
+        // General work: the entries exist, so they aren't unknown.
+        if ($result['withoutTodo'] !== []) {
+            $one = count($result['withoutTodo']) === 1;
+            $lines[] = 'Not marked, because '.($one ? 'it isn\'t' : 'they aren\'t').' on a to-do: time '.($one ? 'entry ' : 'entries ').implode(', ', $result['withoutTodo']).'. '.($one ? 'It' : 'They').' can be marked in All Timesheets.';
+        }
         if ($result['unknown'] !== []) {
             $lines[] = 'No time entry with ID '.implode(', ', $result['unknown']).'.';
         }

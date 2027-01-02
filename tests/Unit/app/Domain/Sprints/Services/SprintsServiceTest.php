@@ -61,7 +61,7 @@ final class SprintsServiceTest extends TestCase
 
         $service = $this->makeService(sprintRepo: $repo);
         $service->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => fn () => null,
+            'authorize' => fn (): null => null,
         ]));
 
         $service->deleteSprint(42);
@@ -74,7 +74,7 @@ final class SprintsServiceTest extends TestCase
     {
         $addCalls = 0;
         $repo = $this->make(SprintRepository::class, [
-            'addSprint' => function () use (&$addCalls) {
+            'addSprint' => function () use (&$addCalls): int {
                 $addCalls++;
 
                 return 1;
@@ -84,7 +84,7 @@ final class SprintsServiceTest extends TestCase
         // Authorization now runs before date validation (authorize-first), so allow it and assert
         // the validation still rejects the missing dates before any write reaches the repository.
         $service = $this->makeService(sprintRepo: $repo);
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         $this->expectException(MissingParameterException::class);
 
@@ -102,7 +102,7 @@ final class SprintsServiceTest extends TestCase
             // editSprint loads the existing sprint to authorize against its project before it
             // validates the dates, so the load must be stubbed even on the validation-failure path.
             'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 5, 'projectId' => 9]),
-            'editSprint' => function () use (&$editCalls) {
+            'editSprint' => function () use (&$editCalls): bool {
                 $editCalls++;
 
                 return true;
@@ -110,7 +110,7 @@ final class SprintsServiceTest extends TestCase
         ]);
 
         $service = $this->makeService(sprintRepo: $repo);
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         $this->expectException(MissingParameterException::class);
 
@@ -129,7 +129,7 @@ final class SprintsServiceTest extends TestCase
     private function denyingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'authorize' => function (): void {
+            'authorize' => function (): never {
                 throw new AuthorizationException;
             },
         ]);
@@ -141,7 +141,7 @@ final class SprintsServiceTest extends TestCase
         // deleting — a denying engine must throw BEFORE the repository delete runs.
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
             'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 5, 'projectId' => 9]),
-            'delSprint' => function (): void {
+            'delSprint' => function (): never {
                 throw new \RuntimeException('delete must not be reached when denied');
             },
         ]));
@@ -157,7 +157,7 @@ final class SprintsServiceTest extends TestCase
         session(['currentProject' => 9]);
 
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
-            'addSprint' => function (): void {
+            'addSprint' => function (): never {
                 throw new \RuntimeException('add must not be reached when denied');
             },
         ]));
@@ -188,7 +188,7 @@ final class SprintsServiceTest extends TestCase
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
             'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 7, 'projectId' => 9]),
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         $this->assertSame(7, $service->getSprint(7)->id);
     }
@@ -199,7 +199,7 @@ final class SprintsServiceTest extends TestCase
         // oracle (allowed vs denied looks identical for a non-existent id) and no false lockout.
         $authorizeCalls = 0;
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
-            'getSprint' => fn () => false, // repo returns false (not null) for a missing row
+            'getSprint' => fn (): bool => false, // repo returns false (not null) for a missing row
         ]));
         $service->setPermissionService($this->make(PermissionService::class, [
             'authorize' => function () use (&$authorizeCalls): void {
@@ -215,13 +215,13 @@ final class SprintsServiceTest extends TestCase
     {
         $queried = [];
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
-            'getAllSprints' => function ($projectId) use (&$queried) {
+            'getAllSprints' => function ($projectId) use (&$queried): array {
                 $queried[] = $projectId;
 
                 return [];
             },
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn () => true]));
+        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn (): bool => true]));
 
         // No session project: a null project must not become the unscoped "all projects" query.
         session(['currentProject' => null]);
@@ -239,11 +239,11 @@ final class SprintsServiceTest extends TestCase
     public function test_get_all_sprints_is_empty_for_a_project_the_caller_cannot_view(): void
     {
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
-            'getAllSprints' => function (): void {
+            'getAllSprints' => function (): never {
                 throw new \RuntimeException('must not list sprints of a project the caller cannot view');
             },
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn () => false]));
+        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn (): bool => false]));
 
         $this->assertSame([], $service->getAllSprints(7));
     }
@@ -257,13 +257,13 @@ final class SprintsServiceTest extends TestCase
                 'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 7, 'projectId' => 4]),
             ]),
             reportRepo: $this->make(ReportRepository::class, [
-                'getSprintReport' => function (): void {
+                'getSprintReport' => function (): never {
                     throw new \RuntimeException('report data must not load before authorization');
                 },
             ]),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => function (string $key, ?int $projectId = null) use (&$authorizedProject): void {
+            'authorize' => function (string $key, ?int $projectId = null) use (&$authorizedProject): never {
                 $authorizedProject = $projectId;
 
                 throw new AuthorizationException;
@@ -329,7 +329,7 @@ final class SprintsServiceTest extends TestCase
                 return true;
             },
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         $this->assertTrue($service->patch(42, ['name' => '  Launch week ']));
         $this->assertSame([['name' => 'Launch week']], $saved);
@@ -376,7 +376,7 @@ final class SprintsServiceTest extends TestCase
                     return true;
                 },
             ]));
-            $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+            $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
             $service->patch(42, ['endDate' => '2026-12-27']);
             $this->assertSame(['endDate' => '2026-12-28 04:59:59'], $saved);
@@ -415,7 +415,7 @@ final class SprintsServiceTest extends TestCase
                 return true;
             },
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         $this->assertTrue($service->patch(42, ['endDate' => '2026-12-10']));
 
@@ -437,7 +437,7 @@ final class SprintsServiceTest extends TestCase
                 return true;
             },
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         try {
             $service->patch(42, ['name' => 'Renamed']);
@@ -471,7 +471,7 @@ final class SprintsServiceTest extends TestCase
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
             'addSprint' => fn () => $this->fail('nothing may be saved'),
         ]));
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 
         foreach ([
             [['name' => '', 'startDate' => '2026-12-21', 'endDate' => '2026-12-31'], 'name'],

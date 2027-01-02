@@ -34,7 +34,7 @@ class AddCommentTool extends Tool
                 ->description('Comment text: HTML, or plain text (line breaks and "- " bullet lines are kept).')
                 ->required(),
             'module' => $schema->string()
-                ->description('Module type: ticket, project, article (wiki), idea, goal or {type}canvasitem.')
+                ->description('Module type: ticket (a to-do or milestone), project, article (wiki), idea, goal or {type}canvasitem.')
                 ->required(),
             'entityId' => $schema->integer()
                 ->description('ID of the entity to add comment to.')
@@ -45,6 +45,9 @@ class AddCommentTool extends Tool
             // that isn't a whole comment id (40.9 is not comment #40).
             'parentId' => $schema->union(['integer', 'string'])
                 ->description('To reply in a thread: the ID of the comment you\'re answering (a whole number, from getComments). Leave out to start a new comment.'),
+            // The same union: the service refuses anything that isn't the id of someone who can be asked.
+            'questionFor' => $schema->union(['integer', 'string'])
+                ->description('To ask someone a question on a to-do or milestone: the user ID of the person asked (from getUsersAssignedToProject). They get a notice, and the comment shows as a question until they reply. Not for replies, and not for yourself.'),
         ];
     }
 
@@ -60,7 +63,7 @@ class AddCommentTool extends Tool
 
     public function description(): string
     {
-        return 'Adds a comment to a to-do, project, doc, idea, goal or board item. To answer a comment, send its ID as parentId: the reply goes into that comment\'s thread. Returns the new comment\'s ID.';
+        return 'Adds a comment to a to-do, project, doc, idea, goal or board item. To answer a comment, send its ID as parentId: the reply goes into that comment\'s thread. To ask one person a question on a to-do or milestone, send their user ID as questionFor. Returns the new comment\'s ID.';
     }
 
     /**
@@ -82,6 +85,7 @@ class AddCommentTool extends Tool
             // Passed as given, so the service can refuse a parent id that isn't a number.
             'father' => $arguments['parentId'] ?? 0,
             'status' => ($arguments['status'] ?? ''),
+            'questionFor' => $arguments['questionFor'] ?? null,
         ];
 
         // The service resolves (and access-checks) the entity from module + id, normalizes module
@@ -98,7 +102,9 @@ class AddCommentTool extends Tool
             $parentId = (int) ($arguments['parentId'] ?? 0);
             $where = $parentId > 0 ? "a reply in the thread of comment #{$parentId} on" : 'added to';
 
-            return Response::text("Comment #{$result} is {$where} {$module} #{$entityId}.");
+            $asked = ($arguments['questionFor'] ?? '') === '' ? '' : ", as a question for user #{$arguments['questionFor']}";
+
+            return Response::text("Comment #{$result} is {$where} {$module} #{$entityId}{$asked}.");
         }
 
         return Response::error('Failed to add comment. Please check the provided information.');

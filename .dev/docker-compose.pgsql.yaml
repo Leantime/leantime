@@ -1,0 +1,25 @@
+#
+# Add this file after docker-compose.tests.yaml to run the acceptance tests on PostgreSQL:
+# make acceptance-test-pgsql-ci
+#
+services:
+  leantime-dev:
+    environment:
+      LEAN_DB_DEFAULT_CONNECTION: 'pgsql'
+      LEAN_DB_PORT: '5432'
+
+  leantime-db:
+    image: postgres:16-alpine
+    ports:
+      - "5432"
+    environment:
+      POSTGRES_USER: 'leantime'
+      POSTGRES_PASSWORD: 'leantime'
+      POSTGRES_DB: 'leantime_test'
+    # In memory: every run starts with an empty server.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # Over the network (127.0.0.1), not the socket: while PostgreSQL sets itself up, a temporary server
+      # answers on the socket only, so it must not count as ready.
+      test: "pg_isready -h 127.0.0.1 -U leantime -d leantime_test"

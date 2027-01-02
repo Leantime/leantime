@@ -2,11 +2,14 @@
 
 namespace Leantime\Domain\Users\Controllers;
 
+use Leantime\Core\Auth\OAuth\OAuthServiceProvider;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Core\Support\FormToken;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
+use Leantime\Domain\Oauth\Services\ConnectedApps;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Users\Permissions\UsersPermissions;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
@@ -23,6 +26,8 @@ class EditUser extends Controller
 
     private UserRepository $userRepo;
 
+    private ConnectedApps $connectedApps;
+
     /**
      * Initializes dependencies.
      */
@@ -30,12 +35,14 @@ class EditUser extends Controller
         ProjectService $projectService,
         ClientService $clientService,
         Users $userService,
-        UserRepository $userRepo
+        UserRepository $userRepo,
+        ConnectedApps $connectedApps
     ): void {
         $this->projectService = $projectService;
         $this->clientService = $clientService;
         $this->userService = $userService;
         $this->userRepo = $userRepo;
+        $this->connectedApps = $connectedApps;
     }
 
     /**
@@ -67,12 +74,12 @@ class EditUser extends Controller
         $values = $this->buildValuesFromUser($row);
         $projectrelation = $this->userService->getUserProjectIds($id);
 
-        $this->generateFormTokens();
+        FormToken::ensure();
 
         $this->tpl->assign('values', $values);
         $this->tpl->assign('relations', $projectrelation);
         $this->tpl->assign('id', $id);
-        $this->assignTemplateVars();
+        $this->assignTemplateVars($id);
 
         return $this->tpl->display('users.editUser');
     }
@@ -103,7 +110,7 @@ class EditUser extends Controller
         $edit = false;
 
         if (isset($_POST['save'])) {
-            if (! isset($_POST[session('formTokenName')]) || $_POST[session('formTokenName')] != session('formTokenValue')) {
+            if (! FormToken::matches($_POST)) {
                 $this->tpl->setNotification($this->language->__('notification.form_token_incorrect'), 'error');
             } else {
                 $values = $this->buildValuesFromPost($row);
@@ -123,12 +130,12 @@ class EditUser extends Controller
 
         $projectrelation = $this->userService->getUserProjectIds($id);
 
-        $this->generateFormTokens();
+        FormToken::ensure();
 
         $this->tpl->assign('values', $values);
         $this->tpl->assign('relations', $projectrelation);
         $this->tpl->assign('id', $id);
-        $this->assignTemplateVars();
+        $this->assignTemplateVars($id);
 
         return $this->tpl->display('users.editUser');
     }
@@ -235,19 +242,13 @@ class EditUser extends Controller
     }
 
     /**
-     * Generates CSRF form tokens.
-     */
-    private function generateFormTokens(): void
-    {
-        session(['formTokenName' => bin2hex(random_bytes(16))]);
-        session(['formTokenValue' => bin2hex(random_bytes(16))]);
-    }
-
-    /**
      * Assigns common template variables.
+     *
+     * @param  int  $id  The user being edited.
      */
-    private function assignTemplateVars(): void
+    private function assignTemplateVars(int $id): void
     {
+        $this->tpl->assign('showConnectedApps', OAuthServiceProvider::enabled() && $this->connectedApps->canManageAppsOfUser($id));
         $this->tpl->assign('allProjects', $this->projectService->getAll(true));
         $this->tpl->assign('roles', $this->userService->getAssignableRoles());
         $this->tpl->assign('clients', $this->clientService->getAll());

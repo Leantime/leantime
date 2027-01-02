@@ -19,14 +19,14 @@ $currentPay = $userHours * $userInfo['wage'];
                         <x-global::forms.select enhanced id="kind" name="kind">
                         @foreach ($kind as $key => $row)
                             <option value="{{ $key }}"
-                                @if ($row == $values['kind']) selected="selected" @endif
+                                @if ($key == $values['kind']) selected="selected" @endif
                             >{!! __(strtolower($row)) !!}</option>
                         @endforeach
                         </x-global::forms.select>
                     </x-global::forms.field>
 
                     <x-global::forms.field for="timesheetdate" :label="__('label.date')">
-                        <x-global::forms.date-picker id="timesheetdate" name="date" :value="format($values['date'])->date()" />
+                        <x-global::forms.date-picker id="timesheetdate" name="date" :value="$values['date']" />
                     </x-global::forms.field>
 
                     <x-global::forms.field for="hours" :label="__('label.hours')">

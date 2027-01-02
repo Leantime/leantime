@@ -264,7 +264,7 @@ class Roles
     {
         return array_filter(
             self::getFilteredRoles(),
-            fn ($roleName, $roleKey) => ! self::isAtLeast($roleKey, self::$admin),
+            fn ($roleName, $roleKey): bool => ! self::isAtLeast($roleKey, self::$admin),
             ARRAY_FILTER_USE_BOTH
         );
     }
@@ -393,7 +393,7 @@ class Roles
         // A built-in role missing from the table is still a valid role.
         $roleTable += self::builtInRoleTable();
 
-        uasort($roleTable, fn (array $a, array $b) => $a['level'] <=> $b['level']);
+        uasort($roleTable, fn (array $a, array $b): int => $a['level'] <=> $b['level']);
 
         return $roleTable;
     }

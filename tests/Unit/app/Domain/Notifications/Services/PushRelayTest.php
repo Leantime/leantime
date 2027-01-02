@@ -49,14 +49,14 @@ final class PushRelayTest extends TestCase
             new Client(['handler' => $stack]),
             $this->make(SettingRepository::class, ['getSetting' => fn ($key) => $settings[$key] ?? false]),
             $this->make(PluginService::class, [
-                'isEnabled' => fn () => $pluginEnabled,
-                'getAllPlugins' => fn () => [$plugin],
+                'isEnabled' => fn (): bool => $pluginEnabled,
+                'getAllPlugins' => fn (): array => [$plugin],
                 // The ID AdvancedAuth's own license is activated with.
-                'activatedInstallId' => fn (int $pluginId) => $pluginId === 12 ? $installId : 'another-plugin',
+                'activatedInstallId' => fn (int $pluginId): ?string => $pluginId === 12 ? $installId : 'another-plugin',
             ]),
-            $this->make(UserService::class, ['getNumberOfUsers' => fn () => 7]),
+            $this->make(UserService::class, ['getNumberOfUsers' => fn (): int => 7]),
             $this->make(AppSettings::class, ['appVersion' => '3.12.0']),
-            $this->make(TrustedAppUrl::class, ['get' => fn () => 'https://app.example.com/']),
+            $this->make(TrustedAppUrl::class, ['get' => fn (): string => 'https://app.example.com/']),
         ];
     }
 
@@ -73,7 +73,7 @@ final class PushRelayTest extends TestCase
 
     private function rows(int $n): array
     {
-        return array_map(fn ($i) => (object) ['id' => $i, 'push_token' => "tok-$i", 'push_platform' => 'ios'], range(1, $n));
+        return array_map(fn ($i): object => (object) ['id' => $i, 'push_token' => "tok-$i", 'push_platform' => 'ios'], range(1, $n));
     }
 
     public function test_enabled_only_when_opted_in_and_plugin_enabled(): void
@@ -278,7 +278,7 @@ final class PushRelayTest extends TestCase
         $relay->send($this->rows(250), 't', 'b', []);
 
         $this->assertCount(3, $this->requests);
-        $sizes = array_map(fn ($r) => count(json_decode((string) $r['request']->getBody(), true)['messages']), $this->requests);
+        $sizes = array_map(fn ($r): int => count(json_decode((string) $r['request']->getBody(), true)['messages']), $this->requests);
         $this->assertSame([100, 100, 50], $sizes);
     }
 

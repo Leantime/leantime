@@ -30,6 +30,7 @@ $hasError = $isActive && !empty($reopenState['error']);
           class="quickAddForm"
           id="quickadd-form-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}"
           data-quickadd-form
+          data-lt-save-in-place
           data-submitting="false">
         <input type="hidden" name="quickadd" value="1" />
         {{-- This board's project: another tab may switch projects before this form is sent. --}}
@@ -47,7 +48,7 @@ $hasError = $isActive && !empty($reopenState['error']);
                 <x-global::forms.select name="quickaddProjectId" class="form-control" required aria-label="{{ __('label.project') }}">
                     <option value="">{{ __('label.project') }}…</option>
                     @foreach ($availableProjects as $quickAddProjectId => $quickAddProjectName)
-                        <option value="{{ $quickAddProjectId }}">{{ $tpl->escape($quickAddProjectName) }}</option>
+                        <option value="{{ $quickAddProjectId }}">{{ $quickAddProjectName }}</option>
                     @endforeach
                 </x-global::forms.select>
             </div>

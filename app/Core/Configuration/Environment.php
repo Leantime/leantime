@@ -58,8 +58,6 @@ class Environment extends Repository implements ArrayAccess, ConfigContract
     ];
 
     /**
-     * environment constructor.
-     *
      * @throws Exception
      */
     public function __construct(array $items = [])

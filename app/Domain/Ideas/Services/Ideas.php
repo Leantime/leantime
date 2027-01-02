@@ -10,6 +10,7 @@ use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Modules\ProjectModules;
 use Leantime\Domain\Blueprints\Events\CanvasCreated;
 use Leantime\Domain\Blueprints\Events\CanvasItemCreated;
+use Leantime\Domain\Blueprints\Repositories\Blueprints as BlueprintsRepository;
 use Leantime\Domain\Comments\Events\CommentAdded;
 use Leantime\Domain\Comments\Permissions\CommentsPermissions;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
@@ -399,6 +400,8 @@ class Ideas extends BaseService
      * @param  int  $authorId  Author user id.
      * @return int The new board id.
      *
+     * @throws ValidationException When another idea board in the project has this title.
+     *
      * @api
      */
     #[RequiresPermission(IdeasPermissions::CREATE, entityScoped: true)]
@@ -414,13 +417,7 @@ class Ideas extends BaseService
             throw new ValidationException(['projectId' => [$message]], $message);
         }
 
-        $values = [
-            'title' => $title,
-            'author' => $authorId,
-            'projectId' => $projectId,
-        ];
-
-        $boardId = (int) $this->ideasRepository->addCanvas($values);
+        $boardId = $this->addBoardWithFreeTitle($title, $projectId, $authorId);
 
         if ($boardId > 0) {
             CanvasCreated::dispatch(canvasId: $boardId, type: 'idea', projectId: $projectId);
@@ -443,6 +440,8 @@ class Ideas extends BaseService
      * @param  int  $authorId  Author user id.
      * @return int The new board id.
      *
+     * @throws ValidationException When another idea board in the project has this title.
+     *
      * @api
      */
     #[RequiresPermission(IdeasPermissions::CREATE, entityScoped: true)]
@@ -451,13 +450,7 @@ class Ideas extends BaseService
         // A board belongs directly to $projectId; authorize CREATE there before writing.
         $this->authorize(IdeasPermissions::CREATE, $projectId);
 
-        $values = [
-            'title' => $title,
-            'author' => $authorId,
-            'projectId' => $projectId,
-        ];
-
-        $boardId = (int) $this->ideasRepository->addCanvas($values);
+        $boardId = $this->addBoardWithFreeTitle($title, $projectId, $authorId);
 
         if ($boardId > 0) {
             CanvasCreated::dispatch(canvasId: $boardId, type: 'idea', projectId: $projectId);
@@ -475,6 +468,8 @@ class Ideas extends BaseService
      * @param  string  $title  New title.
      * @return mixed Result of the underlying update.
      *
+     * @throws ValidationException When another idea board in the project has this title.
+     *
      * @api
      */
     #[RequiresPermission(IdeasPermissions::EDIT, entityScoped: true)]
@@ -487,7 +482,67 @@ class Ideas extends BaseService
         }
         $this->authorize(IdeasPermissions::EDIT, $projectId);
 
-        return $this->ideasRepository->updateCanvas(['title' => $title, 'id' => $id]);
+        // Boards that already share a title can be saved as they are; only a new title is checked.
+        if ($title === $this->getBoardTitle($id)) {
+            return $this->ideasRepository->updateCanvas(['title' => $title, 'id' => $id]);
+        }
+
+        return $this->whenTitleIsFree($title, $projectId, $id, fn (): mixed => $this->ideasRepository->updateCanvas(['title' => $title, 'id' => $id]));
+    }
+
+    /**
+     * Adds an idea board, unless one in the project already has the title.
+     *
+     * @param  string  $title  Board title.
+     * @param  int  $projectId  Project the board belongs to.
+     * @param  int  $authorId  Author user id.
+     * @return int The new board id.
+     *
+     * @throws ValidationException When another idea board in the project has this title.
+     */
+    private function addBoardWithFreeTitle(string $title, int $projectId, int $authorId): int
+    {
+        return $this->whenTitleIsFree($title, $projectId, null, fn (): int => (int) $this->ideasRepository->addCanvas([
+            'title' => $title,
+            'author' => $authorId,
+            'projectId' => $projectId,
+        ]));
+    }
+
+    /**
+     * Runs $write when no other idea board in the project has the title.
+     *
+     * The check and the write run under one lock per project, so two saves at once (a double
+     * click, an assistant's parallel calls) can't both find the title free.
+     *
+     * @param  string  $title  Board title.
+     * @param  int  $projectId  Project the board belongs to.
+     * @param  int|null  $boardId  The board that gets the title, or null for a new one.
+     * @param  callable(): mixed  $write  Saves the board.
+     * @return mixed What $write returns.
+     *
+     * @throws ValidationException When another idea board in the project has this title.
+     */
+    private function whenTitleIsFree(string $title, int $projectId, ?int $boardId, callable $write): mixed
+    {
+        return app()->make(BlueprintsRepository::class)->withBoardCreateLock($projectId, 'idea', function () use ($title, $projectId, $boardId, $write): mixed {
+            if ($this->ideasRepository->boardTitleExists($projectId, $title, $boardId)) {
+                throw $this->boardTitleTaken();
+            }
+
+            return $write();
+        });
+    }
+
+    /**
+     * The refusal of a title another idea board in the project has. The dialog, the API and the
+     * assistant tools all show its message.
+     */
+    private function boardTitleTaken(): ValidationException
+    {
+        $message = $this->language->__('notification.board_exists');
+
+        return new ValidationException(['title' => [$message]], $message);
     }
 
     /**
@@ -1120,14 +1175,14 @@ class Ideas extends BaseService
         }
 
         $names = $this->ideasRepository->getStageNames($projectId);
-        $matches = $wanted === '' ? [] : array_keys(array_filter($names, fn (string $name) => mb_strtolower(trim($name)) === $wanted));
+        $matches = $wanted === '' ? [] : array_keys(array_filter($names, fn (string $name): bool => mb_strtolower(trim($name)) === $wanted));
 
         if (count($matches) === 1) {
             return $matches[0];
         }
 
         // Column names are text a project wrote, and this message can reach an assistant.
-        $columns = implode(', ', array_map(fn (string $key, string $name) => Str::sanitizeForLLM($name, true).' ('.$key.')', array_keys($names), $names));
+        $columns = implode(', ', array_map(fn (string $key, string $name): string => Str::sanitizeForLLM($name, true).' ('.$key.')', array_keys($names), $names));
         $message = $matches === []
             ? 'Unknown idea stage. Use a column name or its key: '.$columns.'.'
             : 'More than one column is named '.Str::sanitizeForLLM(trim((string) $stage), true).'. Use its key: '.implode(' or ', $matches).'.';

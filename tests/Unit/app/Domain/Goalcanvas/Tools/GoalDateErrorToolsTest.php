@@ -18,13 +18,13 @@ final class GoalDateErrorToolsTest extends TestCase
 
     private function goalsRefusingTheDate(): Goalcanvas
     {
-        $refuse = function (): void {
+        $refuse = function (): never {
             throw new ValidationException(['endDate' => ['endDate is not a date. Use YYYY-MM-DD or ISO 8601.']], 'endDate is not a date. Use YYYY-MM-DD or ISO 8601.');
         };
 
         return $this->make(Goalcanvas::class, [
-            'getSingleCanvas' => fn () => ['id' => 5, 'projectId' => 3],
-            'getGoalItem' => fn () => ['id' => 7, 'projectId' => 3],
+            'getSingleCanvas' => fn (): array => ['id' => 5, 'projectId' => 3],
+            'getGoalItem' => fn (): array => ['id' => 7, 'projectId' => 3],
             'createGoal' => $refuse,
             'patchGoalItem' => $refuse,
         ]);

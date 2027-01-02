@@ -6,7 +6,6 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
-use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Timesheets\Permissions\TimesheetsPermissions;
 use Leantime\Domain\Timesheets\Services\Timesheets as TimesheetService;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,8 +16,6 @@ class EditTime extends Controller
 
     private ProjectService $projectService;
 
-    private TicketService $ticketService;
-
     private ClientService $clientService;
 
     /**
@@ -27,12 +24,10 @@ class EditTime extends Controller
     public function init(
         TimesheetService $timesheetService,
         ProjectService $projectService,
-        TicketService $ticketService,
         ClientService $clientService
     ): void {
         $this->timesheetService = $timesheetService;
         $this->projectService = $projectService;
-        $this->ticketService = $ticketService;
         $this->clientService = $clientService;
     }
 
@@ -60,7 +55,7 @@ class EditTime extends Controller
 
         $this->tpl->assign('values', $values);
         $this->tpl->assign('info', '');
-        $this->assignTemplateVars();
+        $this->assignTemplateVars((int) $values['ticket'], (int) $values['project']);
 
         return $this->tpl->displayPartial('timesheets.editTime');
     }
@@ -100,7 +95,7 @@ class EditTime extends Controller
 
         $this->tpl->assign('values', $values);
         $this->tpl->assign('info', '');
-        $this->assignTemplateVars();
+        $this->assignTemplateVars((int) $values['ticket'], (int) $values['project']);
 
         return $this->tpl->displayPartial('timesheets.editTime');
     }
@@ -108,13 +103,21 @@ class EditTime extends Controller
     /**
      * Assigns common template variables for the edit form.
      */
-    private function assignTemplateVars(): void
+    private function assignTemplateVars(int $currentTicketId, int $projectId): void
     {
         $this->tpl->assign('allClients', $this->clientService->getAll());
         // Closed projects stay in the list: the entry being edited may belong to one, and the
         // select would otherwise fall back to another project and move the entry on save.
         $this->tpl->assign('allProjects', $this->projectService->getAll(showClosedProjects: true));
-        $this->tpl->assign('allTickets', $this->ticketService->getAll());
+
+        // With more to-dos than the list holds, the page starts with the ones of this project and searches for others.
+        $ticketChoices = $this->timesheetService->getEntryTicketChoices(current: $currentTicketId);
+        $searchTickets = $ticketChoices['more'];
+        if ($searchTickets && $projectId > 0) {
+            $ticketChoices = $this->timesheetService->getEntryTicketChoices($projectId, current: $currentTicketId);
+        }
+        $this->tpl->assign('ticketChoices', $ticketChoices);
+        $this->tpl->assign('searchTickets', $searchTickets);
         $this->tpl->assign('kind', $this->timesheetService->getLoggableHourTypes());
     }
 }

@@ -73,7 +73,7 @@ class GetDocTool extends Tool
             'title' => (string) $doc->title,
             'status' => (string) $doc->status,
             'tags' => (string) ($doc->tags ?? ''),
-            'modified' => (string) ($doc->modified ?? ''),
+            'modified' => format($doc->modified ?? '')->isoDateTimeWithOffset(),
             'content' => PeopleText::wrap($doc->description ?? ''),
         ]));
     }

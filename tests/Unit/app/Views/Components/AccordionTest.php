@@ -31,7 +31,7 @@ final class AccordionTest extends TestCase
         $compiler->anonymousComponentNamespace('tickets::components', 'tickets');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');
@@ -130,6 +130,15 @@ final class AccordionTest extends TestCase
             // what keyboards and screen readers get, so it stays the same markup.
             $this->assertSame($this->render($template), str_replace(' lt-accordion--row', '', $row), $name);
         }
+    }
+
+    public function test_the_icon_square_adds_only_its_class(): void
+    {
+        $row = '<x-global::elements.accordion row size="sm" title="Slack" icon="fa fa-hashtag">Body</x-global::elements.accordion>';
+        $tile = $this->render(str_replace(' row ', ' row lead="tile" ', $row));
+
+        $this->assertTrue($this->wrapperHasClasses($tile, ['lt-accordion--row', 'lt-accordion--tile']));
+        $this->assertSame($this->render($row), str_replace(' lt-accordion--tile', '', $tile));
     }
 
     public function test_the_subtitle_renders_escaped_under_the_title(): void

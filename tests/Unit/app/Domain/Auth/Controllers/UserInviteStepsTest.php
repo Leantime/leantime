@@ -37,7 +37,7 @@ final class UserInviteStepsTest extends TestCase
     {
         $this->assertSame(
             [2 => 'colorMode', 3 => 'theme', 4 => 'themeFont', 5 => 'colorScheme'],
-            array_map(fn ($s) => $s['choice'], UserInvite::SETUP_STEPS)
+            array_map(fn (array $s) => $s['choice'], UserInvite::SETUP_STEPS)
         );
         $this->assertSame(UserInvite::STEP_LAST, max(array_keys(UserInvite::SETUP_STEPS)));
     }

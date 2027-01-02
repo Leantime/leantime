@@ -153,7 +153,7 @@ class ShowCanvas
         // Edit board
         if (isset($data['editCanvas']) && $currentCanvasId > 0) {
             if (isset($data['canvastitle']) && ! empty($data['canvastitle'])) {
-                if (! $this->blueprintsRepo->existCanvas(session('currentProject'), $data['canvastitle'], $canvasType)) {
+                if (! $this->blueprintsService->isTitleOfAnotherBoard($currentCanvasId, $data['canvastitle'], $canvasType)) {
                     // renameBoard authorizes EDIT against the board's real project.
                     $this->blueprintsService->renameBoard($currentCanvasId, $data['canvastitle'], $canvasType);
 
@@ -313,7 +313,7 @@ class ShowCanvas
             // ($allCanvas is project-scoped). A foreign/unknown id must not become the active
             // board — otherwise renderCanvas would read another project's items (IDOR).
             $requestedId = (int) $params['id'];
-            $projectBoardIds = array_map(static fn ($row) => (int) $row['id'], $allCanvas);
+            $projectBoardIds = array_map(static fn (array $row): int => (int) $row['id'], $allCanvas);
             if (in_array($requestedId, $projectBoardIds, true)) {
                 $currentCanvasId = $requestedId;
                 session([$sessionKey => $currentCanvasId]);

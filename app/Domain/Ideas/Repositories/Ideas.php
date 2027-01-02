@@ -59,7 +59,7 @@ class Ideas
             ->orderBy('zp_canvas.created')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -169,7 +169,7 @@ class Ideas
             ->orderBy('zp_canvas.created')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function deleteCanvas(int $id): void
@@ -194,6 +194,23 @@ class Ideas
             ->where('id', $id)
             ->where('type', 'idea')
             ->delete();
+    }
+
+    /**
+     * Whether an idea board in the project has this title.
+     *
+     * @param  int  $projectId  Project id.
+     * @param  string  $title  Board title.
+     * @param  int|null  $exceptId  A board to leave out: the one being renamed.
+     */
+    public function boardTitleExists(int $projectId, string $title, ?int $exceptId = null): bool
+    {
+        return $this->db->table('zp_canvas')
+            ->where('type', 'idea')
+            ->where('projectId', $projectId)
+            ->where('title', $title)
+            ->when($exceptId !== null, fn ($query) => $query->where('id', '<>', $exceptId))
+            ->exists();
     }
 
     public function addCanvas(array $values): false|string
@@ -312,7 +329,7 @@ class Ideas
             ->orderBy('zp_canvas_items.sortindex')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getSingleCanvasItem(int $id): mixed
@@ -491,6 +508,6 @@ class Ideas
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 }

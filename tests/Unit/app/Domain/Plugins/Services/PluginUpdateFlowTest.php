@@ -83,15 +83,15 @@ final class PluginUpdateFlowTest extends TestCase
                 },
             ]),
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, $repositoryCalls + [
-                'getAllPlugins' => fn () => [$this->installedNotes()],
-                'getPluginIdsByFolder' => fn () => [3],
+                'getAllPlugins' => fn (): array => [$this->installedNotes()],
+                'getPluginIdsByFolder' => fn (): array => [3],
                 'replacePluginRows' => function (int $id, $plugin, array $duplicates): void {
                     $this->rowUpdates[] = [$id, $plugin->version];
                 },
             ]),
             'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1']),
             'usersService' => $this->makeEmpty(UsersService::class, ['getNumberOfUsers' => 3]),
-            'runPluginVerify' => fn () => $verifyResult,
+            'runPluginVerify' => fn (): array => $verifyResult,
             'clearCache' => null,
         ]);
 
@@ -207,22 +207,22 @@ final class PluginUpdateFlowTest extends TestCase
 
         $service->installMarketplacePlugin($typed, '1.5.0');
 
-        $calls = Http::recorded()->map(fn (array $pair) => [explode('/', $pair[0]->url())[4], $pair[0]->header('X-License-Key')[0] ?? null])->reject(fn (array $call) => $call[0] === 'install-result')->values()->all();
+        $calls = Http::recorded()->map(fn (array $pair): array => [explode('/', $pair[0]->url())[4], $pair[0]->header('X-License-Key')[0] ?? null])->reject(fn (array $call): bool => $call[0] === 'install-result')->values()->all();
         $this->assertSame([['download', 'key-new'], ['deactivate', 'key-123'], ['verify', 'key-new']], $calls);
 
         // An update keeps the key, so there is nothing to release.
         Http::swap(new \Illuminate\Http\Client\Factory);
         $this->setUp();
         $this->service([$this->composer('1.5.0'), null])->installMarketplacePlugin($this->notes(), '1.5.0', 'Notes');
-        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/deactivate/'));
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/deactivate/'));
     }
 
     public function test_a_new_plugin_that_cannot_be_saved_leaves_no_folder_behind(): void
     {
         rmdir($this->pluginDir.'Notes');
-        $service = $this->service([[], null], ['getAllPlugins' => [], 'getPluginIdsByFolder' => fn () => throw new \RuntimeException('no database')], [
+        $service = $this->service([[], null], ['getAllPlugins' => [], 'getPluginIdsByFolder' => fn (): never => throw new \RuntimeException('no database')], [
             'pluginArchive' => $this->makeEmpty(PluginArchive::class, ['install' => fn (string $zip, string $folder, string $directory) => mkdir($directory)]),
-            'createPluginFromComposer' => fn () => $this->installedNotes(),
+            'createPluginFromComposer' => fn (): InstalledPlugin => $this->installedNotes(),
         ]);
 
         try {
@@ -259,7 +259,7 @@ final class PluginUpdateFlowTest extends TestCase
     public function test_a_broken_archive_is_explained_in_plain_words(): void
     {
         $service = $this->service([[], null], ['getAllPlugins' => []], ['pluginArchive' => $this->makeEmpty(PluginArchive::class, [
-            'install' => fn () => throw new \RuntimeException('Plugin archive failed signature verification'),
+            'install' => fn (): never => throw new \RuntimeException('Plugin archive failed signature verification'),
         ])]);
         Http::fake(['https://marketplace.test/ltmp-api/latest' => Http::response(['plugins' => ['leantime_notes' => [['version_number' => '1.5.0', 'supported_version_from' => '3.0.0', 'supported_version_to' => 'latest']]]])]);
 
@@ -271,14 +271,14 @@ final class PluginUpdateFlowTest extends TestCase
         }
 
         // The marketplace still gets the real reason.
-        Http::assertSent(fn ($request) => str_contains($request->url(), 'install-result') && $request['error'] === 'Plugin archive failed signature verification');
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), 'install-result') && $request['error'] === 'Plugin archive failed signature verification');
     }
 
     public function test_an_update_uses_and_keeps_a_key_that_was_changed_in_the_meantime(): void
     {
         $saved = [];
         $service = $this->service([$this->composer('1.5.0'), null], [
-            'getAllPlugins' => function () {
+            'getAllPlugins' => function (): array {
                 $installed = $this->installedNotes();
                 $installed->license = 'key-new';
 
@@ -318,7 +318,7 @@ final class PluginUpdateFlowTest extends TestCase
         $recorded = [];
 
         $this->service([$this->composer('1.5.0'), null], [
-            'recordActivatedInstallId' => function (int $id, string $installId) use (&$recorded) {
+            'recordActivatedInstallId' => function (int $id, string $installId) use (&$recorded): void {
                 $recorded[] = [$id, $installId];
             },
         ])->installMarketplacePlugin($this->notes(), '1.5.0');
@@ -347,11 +347,11 @@ final class PluginUpdateFlowTest extends TestCase
     {
         $this->service([$this->composer('1.5.0'), null])->installMarketplacePlugin($this->notes(), '1.5.0');
 
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/download/')
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/ltmp-api/download/')
             && $request->hasHeader('X-PHP-Version', PHP_VERSION)
             && $request->hasHeader('X-OS')
             && $request->hasHeader('X-OpenSSL-Version'));
-        Http::assertSent(fn ($request) => $request->url() === 'https://marketplace.test/ltmp-api/install-result/leantime_notes'
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://marketplace.test/ltmp-api/install-result/leantime_notes'
             && $request['outcome'] === 'updated'
             && $request['stage'] === 'done'
             && $request['version'] === '1.5.0'
@@ -366,8 +366,8 @@ final class PluginUpdateFlowTest extends TestCase
      */
     private function reportedTriggers(): array
     {
-        return Http::recorded(fn ($request) => str_contains($request->url(), '/ltmp-api/install-result/'))
-            ->map(fn ($pair) => $pair[0]['outcome'].':'.$pair[0]['trigger'])
+        return Http::recorded(fn ($request): bool => str_contains($request->url(), '/ltmp-api/install-result/'))
+            ->map(fn ($pair): string => $pair[0]['outcome'].':'.$pair[0]['trigger'])
             ->values()
             ->all();
     }
@@ -376,7 +376,7 @@ final class PluginUpdateFlowTest extends TestCase
     private function serviceWithScheduledUpdate(array $verifyResult): Plugins
     {
         return $this->service($verifyResult, overrides: [
-            'checkForUpdates' => fn () => ['updates' => ['Notes' => '1.5.0'], 'failed' => []],
+            'checkForUpdates' => fn (): array => ['updates' => ['Notes' => '1.5.0'], 'failed' => []],
             'settingsService' => $this->makeEmpty(SettingsService::class, [
                 'getCompanyId' => 'instance-1',
                 'getSetting' => fn ($key, $default = false) => $key === 'plugins.autoUpdate' ? '1' : $default,
@@ -424,7 +424,7 @@ final class PluginUpdateFlowTest extends TestCase
         } catch (\RuntimeException) {
         }
 
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/install-result/leantime_notes')
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/ltmp-api/install-result/leantime_notes')
             && $request['outcome'] === 'failed'
             && $request['stage'] === 'load'
             && str_contains($request['error'], 'broken release'));
@@ -438,7 +438,7 @@ final class PluginUpdateFlowTest extends TestCase
             $plugin->license = $license;
 
             try {
-                $this->service([[], null], ['getAllPlugins' => fn () => []])->installMarketplacePlugin($plugin, '1.5.0');
+                $this->service([[], null], ['getAllPlugins' => fn (): array => []])->installMarketplacePlugin($plugin, '1.5.0');
                 $this->fail('An install without a key must fail');
             } catch (\RuntimeException $e) {
                 $this->assertSame(__('notification.plugin_license_key_required'), $e->getMessage());
@@ -466,7 +466,7 @@ final class PluginUpdateFlowTest extends TestCase
         $plugin = $this->notes();
         $plugin->license = '';
 
-        $service = $this->service([[], null], ['getAllPlugins' => fn () => [$installed], 'getPlugin' => fn () => $installed]);
+        $service = $this->service([[], null], ['getAllPlugins' => fn (): array => [$installed], 'getPlugin' => fn () => $installed]);
 
         foreach ([fn () => $service->updatePlugin(3), fn () => $service->installMarketplacePlugin($plugin, '1.5.0', 'Notes')] as $update) {
             try {
@@ -494,7 +494,7 @@ final class PluginUpdateFlowTest extends TestCase
         } catch (\Illuminate\Http\Client\RequestException) {
         }
 
-        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/ltmp-api/install-result/'));
+        Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/ltmp-api/install-result/'));
     }
 
     public function test_a_download_that_is_not_a_zip_is_reported(): void
@@ -511,7 +511,7 @@ final class PluginUpdateFlowTest extends TestCase
         } catch (\Illuminate\Http\Client\RequestException) {
         }
 
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/ltmp-api/install-result/leantime_notes')
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/ltmp-api/install-result/leantime_notes')
             && $request['outcome'] === 'failed'
             && $request['stage'] === 'download');
     }
@@ -549,7 +549,7 @@ final class PluginUpdateFlowTest extends TestCase
 
         try {
             $this->service([$this->composer('1.5.0'), null], [
-                'replacePluginRows' => fn () => throw new \PDOException('database gone'),
+                'replacePluginRows' => fn (): never => throw new \PDOException('database gone'),
             ])->installMarketplacePlugin($this->notes(), '1.5.0');
         } finally {
             $this->assertSame(1, $this->restores);
@@ -560,8 +560,8 @@ final class PluginUpdateFlowTest extends TestCase
     {
         rmdir($this->pluginDir.'Notes');
         $plugins = $this->service([[], 'not used for new installs'], [
-            'getPluginIdsByFolder' => fn () => [],
-            'addPlugin' => fn () => false,
+            'getPluginIdsByFolder' => fn (): array => [],
+            'addPlugin' => fn (): bool => false,
         ]);
 
         try {

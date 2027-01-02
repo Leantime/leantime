@@ -1,10 +1,13 @@
 /*
  * One thing on one screen (a project's details, a to-do): a title area, the text on the left, its details as rows
- * on the right, thin lines between the parts instead of boxes. Opt-in: every rule names one of these classes.
+ * on the right, a title above each part instead of boxes. Opt-in: every rule names one of these classes.
  *   lt-title-area     layout.title-area, and actions.modal-header `band`
  *   lt-title-field    forms.title-field
- *   lt-editor-box     around a tiptap editor: a box to write in, its toolbar shows while someone writes
+ *   lt-editor-box     around a tiptap editor: a box to write in, its toolbar shows while someone writes; with
+ *                     lt-editor-box--read plain text
  *   lt-detail-body    the two columns; lt-detail-side is the right one
+ *   lt-detail-foot    a window's Save under them, always in view
+ *   lt-detail-form    a form whose parts stand in those columns; lt-detail-window is the window around it
  */
 
 /* ── Title area ────────────────────────────────────────────────────────────────────────────────────────── */
@@ -84,6 +87,24 @@
     text-decoration: underline;
 }
 
+/* The line at the top names the window, so on the light band it looks like the title of every other window. */
+.lt-title-area--quiet.lt-modal-header--band .lt-modal-eyebrow {
+    color: var(--color-text-link, var(--primary-color));
+    font-size: var(--font-size-l);
+    font-weight: var(--font-weight-bold);
+    line-height: 25px;
+}
+
+.lt-modal-header--band .lt-modal-eyebrow i {
+    margin-inline-end: 6px;
+}
+
+.lt-title-area--quiet.lt-modal-header--band .lt-modal-eyebrow .lt-modal-parent {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    font-weight: var(--font-weight-body);
+}
+
 .lt-modal-header--band .lt-modal-actions {
     order: 2;
 }
@@ -96,6 +117,11 @@
 .nyroModalCont .lt-modal-header--band .lt-modal-close {
     order: 3;
     justify-self: end;
+}
+
+/* Without a menu beside it, the close X still stands at the edge. */
+.nyroModalCont .lt-modal-header--band:not(:has(.lt-modal-actions, .lt-modal-meta)) .lt-modal-close {
+    grid-column: 2 / -1;
 }
 
 .lt-modal-header--band .lt-modal-close:hover {
@@ -122,6 +148,67 @@
     line-height: 1.2;
 }
 
+/* Without a line above it the title names the window, so it takes that line's place and look. */
+.lt-title-area--quiet.lt-modal-header--band > .lt-modal-title {
+    grid-column: 1;
+    order: 1;
+    margin: 0;
+    color: var(--color-text-link, var(--primary-color));
+    font-size: var(--font-size-l);
+    line-height: 25px;
+}
+
+/* Colored: the area has the color of what the window is about (a milestone), as a light layer over the theme's own
+   background, so the text keeps the theme's color. --lt-area-color and --lt-area-on-color come with the element. */
+.lt-title-area--colored {
+    --lt-area-color: var(--grey);
+    --lt-area-on-color: #1a1a1a;
+}
+
+.lt-title-area--colored.lt-modal-header--band {
+    background: linear-gradient(color-mix(in srgb, var(--lt-area-color) 24%, transparent), color-mix(in srgb, var(--lt-area-color) 24%, transparent)), var(--secondary-background);
+}
+
+.lt-title-area--colored.lt-modal-header--band > .lt-modal-title:first-child,
+.lt-title-area--colored.lt-modal-header--band .lt-modal-eyebrow {
+    color: var(--primary-font-color);
+    font-size: var(--font-size-xl);
+    line-height: 30px;
+}
+
+.lt-title-area--colored.lt-modal-header--band :is(.lt-modal-title, .lt-modal-eyebrow) > i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    margin-inline: 0 8px;
+    border-radius: 8px;
+    background: var(--lt-area-color);
+    color: var(--lt-area-on-color);
+    font-size: var(--font-size-m);
+}
+
+.lt-title-area-progress {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--primary-font-color);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.lt-title-field + .lt-title-area-progress {
+    margin-top: 14px;
+}
+
+.lt-title-area-progress .progress {
+    flex: 1;
+    height: 10px;
+    background: color-mix(in srgb, var(--primary-font-color) 16%, var(--secondary-background));
+    box-shadow: none;
+}
+
 /* Everything written on the band has the band's own text color. */
 .lt-title-area--gradient.lt-modal-header--band .lt-modal-title .lt-modal-parent,
 .lt-title-area--gradient.lt-modal-header--band .lt-modal-meta,
@@ -130,17 +217,17 @@
 }
 
 /* ── Title field ───────────────────────────────────────────────────────────────────────────────────────── */
-/* The letters line up with the text above and below; the box reaches past them. */
+/* The box starts and ends where the text above and below does. */
 .lt-title-field {
     display: flex;
     align-items: flex-start;
     gap: 10px;
     box-sizing: border-box;
-    width: calc(100% + 26px);
-    margin: 6px -13px 12px;
+    width: 100%;
+    margin: 6px 0 12px;
     padding: 0 14px 0 12px;
-    border: 1px solid color-mix(in srgb, var(--primary-font-color) 35%, transparent);
-    border-radius: var(--box-radius-small);
+    border: 1px solid color-mix(in srgb, var(--primary-font-color) 60%, transparent);
+    border-radius: var(--box-radius);
     background: var(--secondary-background);
     color: var(--accent1-text, var(--accent1));
     cursor: text;
@@ -155,9 +242,22 @@
     pointer-events: none;
 }
 
+/* Pointing at it says "click to write here". */
+@media (hover: hover) {
+    .lt-title-field:hover,
+    .lt-editor-box:hover .tiptap-wrapper {
+        border-color: var(--accent1-text, var(--accent1));
+    }
+
+    .lt-title-field:hover > i,
+    .lt-editor-box:hover > i {
+        color: var(--accent1-text, var(--accent1));
+    }
+}
+
 .lt-title-field:focus-within,
 .lt-editor-box .tiptap-wrapper:focus-within {
-    border-color: var(--accent1);
+    border-color: var(--accent1-text, var(--accent1));
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent1) 25%, transparent);
 }
 
@@ -183,7 +283,7 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     outline: 0;
     background: transparent;
     box-shadow: none;
-    color: inherit;
+    color: var(--primary-font-color);
     font-family: inherit;
     font-size: var(--font-size-xxxl);
     font-weight: 700;
@@ -203,13 +303,14 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     box-sizing: border-box;
     width: 100%;
     min-height: var(--lt-editor-box-height, 210px);
-    border: 1px solid color-mix(in srgb, var(--primary-font-color) 35%, transparent);
-    border-radius: var(--box-radius-small);
+    border: 1px solid color-mix(in srgb, var(--primary-font-color) 60%, transparent);
+    border-radius: var(--box-radius);
     background: var(--secondary-background);
     cursor: text;
 }
 
-.lt-editor-box .tiptap-editor {
+/* Three classes: dark mode gives the editor its own background, which would cover the round corners. */
+.lt-editor-box .tiptap-wrapper .tiptap-editor {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
@@ -223,7 +324,8 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     flex: 1 1 auto;
     min-height: 24px;
     max-height: none;
-    padding: 12px 40px 12px 12px;
+    padding-block: 12px;
+    padding-inline: 12px 40px;
 }
 
 .lt-editor-box .tiptap-editor .ProseMirror > :first-child {
@@ -236,7 +338,7 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     bottom: 0;
     order: 2;
     margin: 0;
-    border-radius: 0 0 var(--box-radius-small) var(--box-radius-small);
+    border-radius: 0 0 var(--box-radius) var(--box-radius);
 }
 
 .lt-editor-box:not(:focus-within, :has(.tiptap-source-active)) .tiptap-toolbar {
@@ -246,7 +348,7 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
 .lt-editor-box > i {
     position: absolute;
     top: 14px;
-    right: 14px;
+    inset-inline-end: 14px;
     z-index: 11; /* above .tiptap-wrapper */
     color: var(--color-text-muted);
     font-size: 14px;
@@ -258,7 +360,19 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     display: none;
 }
 
-/* ── Two columns, thin lines instead of boxes ──────────────────────────────────────────────────────────── */
+/* For people who can only read: plain text, because a box says "click to write here". */
+.lt-editor-box.lt-editor-box--read .tiptap-wrapper {
+    min-height: 0;
+    border-color: transparent;
+    background: transparent;
+    cursor: auto;
+}
+
+.lt-editor-box--read .tiptap-editor .ProseMirror {
+    padding-block: 0;
+}
+
+/* ── Two columns, titles instead of boxes ──────────────────────────────────────────────────────────── */
 .lt-detail-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 362px;
@@ -299,16 +413,23 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     padding: 0;
 }
 
+/* The titles of Docs and the settings pages. */
 .lt-detail-body .lt-card-title {
-    color: var(--accent1-text, var(--accent1));
+    color: var(--primary-color-text, var(--primary-color));
+    font-size: var(--font-size-l);
+    font-weight: 700;
 }
 
-/* A line above every part but the first one. */
+.lt-detail-body .lt-card-title > :is(i, .fa):first-child {
+    width: 1.1em;
+    margin-inline-end: 4px;
+    text-align: center;
+}
+
+/* Space between the parts. Their titles set them apart, so there are no lines. */
 .lt-detail-body > :not(.lt-detail-side, :first-child),
 .lt-detail-side > :not(:first-child) {
-    margin-top: 18px;
-    padding-top: 14px;
-    border-top: 1px solid var(--main-border-color);
+    margin-top: 24px;
 }
 
 /* ── Details as rows: icon, name, the value on the right ───────────────────────────────────────────────── */
@@ -339,13 +460,16 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     min-width: 0;
 }
 
-/* Fields without their boxes: they look like the values beside them, and get a line when pointed at. */
+/* Fields without their boxes: they look like the values beside them, and get a line when pointed at.
+   lt-detail-fields: the same for several fields under a row's name. */
 .lt-detail-side .lt-list > .lt-list-item .ss-main {
     justify-content: flex-end;
     width: auto;
-    max-width: 100%;
+    max-width: calc(100% + 2px);
     min-height: 28px;
+    /* The arrow's own edge is empty: this puts the arrow itself at the end of the line. */
     margin: 0;
+    margin-inline-end: -2px;
     padding: 0;
     border-color: transparent;
     background: transparent;
@@ -353,6 +477,7 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
 }
 
 .lt-detail-side .lt-list > .lt-list-item .ss-main .ss-values {
+    align-items: center;
     justify-content: flex-end;
     min-width: 0;
     text-align: end;
@@ -360,9 +485,11 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
 
 .lt-detail-side .lt-list > .lt-list-item .ss-main .ss-values :is(.ss-single, .ss-placeholder) {
     flex: 0 1 auto;
+    align-self: center;
     width: auto;
     margin: 0;
-    padding: 0 4px;
+    padding: 0;
+    padding-inline: 4px 8px;
 }
 
 .lt-detail-side .lt-list > .lt-list-item .ss-main .ss-arrow {
@@ -370,7 +497,7 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     margin: 0;
 }
 
-body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]) {
+body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=text], [type=time]) {
     box-sizing: border-box;
     width: 12ch;
     min-width: 0;
@@ -384,12 +511,127 @@ body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]) {
     text-align: end;
 }
 
-body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]):hover {
+/* The value ends where the line does; the box around it, seen when pointed at, reaches past it. */
+body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]):not(:has(~ :is(input, button, a):not([type=hidden], [hidden]))) {
+    margin-inline-end: -5px;
+}
+
+body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=text], [type=time]):hover {
     border-color: var(--main-border-color-hover);
 }
 
-body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]):focus {
+body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=text], [type=time]):focus {
     border-color: var(--accent1);
+}
+
+/* ── A form in the left column, with its details on the right ───────────────────────────────────────────── */
+/* The form has no box of its own, so its parts stand in the two columns. lt-detail-window: the window around it. */
+.lt-detail-form {
+    display: contents;
+}
+
+.lt-detail-form > * {
+    grid-column: 1;
+    min-width: 0;
+}
+
+.lt-detail-form > .lt-detail-side {
+    grid-column: 2;
+    grid-row: 1 / span 6;
+    align-self: stretch;
+    padding-inline-start: 22px;
+    border-inline-start: 1px solid var(--main-border-color);
+}
+
+.lt-detail-form > :not(.lt-detail-side, :first-child, input[type=hidden]) {
+    margin-top: 24px;
+}
+
+.lt-detail-form > input[type=hidden] + :not(input, .lt-detail-side) {
+    margin-top: 0;
+}
+
+.lt-detail-body:has(> .lt-detail-form) {
+    grid-template-rows: auto auto auto auto auto 1fr;
+}
+
+.lt-detail-body > .lt-detail-plugins:not(:has(*)),
+.lt-detail-side > .lt-detail-plugins:not(:has(*)) {
+    display: none;
+}
+
+.lt-detail-form .lt-card-title > label {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+}
+
+.nyroModalCont .lt-detail-form .lt-detail-text {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    min-height: 130px;
+    margin: 0;
+    padding: 12px;
+    border-color: color-mix(in srgb, var(--primary-font-color) 60%, transparent);
+    border-radius: var(--box-radius);
+    box-shadow: none;
+}
+
+/* Filled with its color, so its edge shows and has to end where the line does. */
+body .lt-detail-side .lt-list-item-trail input[type=text].simpleColorPicker.lt-detail-color {
+    margin-inline-end: 0;
+    text-align: center;
+}
+
+/* The open list is as wide as its field, so a short value needs room for the longer choices. */
+.lt-detail-form .lt-detail-side .lt-list-item-trail .ss-main {
+    min-width: min(200px, 100%);
+}
+
+.lt-detail-form .lt-accordion-summary {
+    color: var(--primary-color-text, var(--primary-color));
+}
+
+.nyroModalCont:has(.lt-detail-window) {
+    --lt-detail-width: min(940px, calc(100vw - 32px));
+    box-sizing: border-box;
+    width: var(--lt-detail-width) !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    left: calc((100vw - var(--lt-detail-width)) / 2) !important;
+    top: 40px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: calc(100vh - 80px) !important;
+    overflow-y: auto !important;
+}
+
+.nyroModalCont:has(.lt-detail-window) > :is(.nyroModalLink, .nyroModalForm) {
+    width: auto !important;
+    min-width: 0;
+    height: auto !important;
+    min-height: 0;
+}
+
+/* ── Save, always in view ──────────────────────────────────────────────────────────────────────────────── */
+.lt-detail-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 12; /* above .tiptap-wrapper */
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 24px;
+    border-top: 1px solid var(--main-border-color);
+    background: var(--secondary-background);
+}
+
+.lt-detail-foot .btn {
+    margin: 0;
 }
 
 /* ── One column on phones and small tablets ────────────────────────────────────────────────────────────── */
@@ -399,9 +641,8 @@ body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]):focu
     }
 
     .lt-title-field {
-        width: calc(100% + 16px);
-        margin-inline: -8px;
-        padding-inline: 7px 10px;
+        gap: 4px;
+        padding-inline: 8px;
     }
 
     .lt-detail-body {
@@ -410,13 +651,23 @@ body .lt-detail-side .lt-list-item-trail input:is([type=text], [type=time]):focu
         padding: 16px 18px;
     }
 
+    .lt-detail-foot {
+        padding: 12px 14px;
+    }
+
+    .nyroModalCont:has(.lt-detail-window) {
+        --lt-detail-width: calc(100vw - 16px);
+        top: 50px !important;
+        max-height: calc(100vh - 66px) !important;
+    }
+
+    .lt-detail-form > .lt-detail-side,
     .lt-detail-body > .lt-detail-side {
         grid-column: 1;
         grid-row: auto;
-        margin-top: 18px;
-        padding: 14px 0 0;
+        margin-top: 24px;
+        padding: 0;
         border-inline-start: 0;
-        border-top: 1px solid var(--main-border-color);
     }
 
     /* The rows stay one line: the shared list moves a field under its label on phones. */

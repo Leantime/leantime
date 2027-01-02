@@ -272,9 +272,9 @@ class BulkNotifications
      */
     private function sendSummary(int $projectId, array $projectItems, array $assigned = [], int $unfinished = 0): void
     {
-        // Done means a DONE status type (Done, Archived). Everything else is open, as in the
-        // "not done" to-do filter: "Don't report" statuses too.
-        $doneStatuses = [];
+        // Done means a DONE status type, or archived. Everything else is open, as in the
+        // "not done" to-do filter: "Not counted" statuses too.
+        $doneStatuses = ['-1'];
         foreach ($this->ticketRepository->getStateLabels($projectId) as $statusId => $label) {
             if (strtoupper((string) ($label['statusType'] ?? '')) === 'DONE') {
                 $doneStatuses[] = (string) $statusId;
@@ -334,7 +334,7 @@ class BulkNotifications
         // One item reads "1 open to-do", more "3 open to-dos".
         // The open items it counts say what they are: "3 open milestones" even when a done to-do
         // came in with them (the closed note counts that one).
-        $allMilestones = count(array_filter($openItems, fn (array $item) => $item['type'] === 'milestone')) === $open;
+        $allMilestones = count(array_filter($openItems, fn (array $item): bool => $item['type'] === 'milestone')) === $open;
         $kind = $open === 1 ? ($allMilestones ? 'milestone' : 'todo') : ($allMilestones ? 'milestones' : 'todos');
 
         // "imported … into" for a file, "added … to" for an assistant's batch.

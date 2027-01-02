@@ -27,7 +27,7 @@
                 @endcan
                 <li class="border"></li>
                 @foreach ($allCanvas as $canvasRow)
-                    <li><a href='{{ BASE_URL }}/ideas/showBoards/{{ $canvasRow['id'] }}'>{{ $tpl->escape($canvasRow['title']) }}</a></li>
+                    <li><a href='{{ BASE_URL }}/ideas/showBoards/{{ $canvasRow['id'] }}'>{{ $canvasRow['title'] }}</a></li>
                 @endforeach
             </x-global::subjectSwitcher>
         </x-slot:switcher>
@@ -91,7 +91,7 @@
                                 @endcanany
 
                                 <h4><a href="#/ideas/ideaDialog/{{ $row['id'] }}"
-                                       data="item_{{ $row['id'] }}">{{ $tpl->escape($row['description']) }}</a></h4>
+                                       data="item_{{ $row['id'] }}">{{ $row['description'] }}</a></h4>
 
                                 <div class="mainIdeaContent">
                                     <div class="kanbanCardContent">
@@ -196,14 +196,15 @@
         @if (isset($_GET['showIdeaModal']))
             @php
                 if ($_GET['showIdeaModal'] == '') {
-                    $modalUrl = '&type=idea';
+                    $modalUrl = '?type=idea';
                 } else {
                     $modalUrl = '/' . (int) $_GET['showIdeaModal'];
                 }
             @endphp
 
-        leantime.ideasController.openModalManually("{{ BASE_URL }}/ideas/ideaDialog{{ $modalUrl }}");
         window.history.pushState({}, document.title, '{{ BASE_URL }}/ideas/showBoards{{ ! empty($currentCanvas) ? '/'.(int) $currentCanvas : '' }}');
+        // The same dialog as a click on the item opens (core/modals.js).
+        window.location.hash = '#/ideas/ideaDialog{{ $modalUrl }}';
 
         @endif
     });

@@ -45,10 +45,10 @@ final class MenuRepositoryTest extends TestCase
         $language = $this->make(Language::class);
         $config = $this->make(Environment::class);
         $ticketService = $this->make(Tickets::class, [
-            'getLastTicketViewUrl' => function () {
+            'getLastTicketViewUrl' => function (): string {
                 return '';
             },
-            'getLastTimelineViewUrl' => function () {
+            'getLastTimelineViewUrl' => function (): string {
                 return '';
             },
         ]);

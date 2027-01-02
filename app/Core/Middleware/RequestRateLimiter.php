@@ -235,7 +235,7 @@ class RequestRateLimiter
     {
         $segments = array_values(array_filter(
             explode('.', strtolower((string) $request->getCurrentRoute())),
-            fn (string $segment) => $segment !== ''
+            fn (string $segment): bool => $segment !== ''
         ));
 
         return implode('.', array_slice($segments, 0, 2));

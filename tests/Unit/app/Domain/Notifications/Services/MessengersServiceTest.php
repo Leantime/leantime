@@ -32,7 +32,7 @@ final class MessengersServiceTest extends TestCase
     {
         $posted = false;
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function () use (&$posted) {
+            'post' => function () use (&$posted): Response {
                 $posted = true;
 
                 return new Response(200);
@@ -40,7 +40,7 @@ final class MessengersServiceTest extends TestCase
         ]);
 
         $settingRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn () => false,
+            'getSetting' => fn (): bool => false,
         ]);
 
         $language = $this->make(LanguageCore::class);
@@ -55,7 +55,7 @@ final class MessengersServiceTest extends TestCase
     {
         $posted = false;
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function () use (&$posted) {
+            'post' => function () use (&$posted): Response {
                 $posted = true;
 
                 return new Response(200);
@@ -63,7 +63,7 @@ final class MessengersServiceTest extends TestCase
         ]);
 
         $settingRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn () => serialize([
+            'getSetting' => fn (): string => serialize([
                 'telegramBotToken' => '12345:ABC',
                 'telegramChatId' => '',
                 'telegramTopicId' => '',
@@ -84,7 +84,7 @@ final class MessengersServiceTest extends TestCase
         $capturedOptions = null;
 
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function ($url, $options) use (&$capturedUrl, &$capturedOptions) {
+            'post' => function ($url, $options) use (&$capturedUrl, &$capturedOptions): Response {
                 $capturedUrl = $url;
                 $capturedOptions = $options;
 
@@ -93,7 +93,7 @@ final class MessengersServiceTest extends TestCase
         ]);
 
         $settingRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn () => serialize([
+            'getSetting' => fn (): string => serialize([
                 'telegramBotToken' => '123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11',
                 'telegramChatId' => '987654321',
                 'telegramTopicId' => '',
@@ -120,7 +120,7 @@ final class MessengersServiceTest extends TestCase
         $capturedOptions = null;
 
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function ($url, $options) use (&$capturedOptions) {
+            'post' => function ($url, $options) use (&$capturedOptions): Response {
                 $capturedOptions = $options;
 
                 return new Response(200, [], json_encode(['ok' => true]));
@@ -128,7 +128,7 @@ final class MessengersServiceTest extends TestCase
         ]);
 
         $settingRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn () => serialize([
+            'getSetting' => fn (): string => serialize([
                 'telegramBotToken' => '123456:ABC-DEF',
                 'telegramChatId' => '-1001234567890',
                 'telegramTopicId' => '42',
@@ -148,13 +148,13 @@ final class MessengersServiceTest extends TestCase
     public function test_telegram_webhook_catches_guzzle_exception_and_returns_false(): void
     {
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function (): void {
+            'post' => function (): never {
                 throw new RequestException('API connection error', new Request('POST', 'test'));
             },
         ]);
 
         $settingRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn () => serialize([
+            'getSetting' => fn (): string => serialize([
                 'telegramBotToken' => '123456:ABC-DEF',
                 'telegramChatId' => '987654321',
                 'telegramTopicId' => '',
@@ -177,7 +177,7 @@ final class MessengersServiceTest extends TestCase
         $capturedOptions = null;
 
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => function ($url, $options) use (&$capturedUrl, &$capturedOptions) {
+            'post' => function ($url, $options) use (&$capturedUrl, &$capturedOptions): Response {
                 $capturedUrl = $url;
                 $capturedOptions = $options;
 
@@ -199,7 +199,7 @@ final class MessengersServiceTest extends TestCase
         ]);
 
         $this->app->instance(Tickets::class, $this->make(Tickets::class, [
-            'getStatusLabels' => fn () => [3 => ['name' => 'New']],
+            'getStatusLabels' => fn (): array => [3 => ['name' => 'New']],
         ]));
 
         $notification = new NotificationModel;
@@ -250,11 +250,11 @@ final class MessengersServiceTest extends TestCase
         };
 
         $settingRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn ($key) => $key === 'projectsettings.1.slackWebhookURL' ? 'http://169.254.169.254/latest/meta-data/' : false,
+            'getSetting' => fn ($key): string|bool => $key === 'projectsettings.1.slackWebhookURL' ? 'http://169.254.169.254/latest/meta-data/' : false,
         ]);
 
         $language = $this->make(LanguageCore::class, ['__' => fn ($key) => $key]);
-        $this->app->instance(Tickets::class, $this->make(Tickets::class, ['getStatusLabels' => fn () => []]));
+        $this->app->instance(Tickets::class, $this->make(Tickets::class, ['getStatusLabels' => fn (): array => []]));
 
         $notification = $this->makeNotification();
         $notification->entity = ['headline' => 'Test Todo', 'status' => 3];
@@ -272,13 +272,13 @@ final class MessengersServiceTest extends TestCase
     private function deliverWithStatus(string $method, string $settingKey, int $status): bool
     {
         $client = $this->make(OutboundHttpClient::class, [
-            'post' => fn () => new Response($status, $status >= 300 && $status < 400 ? ['Location' => 'https://elsewhere.example.test/'] : []),
+            'post' => fn (): Response => new Response($status, $status >= 300 && $status < 400 ? ['Location' => 'https://elsewhere.example.test/'] : []),
         ]);
         $settingRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn ($key) => $key === $settingKey ? 'https://1.1.1.1/hooks/abc' : false,
+            'getSetting' => fn ($key): string|bool => $key === $settingKey ? 'https://1.1.1.1/hooks/abc' : false,
         ]);
         $language = $this->make(LanguageCore::class, ['__' => fn ($key) => $key]);
-        $this->app->instance(Tickets::class, $this->make(Tickets::class, ['getStatusLabels' => fn () => []]));
+        $this->app->instance(Tickets::class, $this->make(Tickets::class, ['getStatusLabels' => fn (): array => []]));
 
         $notification = $this->makeNotification();
         $notification->entity = ['headline' => 'Test Todo', 'status' => 3];
@@ -306,7 +306,7 @@ final class MessengersServiceTest extends TestCase
         // callable from outside: only the Projects service sends, through this one method.
         $public = array_values(array_filter(
             array_map(fn (\ReflectionMethod $m) => $m->name, (new \ReflectionClass(\Leantime\Domain\Notifications\Services\Messengers::class))->getMethods(\ReflectionMethod::IS_PUBLIC)),
-            fn (string $name) => $name !== '__construct'
+            fn (string $name): bool => $name !== '__construct'
         ));
 
         $this->assertSame(['sendNotificationToMessengers'], $public);

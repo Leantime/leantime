@@ -68,6 +68,6 @@ class PreviewImportTool extends Tool
             return Response::error($arguments);
         }
 
-        return $this->answer(fn () => Response::json($this->previewData($this->importReview->reviewRows(...$arguments))));
+        return $this->answer(fn (): Response => Response::json($this->previewData($this->importReview->reviewRows(...$arguments))));
     }
 }

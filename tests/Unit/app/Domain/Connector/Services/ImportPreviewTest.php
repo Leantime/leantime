@@ -24,14 +24,14 @@ final class ImportPreviewTest extends TestCase
     {
         return new ImportPreview(
             $this->make(Tickets::class, [
-                'getStatusLabels' => fn ($projectId = null) => [3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE']],
-                'getEffortLabels' => fn () => ['1' => 'XS', '3' => 'M'],
-                'getDefaultStatusLabels' => fn () => [3 => ['name' => 'New', 'class' => 'label-info']],
+                'getStatusLabels' => fn ($projectId = null): array => [3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE']],
+                'getEffortLabels' => fn (): array => ['1' => 'XS', '3' => 'M'],
+                'getDefaultStatusLabels' => fn (): array => [3 => ['name' => 'New', 'class' => 'label-info']],
             ]),
             $this->make(ReviewTable::class, ['personName' => fn (int $id) => [7 => 'Sam Rivera'][$id] ?? (string) $id]),
             // The importer's own milestone dates: its due date, else its to-dos' latest.
-            $this->make(Connector::class, [...['milestoneDueDate' => fn (array $fields, array $rows, array $row) => '2026-12-18 00:00:00', 'projectsOfItems' => fn (array $ids) => [], 'storedStatuses' => fn (array $ids) => []], ...$connector]),
-            $this->make(Language::class, ['__' => fn (string $key) => $key]),
+            $this->make(Connector::class, [...['milestoneDueDate' => fn (array $fields, array $rows, array $row): string => '2026-12-18 00:00:00', 'projectsOfItems' => fn (array $ids): array => [], 'storedStatuses' => fn (array $ids): array => []], ...$connector]),
+            $this->make(Language::class, ['__' => fn (string $key): string => $key]),
         );
     }
 
@@ -96,8 +96,8 @@ final class ImportPreviewTest extends TestCase
     {
         $preview = new ImportPreview(
             $this->make(Tickets::class, [
-                'getStatusLabels' => fn ($projectId = null) => [3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE']],
-                'getEffortLabels' => fn () => [],
+                'getStatusLabels' => fn ($projectId = null): array => [3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE']],
+                'getEffortLabels' => fn (): array => [],
                 // A parent an earlier import made: #50 in project 9.
                 'getTicket' => function ($id) {
                     // #50, a story an earlier import made, in project 9.
@@ -111,13 +111,13 @@ final class ImportPreviewTest extends TestCase
                     return $ticket;
                 },
             ]),
-            $this->make(ReviewTable::class, ['personName' => fn (int $id) => (string) $id]),
+            $this->make(ReviewTable::class, ['personName' => fn (int $id): string => (string) $id]),
             $this->make(Connector::class, [
-                'milestoneDueDate' => fn () => '',
+                'milestoneDueDate' => fn (): string => '',
                 // #60, an epic's milestone an earlier import made, in project 10: one batch lookup.
-                'projectsOfItems' => fn (array $ids) => array_intersect_key([60 => 10], array_flip(array_map(intval(...), $ids))),
+                'projectsOfItems' => fn (array $ids): array => array_intersect_key([60 => 10], array_flip(array_map(intval(...), $ids))),
             ]),
-            $this->make(Language::class, ['__' => fn (string $key) => $key]),
+            $this->make(Language::class, ['__' => fn (string $key): string => $key]),
         );
         $values = [
             ['Key' => 'WEB-1', 'Summary' => 'Checkout', Connector::ROW_KEY => 2, Connector::ROW_KIND => 'milestone'],
@@ -235,7 +235,7 @@ final class ImportPreviewTest extends TestCase
             ['Name' => 'Order seeds', Connector::ROW_KEY => 6],
             ['Name' => 'Beans', Connector::ROW_KEY => 8, Connector::ROW_KIND => 'subtask', Connector::PARENT_KEY => Connector::ROW_LINK.'6'],
         ];
-        $reviewed = array_map(fn (array $row) => $row + ['projectId' => 9, 'status' => 3], $values);
+        $reviewed = array_map(fn (array $row): array => $row + ['projectId' => 9, 'status' => 3], $values);
         $review = [
             'values' => $values,
             'reviewedValues' => $reviewed,
@@ -245,7 +245,7 @@ final class ImportPreviewTest extends TestCase
         ];
 
         $todos = $this->preview()->build($review)['todos'];
-        $beans = array_values(array_filter($todos, fn (array $todo) => $todo['title'] === 'Beans'))[0];
+        $beans = array_values(array_filter($todos, fn (array $todo): bool => $todo['title'] === 'Beans'))[0];
 
         $this->assertSame([true, 'Order seeds'], [$beans['subtask'], $beans['parent']]);
     }
@@ -269,7 +269,7 @@ final class ImportPreviewTest extends TestCase
         $review = $this->review();
         $review['reviewedValues'][1] = [Connector::IMPORTED_ID => '12', 'status' => null] + $review['reviewedValues'][1];
         $asked = [];
-        $preview = $this->preview(['storedStatuses' => function (array $ids) use (&$asked) {
+        $preview = $this->preview(['storedStatuses' => function (array $ids) use (&$asked): array {
             $asked[] = array_values(array_filter($ids));
 
             return [12 => ['status' => 0, 'projectId' => 9]];
@@ -284,7 +284,7 @@ final class ImportPreviewTest extends TestCase
         $review['table']['columns'][] = ['source' => 'Status', 'field' => 'status'];
         $review['reviewedValues'][1] += [Connector::SKIPPED => 'Status'];
         $this->assertSame(100, $preview->build($review)['milestones'][0]['percentDone'], 'a skipped status keeps it too');
-        $elsewhere = $this->preview(['storedStatuses' => fn (array $ids) => [12 => ['status' => 0, 'projectId' => 4]]]);
+        $elsewhere = $this->preview(['storedStatuses' => fn (array $ids): array => [12 => ['status' => 0, 'projectId' => 4]]]);
         $this->assertSame(0, $elsewhere->build($review)['milestones'][0]['percentDone']);
     }
 

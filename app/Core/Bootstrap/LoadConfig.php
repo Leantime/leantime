@@ -157,8 +157,6 @@ class LoadConfig extends LoadConfiguration
     }
 
     /**
-     * Load the configuration files.
-     *
      * This method loads the Laravel configuration files and sets them into the given repository.
      *
      * @param  Application  $app  The application instance.

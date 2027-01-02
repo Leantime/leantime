@@ -147,9 +147,9 @@ final class SubtaskParentEventsTest extends TestCase
                 'status' => 3,
                 'dependingTicketId' => $storedParentByTicket[(int) $id] ?? 0,
             ]),
-            'patchTicket' => fn () => true,
-            'updateTicket' => fn () => true,
-            'getStateLabels' => fn () => [
+            'patchTicket' => fn (): bool => true,
+            'updateTicket' => fn (): bool => true,
+            'getStateLabels' => fn (): array => [
                 0 => ['name' => 'Done', 'statusType' => 'DONE'],
                 3 => ['name' => 'New', 'statusType' => 'NEW'],
             ],
@@ -161,11 +161,11 @@ final class SubtaskParentEventsTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
-                'isUserAssignedToProject' => fn () => true,
-                'getProjectRole' => fn () => '',
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn (): bool => true,
+                'getProjectRole' => fn (): string => '',
+                'notifyProjectUsers' => fn (): null => null,
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
             goalcanvasService: $this->make(Goalcanvas::class),
@@ -175,8 +175,8 @@ final class SubtaskParentEventsTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

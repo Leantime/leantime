@@ -59,6 +59,8 @@ final class TitleAreaTest extends TestCase
             $this->assertStringContainsString('aria-label="Title"', $html);
             $this->assertStringContainsString('main-title-input', $html);
             $this->assertSame($multiline !== '', str_contains($html, '<textarea'));
+            // The pencil is inside the field's label, so a click on it starts writing.
+            $this->assertMatchesRegularExpression('#<label class="lt-title-field">.*fa-pencil.*</label>#s', $html);
         }
     }
 
@@ -90,9 +92,12 @@ final class TitleAreaTest extends TestCase
         $this->assertStringNotContainsString('lt-modal-below', $plain);
 
         $band = $this->render('<x-global::actions.modal-header titleId="t" band>'.$slots);
-        $this->assertStringContainsString('lt-modal-header--band lt-title-area lt-title-area--gradient', $band);
+        $this->assertStringContainsString('lt-modal-header--band lt-title-area lt-title-area--quiet', $band);
         $this->assertStringContainsString('<div class="lt-modal-below">Status</div>', $band);
         $this->assertStringContainsString('lt-modal-close', $band);
+
+        $colored = $this->render('<x-global::actions.modal-header titleId="t" band tone="gradient">'.$slots);
+        $this->assertStringContainsString('lt-modal-header--band lt-title-area lt-title-area--gradient', $colored);
     }
 
     public function test_every_rule_in_the_stylesheet_names_a_new_class(): void
@@ -109,7 +114,7 @@ final class TitleAreaTest extends TestCase
             // Top-level commas only, not the ones inside :is(…) or :not(…), however deep.
             foreach (preg_split('/(\((?:[^()]|(?1))*\))(*SKIP)(*FAIL)|,/', $selectorList) as $selector) {
                 $this->assertMatchesRegularExpression(
-                    '/lt-title-area|lt-title-field|lt-editor-box|lt-detail-(body|side)|lt-modal-header--band|lt-modal-below/',
+                    '/lt-title-area|lt-title-field|lt-editor-box|lt-detail-(body|side|foot|form|window|plugins)|lt-modal-header--band|lt-modal-below/',
                     $selector,
                     'Selector "'.trim($selector).'" would change something that exists already.'
                 );
@@ -149,5 +154,18 @@ final class TitleAreaTest extends TestCase
 
         $this->assertMatchesRegularExpression('/\.lt-editor-box \.tiptap-wrapper \.tiptap-toolbar\s*\{[^}]*position:\s*sticky/', $css);
         $this->assertDoesNotMatchRegularExpression('/\.tiptap-toolbar\s*\{[^}]*display:\s*none/', $css);
+    }
+
+    /**
+     * The line around the title and the text box is what shows where to click, so it needs 3:1 against the box and
+     * the gray around it. At 60% of the text color it has that in every theme; at 35% it was 2:1.
+     */
+    public function test_the_line_around_the_boxes_is_easy_to_see(): void
+    {
+        $css = (string) file_get_contents(APP_ROOT.'/public/assets/css/components/detail-view.css');
+
+        preg_match_all('/border: 1px solid color-mix\(in srgb, var\(--primary-font-color\) (\d+)%, transparent\)/', $css, $lines);
+        $this->assertCount(2, $lines[1]);
+        $this->assertGreaterThanOrEqual(60, (int) min($lines[1]));
     }
 }

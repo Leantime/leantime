@@ -61,6 +61,9 @@ final class TicketUpdateNotificationsTest extends TestCase
     {
         parent::setUp();
 
+        // The push line leaves the year out when it is this year.
+        CarbonImmutable::setTestNow('2026-11-02 12:00:00');
+
         session(['usersettings.timezone' => 'UTC']);
         app()->forgetInstance(DateTimeHelper::class);
         session(['usersettings.language' => 'en-US']);
@@ -86,6 +89,8 @@ final class TicketUpdateNotificationsTest extends TestCase
 
     protected function tearDown(): void
     {
+        CarbonImmutable::setTestNow();
+
         $reflection = new \ReflectionClass(EventDispatcher::class);
         foreach ($this->dispatcherSnapshot as $prop => $value) {
             $reflection->getProperty($prop)->setValue(null, $value);
@@ -110,11 +115,11 @@ final class TicketUpdateNotificationsTest extends TestCase
                 'headline' => 'Fix login',
                 'status' => $storedStatusByTicket[(int) $id] ?? 3,
             ], $storedFields)),
-            'patchTicket' => fn () => true,
-            'updateTicket' => fn () => true,
+            'patchTicket' => fn (): bool => true,
+            'updateTicket' => fn (): bool => true,
             'makeRoomInKanbanColumn' => 0,
-            'updateTicketStatus' => fn () => true,
-            'getStateLabels' => fn () => [
+            'updateTicketStatus' => fn (): bool => true,
+            'getStateLabels' => fn (): array => [
                 // Saved custom labels get the protected Archived status back untranslated.
                 -1 => ['name' => 'status.archived', 'statusType' => 'DONE'],
                 0 => ['name' => 'Done', 'statusType' => 'DONE'],
@@ -130,12 +135,12 @@ final class TicketUpdateNotificationsTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
-                'isUserAssignedToProject' => fn () => true,
+                'isUserAssignedToProject' => fn (): bool => true,
                 'notifyProjectUsers' => function (Notification $notification): void {
                     $this->sent[] = $notification;
                 },
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
             goalcanvasService: $this->make(Goalcanvas::class),
@@ -145,8 +150,8 @@ final class TicketUpdateNotificationsTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;
@@ -155,7 +160,7 @@ final class TicketUpdateNotificationsTest extends TestCase
     /** @return array<int, string> */
     private function sentMessages(): array
     {
-        return array_map(fn (Notification $n) => $n->message, $this->sent);
+        return array_map(fn (Notification $n): string => $n->message, $this->sent);
     }
 
     public function test_a_status_change_says_where_the_task_went(): void
@@ -273,8 +278,7 @@ final class TicketUpdateNotificationsTest extends TestCase
         $this->buildService([5 => 3], ['dateToFinish' => '2026-11-01 00:00:00'])->patch(5, ['dateToFinish' => '2026-11-20', 'timeToFinish' => '18:00']);
 
         $this->assertSame(["Sam changed the due date of 'Fix login' to Nov 20, 2026"], $this->sentMessages());
-        $expected = CarbonImmutable::now('UTC')->year === 2026 ? 'Fri, Nov 20' : 'Fri, Nov 20, 2026';
-        $this->assertSame('Sam changed the due date to '.$expected, $this->sent[0]->pushBody);
+        $this->assertSame('Sam changed the due date to Fri, Nov 20', $this->sent[0]->pushBody);
     }
 
     public function test_the_push_and_digest_line_says_the_day_the_way_people_do(): void
@@ -283,9 +287,25 @@ final class TicketUpdateNotificationsTest extends TestCase
         // line) says "Fri, Nov 20", with the year only when it isn't this year.
         $this->buildService([5 => 3], ['dateToFinish' => '2026-11-01 00:00:00'])->patch(5, ['dateToFinish' => '2026-11-20']);
 
-        $expected = CarbonImmutable::now('UTC')->year === 2026 ? 'Fri, Nov 20' : 'Fri, Nov 20, 2026';
         $this->assertSame("Sam changed the due date of 'Fix login' to Nov 20, 2026", $this->sent[0]->message);
-        $this->assertSame('Sam changed the due date to '.$expected, $this->sent[0]->pushBody);
+        $this->assertSame('Sam changed the due date to Fri, Nov 20', $this->sent[0]->pushBody);
+    }
+
+    public function test_the_push_line_names_the_year_once_it_is_over_for_the_author(): void
+    {
+        $this->useAuthorTimezone('America/Los_Angeles');
+        $service = $this->buildService([5 => 3], ['dateToFinish' => '2026-11-01 00:00:00']);
+
+        // 2027 in UTC, but still New Year's Eve in Los Angeles.
+        CarbonImmutable::setTestNow('2027-01-01 01:00:00');
+        $service->patch(5, ['dateToFinish' => '2026-11-20']);
+
+        // 2027 in Los Angeles too.
+        CarbonImmutable::setTestNow('2027-01-01 09:00:00');
+        $service->patch(5, ['dateToFinish' => '2026-11-20']);
+
+        $this->assertSame('Sam changed the due date to Fri, Nov 20', $this->sent[0]->pushBody);
+        $this->assertSame('Sam changed the due date to Fri, Nov 20, 2026', $this->sent[1]->pushBody);
     }
 
     public function test_the_protected_archived_status_is_translated(): void

@@ -19,7 +19,7 @@ class BoardDialogTest extends TestCase
         }
     }
 
-    private function render(int|string $boardId, string $title): string
+    private function render(int|string $boardId, string $title, bool $justCreated = false): string
     {
         $tpl = new class
         {
@@ -29,7 +29,7 @@ class BoardDialogTest extends TestCase
             }
         };
 
-        return view('ideas::boardDialog', ['tpl' => $tpl, 'currentCanvas' => $boardId, 'canvasTitle' => $title])->render();
+        return view('ideas::boardDialog', ['tpl' => $tpl, 'currentCanvas' => $boardId, 'canvasTitle' => $title, 'justCreated' => $justCreated])->render();
     }
 
     public function test_a_new_board_is_created(): void
@@ -49,6 +49,16 @@ class BoardDialogTest extends TestCase
         $this->assertStringContainsString('name="editCanvas"', $html);
         $this->assertStringNotContainsString('name="newCanvas"', $html);
         $this->assertStringContainsString('value="Party &quot;ideas&quot;"', $html);
+    }
+
+    /**
+     * Only the answer to creating a board has the mark that ideasController.js looks for.
+     */
+    public function test_a_new_board_is_marked_as_new(): void
+    {
+        $this->assertStringContainsString('data-lt-new-idea-board="43"', $this->render(43, 'Spring', true));
+        $this->assertStringNotContainsString('data-lt-new-idea-board', $this->render(43, 'Spring'));
+        $this->assertStringNotContainsString('data-lt-new-idea-board', $this->render('', ''));
     }
 
     /**

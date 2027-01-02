@@ -36,7 +36,7 @@ class DatabaseManager
 
         } catch (\Exception $e) {
             Log::error('Database connection failed: '.$e->getMessage());
-            throw new \RuntimeException('Failed to establish database connection: '.$e->getMessage());
+            throw new \RuntimeException('Failed to establish database connection: '.$e->getMessage(), previous: $e);
         }
     }
 }

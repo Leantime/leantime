@@ -96,7 +96,7 @@
                                                     selected="selected"
                                                     @php $dates = sprintf(__('label.date_from_date_to'), format($sprintRow->startDate)->date(), format($sprintRow->endDate)->date()); @endphp
                                                 @endif
-                                            >{{ $tpl->escape($sprintRow->name) }}</option>
+                                            >{{ $sprintRow->name }}</option>
                                         @endforeach
                                     </x-global::forms.select>
                                 @endif
@@ -171,7 +171,7 @@
 
                                             <div class="row">
                                                 <div class="col-md-12">
-                                                    <strong><a href="{{ BASE_URL }}/tickets/editMilestone/{{ $row->id }}" class="milestoneModal">{{ $tpl->escape($row->headline) }}</a></strong>
+                                                    <strong><a href="{{ BASE_URL }}/tickets/editMilestone/{{ $row->id }}" class="milestoneModal">{{ $row->headline }}</a></strong>
                                                 </div>
                                             </div>
                                             <div class="row">

@@ -48,7 +48,7 @@ final class OidcTokenValidationTest extends \Unit\TestCase
 
         return new Oidc(
             $config,
-            $this->make(Language::class, ['__' => fn (string $index) => $index.' %s']),
+            $this->make(Language::class, ['__' => fn (string $index): string => $index.' %s']),
             $this->make(AuthService::class),
             $this->make(UserRepository::class),
         );
@@ -71,7 +71,7 @@ final class OidcTokenValidationTest extends \Unit\TestCase
             'nonce' => 'expected-nonce',
         ], $claimOverrides);
 
-        $claims = array_filter($claims, fn ($value) => $value !== null);
+        $claims = array_filter($claims, fn ($value): bool => $value !== null);
 
         $header = $this->base64Url(json_encode(['alg' => 'RS256', 'kid' => 'k1']));
         $payload = $this->base64Url(json_encode($claims));

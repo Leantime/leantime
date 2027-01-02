@@ -965,6 +965,10 @@ jQuery(function($, undefined) {
                 },
                 keyHandle: function(nm) {
                     // used for escape key
+                    // Leantime: a small menu was open in the dialog, this Escape closes only that (core/menus.js).
+                    if (nm.keyEvent.originalEvent && nm.keyEvent.originalEvent.ltClosesMenu) {
+                        return;
+                    }
                     if (nm.keyEvent.keyCode == 27 && nm.closeOnEscape) {
                         nm.keyEvent.preventDefault();
                         nm.close();

@@ -47,7 +47,7 @@ class Modulemanager extends BaseService
 
         $plugins = $this->pluginService->getEnabledPlugins();
 
-        $filtered = collect($plugins)->filter(function ($plugin) use ($module) {
+        $filtered = collect($plugins)->filter(function ($plugin) use ($module): bool {
             return strtolower($plugin->foldername) == strtolower($module);
         });
 

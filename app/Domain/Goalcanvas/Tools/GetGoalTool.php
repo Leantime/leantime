@@ -69,7 +69,7 @@ class GetGoalTool extends Tool
         // the frozen legacy milestoneId column — a goal can have several, and
         // the column goes stale after edits.
         $milestones = array_map(
-            static fn (array $m) => ($m['headline'] ?? '').' ('.((int) ($m['percentDone'] ?? 0)).'%, '.($m['statusType'] ?? 'NEW').')',
+            static fn (array $m): string => ($m['headline'] ?? '').' ('.((int) ($m['percentDone'] ?? 0)).'%, '.($m['statusType'] ?? 'NEW').')',
             $this->goalcanvasService->getGoalMilestones($goalId)['milestones']
         );
 
@@ -90,7 +90,7 @@ class GetGoalTool extends Tool
             'parentGoalId' => (int) ($goal['kpi'] ?? 0) ?: 'None',
             'childLinking' => Str::sanitizeForLLM((string) ($goal['setting'] ?? '')) ?: 'None',
             'author' => $goal['authorFirstname'].' '.$goal['authorLastname'],
-            'created' => $goal['created'],
+            'created' => format($goal['created'])->isoDateTimeWithOffset(),
         ];
         $response .= Str::toMarkdown($result)."\n";
 

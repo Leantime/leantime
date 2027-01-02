@@ -38,7 +38,7 @@ final class PathManifestRepositoryTest extends TestCase
         $appSettings->appVersion = $leantimeVersion;
 
         $repository = new PathManifestRepository(app(), new CompiledPhp, $appSettings);
-        (fn (string $path) => $this->manifestPath = $path)->call($repository, $this->manifestDirectory);
+        (fn (string $path): string => $this->manifestPath = $path)->call($repository, $this->manifestDirectory);
 
         return $repository;
     }

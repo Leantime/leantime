@@ -120,6 +120,7 @@ final class WindowsKeepCurrentProjectTest extends TestCase
         $tickets = $this->createMock(TicketService::class);
         $tickets->method('getTicket')->willReturn($ticket);
         $tickets->method('getMilestone')->willReturn($ticket);
+        $tickets->method('getParentChoices')->willReturn(['choices' => [], 'more' => false]);
 
         return $tickets;
     }
@@ -162,7 +163,7 @@ final class WindowsKeepCurrentProjectTest extends TestCase
         $ticket = $this->ticket();
         $tickets = $this->ticketService($ticket);
         $tickets->expects($this->once())->method('getStatusLabels')->with(self::ITEM_PROJECT)->willReturn([3 => ['name' => 'Draft']]);
-        $tickets->expects($this->once())->method('getAllPossibleParents')->with($ticket, (string) self::ITEM_PROJECT)->willReturn([]);
+        $tickets->expects($this->once())->method('getParentChoices')->with($ticket, self::ITEM_PROJECT)->willReturn(['choices' => [], 'more' => false]);
         $tickets->expects($this->once())->method('getAllMilestones')
             ->with($this->callback(function (array $search): bool {
                 $this->assertSame(self::ITEM_PROJECT, $search['currentProject']);
@@ -194,20 +195,44 @@ final class WindowsKeepCurrentProjectTest extends TestCase
         $this->assertStringEndsWith('/tickets/showTicket/137', $response->getTargetUrl());
     }
 
-    public function test_a_todo_the_person_cannot_see_is_not_shown_in_a_window(): void
+    /**
+     * @return array<string, array{0: bool, 1: string, 2: string}>
+     */
+    public static function waysToOpenATodo(): array
+    {
+        return [
+            'a window' => [true, 'get', 'displayPartial'],
+            'a page' => [false, 'get', 'display'],
+            'saving in a window' => [true, 'post', 'displayPartial'],
+        ];
+    }
+
+    /**
+     * @dataProvider waysToOpenATodo
+     */
+    public function test_a_todo_the_person_cannot_see_says_no_access(bool $window, string $method, string $display): void
     {
         // getTicket() returns false unless the person may see the to-do's project.
         $tickets = $this->createMock(TicketService::class);
         $tickets->method('getTicket')->willReturn(false);
         $tickets->expects($this->never())->method('getStatusLabels');
+        $tickets->expects($this->never())->method('updateTicket');
+        $projects = $this->createMock(ProjectService::class);
+        $projects->expects($this->never())->method('changeCurrentSessionProject');
 
         $tpl = $this->createMock(Template::class);
-        $tpl->expects($this->once())->method('display')->with('errors.error500')->willReturn(new Response('', 500));
+        $tpl->expects($this->once())->method($display)->with('errors.error403')
+            ->willReturnCallback(fn (string $template, mixed ...$options) => new Response($template, (int) max(array_filter($options, 'is_int'))));
 
-        $controller = $this->controller(ShowTicket::class, true, $this->showTicketServices($tickets, $this->createMock(ProjectService::class)));
+        $controller = $this->controller(ShowTicket::class, $window, $this->showTicketServices($tickets, $projects));
         (new \ReflectionProperty($controller, 'tpl'))->setValue($controller, $tpl);
+        $_GET['id'] = 137;
 
-        $this->assertSame(500, $controller->get(['id' => 137])->getStatusCode());
+        try {
+            $this->assertSame(403, $controller->{$method}(['id' => 137, 'saveTicket' => '1'])->getStatusCode());
+        } finally {
+            unset($_GET['id']);
+        }
     }
 
     public function test_a_milestone_window_keeps_the_current_project_and_reads_its_own_project(): void

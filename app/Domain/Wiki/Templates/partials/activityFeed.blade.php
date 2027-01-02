@@ -38,7 +38,7 @@
 
             case 'article.title':
                 $to = $values['to'] ?? '';
-                return $to !== '' ? 'renamed the article to "' . e($to) . '"' : 'renamed the article';
+                return $to !== '' ? 'renamed the article to "' . $to . '"' : 'renamed the article';
 
             case 'article.status':
                 $to = $values['to'] ?? '';

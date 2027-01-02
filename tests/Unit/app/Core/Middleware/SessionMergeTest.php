@@ -152,7 +152,7 @@ final class SessionMergeTest extends TestCase
             $session = new Store('leantime_session', $handler, $id);
 
             $method = new ReflectionMethod(StartSession::class, 'handleStatelessRequest');
-            $method->invoke($this->middleware(), $request, $session, function () use ($session) {
+            $method->invoke($this->middleware(), $request, $session, function () use ($session): Response {
                 $session->put(IdleTimeout::SESSION_KEY, 2000);
                 $session->put('other', 'change');
 

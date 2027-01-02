@@ -4,6 +4,7 @@ namespace Unit\app\Domain\Projects\Tools;
 
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
 use Leantime\Domain\Projects\Tools\PatchProjectTool;
@@ -25,6 +26,9 @@ final class PatchProjectToolTest extends TestCase
         $projects = $this->make(Projects::class, [
             'getProject' => fn ($id) => (int) $id === 9 ? ['id' => 9, 'name' => 'Grant A'] : false,
             'patch' => function ($id, $params): bool {
+                if (($params['end'] ?? null) === 'someday') {
+                    throw new ValidationException([], 'end is not a date. Use YYYY-MM-DD or ISO 8601.');
+                }
                 $this->saved = [$id, $params];
 
                 return true;
@@ -70,6 +74,15 @@ final class PatchProjectToolTest extends TestCase
     {
         $this->assertFalse($this->runTool([['name' => 'Grant B']])->isError());
         $this->assertSame([9, ['name' => 'Grant B']], $this->saved);
+    }
+
+    public function test_a_date_that_cannot_be_read_is_refused_with_the_reason(): void
+    {
+        $result = $this->runTool(['end' => 'someday']);
+
+        $this->assertTrue($result->isError());
+        $this->assertStringContainsString('end is not a date. Use YYYY-MM-DD', (string) $result->content());
+        $this->assertNull($this->saved);
     }
 
     public function test_nothing_to_change_saves_nothing(): void

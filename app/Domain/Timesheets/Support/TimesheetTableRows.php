@@ -87,6 +87,6 @@ class TimesheetTableRows
 
     private function kindLabel(string $kind): string
     {
-        return $this->kindLabels[$kind] ??= (string) __($this->kinds[$kind] ?? $this->kinds['GENERAL_BILLABLE']);
+        return $this->kindLabels[$kind] ??= (string) __(WorkType::label($kind, $this->kinds));
     }
 }

@@ -14,7 +14,7 @@ class BeautifyFilename
      */
     public function beautifyFilename()
     {
-        return function ($filename) {
+        return function ($filename): string {
             // reduce consecutive characters
             $filename = preg_replace([
                 // "file   name.zip" becomes "file-name.zip"

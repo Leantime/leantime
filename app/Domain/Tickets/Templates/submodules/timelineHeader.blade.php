@@ -48,7 +48,7 @@
                 </li>
                 @foreach ($sprints as $sprintRow)
                     <li>
-                        <a href="javascript:void(0);" onclick="jQuery('#sprintSelect').val({{ $sprintRow->id }}); leantime.ticketsController.initTicketSearchUrlBuilder('{{ $currentUrlPath }}')">{{ $tpl->escape($sprintRow->name) }}<br /><small>{!! sprintf(__('label.date_from_date_to'), format($sprintRow->startDate)->date(), format($sprintRow->endDate)->date()) !!}</small></a>
+                        <a href="javascript:void(0);" onclick="jQuery('#sprintSelect').val({{ $sprintRow->id }}); leantime.ticketsController.initTicketSearchUrlBuilder('{{ $currentUrlPath }}')">{{ $sprintRow->name }}<br /><small>{!! sprintf(__('label.date_from_date_to'), format($sprintRow->startDate)->date(), format($sprintRow->endDate)->date()) !!}</small></a>
                     </li>
                 @endforeach
             </x-global::subjectSwitcher>
@@ -56,14 +56,18 @@
     @else
         {!! __('headline.milestones') !!}
     @endif
-    @if (
-        ($currentSprint !== false)
-            && ($currentSprint !== null)
+    @php
+        $hasSprintMenu = $currentSprint !== false
+            && $currentSprint !== null
             && count($sprints) > 0
             && $currentSprintId != 'all'
-            && $currentSprintId != 'backlog'
-    )
-        <x-slot:actions>
+            && $currentSprintId != 'backlog';
+    @endphp
+    <x-slot:actions>
+        @isset($timelineView)
+            @include('tickets::partials.timelineViewMenu')
+        @endisset
+        @if ($hasSprintMenu)
             <x-global::actions.dropdown variant="header-menu">
                 {{-- Inherited (program-owned) sprints are managed at the program level only.
                      $sprint can be false (stale/deleted currentSprint), so guard the object access. --}}
@@ -77,7 +81,7 @@
                 @endif
 
             </x-global::actions.dropdown>
-        </x-slot:actions>
-    @endif
+        @endif
+    </x-slot:actions>
 </x-global::layout.page-header>
 <input type="hidden" name="sprintSelect" id="sprintSelect" value="{{ $currentSprintId }}" />

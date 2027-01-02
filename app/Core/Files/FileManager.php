@@ -77,7 +77,7 @@ class FileManager implements FileManagerInterface
      * File extensions that are never allowed to be uploaded.
      * These can be executed server-side or used to override server configuration.
      */
-    private const DENIED_EXTENSIONS = [
+    public const DENIED_EXTENSIONS = [
         'php',
         'phtml',
         'php3',

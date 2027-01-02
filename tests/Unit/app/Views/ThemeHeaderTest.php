@@ -71,7 +71,7 @@ final class ThemeHeaderTest extends TestCase
         $templates = APP_ROOT.'/app/Views/Templates';
         $compiler = new BladeCompiler($files, $cache);
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
         $finder = new FileViewFinder($files, [$templates]);
         $finder->addNamespace('global', $templates);
 

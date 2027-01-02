@@ -86,7 +86,7 @@ final class ConsoleKernelPluginLoadingTest extends \Unit\TestCase
     public function test_failure_on_installed_instance_fails_the_scheduler_loudly(): void
     {
         $this->bindSettings(installed: true);
-        $this->bindEnabledPlugins(fn () => throw new \RuntimeException('plugin table unavailable'));
+        $this->bindEnabledPlugins(fn (): never => throw new \RuntimeException('plugin table unavailable'));
 
         $kernel = $this->kernel('schedule:run');
 
@@ -103,7 +103,7 @@ final class ConsoleKernelPluginLoadingTest extends \Unit\TestCase
     public function test_failure_on_installed_instance_lets_other_commands_run_and_retries_later(): void
     {
         $this->bindSettings(installed: true);
-        $this->bindEnabledPlugins(fn () => throw new \RuntimeException('plugin table unavailable'));
+        $this->bindEnabledPlugins(fn (): never => throw new \RuntimeException('plugin table unavailable'));
 
         $kernel = $this->kernel('system:update');
         $this->loadEnabledPlugins($kernel);
@@ -114,7 +114,7 @@ final class ConsoleKernelPluginLoadingTest extends \Unit\TestCase
     public function test_success_marks_loaded_and_sets_company_language_for_plugins(): void
     {
         $this->bindSettings(installed: true, companyLanguage: 'de-DE');
-        $this->bindEnabledPlugins(fn () => []);
+        $this->bindEnabledPlugins(fn (): array => []);
         $this->bindLanguage();
 
         $kernel = $this->kernel('schedule:run');
@@ -127,7 +127,7 @@ final class ConsoleKernelPluginLoadingTest extends \Unit\TestCase
     public function test_invalid_company_language_falls_back_to_configured_default(): void
     {
         $this->bindSettings(installed: true, companyLanguage: '../../etc/passwd');
-        $this->bindEnabledPlugins(fn () => []);
+        $this->bindEnabledPlugins(fn (): array => []);
         $this->bindLanguage();
 
         $kernel = $this->kernel('schedule:run');

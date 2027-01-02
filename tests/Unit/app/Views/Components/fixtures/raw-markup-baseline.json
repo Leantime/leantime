@@ -107,6 +107,9 @@
         "forms.button": 1,
         "forms.text-input": 4
     },
+    "app/Domain/Tickets/Templates/partials/tableRows.blade.php": {
+        "forms.text-input": 3
+    },
     "app/Domain/Tickets/Templates/partials/ticketCard.blade.php": {
         "actions.dropdown": 1,
         "forms.text-input": 1
@@ -115,7 +118,7 @@
         "forms.button": 1
     },
     "app/Domain/Tickets/Templates/showAll.blade.php": {
-        "forms.text-input": 4
+        "forms.text-input": 1
     },
     "app/Domain/Tickets/Templates/showAllMilestones.blade.php": {
         "forms.text-input": 2

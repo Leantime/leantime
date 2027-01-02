@@ -1,0 +1,87 @@
+/*
+ * Edit Time (timesheets::editTime). The columns and rows are shared (detail-view.css); here is what only this
+ * window needs. Every rule names one of its own classes.
+ */
+.nyroModalCont:has(.lt-edit-time) {
+    --lt-time-width: min(940px, calc(100vw - 32px));
+    box-sizing: border-box;
+    width: var(--lt-time-width) !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    left: calc((100vw - var(--lt-time-width)) / 2) !important;
+    top: 40px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: calc(100vh - 80px) !important;
+    overflow-y: auto !important;
+}
+
+.nyroModalCont:has(.lt-edit-time) > :is(.nyroModalLink, .nyroModalForm) {
+    width: auto !important;
+    min-width: 0;
+    height: auto !important;
+    min-height: 0;
+}
+
+/* A title that names its field. */
+.lt-edit-time .lt-card-title > label {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+}
+
+.lt-edit-time .lt-time-when .lt-field {
+    margin-bottom: 0;
+}
+
+.lt-edit-time .lt-time-when {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 24px;
+}
+
+.lt-edit-time .lt-time-when > .lt-field {
+    flex: none;
+    width: auto;
+}
+
+.nyroModalCont .lt-edit-time #hours {
+    width: 100px;
+}
+
+.nyroModalCont .lt-edit-time #description {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    min-height: 210px;
+    margin: 0;
+    padding: 12px;
+    border-color: color-mix(in srgb, var(--primary-font-color) 60%, transparent);
+    border-radius: var(--box-radius);
+    box-shadow: none;
+}
+
+.lt-time-todo-missing {
+    margin: 8px 0 0;
+    color: var(--red);
+}
+
+/* A date only counts once its switch is on. */
+.lt-time-billing:not(:has([type=checkbox]:checked)) input[type=text] {
+    opacity: .75;
+}
+
+/* A switch that is off would be white on white. */
+.lt-time-billing input[type="checkbox"].toggle:not(:checked) {
+    background: color-mix(in srgb, var(--primary-font-color) 22%, var(--secondary-background));
+}
+
+@media (max-width: 800px) {
+    .nyroModalCont:has(.lt-edit-time) {
+        --lt-time-width: calc(100vw - 16px);
+        top: 50px !important;
+        max-height: calc(100vh - 66px) !important;
+    }
+}

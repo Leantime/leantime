@@ -58,7 +58,7 @@ class DeliverPersonalWebhooks
     {
         $notification = $this->notificationFrom($payload);
         $recipientIds = is_array($payload) && is_array($payload['recipientIds'] ?? null)
-            ? array_values(array_filter($payload['recipientIds'], fn ($recipientId) => is_int($recipientId) && $recipientId > 0))
+            ? array_values(array_filter($payload['recipientIds'], fn ($recipientId): bool => is_int($recipientId) && $recipientId > 0))
             : [];
 
         if ($notification === null || $recipientIds === []) {

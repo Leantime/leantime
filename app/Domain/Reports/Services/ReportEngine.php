@@ -64,7 +64,7 @@ class ReportEngine extends BaseService
         $priorEffort = $this->getEffortForProjects($projectIds, $priorPeriod);
         $completedPrior = count(array_filter(
             $milestoneReport['allDone'],
-            fn (object $milestone) => $milestone->completedOn !== null
+            fn (object $milestone): bool => $milestone->completedOn !== null
                 && $priorPeriod->contains($milestone->completedOn)
         ));
 
@@ -127,9 +127,7 @@ class ReportEngine extends BaseService
         $milestones = $this->reportEngineRepository->getMilestonesForProjects($projectIds, $userId, $clientId);
         $doneStatusesByProject = $this->getDoneStatusesByProject($projectIds);
 
-        $tasksByMilestone = $this->groupTasksByMilestone(
-            $this->reportEngineRepository->getTasksForMilestones(array_map(fn ($m) => (int) $m->id, $milestones))
-        );
+        $tasksByMilestone = $this->getTasksByMilestone($milestones);
 
         $now = CarbonImmutable::now('UTC');
         $horizon = $period->upcomingHorizon();
@@ -199,9 +197,9 @@ class ReportEngine extends BaseService
             $inProgress[] = $milestone;
         }
 
-        usort($completed, fn ($a, $b) => ($b->completedOn?->getTimestamp() ?? 0) <=> ($a->completedOn?->getTimestamp() ?? 0));
-        usort($overdue, fn ($a, $b) => ($a->dueDate?->getTimestamp() ?? 0) <=> ($b->dueDate?->getTimestamp() ?? 0));
-        usort($upcoming, fn ($a, $b) => ($a->startDate?->getTimestamp() ?? 0) <=> ($b->startDate?->getTimestamp() ?? 0));
+        usort($completed, fn ($a, $b): int => ($b->completedOn?->getTimestamp() ?? 0) <=> ($a->completedOn?->getTimestamp() ?? 0));
+        usort($overdue, fn ($a, $b): int => ($a->dueDate?->getTimestamp() ?? 0) <=> ($b->dueDate?->getTimestamp() ?? 0));
+        usort($upcoming, fn ($a, $b): int => ($a->startDate?->getTimestamp() ?? 0) <=> ($b->startDate?->getTimestamp() ?? 0));
 
         $slippage = $this->buildSlippage($milestones, $doneStatusesByProject, $period);
 
@@ -214,6 +212,62 @@ class ReportEngine extends BaseService
             'allDone' => $allDone,
             'slippage' => $slippage,
         ];
+    }
+
+    /**
+     * Where the given milestones stand, whatever project they are in: done (with the date), started
+     * or open (not started). Same meaning of done, completion date and progress as
+     * {@see getMilestoneReportForProjects()}. Milestones that were deleted, are in a project the user
+     * may not view reports for, or have a "Not counted" status (canceled) are missing from the result.
+     *
+     * @param  int[]  $milestoneIds
+     * @return array<int, array{state: string, percentDone: float, completedOn: ?CarbonImmutable}> Keyed by milestone id
+     */
+    public function getMilestoneStates(array $milestoneIds): array
+    {
+        $milestoneIds = array_values(array_unique(array_map(intval(...), $milestoneIds)));
+        [$userId, $clientId] = $this->requestContext();
+
+        $milestones = $this->reportEngineRepository->getMilestonesByIds($milestoneIds, $userId, $clientId);
+        $projectIds = $this->filterAuthorizedProjects(array_map(fn (object $m) => (int) $m->projectId, $milestones));
+        $milestones = $this->withoutNotCounted(array_filter(
+            $milestones,
+            fn (object $m): bool => in_array((int) $m->projectId, $projectIds, true)
+        ));
+        if ($milestones === []) {
+            return [];
+        }
+
+        $doneStatuses = $this->getDoneStatusesByProject($projectIds);
+        $tasksByMilestone = $this->getTasksByMilestone($milestones);
+        $doneIds = array_map(
+            fn (object $m) => (int) $m->id,
+            array_values(array_filter($milestones, fn (object $m) => $this->hasDoneStatus($m, $doneStatuses)))
+        );
+        $completionDates = $this->deriveCompletionDates($doneIds, $milestones, $doneStatuses);
+
+        $states = [];
+        foreach ($milestones as $milestone) {
+            $milestoneId = (int) $milestone->id;
+            $projectId = (int) $milestone->projectId;
+
+            if (in_array($milestoneId, $doneIds, true)) {
+                $states[$milestoneId] = ['state' => 'done', 'percentDone' => 100.0, 'completedOn' => $completionDates[$milestoneId] ?? null];
+
+                continue;
+            }
+
+            $percentDone = $this->calculateMilestoneProgress($tasksByMilestone[$milestoneId] ?? [], $doneStatuses[$projectId] ?? []);
+            $statusType = $this->ticketRepository->getStateLabels($projectId)[(int) $milestone->status]['statusType'] ?? 'NEW';
+
+            $states[$milestoneId] = [
+                'state' => $statusType === 'INPROGRESS' || $percentDone > 0 ? 'started' : 'open',
+                'percentDone' => $percentDone,
+                'completedOn' => null,
+            ];
+        }
+
+        return $states;
     }
 
     /**
@@ -236,7 +290,7 @@ class ReportEngine extends BaseService
         // Projects with the Goals module switched off have no goals to report.
         $goalProjectIds = array_values(array_filter(
             $projectIds,
-            fn (int $projectId) => $this->projectModules->isEnabled('goalcanvas', $projectId)
+            fn (int $projectId): bool => $this->projectModules->isEnabled('goalcanvas', $projectId)
         ));
 
         $goals = $this->reportEngineRepository->getGoalsForProjects($goalProjectIds, $userId, $clientId);
@@ -249,13 +303,16 @@ class ReportEngine extends BaseService
         // goal set in ONE batched pass up front to avoid an N+1 across large
         // project sets.
         $milestonesByGoal = $this->goalService->getMilestonesForGoals(
-            array_map(static fn ($goal) => (int) $goal->id, $goals)
+            array_map(static fn ($goal): int => (int) $goal->id, $goals)
         );
 
-        foreach ($goals as $goal) {
-            if ($goal->setting === 'linkAndReport') {
-                $goal->currentValue = $this->goalService->getChildGoalsForReporting((int) $goal->id);
-            }
+        // The values of goals that sum up others, also read for all goals at once.
+        $reporting = array_filter($goals, static fn ($goal): bool => $goal->setting === 'linkAndReport');
+        $linkedSums = $reporting === [] ? [] : $this->goalService->getLinkedGoalSums(
+            array_map(intval(...), array_column($reporting, 'projectId', 'id'))
+        );
+        foreach ($reporting as $goal) {
+            $goal->currentValue = $linkedSums[(int) $goal->id];
         }
         $this->readAtPeriodEnd($goals, $period);
 
@@ -263,7 +320,7 @@ class ReportEngine extends BaseService
             $goal->goalProgress = $this->calculateGoalProgress($goal);
 
             $goalMilestones = $milestonesByGoal[(int) $goal->id] ?? [];
-            $goal->milestoneHeadline = implode(', ', array_map(static fn ($m) => (string) $m['headline'], $goalMilestones));
+            $goal->milestoneHeadline = implode(', ', array_map(static fn (array $m): string => (string) $m['headline'], $goalMilestones));
 
             $statusKey = str_replace('status_', '', (string) $goal->status);
             if (array_key_exists($statusKey, $counts)) {
@@ -339,7 +396,7 @@ class ReportEngine extends BaseService
             $project->progress = Cache::remember(
                 'reportengine.progress.'.$projectId,
                 600,
-                fn () => $this->projectService->getProjectProgress($projectId)
+                fn (): array => $this->projectService->getProjectProgress($projectId)
             );
 
             $this->setLatestStatus($project, $latestUpdates[$projectId] ?? null, $now);
@@ -450,7 +507,7 @@ class ReportEngine extends BaseService
 
         return array_values(array_filter(
             $projectIds,
-            fn (int $projectId) => $projectId > 0 && $this->can(ReportsPermissions::VIEW, $projectId)
+            fn (int $projectId): bool => $projectId > 0 && $this->can(ReportsPermissions::VIEW, $projectId)
         ));
     }
 
@@ -481,7 +538,7 @@ class ReportEngine extends BaseService
         foreach ($projectIds as $projectId) {
             $doneStatuses = [];
             foreach ($this->ticketRepository->getStateLabels($projectId) as $statusId => $label) {
-                if (($label['statusType'] ?? '') === 'DONE') {
+                if (TicketRepository::progressStatusType($statusId, $label) === 'DONE') {
                     $doneStatuses[] = (int) $statusId;
                 }
             }
@@ -489,6 +546,25 @@ class ReportEngine extends BaseService
         }
 
         return $map;
+    }
+
+    /**
+     * The tasks without the ones in a "Not counted" status, so they are in neither the total nor
+     * the done count of a milestone. Each task is read by the statuses of its own project.
+     *
+     * @param  array<int, object>  $tasks
+     * @return array<int, object>
+     */
+    private function withoutNotCounted(array $tasks): array
+    {
+        $notCounted = [];
+
+        return array_values(array_filter($tasks, function (object $task) use (&$notCounted): bool {
+            $projectId = (int) $task->projectId;
+            $notCounted[$projectId] ??= TicketRepository::notCountedStatusIds($this->ticketRepository->getStateLabels($projectId));
+
+            return ! is_numeric($task->status) || ! in_array((int) $task->status, $notCounted[$projectId], true);
+        }));
     }
 
     private function hasDoneStatus(object $milestone, array $doneStatusesByProject): bool
@@ -615,7 +691,7 @@ class ReportEngine extends BaseService
 
         $goalsAtRisk = array_values(array_filter(
             $goalReport['goals'],
-            fn (object $goal) => in_array($goal->status, ['status_atrisk', 'status_miss'], true)
+            fn (object $goal): bool => in_array($goal->status, ['status_atrisk', 'status_miss'], true)
         ));
 
         return [
@@ -724,7 +800,7 @@ class ReportEngine extends BaseService
      */
     private function pickKeyTasks(array $tasks, array $doneStatuses, int $limit = 5): array
     {
-        usort($tasks, function (object $a, object $b) use ($doneStatuses) {
+        usort($tasks, function (object $a, object $b) use ($doneStatuses): int {
             $aDone = in_array((int) $a->status, $doneStatuses, true) ? 0 : 1;
             $bDone = in_array((int) $b->status, $doneStatuses, true) ? 0 : 1;
 
@@ -736,6 +812,19 @@ class ReportEngine extends BaseService
         }
 
         return array_slice($tasks, 0, $limit);
+    }
+
+    /**
+     * The tasks of the given milestones that count, in one query.
+     *
+     * @param  array<int, object>  $milestones
+     * @return array<int, array<int, object>> milestoneId => tasks
+     */
+    private function getTasksByMilestone(array $milestones): array
+    {
+        return $this->groupTasksByMilestone($this->withoutNotCounted(
+            $this->reportEngineRepository->getTasksForMilestones(array_map(fn (object $m): int => (int) $m->id, $milestones))
+        ));
     }
 
     /**

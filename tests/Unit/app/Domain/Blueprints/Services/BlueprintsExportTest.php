@@ -21,8 +21,8 @@ final class BlueprintsExportTest extends TestCase
     public function test_exports_a_canvas_board_to_xml(): void
     {
         $service = $this->make(BlueprintsService::class, [
-            'getBoard' => fn () => [['title' => 'My SWOT', 'projectId' => 1]],
-            'getBoardItems' => fn () => [
+            'getBoard' => fn (): array => [['title' => 'My SWOT', 'projectId' => 1]],
+            'getBoardItems' => fn (): array => [
                 [
                     'box' => 'swot_strengths', 'description' => 'Strong brand', 'author' => 5,
                     'status' => '', 'relates' => '', 'assumptions' => '', 'data' => '', 'conclusion' => '',
@@ -30,7 +30,7 @@ final class BlueprintsExportTest extends TestCase
                     'authorFirstname' => 'Jo', 'authorLastname' => 'Doe',
                 ],
             ],
-            'getTranslatedBoxes' => fn () => [
+            'getTranslatedBoxes' => fn (): array => [
                 'swot_strengths' => ['title' => 'Strengths'],
                 'swot_weaknesses' => ['title' => 'Weaknesses'],
             ],
@@ -60,7 +60,7 @@ final class BlueprintsExportTest extends TestCase
     public function test_returns_null_when_board_does_not_exist(): void
     {
         // getBoard returns false for a missing/foreign/unauthorized board.
-        $service = $this->make(BlueprintsService::class, ['getBoard' => fn () => false]);
+        $service = $this->make(BlueprintsService::class, ['getBoard' => fn (): bool => false]);
 
         $export = new BlueprintsExport($service, new TemplateRegistry);
 

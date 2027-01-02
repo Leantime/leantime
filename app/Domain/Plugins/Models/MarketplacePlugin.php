@@ -82,8 +82,8 @@ class MarketplacePlugin implements PluginDisplayStrategy
             ->map(function (mixed $picture) use ($text): ?array {
                 // A comma or space would end the address in a srcset.
                 $sizes = collect(is_array($picture) && is_array($picture['sizes'] ?? null) ? $picture['sizes'] : [])
-                    ->filter(fn (mixed $size) => is_array($size) && is_string($size['url'] ?? null) && preg_match('#^https://[^\s,"\'<>]+$#i', $size['url']) === 1 && (int) ($size['width'] ?? 0) > 0)
-                    ->sortBy(fn (array $size) => (int) $size['width'])
+                    ->filter(fn (mixed $size): bool => is_array($size) && is_string($size['url'] ?? null) && preg_match('#^https://[^\s,"\'<>]+$#i', $size['url']) === 1 && (int) ($size['width'] ?? 0) > 0)
+                    ->sortBy(fn (array $size): int => (int) $size['width'])
                     ->values();
 
                 return $sizes->isEmpty() ? null : [
@@ -91,7 +91,7 @@ class MarketplacePlugin implements PluginDisplayStrategy
                     'alt' => $text($picture['alt'] ?? '') ?: $text($picture['caption'] ?? ''),
                     'first' => ($picture['first'] ?? false) === true,
                     'src' => (string) $sizes->last()['url'],
-                    'srcset' => $sizes->map(fn (array $size) => $size['url'].' '.(int) $size['width'].'w')->implode(', '),
+                    'srcset' => $sizes->map(fn (array $size): string => $size['url'].' '.(int) $size['width'].'w')->implode(', '),
                 ];
             })
             ->filter()

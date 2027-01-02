@@ -606,6 +606,12 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
     border-radius:6px;
 }
 
+/* Right-to-left, the page header's menus sit at its left end: open them into the page, not under the left menu. */
+[dir="rtl"] .headerEditDropdown .dropdown-menu.pull-right {
+    right: auto;
+    left: 0;
+}
+
 .headerEditDropdown .dropdown-toggle {
     padding:4px 13px;
 }

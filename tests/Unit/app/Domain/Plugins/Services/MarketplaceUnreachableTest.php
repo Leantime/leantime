@@ -68,7 +68,7 @@ final class MarketplaceUnreachableTest extends TestCase
     public static function noAnswer(): array
     {
         return [
-            'no connection' => [fn () => throw new ConnectionException('cURL error 7: Failed to connect')],
+            'no connection' => [fn (): never => throw new ConnectionException('cURL error 7: Failed to connect')],
             'server error' => [fn () => Http::response('<h1>Error</h1>', 502)],
             'too busy' => [fn () => Http::response(['error' => 'slow down'], 429)],
             'a company firewall that blocks it' => [fn () => Http::response('<html>Blocked by your organization</html>', 403, ['Content-Type' => 'text/html'])],
@@ -86,9 +86,9 @@ final class MarketplaceUnreachableTest extends TestCase
         Cache::store('installation')->set('plugins.marketplacePluginsFlat', $known);
 
         foreach ([
-            fn () => $this->service()->getMarketplacePlugins(1),
-            fn () => $this->service()->getLatestPluginUpdates(1),
-            fn () => $this->service()->getMarketplacePlugin('acme_notes'),
+            fn (): array => $this->service()->getMarketplacePlugins(1),
+            fn (): array => $this->service()->getLatestPluginUpdates(1),
+            fn (): MarketplacePlugin|false => $this->service()->getMarketplacePlugin('acme_notes'),
         ] as $ask) {
             try {
                 $ask();
@@ -132,7 +132,7 @@ final class MarketplaceUnreachableTest extends TestCase
 
     public function test_installing_and_updating_say_it_without_technical_text(): void
     {
-        Http::fake(['*' => fn () => throw new ConnectionException('cURL error 7: Failed to connect')]);
+        Http::fake(['*' => fn (): never => throw new ConnectionException('cURL error 7: Failed to connect')]);
 
         $service = $this->serviceWithNotesInstalled();
 
@@ -232,7 +232,7 @@ final class MarketplaceUnreachableTest extends TestCase
 
         return $this->service($overrides + [
             'pluginDirectory' => $directory,
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$installed], 'getPlugin' => fn () => $installed]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn (): array => [$installed], 'getPlugin' => fn (): InstalledPlugin => $installed]),
         ]);
     }
 
@@ -264,8 +264,8 @@ final class MarketplaceUnreachableTest extends TestCase
         (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, IncomingRequest::create('/hx/plugins/marketplaceplugins/getlist'));
         $controller->init($this->make(Plugins::class, [
             'config' => $this->make(Environment::class, ['plugins' => '']),
-            'getMarketplacePlugins' => fn () => throw new MarketplaceUnreachableException,
-            'getLatestPluginUpdates' => fn () => throw new MarketplaceUnreachableException,
+            'getMarketplacePlugins' => fn (): never => throw new MarketplaceUnreachableException,
+            'getLatestPluginUpdates' => fn (): never => throw new MarketplaceUnreachableException,
         ]));
 
         foreach (['getlist', 'getLatest'] as $action) {
@@ -282,7 +282,7 @@ final class MarketplaceUnreachableTest extends TestCase
     {
         EventDispatcher::add_filter_listener(
             'leantime.domain.plugins.hxcontrollers.details.withHelp.problemHelp',
-            fn (string $help, array $params) => $help.'[help: '.$params['problem'].']'
+            fn (string $help, array $params): string => $help.'[help: '.$params['problem'].']'
         );
 
         foreach ([
@@ -299,7 +299,7 @@ final class MarketplaceUnreachableTest extends TestCase
             ]));
             // The repository and address are for what other changes to this dialog read.
             $controller->init($this->service([
-                'installMarketplacePlugin' => fn () => throw $exception,
+                'installMarketplacePlugin' => fn (): never => throw $exception,
                 'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => []]),
             ]));
 

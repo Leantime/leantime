@@ -152,8 +152,8 @@ final class AnalyticsEventsTest extends TestCase
             ],
             'SprintCreated' => [SprintCreated::class, ['sprintId' => 6, 'projectId' => 3, 'lengthDays' => 14], ['sprintId' => 'int', 'projectId' => '?int', 'lengthDays' => '?int']],
             'PushDeviceRegistered' => [PushDeviceRegistered::class, ['userId' => 1, 'platform' => 'ios'], ['userId' => 'int', 'platform' => 'string']],
-            'ApiMethodCalled' => [ApiMethodCalled::class, ['method' => 'tickets.tickets.patch', 'channel' => 'api', 'client' => null, 'clientVersion' => null], ['method' => 'string', 'channel' => 'string', 'client' => '?string', 'clientVersion' => '?string']],
-            'ApiMethodCalled from an MCP client' => [ApiMethodCalled::class, ['method' => 'mcp.findTasks', 'channel' => 'mcp', 'client' => 'claude-ai', 'clientVersion' => '0.1.0'], ['method' => 'string', 'channel' => 'string', 'client' => '?string', 'clientVersion' => '?string']],
+            'ApiMethodCalled' => [ApiMethodCalled::class, ['method' => 'tickets.tickets.patch', 'channel' => 'api', 'client' => null, 'clientVersion' => null, 'via' => null], ['method' => 'string', 'channel' => 'string', 'client' => '?string', 'clientVersion' => '?string', 'via' => '?string']],
+            'ApiMethodCalled from an MCP client' => [ApiMethodCalled::class, ['method' => 'mcp.findTasks', 'channel' => 'mcp', 'client' => 'claude-ai', 'clientVersion' => '0.1.0', 'via' => 'relay'], ['method' => 'string', 'channel' => 'string', 'client' => '?string', 'clientVersion' => '?string', 'via' => '?string']],
         ];
     }
 

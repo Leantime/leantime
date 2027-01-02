@@ -85,9 +85,9 @@ $values = $values ?? [];
 
                             <x-global::forms.field layout="inline" for="kind" :label="__('label.kind')">
                                 <x-global::forms.select id="kind" name="kind">
-                                    @foreach ($kind as $row)
-                                        <option value="{{ $row }}"
-                                            @if ($row == $values['kind'])
+                                    @foreach ($kind as $key => $row)
+                                        <option value="{{ $key }}"
+                                            @if ($key == $values['kind'])
                                                 selected="selected"
                                             @endif
                                         >{!! __($row) !!}</option>

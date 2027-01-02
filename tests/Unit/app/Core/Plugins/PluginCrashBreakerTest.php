@@ -29,7 +29,7 @@ final class PluginCrashBreakerTest extends TestCase
         Cache::flush();
         $this->disabled = [];
         app()->instance(PluginService::class, $this->makeEmpty(PluginService::class, [
-            'disableAfterFailures' => function (string $folder, string $error) {
+            'disableAfterFailures' => function (string $folder, string $error): bool {
                 $this->disabled[] = $folder;
 
                 return true;

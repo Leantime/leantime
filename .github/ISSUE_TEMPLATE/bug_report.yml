@@ -17,11 +17,30 @@ body:
         - Self Hosted Docker
     validations:
       required: true
+  - type: dropdown
+    id: database
+    attributes:
+      label: Which database do you use?
+      options:
+        - MySQL
+        - MariaDB
+        - PostgreSQL
+        - I use Leantime Cloud
+        - I'm not sure
+    validations:
+      required: true
+  - type: input
+    id: database-php-version
+    attributes:
+      label: Database and PHP version (self-hosted only)
+      placeholder: "MySQL 8.4, PHP 8.3"
+    validations:
+      required: false
   - type: input
     id: version
     attributes:
       label: Version
-      description: "Which Leantime version are you using (see footer bottom right)"
+      description: "Which Leantime version are you using? Open the help menu (the question mark at the top right) and look under System."
       placeholder: "3.x.x"
     validations:
       required: true
@@ -47,6 +66,6 @@ body:
     id: context
     attributes:
       label: Error Logs (LEANTIMEFOLDER/storage/logs)
-      description: "Please past the contents of your error logs and any other logs you may have."
+      description: "Please paste the contents of your error logs and any other logs you may have. Remove passwords and keys first."
     validations:
       required: false

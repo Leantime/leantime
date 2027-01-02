@@ -57,7 +57,8 @@ class ShowMyList extends Controller
         }
 
         if (! empty($_POST['dateTo'])) {
-            $dateTo = dtHelper()->parseUserDateTime($_POST['dateTo'])->setToDbTimezone();
+            // The chosen day counts whole.
+            $dateTo = dtHelper()->parseUserDateTime($_POST['dateTo'], 'end')->setToDbTimezone();
         }
 
         $this->assignTemplateVars($dateFrom, $dateTo, $kind);

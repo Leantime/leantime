@@ -2,6 +2,8 @@
 
 namespace Unit\app\Domain\Widgets\Services;
 
+use GuzzleHttp\Promise\Create;
+use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Reports\Services\Reports as ReportService;
@@ -33,6 +35,16 @@ final class DashboardServiceTest extends TestCase
         session(['usersettings.time_format' => 'H:i']);
     }
 
+    private ?string $cacheStoreBefore = null;
+
+    protected function tearDown(): void
+    {
+        if ($this->cacheStoreBefore !== null) {
+            Cache::setDefaultDriver($this->cacheStoreBefore);
+        }
+        parent::tearDown();
+    }
+
     /**
      * Builds a Dashboard service with the supplied (mocked) collaborators,
      * filling in empty stubs for any not provided.
@@ -56,8 +68,8 @@ final class DashboardServiceTest extends TestCase
     private function allowingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]);
     }
 
@@ -65,7 +77,7 @@ final class DashboardServiceTest extends TestCase
     private function denyingPermissions(): PermissionService
     {
         return $this->make(PermissionService::class, [
-            'currentUserCan' => fn () => false,
+            'currentUserCan' => fn (): bool => false,
         ]);
     }
 
@@ -73,7 +85,7 @@ final class DashboardServiceTest extends TestCase
     private function ticketsResolvingEveryId(array $extra = []): TicketService
     {
         return $this->make(TicketService::class, $extra + [
-            'getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1]),
+            'getTicket' => fn ($id): TicketModel => new TicketModel(['id' => (int) $id, 'projectId' => 1]),
         ]);
     }
 
@@ -178,7 +190,7 @@ final class DashboardServiceTest extends TestCase
     {
         $captured = null;
         $tickets = $this->make(TicketService::class, [
-            'quickAddTicket' => function ($params) use (&$captured) {
+            'quickAddTicket' => function ($params) use (&$captured): array {
                 $captured = $params;
 
                 return ['status' => 'success'];
@@ -197,8 +209,8 @@ final class DashboardServiceTest extends TestCase
     {
         $saved = [];
         $settings = $this->make(SettingService::class, [
-            'getSetting' => fn () => 'open',
-            'saveSetting' => function ($key, $value) use (&$saved) {
+            'getSetting' => fn (): string => 'open',
+            'saveSetting' => function ($key, $value) use (&$saved): bool {
                 $saved[$key] = $value;
 
                 return true;
@@ -220,7 +232,7 @@ final class DashboardServiceTest extends TestCase
         $savedValue = null;
         $settings = $this->make(SettingService::class, [
             'getSetting' => false,
-            'saveSetting' => function ($key, $value) use (&$savedValue) {
+            'saveSetting' => function ($key, $value) use (&$savedValue): bool {
                 $savedValue = $value;
 
                 return true;
@@ -228,7 +240,7 @@ final class DashboardServiceTest extends TestCase
         ]);
         // No parents: dependencies are cleared via patch, which needs an editable ticket.
         $tickets = $this->ticketsResolvingEveryId([
-            'patch' => fn () => true,
+            'patch' => fn (): bool => true,
             'getToDoWidgetRowOrder' => [],
         ]);
 
@@ -258,13 +270,13 @@ final class DashboardServiceTest extends TestCase
             'getSetting' => json_encode([
                 ['id' => 1, 'order' => 30], ['id' => 2, 'order' => 40], ['id' => 4, 'order' => 20], ['id' => 3, 'order' => 10],
             ]),
-            'saveSetting' => function ($key, $value) use (&$savedValue) {
+            'saveSetting' => function ($key, $value) use (&$savedValue): bool {
                 $savedValue = $value;
 
                 return true;
             },
         ]);
-        $tickets = $this->ticketsResolvingEveryId(['patch' => fn () => true, 'getToDoWidgetRowOrder' => []]);
+        $tickets = $this->ticketsResolvingEveryId(['patch' => fn (): bool => true, 'getToDoWidgetRowOrder' => []]);
         $service = $this->makeService(['settings' => $settings, 'tickets' => $tickets]);
 
         $service->saveTodoSorting(99, [json_encode(['id' => 2, 'order' => 0]), json_encode(['id' => 1, 'order' => 1])], [], 'time');
@@ -282,7 +294,7 @@ final class DashboardServiceTest extends TestCase
         $savedValue = null;
         $settings = $this->make(SettingService::class, [
             'getSetting' => json_encode([['id' => 1, 'order' => 10], ['id' => 2, 'order' => 20], ['id' => 3, 'order' => 15]]),
-            'saveSetting' => function ($key, $value) use (&$savedValue) {
+            'saveSetting' => function ($key, $value) use (&$savedValue): bool {
                 $savedValue = $value;
 
                 return true;
@@ -290,8 +302,8 @@ final class DashboardServiceTest extends TestCase
         ]);
         $groupByAsked = null;
         $tickets = $this->ticketsResolvingEveryId([
-            'patch' => fn () => true,
-            'getToDoWidgetRowOrder' => function ($groupBy) use (&$groupByAsked) {
+            'patch' => fn (): bool => true,
+            'getToDoWidgetRowOrder' => function ($groupBy) use (&$groupByAsked): array {
                 $groupByAsked = $groupBy;
 
                 return [
@@ -316,14 +328,14 @@ final class DashboardServiceTest extends TestCase
         $savedValue = null;
         $settings = $this->make(SettingService::class, [
             'getSetting' => false,
-            'saveSetting' => function ($key, $value) use (&$savedValue) {
+            'saveSetting' => function ($key, $value) use (&$savedValue): bool {
                 $savedValue = $value;
 
                 return true;
             },
         ]);
         $tickets = $this->ticketsResolvingEveryId([
-            'patch' => fn () => true,
+            'patch' => fn (): bool => true,
             'getToDoWidgetRowOrder' => [
                 ['id' => 1, 'sortindex' => 300], ['id' => 2, 'sortindex' => 0], ['id' => 7, 'sortindex' => 500],
                 ['id' => 4, 'sortindex' => null], ['id' => 9, 'sortindex' => 0],
@@ -376,7 +388,7 @@ final class DashboardServiceTest extends TestCase
     {
         // An item is shown whole: 120 rows for a limit of 50. Load more and refresh go on from 120.
         $tickets = $this->make(TicketService::class, [
-            'getToDoWidgetHierarchicalAssignments' => fn () => ['tickets' => [], 'shownRows' => 120, 'hasMoreTickets' => true],
+            'getToDoWidgetHierarchicalAssignments' => fn (): array => ['tickets' => [], 'shownRows' => 120, 'hasMoreTickets' => true],
         ]);
         $settings = $this->make(SettingService::class, ['getSetting' => false]);
         $service = $this->makeService(['tickets' => $tickets, 'settings' => $settings]);
@@ -400,7 +412,7 @@ final class DashboardServiceTest extends TestCase
     {
         $patches = [];
         $tickets = $this->ticketsResolvingEveryId([
-            'patch' => function ($id, $fields) use (&$patches) {
+            'patch' => function ($id, $fields) use (&$patches): bool {
                 $patches[$id] = $fields;
 
                 return true;
@@ -455,7 +467,7 @@ final class DashboardServiceTest extends TestCase
             },
         ]);
         $viewOnly = $this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $key) => $key === 'tickets.view',
+            'currentUserCan' => fn (string $key): bool => $key === 'tickets.view',
         ]);
 
         $service = $this->makeService(['tickets' => $tickets, 'perms' => $viewOnly]);
@@ -476,15 +488,15 @@ final class DashboardServiceTest extends TestCase
         $patches = [];
         // Ticket 1 lives in project 1 (accessible); ticket 5 lives in project 9 (not accessible).
         $tickets = $this->make(TicketService::class, [
-            'getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => (int) $id === 5 ? 9 : 1]),
-            'patch' => function ($id, $fields) use (&$patches) {
+            'getTicket' => fn ($id): TicketModel => new TicketModel(['id' => (int) $id, 'projectId' => (int) $id === 5 ? 9 : 1]),
+            'patch' => function ($id, $fields) use (&$patches): bool {
                 $patches[$id] = $fields;
 
                 return true;
             },
         ]);
         $perms = $this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $key, ?int $projectId = null) => $projectId === 1,
+            'currentUserCan' => fn (string $key, ?int $projectId = null): bool => $projectId === 1,
         ]);
 
         $service = $this->makeService(['tickets' => $tickets, 'perms' => $perms]);
@@ -504,12 +516,12 @@ final class DashboardServiceTest extends TestCase
         session(['usersettings.timezone' => 'UTC']);
 
         $tickets = $this->make(TicketService::class, [
-            'simpleTicketCounter' => fn () => 12,
-            'getRecentlyCompletedTicketsByUser' => fn () => [['id' => 1], ['id' => 2]],
-            'goalsRelatedToWork' => fn () => [['id' => 9]],
+            'simpleTicketCounter' => fn (): int => 12,
+            'getRecentlyCompletedTicketsByUser' => fn (): array => [['id' => 1], ['id' => 2]],
+            'goalsRelatedToWork' => fn (): array => [['id' => 9]],
             // Three time boxes, plus a date-only plan (id 4), which "Time boxed tasks completed"
             // never counts: a plan for the day isn't scored.
-            'getScheduledTasks' => fn () => [
+            'getScheduledTasks' => fn (): array => [
                 'totalTasks' => [
                     ['id' => 1, 'editFrom' => '2026-11-24 09:00:00', 'editTo' => '2026-11-24 10:00:00'],
                     ['id' => 2, 'editFrom' => '2026-11-24 13:00:00', 'editTo' => '2026-11-24 14:30:00'],
@@ -523,13 +535,13 @@ final class DashboardServiceTest extends TestCase
             ],
         ]);
         $projects = $this->make(ProjectService::class, [
-            'getProjectsAssignedToUser' => fn () => [['id' => 1], ['id' => 2]],
+            'getProjectsAssignedToUser' => fn (): array => [['id' => 1], ['id' => 2]],
         ]);
         $users = $this->make(UserService::class, [
-            'getUser' => fn () => ['id' => 4, 'username' => 'tester'],
+            'getUser' => fn (): array => ['id' => 4, 'username' => 'tester'],
         ]);
         $widgets = $this->make(Widgets::class, [
-            'getNewWidgets' => fn () => ['todos' => true],
+            'getNewWidgets' => fn (): array => ['todos' => true],
         ]);
 
         $service = $this->makeService([
@@ -557,19 +569,19 @@ final class DashboardServiceTest extends TestCase
         session(['usersettings.timezone' => 'UTC']);
 
         $tickets = $this->make(TicketService::class, [
-            'simpleTicketCounter' => fn () => 0,
-            'getRecentlyCompletedTicketsByUser' => fn () => [],
-            'goalsRelatedToWork' => fn () => false,
-            'getScheduledTasks' => fn () => [],
+            'simpleTicketCounter' => fn (): int => 0,
+            'getRecentlyCompletedTicketsByUser' => fn (): array => [],
+            'goalsRelatedToWork' => fn (): bool => false,
+            'getScheduledTasks' => fn (): array => [],
         ]);
         $projects = $this->make(ProjectService::class, [
-            'getProjectsAssignedToUser' => fn () => [],
+            'getProjectsAssignedToUser' => fn (): array => [],
         ]);
         $users = $this->make(UserService::class, [
-            'getUser' => fn () => ['id' => 4],
+            'getUser' => fn (): array => ['id' => 4],
         ]);
         $widgets = $this->make(Widgets::class, [
-            'getNewWidgets' => fn () => [],
+            'getNewWidgets' => fn (): array => [],
         ]);
 
         $service = $this->makeService([
@@ -588,5 +600,60 @@ final class DashboardServiceTest extends TestCase
         $this->assertSame([], $data['allProjects']);
         $this->assertSame(0, $data['projectCount']);
         $this->assertFalse($data['showSettingsIndicator']);
+    }
+
+    /**
+     * An offline server waited for this request on every load of the welcome widget.
+     */
+    public function test_a_failed_request_is_skipped_for_some_hours(): void
+    {
+        $this->useCacheOfSite('site-a');
+        $tries = 0;
+        $answer = Create::rejectionFor(new \RuntimeException('no connection'));
+        $service = $this->serviceCountingRequests($tries, $answer);
+
+        $service->sendAnonymousTelemetry();
+        $service->sendAnonymousTelemetry();
+        $this->assertSame(1, $tries, 'the second load does not wait again');
+
+        $answer = Create::promiseFor(null);
+        $this->travel(7)->hours();
+        $service->sendAnonymousTelemetry();
+        $service->sendAnonymousTelemetry();
+        $this->assertSame(3, $tries, 'tried again later, and an answer does not pause it');
+        $this->travelBack();
+    }
+
+    public function test_a_failed_request_on_one_site_does_not_affect_another_site_on_the_server(): void
+    {
+        $tries = 0;
+        $answer = Create::rejectionFor(new \RuntimeException('an error of site a'));
+        $service = $this->serviceCountingRequests($tries, $answer);
+
+        $this->useCacheOfSite('site-a');
+        $service->sendAnonymousTelemetry();
+        $this->useCacheOfSite('site-b');
+        $service->sendAnonymousTelemetry();
+
+        $this->assertSame(2, $tries);
+    }
+
+    /** Each site has a cache store of its own and it is the default one (CacheServiceProvider). */
+    private function useCacheOfSite(string $site): void
+    {
+        $this->cacheStoreBefore ??= Cache::getDefaultDriver();
+        config(['cache.stores.'.$site => ['driver' => 'array', 'serialize' => false]]);
+        Cache::setDefaultDriver($site);
+    }
+
+    private function serviceCountingRequests(int &$tries, mixed &$answer): Dashboard
+    {
+        return $this->makeService(['reports' => $this->make(ReportService::class, [
+            'sendAnonymousTelemetry' => function () use (&$tries, &$answer) {
+                $tries++;
+
+                return $answer;
+            },
+        ])]);
     }
 }

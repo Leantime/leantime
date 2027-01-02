@@ -18,8 +18,8 @@ final class GetUsersAssignedToProjectToolTest extends TestCase
     public function test_refuses_a_project_the_caller_cannot_view(): void
     {
         $projects = $this->make(Projects::class, [
-            'getProject' => fn () => false,
-            'getUsersAssignedToProject' => function (): void {
+            'getProject' => fn (): bool => false,
+            'getUsersAssignedToProject' => function (): never {
                 throw new \RuntimeException('must not list members of a foreign project');
             },
         ]);
@@ -32,8 +32,8 @@ final class GetUsersAssignedToProjectToolTest extends TestCase
     public function test_lists_members_of_a_visible_project(): void
     {
         $projects = $this->make(Projects::class, [
-            'getProject' => fn () => ['id' => 9],
-            'getUsersAssignedToProject' => fn () => [['id' => 1, 'firstname' => 'A', 'lastname' => 'B', 'username' => 'a@b.c', 'role' => 'editor']],
+            'getProject' => fn (): array => ['id' => 9],
+            'getUsersAssignedToProject' => fn (): array => [['id' => 1, 'firstname' => 'A', 'lastname' => 'B', 'username' => 'a@b.c', 'role' => 'editor']],
         ]);
 
         $result = (new GetUsersAssignedToProjectTool($projects))->handle(new Request(['projectId' => 9]));

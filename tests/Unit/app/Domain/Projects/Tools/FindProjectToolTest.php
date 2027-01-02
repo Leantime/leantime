@@ -22,7 +22,7 @@ final class FindProjectToolTest extends TestCase
     public function test_project_results_have_separate_ids_and_records(): void
     {
         $projects = $this->make(Projects::class, [
-            'findProject' => fn () => [
+            'findProject' => fn (): array => [
                 ['id' => 2, 'name' => 'First', 'clientName' => 'Client', 'type' => 'project', 'state' => 1],
                 ['id' => 3, 'name' => 'Second', 'clientName' => 'Client', 'type' => 'project', 'state' => 1],
             ],

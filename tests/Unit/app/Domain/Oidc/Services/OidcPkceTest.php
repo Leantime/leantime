@@ -34,7 +34,7 @@ final class OidcPkceTest extends \Unit\TestCase
 
         return new Oidc(
             $config,
-            $this->make(Language::class, ['__' => fn (string $index) => $index]),
+            $this->make(Language::class, ['__' => fn (string $index): string => $index]),
             $this->make(AuthService::class),
             $this->make(UserRepository::class),
         );
@@ -71,7 +71,7 @@ final class OidcPkceTest extends \Unit\TestCase
             $this->assertSame('oidc.error.unsupportedToken', $e->getMessage());
         }
 
-        Http::assertSent(fn (Request $request) => $request->url() === 'https://idp.example.com/token'
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://idp.example.com/token'
             && $request['code'] === 'the-code'
             && $request['code_verifier'] === $verifier);
 

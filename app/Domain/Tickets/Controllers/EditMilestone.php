@@ -2,15 +2,19 @@
 
 namespace Leantime\Domain\Tickets\Controllers;
 
+use Illuminate\Container\EntryNotFoundException;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 
 class EditMilestone extends Controller
 {
+    use SavesCommentEdits;
+
     private TicketService $ticketService;
 
     private CommentService $commentsService;
@@ -78,6 +82,7 @@ class EditMilestone extends Controller
         $this->tpl->assign('milestones', $allProjectMilestones);
         $this->tpl->assign('users', $this->projectService->getUsersWithAccessToProject($milestoneProjectId));
         $this->tpl->assign('milestone', $milestone);
+        $this->tpl->assign('percentDone', $this->percentDone($milestone));
 
         return $this->tpl->displayPartial('tickets.milestoneDialog');
     }
@@ -97,6 +102,10 @@ class EditMilestone extends Controller
                     $this->tpl->setNotification($this->language->__('notifications.comment_deleted'), 'success');
                 }
 
+                return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$params['id']);
+            }
+
+            if ($this->saveCommentEdit($params)) {
                 return Frontcontroller::redirect(BASE_URL.'/tickets/editMilestone/'.$params['id']);
             }
 
@@ -156,6 +165,23 @@ class EditMilestone extends Controller
      * delete - handle delete requests
      */
     public function delete($params) {}
+
+    /**
+     * Whole percents done, as on the timeline. 0 for a new milestone, and for a person who can see the
+     * milestone but not count its to-dos: the window opens without a bar.
+     */
+    private function percentDone(object $milestone): int
+    {
+        if (empty($milestone->id)) {
+            return 0;
+        }
+
+        try {
+            return (int) round($this->ticketService->getMilestoneProgress((int) $milestone->id));
+        } catch (EntryNotFoundException) {
+            return 0;
+        }
+    }
 
     /**
      * Whether the request loads in the background (the modal's jQuery request, or an htmx request

@@ -44,7 +44,7 @@ final class RepositoryWritesTest extends TestCase
         $this->connection->getPdo()->exec('CREATE TABLE zp_integration (id INTEGER PRIMARY KEY, "providerId" TEXT, method TEXT, entity TEXT, fields TEXT, schedule TEXT, notes TEXT, auth TEXT, meta TEXT, "createdOn" TEXT, "createdBy" INTEGER, "lastSync" TEXT)');
 
         app()->instance(DatabaseHelper::class, new DatabaseHelper(new PostgresConnection($pdo, '', '', ['driver' => 'pgsql'])));
-        $db = $this->make(Db::class, ['getConnection' => fn () => $this->connection]);
+        $db = $this->make(Db::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]);
         (new \ReflectionProperty(Db::class, 'connection'))->setValue($db, $this->connection);
         app()->instance(Db::class, $db);
 

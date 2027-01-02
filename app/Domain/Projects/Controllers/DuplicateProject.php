@@ -6,6 +6,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Projects\Permissions\ProjectsPermissions;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
@@ -63,18 +64,23 @@ class DuplicateProject extends Controller
         $id = (int) ($params['id'] ?? $_GET['id'] ?? 0);
         $assignSameUsers = isset($params['assignSameUsers']);
 
-        $result = $this->projectService->duplicateProject(
-            $id,
-            (int) $params['clientId'],
-            $params['projectName'],
-            $params['startDate'] ?? '',
-            $assignSameUsers
-        );
+        try {
+            $result = $this->projectService->duplicateProject(
+                $id,
+                (int) $params['clientId'],
+                // An emptied field arrives as null.
+                (string) ($params['projectName'] ?? ''),
+                $params['startDate'] ?? '',
+                $assignSameUsers
+            );
 
-        $this->tpl->setNotification(
-            sprintf($this->language->__('notifications.project_copied_successfully'), BASE_URL.'/projects/changeCurrentProject/'.$result),
-            'success'
-        );
+            $this->tpl->setNotification(
+                sprintf($this->language->__('notifications.project_copied_successfully'), BASE_URL.'/projects/changeCurrentProject/'.$result),
+                'success'
+            );
+        } catch (ValidationException $e) {
+            $this->tpl->setNotification($e->getClientMessage(), 'error');
+        }
 
         return Frontcontroller::redirect(BASE_URL.'/projects/duplicateProject/'.$id);
     }

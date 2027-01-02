@@ -10,6 +10,7 @@ use Leantime\Domain\Search\Models\SearchTarget;
 use Leantime\Domain\Search\Repositories\Search as SearchRepository;
 use Leantime\Domain\Search\Support\Highlighter;
 use Leantime\Domain\Tickets\Permissions\TicketsPermissions;
+use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
 
 /**
  * Tasks, subtasks and milestones from zp_tickets.
@@ -19,6 +20,7 @@ class TicketsProvider implements SearchProvider
     public function __construct(
         private readonly SearchRepository $searchRepository,
         private readonly PermissionService $permissions,
+        private readonly TicketRepository $ticketRepository,
     ) {}
 
     public function key(): string
@@ -51,21 +53,27 @@ class TicketsProvider implements SearchProvider
     public function search(SearchQuery $query): array
     {
         $results = [];
+        $statusLabels = [];
 
         foreach ($this->searchRepository->searchTickets($query) as $row) {
             $type = (string) ($row['type'] ?? '');
+            $projectId = (int) $row['projectId'];
+            // Each project names its own statuses and says which of them mean done.
+            $statusLabels[$projectId] ??= $this->ticketRepository->getStateLabels($projectId);
+            $done = ($statusLabels[$projectId][(int) $row['status']]['statusType'] ?? '') === 'DONE';
 
             $results[] = new SearchResult(
                 type: $this->key(),
                 id: (int) $row['id'],
                 title: (string) $row['headline'],
                 snippet: Highlighter::snippet($row['description'] ?? null, $query->tokens),
-                icon: $this->iconForType($type),
+                icon: $this->iconForType($type, $done),
                 badge: $this->badgeForType($type),
-                projectId: (int) $row['projectId'],
+                projectId: $projectId,
                 projectName: (string) ($row['projectName'] ?? ''),
                 modified: $row['modified'] ?? null,
                 modalPath: $this->modalPathForType($type, (int) $row['id']),
+                done: $done,
             );
         }
 
@@ -93,13 +101,13 @@ class TicketsProvider implements SearchProvider
         return $type === 'milestone' ? '/tickets/editMilestone/'.$id : '/tickets/showTicket/'.$id;
     }
 
-    private function iconForType(string $type): string
+    private function iconForType(string $type, bool $done): string
     {
         return match ($type) {
             'milestone' => 'fa-solid fa-flag',
             'subtask' => 'fa-solid fa-diagram-next',
             'bug' => 'fa-solid fa-bug',
-            default => 'fa-solid fa-check',
+            default => $done ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle',
         };
     }
 

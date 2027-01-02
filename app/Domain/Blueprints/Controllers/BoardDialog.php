@@ -151,7 +151,7 @@ class BoardDialog
         // Edit Canvas
         if ($this->request->has('editCanvas') && is_int($currentCanvasId) && $currentCanvasId > 0) {
             if ($this->request->has('canvastitle') && ! empty($this->request->input('canvastitle'))) {
-                if (! $this->blueprintsRepo->existCanvas(session('currentProject'), $this->request->input('canvastitle'), $canvasType)) {
+                if (! $this->blueprintsService->isTitleOfAnotherBoard($currentCanvasId, $this->request->input('canvastitle'), $canvasType)) {
                     // renameBoard authorizes EDIT against the board's real project.
                     $this->blueprintsService->renameBoard($currentCanvasId, $this->request->input('canvastitle'), $canvasType);
 

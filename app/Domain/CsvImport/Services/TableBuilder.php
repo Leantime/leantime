@@ -129,7 +129,7 @@ class TableBuilder
 
         // Detection can't always tell a sparse heading row from a title above the table, so the
         // preview says when rows were left above the headings and the person can change it.
-        $rowsAbove = count(array_filter(array_keys($grid), fn (int $rowNumber) => $rowNumber < $headerRow));
+        $rowsAbove = count(array_filter(array_keys($grid), fn (int $rowNumber): bool => $rowNumber < $headerRow));
 
         return new ImportTable(
             format: $format,
@@ -293,7 +293,7 @@ class TableBuilder
         $needed = max(1, (int) ceil($widest * 0.6));
 
         foreach ($opening as $rowNumber => $cells) {
-            $numbers = count(array_filter($cells, fn (string $cell) => is_numeric($cell)));
+            $numbers = count(array_filter($cells, fn (string $cell): bool => is_numeric($cell)));
             if (count($cells) >= $needed && $numbers <= count($cells) / 2) {
                 return $rowNumber;
             }

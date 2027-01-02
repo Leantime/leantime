@@ -31,14 +31,14 @@ final class LocalizationTimeFormatTest extends TestCase
     {
         $middleware = new Localization(
             $this->make(SettingRepository::class, [
-                'getSettingsForKeys' => fn () => $storedSettings,
-                'getSetting' => fn () => false,
+                'getSettingsForKeys' => fn (): array => $storedSettings,
+                'getSetting' => fn (): bool => false,
             ]),
             $this->make(Environment::class, ['defaultTimezone' => 'UTC', 'language' => 'fr-FR']),
             $language,
         );
 
-        $middleware->handle($this->make(IncomingRequest::class), fn () => new Response('ok'));
+        $middleware->handle($this->make(IncomingRequest::class), fn (): Response => new Response('ok'));
     }
 
     private function frenchLanguage(): Language

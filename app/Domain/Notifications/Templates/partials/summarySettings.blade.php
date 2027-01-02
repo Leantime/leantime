@@ -1,10 +1,10 @@
 {{--
-    "Morning summary", "Weekly summary" and "To-do reminders" sections of the Notifications tab
+    "Morning summary", "Weekly summary", "Quick plan for tomorrow" and "To-do reminders" sections of the Notifications tab
     (Hxcontrollers\SummarySettings). They sit below the notifications form and its Save button, so
     they have no Save of their own: each section saves as soon as something in it changes and says
     "Saved." next to itself.
 
-    Every section posts the whole form, so the three share one queue on the form (hx-sync
+    Every section posts the whole form, so they share one queue on the form (hx-sync
     "queue last"): a quick second change waits, and the last save carries the latest choices.
 
     The fields stay as they are while saving (hx-swap="none"): only the status lines and the weekly
@@ -83,6 +83,21 @@
         <hr />
         <section class="lt-summary-section"
             hx-post="{{ BASE_URL }}/hx/notifications/summarySettings/save" hx-trigger="change" hx-swap="none" hx-sync="#reminderSettingsForm:queue last"
+            hx-vals='{"section": "quickPlan"}'>
+            <x-global::elements.section-header :description="__('quickplan.settings_description')">
+                {{ __('quickplan.settings_heading') }}
+                <x-slot:actions>
+                    <input type="hidden" name="quickPlan" value="0" />
+                    <x-global::forms.checkbox variant="toggle" name="quickPlan" value="1" id="reminderQuickPlan" :checked="$quickPlanOn"
+                        aria-label="{{ __('quickplan.settings_on') }}" />
+                </x-slot:actions>
+            </x-global::elements.section-header>
+            <p class="lt-summary-status" id="reminderStatusQuickPlan" role="status"></p>
+        </section>
+
+        <hr />
+        <section class="lt-summary-section"
+            hx-post="{{ BASE_URL }}/hx/notifications/summarySettings/save" hx-trigger="change" hx-swap="none" hx-sync="#reminderSettingsForm:queue last"
             hx-vals='{"section": "reminders"}'>
             <x-global::elements.section-header :description="__('reminders.task_reminders_description')">
                 {{ __('reminders.task_reminders_heading') }}
@@ -103,7 +118,7 @@
 
 {{-- After a save: the section's status line, the others cleared, and the weekly note, out of band. --}}
 @fragment('saved')
-@foreach (['morning' => 'reminderStatusMorning', 'weekly' => 'reminderStatusWeekly', 'reminders' => 'reminderStatusReminders'] as $statusSection => $statusId)
+@foreach (['morning' => 'reminderStatusMorning', 'weekly' => 'reminderStatusWeekly', 'quickPlan' => 'reminderStatusQuickPlan', 'reminders' => 'reminderStatusReminders'] as $statusSection => $statusId)
     <p id="{{ $statusId }}" hx-swap-oob="innerHTML">@if ($statusSection === ($section ?? null))@isset($errorMessage)<span class="lt-summary-status-error">{{ $errorMessage }}</span>@else{{ $savedMessage ?? '' }}@endisset @endif</p>
 @endforeach
 <p id="reminderWeeklyWithMorning" hx-swap-oob="innerHTML">@include('notifications::partials.summarySettingsWithMorning')</p>

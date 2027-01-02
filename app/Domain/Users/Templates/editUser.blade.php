@@ -192,5 +192,19 @@
         </div>
 </form>
 
+{{-- Outside the form: its Disconnect buttons must not send the account's fields along. --}}
+@if ($showConnectedApps)
+    <div class="maincontent">
+        <div class="row">
+            <div class="col-md-7">
+                <x-global::layout.content-box>
+                    <div id="connectedApps">
+                        <x-global::hx :endpoint="'oauth/userConnectedApps/get/'.$id" trigger="load" />
+                    </div>
+                </x-global::layout.content-box>
+            </div>
+        </div>
+    </div>
+@endif
 
 @endsection

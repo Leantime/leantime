@@ -253,6 +253,7 @@ leantime.commentsController = (function () {
     // Make public what you want to have public, everything else is private
     return {
         enableCommenterForms:enableCommenterForms,
+        hasUnpostedText:hasUnpostedText,
         initReactions:initReactions,
         toggleCommentBoxes:toggleCommentBoxes
     };

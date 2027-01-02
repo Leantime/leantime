@@ -154,7 +154,7 @@
                                 @if ($row['id'] == $employeeFilter)
                                     selected="selected"
                                 @endif
-                            >{{ sprintf(__('text.full_name'), $tpl->escape($row['firstname']), $tpl->escape($row['lastname'])) }}</option>
+                            >{{ sprintf(__('text.full_name'), $row['firstname'], $row['lastname']) }}</option>
                         @endforeach
                     </x-global::forms.select>
                 </x-global::forms.field>

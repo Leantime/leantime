@@ -29,6 +29,14 @@
       muted  bool    Empty/unset state: dims the value and sub-line so a tile
                      with no data reads as absent rather than as a real zero.
 
+      as     string  'div' (default) or 'button', for a tile that opens something: the
+                     whole tile is one real button, so Enter and Space work. The caller
+                     sets what it does and its state (aria-expanded, aria-controls).
+                     A button can't hold a list or a link, so keep the slot to text.
+      labelFirst bool The label is the tile's name and reads before the value.
+      selected bool  The open tile in a set: outlined. Set aria-expanded or
+                     aria-pressed too, an outline says nothing to a screen reader.
+
     Anything else (id, tabindex, data-*, extra classes) passes through to the
     tile element, so drill-down behavior can be attached with `class="has-detail"`.
 --}}
@@ -42,6 +50,9 @@
     'sub' => null,
     'subTone' => 'default',
     'muted' => false,
+    'as' => 'div',
+    'labelFirst' => false,
+    'selected' => false,
 ])
 
 @php
@@ -80,11 +91,21 @@
     };
     $tileClasses = 'lt-stat'
         .$toneClass
-        .($muted ? ' is-muted' : '');
+        .($muted ? ' is-muted' : '')
+        .($labelFirst ? ' label-first' : '')
+        .($selected ? ' is-selected' : '');
+    $isButton = $as === 'button';
+    $part = $isButton ? 'span' : 'div';
 @endphp
 
-<div {{ $attributes->merge(['class' => $tileClasses]) }}>
-    <div class="lt-stat-value">
+<{{ $isButton ? 'button' : 'div' }} {{ $attributes->merge(['class' => $tileClasses] + ($isButton ? ['type' => 'button'] : [])) }}>
+    @if ($labelFirst)
+        <{{ $part }} class="lt-stat-label">
+            @if ($icon)<i class="fa {{ $icon }}" aria-hidden="true"></i>@endif
+            <span>{{ $label }}</span>
+        </{{ $part }}>
+    @endif
+    <{{ $part }} class="lt-stat-value">
         <span>{{ $value }}</span>
         @if ($unit !== null && $unit !== '')
             <span class="lt-stat-unit">{{ $unit }}</span>
@@ -113,20 +134,22 @@
                 @endif
             </span>
         @endif
-    </div>
+    </{{ $part }}>
 
-    <div class="lt-stat-label">
+    @unless ($labelFirst)
+    <{{ $part }} class="lt-stat-label">
         @if ($icon)<i class="fa {{ $icon }}" aria-hidden="true"></i>@endif
         <span>{{ $label }}</span>
-    </div>
+    </{{ $part }}>
+    @endunless
 
     @foreach ($subLines as $subIndex => $subLine)
         {{-- {{ }} not {!! !!}: escapes plain strings, and Blade passes Htmlable
              values (HtmlString) through untouched — so a caller opts into markup
              explicitly for one value instead of the prop being unescaped for
              everyone. --}}
-        <div class="lt-stat-sub @if ($subIndex > 0) lt-stat-sub-more @endif @if ($subTone === 'risk' && $subIndex === 0) risk @endif">{{ $subLine }}</div>
+        <{{ $part }} class="lt-stat-sub @if ($subIndex > 0) lt-stat-sub-more @endif @if ($subTone === 'risk' && $subIndex === 0) risk @endif">{{ $subLine }}</{{ $part }}>
     @endforeach
 
     {{ $slot }}
-</div>
+</{{ $isButton ? 'button' : 'div' }}>

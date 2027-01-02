@@ -34,6 +34,9 @@ final class EditCanvasItemNumbersTest extends TestCase
     /** @var array<int, array{string, string}> Messages the person gets, the last one is shown. */
     private array $notifications = [];
 
+    /** @var array<string, mixed> What the window gets when it is shown again. */
+    private array $shown = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -199,6 +202,38 @@ final class EditCanvasItemNumbersTest extends TestCase
         $this->assertSame([['notification.please_enter_title', 'error']], $this->notifications);
     }
 
+    public function test_a_new_item_goes_to_the_board_its_window_was_opened_from(): void
+    {
+        $this->db->table('zp_canvas')->insert(['id' => 3, 'type' => 'logicmodelcanvas', 'projectId' => 7]);
+
+        // Another tab opened board 2 since then, so that is the one in the session.
+        $this->create(['canvasId' => '3']);
+
+        $this->assertEquals(3, $this->item(6)['canvasId']);
+        $this->assertSame(3, session('currentLOGICMODELCanvas'), 'the page shows the board with the new item');
+
+        $this->create(['canvasId' => null]);
+        $this->assertEquals(2, $this->item(7)['canvasId'], 'without a board, the one opened last');
+    }
+
+    public function test_a_new_item_without_a_title_keeps_what_was_typed(): void
+    {
+        $this->create(['description' => null, 'canvasId' => '3', 'conclusion' => '<p>Tutors & books</p>', 'why_this_matters' => self::TEXT, 'impact' => '2', 'status' => 'status_valid']);
+
+        $shown = $this->shown['canvasItem'];
+        $this->assertSame(['', '<p>Tutors & books</p>', self::TEXT, '2', 'status_valid', 'lm_impact'], [$shown['description'], $shown['conclusion'], $shown['why_this_matters'], $shown['impact'], $shown['status'], $shown['box']]);
+        $this->assertSame(3, $this->shown['currentCanvas']);
+    }
+
+    public function test_an_item_whose_title_was_emptied_keeps_the_other_changes_in_the_window(): void
+    {
+        $this->save(['id' => '5', 'description' => null, 'conclusion' => 'New text', 'why_this_matters' => self::TEXT, 'endValue' => '300']);
+
+        $shown = $this->shown['canvasItem'];
+        $this->assertSame(['Books given out', 'New text', self::TEXT, '300'], [$shown['description'], $shown['conclusion'], $shown['why_this_matters'], $shown['endValue']]);
+        $this->assertNull($this->item()['conclusion'], 'nothing is stored yet');
+    }
+
     /** @param  array<string, ?string>  $fields  On top of what the window always sends. */
     private function create(array $fields): void
     {
@@ -228,7 +263,7 @@ final class EditCanvasItemNumbersTest extends TestCase
             $this->createMock(ContentTemplateRegistry::class),
             $this->createMock(ProjectModules::class),
         );
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null, 'currentUserCan' => fn (): bool => true]));
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null, 'currentUserCan' => fn (): bool => true]));
 
         app()->instance(BlueprintsService::class, $service);
         foreach ([TicketService::class, ProjectService::class, CommentRepository::class] as $class) {
@@ -241,6 +276,10 @@ final class EditCanvasItemNumbersTest extends TestCase
         $tpl = $this->createMock(Template::class);
         $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type): void {
             $this->notifications[] = [$message, $type];
+        });
+
+        $tpl->method('assign')->willReturnCallback(function (string $name, mixed $value): void {
+            $this->shown[$name] = $value;
         });
 
         (new EditCanvasItem($this->createMock(IncomingRequest::class), $tpl, $language))->post($fields + [

@@ -7,8 +7,6 @@ use Carbon\CarbonInterface;
 use Leantime\Core\Language;
 
 /**
- * Class CarbonMacros
- *
  * This class provides macros for formatting date and time using the Carbon library.
  * Class is being loaded via mixins and then available to the Carbon object
  *

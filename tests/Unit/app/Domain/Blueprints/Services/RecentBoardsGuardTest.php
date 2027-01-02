@@ -22,7 +22,7 @@ final class RecentBoardsGuardTest extends TestCase
         /** @var Blueprints $blueprints */
         $blueprints = (new \ReflectionClass(GuardedServices::guardedClass(Blueprints::class)))->newInstanceWithoutConstructor();
         $permissions = $this->createMock(PermissionService::class);
-        $permissions->method('currentUserCan')->willReturnCallback(function (string $permission, ?int $projectId = null) {
+        $permissions->method('currentUserCan')->willReturnCallback(function (string $permission, ?int $projectId = null): bool {
             $this->asked[] = [$permission, $projectId];
 
             return false;

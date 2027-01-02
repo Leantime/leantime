@@ -5,7 +5,7 @@
 @else
 
     @if (is_object($ticket))
-        <form method="post" action="{{ BASE_URL }}/tickets/delTicket/{{ $ticket->id }}">
+        <form method="post" data-lt-close-on-save action="{{ BASE_URL }}/tickets/delTicket/{{ $ticket->id }}">
             <p>{!! __('text.confirm_ticket_deletion') !!}</p><br />
             @if (($subtaskCount ?? 0) > 0)
                 <x-global::forms.checkbox name="deleteSubtasks" value="1">{{ sprintf(__('text.delete_subtasks_too'), $subtaskCount) }}</x-global::forms.checkbox>

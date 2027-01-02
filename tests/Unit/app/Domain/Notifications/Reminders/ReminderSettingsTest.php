@@ -27,7 +27,7 @@ final class ReminderSettingsTest extends TestCase
 
         return new ReminderSettings(
             $this->make(SettingRepository::class, [
-                'getSettingsForKeys' => fn (array $keys) => array_intersect_key($stored, array_flip($keys)),
+                'getSettingsForKeys' => fn (array $keys): array => array_intersect_key($stored, array_flip($keys)),
                 'getSetting' => fn (string $key) => $stored[$key] ?? false,
             ]),
             $config,
@@ -37,7 +37,7 @@ final class ReminderSettingsTest extends TestCase
     public function test_the_time_format_is_the_person_s_own_else_the_language_default(): void
     {
         app()->instance(\Leantime\Core\Language::class, $this->make(\Leantime\Core\Language::class, [
-            '__' => fn (string $key) => $key === 'language.timeformat' ? 'h:i A' : $key,
+            '__' => fn (string $key): string => $key === 'language.timeformat' ? 'h:i A' : $key,
         ]));
 
         $this->assertSame('H:i', $this->settings(['usersettings.7.time_format' => 'H:i'])->timeFormat(7));

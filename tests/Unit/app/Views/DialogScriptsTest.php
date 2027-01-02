@@ -66,21 +66,21 @@ class DialogScriptsTest extends TestCase
     public static function dialogs(): array
     {
         return [
-            'sprint' => ['sprints::sprintdialog', 'initSprintDates()', fn () => [
+            'sprint' => ['sprints::sprintdialog', 'initSprintDates()', fn (): array => [
                 'sprint' => (object) ['id' => 7, 'name' => 'Week 1', 'projectId' => 5, 'startDate' => '2026-12-01 00:00:00', 'endDate' => '2026-12-14 00:00:00'],
                 'allAssignedprojects' => [['id' => 5, 'name' => 'Spring menu', 'type' => 'project']],
             ]],
-            'idea' => ['ideas::ideaDialog', 'initComplexEditor()', fn () => [
+            'idea' => ['ideas::ideaDialog', 'initComplexEditor()', fn (): array => [
                 'canvasItem' => ['id' => '', 'box' => 'idea', 'status' => '', 'milestoneId' => '', 'description' => '', 'tags' => '', 'data' => ''],
                 'currentCanvas' => 22,
                 'milestones' => [],
             ]],
-            'notebook' => ['wiki::wikiDialog', 'updateSaveButton();', fn () => ['wiki' => new Wiki]],
-            'new user' => ['users::newUser', "'#dualselect select#selectOrigin'", fn () => [
+            'notebook' => ['wiki::wikiDialog', 'updateSaveButton();', fn (): array => ['wiki' => new Wiki]],
+            'new user' => ['users::newUser', "'#dualselect select#selectOrigin'", fn (): array => [
                 'values' => ['firstname' => '', 'lastname' => '', 'user' => '', 'phone' => '', 'role' => '', 'clientId' => '', 'jobTitle' => '', 'jobLevel' => '', 'department' => ''],
                 'relations' => [], 'roles' => [], 'clients' => [], 'allProjects' => [], 'preSelectedClient' => '', 'staysInOwnClient' => false,
             ]],
-            'files' => ['files::showAll', 'jQuery(".deleteFile").nyroModal()', fn () => ['files' => [], 'imgExtensions' => []]],
+            'files' => ['files::showAll', 'jQuery(".deleteFile").nyroModal()', fn (): array => ['files' => [], 'imgExtensions' => []]],
         ];
     }
 

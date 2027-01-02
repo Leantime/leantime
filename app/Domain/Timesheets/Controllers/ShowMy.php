@@ -89,10 +89,7 @@ class ShowMy extends Controller
             userId: session('userdata.id'),
             projectTypes: 'project'
         ));
-        $this->tpl->assign('allTickets', $this->timesheetService->getUsersTickets(
-            userId: session('userdata.id'),
-            limit: -1
-        ));
+        $this->tpl->assign('ticketChoices', $this->timesheetService->getWeekTicketChoices(without: array_map(intval(...), $weekly['existingTicketIds'])));
         $this->tpl->assign('allTimesheets', $weekly['timesheets']);
     }
 }

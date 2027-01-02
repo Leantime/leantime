@@ -47,7 +47,7 @@ final class UpdateSql30532Test extends TestCase
 
         $this->assertTrue($this->installer($connection)->update_sql_30532());
 
-        $roleKeysByName = $connection->table('zp_roles')->pluck('roleKey', 'name')->map(fn ($key) => (int) $key)->all();
+        $roleKeysByName = $connection->table('zp_roles')->pluck('roleKey', 'name')->map(fn ($key): int => (int) $key)->all();
         $this->assertSame(['readonly' => 5, 'commenter' => 10, 'editor' => 20, 'manager' => 30, 'admin' => 40, 'owner' => 50], $roleKeysByName);
         $this->assertTrue($connection->getSchemaBuilder()->hasColumn('zp_roles', 'baseRole'));
         $this->assertTrue($connection->getSchemaBuilder()->hasIndex('zp_roles', ['roleKey'], 'unique'));

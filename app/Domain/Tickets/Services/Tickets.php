@@ -19,6 +19,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Modules\ProjectModules;
 use Leantime\Core\Support\DateTimeHelper;
+use Leantime\Core\UI\UiState;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
 use Leantime\Domain\Goalcanvas\Services\Goalcanvas;
@@ -59,6 +60,9 @@ class Tickets extends BaseService
 {
     /** The protected Archived status every project has. */
     public const ARCHIVED_STATUS = -1;
+
+    /** How many to-dos a list to pick from starts with; typing searches all of them. */
+    public const LIST_CHOICES = 100;
 
     /** Most to-dos bulkAddTickets() adds in one call (as many as one import file has rows). */
     public const MAX_BULK_TICKETS = 5000;
@@ -517,7 +521,7 @@ class Tickets extends BaseService
         return $this->ticketRepository->withStatusLabelsLock($projectId, function () use ($projectId, $statusId, $showOnBoard, $afterStatusId, $first): array {
             $labels = $this->ticketRepository->getStateLabels($projectId, fresh: true);
 
-            foreach (array_filter([$statusId, $afterStatusId], fn ($id) => $id !== null) as $id) {
+            foreach (array_filter([$statusId, $afterStatusId], fn ($id): bool => $id !== null) as $id) {
                 if (! isset($labels[$id]) || ! is_array($labels[$id])) {
                     $field = $id === $statusId ? 'statusId' : 'afterStatusId';
                     $message = "This project has no status with ID {$id}. getStatusLabels lists its statuses.";
@@ -541,7 +545,7 @@ class Tickets extends BaseService
             }
 
             if ($afterStatusId !== null || $first) {
-                $ids = array_values(array_filter(self::boardOrder($labels), fn ($id) => $id !== $statusId));
+                $ids = array_values(array_filter(self::boardOrder($labels), fn (int $id): bool => $id !== $statusId));
                 $at = $first ? 0 : array_search($afterStatusId, $ids, true) + 1;
                 array_splice($ids, $at, 0, [$statusId]);
 
@@ -592,7 +596,7 @@ class Tickets extends BaseService
     {
         $ids = array_keys(array_diff_key($labels, [-1 => true]));
         $stored = array_flip($ids);
-        usort($ids, fn ($a, $b) => [(int) ($labels[$a]['sortKey'] ?? 0), $stored[$a]] <=> [(int) ($labels[$b]['sortKey'] ?? 0), $stored[$b]]);
+        usort($ids, fn ($a, $b): int => [(int) ($labels[$a]['sortKey'] ?? 0), $stored[$a]] <=> [(int) ($labels[$b]['sortKey'] ?? 0), $stored[$b]]);
 
         return $ids;
     }
@@ -820,7 +824,7 @@ class Tickets extends BaseService
     {
         $searchCriteria = array_filter(
             $searchCriteria,
-            fn ($value, $key) => ! array_key_exists($key, $defaults) || (string) $defaults[$key] !== (string) $value,
+            fn ($value, $key): bool => ! array_key_exists($key, $defaults) || (string) $defaults[$key] !== (string) $value,
             ARRAY_FILTER_USE_BOTH
         );
 
@@ -953,7 +957,7 @@ class Tickets extends BaseService
      * @param  string|null  $modifiedAfter  ISO 8601 datetime; only count/list tickets changed since then.
      * @param  bool  $includeSubtasks  Include subtasks (default true). Milestones are never included.
      * @param  int  $activeLimit  Maximum active tickets returned, most recently modified first (1-500, default 50).
-     * @return array{total: int, countsByType: array<string, int>, countsByStatus: array<int, array<string, mixed>>, active: array<int, array<string, mixed>>, activeTotal: int, activeTruncated: bool}
+     * @return array{total: int, notCounted: int, countsByType: array<string, int>, countsByStatus: array<int, array<string, mixed>>, active: array<int, array<string, mixed>>, activeTotal: int, activeTruncated: bool} `notCounted` is the part of total in "Not counted" statuses, which progress leaves out.
      *
      * @throws ValidationException When a filter value is invalid.
      * @throws \Leantime\Core\Exceptions\AuthorizationException When the caller may not view the project.
@@ -985,18 +989,21 @@ class Tickets extends BaseService
         $countsByStatus = [];
         $labelsByProject = [];
         $total = 0;
+        $notCounted = 0;
 
-        $statusTypeOf = function (int $ticketProjectId, int $status) use (&$labelsByProject): array {
+        $statusTypeOf = function (int $ticketProjectId, ?int $status) use (&$labelsByProject): array {
             $labelsByProject[$ticketProjectId] ??= $this->ticketRepository->getStateLabels($ticketProjectId);
-            $label = $labelsByProject[$ticketProjectId][$status] ?? null;
+            $label = $status === null ? null : ($labelsByProject[$ticketProjectId][$status] ?? null);
 
-            return [strtoupper((string) ($label['statusType'] ?? 'NONE')), $label];
+            // No status, or one the project no longer has, is reported as NONE, but those to-dos still count.
+            return [$label === null ? 'NONE' : (TicketRepository::progressStatusType((int) $status, $label) ?: 'NONE'), $label];
         };
 
         foreach ($statusCounts as $statusCount) {
             [$statusTypeName, $label] = $statusTypeOf($statusCount['projectId'], $statusCount['status']);
 
             $total += $statusCount['count'];
+            $notCounted += $label !== null && $statusTypeName === 'NONE' ? $statusCount['count'] : 0;
             $countsByType[$statusTypeName] = ($countsByType[$statusTypeName] ?? 0) + $statusCount['count'];
             $countsByStatus[] = [
                 'projectId' => $statusCount['projectId'],
@@ -1031,6 +1038,7 @@ class Tickets extends BaseService
 
         return [
             'total' => $total,
+            'notCounted' => $notCounted,
             'countsByType' => $countsByType,
             'countsByStatus' => $countsByStatus,
             'active' => $active,
@@ -1234,10 +1242,10 @@ class Tickets extends BaseService
 
             try {
                 $searchCriteria[$dateFilter] = dtHelper()->parseUserDateTime((string) $searchCriteria[$dateFilter])->formatDateTimeForDb();
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
                 $message = "{$dateFilter} must be an ISO 8601 datetime (e.g. 2026-07-27T00:00:00Z).";
 
-                throw new ValidationException([$dateFilter => [$message]], $message);
+                throw new ValidationException([$dateFilter => [$message]], $message, $e);
             }
         }
 
@@ -1260,10 +1268,10 @@ class Tickets extends BaseService
                     throw new \InvalidArgumentException('Impossible day');
                 }
                 $searchCriteria['dueBefore'] = dtHelper()->parseUserDateTime((string) $searchCriteria['dueBefore'])->formatDateTimeForDb();
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
                 $message = 'dueBefore must be an ISO 8601 datetime (e.g. 2026-07-27T00:00:00Z).';
 
-                throw new ValidationException(['dueBefore' => [$message]], $message);
+                throw new ValidationException(['dueBefore' => [$message]], $message, $e);
             }
         }
 
@@ -1338,6 +1346,7 @@ class Tickets extends BaseService
 
                 if (
                     $status == 'not_done' &&
+                    (int) $ticket['status'] !== self::ARCHIVED_STATUS &&
                     (
                         ! isset($projectStatusLabels[$ticket['projectId']][$ticket['status']]) ||
                         $projectStatusLabels[$ticket['projectId']][$ticket['status']]['statusType'] !== 'DONE'
@@ -1377,17 +1386,34 @@ class Tickets extends BaseService
         // Exclude closed projects (state === -1) at the SQL level — "My open
         // tickets" shouldn't surface work from projects that are no longer
         // active (they were padding the mobile task list).
-        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, excludeClosedProjects: true);
+        //
+        // Which statuses are open is up to each project. Find the projects first, from the counts, so
+        // the finished to-dos (often most of them) aren't read with their text just to be left out.
+        $projectStatusLabels = [];
+        $openStatuses = [];
+        foreach ($this->ticketRepository->countTicketGroups($userId, $project, excludeClosedProjects: true) as $group) {
+            $projectId = $group['projectId'] ?? '';
+            if (isset($projectStatusLabels[$projectId])) {
+                continue;
+            }
+            $projectStatusLabels[$projectId] = $this->ticketRepository->getStateLabels($group['projectId']);
+            // All of its open statuses, not only the ones in use: someone can move a to-do meanwhile.
+            $openStatuses[$projectId] = array_keys(array_filter(
+                $projectStatusLabels[$projectId],
+                fn (array $label) => $label['statusType'] !== 'DONE',
+            ));
+        }
+
+        $tickets = $this->ticketRepository->simpleTicketQuery($userId, $project, excludeClosedProjects: true, statusesByProject: $openStatuses);
 
         $ticketArray = [];
 
         if (is_array($tickets)) {
             $ticketCounter = 0;
-            $projectStatusLabels = [];
 
             foreach ($tickets as $ticket) {
 
-                if ($ticket['type'] !== 'milestone') {
+                if ($ticket['type'] !== 'milestone' && (int) $ticket['status'] !== self::ARCHIVED_STATUS) {
                     $projectStatusLabels[$ticket['projectId']] ??= $this->ticketRepository->getStateLabels($ticket['projectId']);
 
                     if (isset($projectStatusLabels[$ticket['projectId']][$ticket['status']]) &&
@@ -1849,7 +1875,7 @@ class Tickets extends BaseService
         foreach ($ticketGroups as $bucketKey => &$group) {
             if ($bucketKey === 'no-due-date') {
                 // Sort by creation date (oldest first)
-                usort($group['items'], function ($a, $b) {
+                usort($group['items'], function ($a, $b): int {
                     $dateA = $a['date'] ?? '';
                     $dateB = $b['date'] ?? '';
 
@@ -1857,7 +1883,7 @@ class Tickets extends BaseService
                 });
             } else {
                 // Sort by due date (earliest first)
-                usort($group['items'], function ($a, $b) {
+                usort($group['items'], function ($a, $b): int {
                     $dateA = $a['dateToFinish'] ?? '';
                     $dateB = $b['dateToFinish'] ?? '';
 
@@ -2042,6 +2068,34 @@ class Tickets extends BaseService
     }
 
     /**
+     * The first to-dos to offer as the parent of $ticket, newest first, or the ones matching a term.
+     * Same rules as getAllPossibleParents(), with only what a list shows.
+     *
+     * @param  TicketModel  $ticket  The to-do; one without an id is new.
+     * @param  string  $term  Part of the title or the id, '' for every to-do.
+     * @return array{choices: array<int, object{id: int, headline: string}>, more: bool}
+     */
+    #[RequiresPermission(TicketsPermissions::VIEW)]
+    public function getParentChoices(TicketModel $ticket, int $projectId, string $term = ''): array
+    {
+        if ($projectId <= 0 || ! $this->can(TicketsPermissions::VIEW, $projectId)) {
+            return ['choices' => [], 'more' => false];
+        }
+
+        $choices = $this->ticketRepository->getParentChoices((int) $ticket->id, $projectId, $term, self::LIST_CHOICES + 1);
+        $more = count($choices) > self::LIST_CHOICES;
+        $choices = array_slice($choices, 0, self::LIST_CHOICES);
+
+        // The list must hold the current parent, or saving would clear it.
+        $parentId = (int) $ticket->dependingTicketId;
+        if ($term === '' && $more && $parentId > 0 && ! in_array($parentId, array_map(intval(...), array_column($choices, 'id')), true)) {
+            array_unshift($choices, ...$this->ticketRepository->getParentChoices((int) $ticket->id, $projectId, '', 1, $parentId));
+        }
+
+        return ['choices' => $choices, 'more' => $more];
+    }
+
+    /**
      * Retrieves a ticket based on its ID if the user has access to the associated project.
      *
      * @param  int|string  $id  The ID of the ticket to retrieve.
@@ -2106,13 +2160,15 @@ class Tickets extends BaseService
      * @param  int|string|null  $projectId  Optional project to narrow to; null/0/'' = across all the user's projects.
      * @param  bool  $includeDoneTickets  Whether to include tickets marked as done. Default is false.
      * @param  bool  $includeMilestones  Whether to include milestones in the results. Default is false.
+     * @param  array{from?: string|null, until?: string|null}|null  $onCalendar  Only what a calendar shows between two UTC times
+     *                                                                           (TicketRepository::applyCalendarFilter()).
      * @return array Returns an array of grouped tickets categorized by their due date (e.g.,
      *               overdue, this week, later).
      *
      * @api
      */
     #[RequiresPermission(TicketsPermissions::VIEW, projectIdParam: 'projectId')]
-    public function getOpenUserTicketsThisWeekAndLater($userId, $projectId = null, bool $includeDoneTickets = false, bool $includeMilestones = false, ?int $limit = null, ?int $offset = null, ?string $group = null): array
+    public function getOpenUserTicketsThisWeekAndLater($userId, $projectId = null, bool $includeDoneTickets = false, bool $includeMilestones = false, ?int $limit = null, ?int $offset = null, ?string $group = null, ?array $onCalendar = null): array
     {
 
         if ($includeDoneTickets) {
@@ -2124,6 +2180,9 @@ class Tickets extends BaseService
         if ($includeMilestones) {
             $searchCriteria['excludeType'] = '';
         }
+        if ($onCalendar !== null) {
+            $searchCriteria['onCalendar'] = $onCalendar;
+        }
         $allTickets = $this->ticketRepository->getAllBySearchCriteria(
             searchCriteria: $searchCriteria,
             sort: 'duedate',
@@ -2131,7 +2190,8 @@ class Tickets extends BaseService
             includeCounts: false,
             offset: $offset);
 
-        $statusLabels = $this->getAllStatusLabelsByUserId($userId);
+        // A calendar needs only the projects it shows, and the loop below loads those.
+        $statusLabels = $onCalendar === null ? $this->getAllStatusLabelsByUserId($userId) : [];
 
         $tickets = [];
 
@@ -2387,6 +2447,27 @@ class Tickets extends BaseService
         return [];
     }
 
+    /**
+     * Logged hours of the milestones in a project's milestone table: their own and those of their
+     * to-dos, as the reports count them. Other rows are left out, so a to-do keeps its own hours.
+     *
+     * @internal Not for JSON-RPC: pass only rows the person can see.
+     *
+     * @param  iterable<array<string, mixed>>  $rows  Milestones and to-dos with id and type
+     * @return array<int, string> Hours by milestone id, as "137.50"
+     */
+    public function getLoggedHoursOfMilestones(iterable $rows): array
+    {
+        $milestoneIds = collect($rows)->filter(fn ($row): bool => strtolower((string) ($row['type'] ?? '')) === 'milestone')
+            ->map(fn ($row): int => (int) $row['id'])->unique()->values()->all();
+        $hours = $this->ticketRepository->sumLoggedHoursByMilestone($milestoneIds);
+
+        return array_map(
+            fn (int $id): string => number_format($hours[$id] ?? 0, 2, '.', ''),
+            array_combine($milestoneIds, $milestoneIds)
+        );
+    }
+
     private function buildTicketTree(array $elements, $parentId = 0): array
     {
 
@@ -2408,7 +2489,7 @@ class Tickets extends BaseService
             if ($elementParentId === $parentId) {
                 $children = $this->buildTicketTree($elements, $element->id);
                 if ($children) {
-                    usort($children, function ($a, $b) {
+                    usort($children, function ($a, $b): int {
 
                         if ($a->sortIndex > 0 && $b->sortIndex > 0) {
                             return $a->sortIndex > $b->sortIndex ? 1 : -1;
@@ -2592,20 +2673,70 @@ class Tickets extends BaseService
             throw new EntryNotFoundException("Can't find milestone");
         }
 
-        $prepareSearchParams = $this->prepareTicketSearchArray(['milestone' => $milestoneId, 'currentProject' => $milestone->projectId]);
-        $prepareSearchParams['sprint'] = '';
-
-        $tickets = $this->ticketRepository->getAllBySearchCriteria($prepareSearchParams);
+        $tickets = $this->ticketRepository->getAllBySearchCriteria($this->milestoneProgressSearch((int) $milestone->projectId, [$milestoneId]));
 
         return self::progressOf($tickets ?: [], $this->getStatusLabels($milestone->projectId));
     }
 
     /**
+     * The search for the to-dos that count towards the progress of these milestones, whatever sprint is open.
+     *
+     * @param  array<int, int|string>  $milestoneIds  Milestones of this project.
+     * @return array<string, mixed>
+     */
+    private function milestoneProgressSearch(int $projectId, array $milestoneIds): array
+    {
+        // Status "all": archived to-dos count too, as done unless the archived status is "Not counted".
+        $search = $this->prepareTicketSearchArray(['milestone' => implode(',', $milestoneIds), 'currentProject' => $projectId, 'status' => 'all']);
+        $search['sprint'] = '';
+
+        return $search;
+    }
+
+    /**
+     * The progress of each milestone in the list, as getMilestoneProgress() works it out, with one
+     * query per project for the to-dos of all its milestones.
+     *
+     * @param  array<int, object>  $milestones  Rows with id, type and projectId.
+     * @return array<int, float> Percent done (0-100) by milestone id.
+     *
+     * @throws EntryNotFoundException When the person can't see a milestone's project.
+     */
+    private function milestoneProgressById(array $milestones): array
+    {
+        $idsByProject = [];
+        foreach ($milestones as $milestone) {
+            if ($milestone->type == 'milestone') {
+                $idsByProject[(int) $milestone->projectId][] = (int) $milestone->id;
+            }
+        }
+
+        $progress = [];
+        foreach ($idsByProject as $projectId => $ids) {
+            if (! $this->projectService->isUserAssignedToProject(session('userdata.id'), $projectId)) {
+                throw new EntryNotFoundException("Can't find milestone");
+            }
+
+            $todos = array_fill_keys($ids, []);
+            foreach ($this->ticketRepository->getAllBySearchCriteria($this->milestoneProgressSearch($projectId, $ids)) ?: [] as $ticket) {
+                $todos[(int) $ticket['milestoneid']][] = $ticket;
+            }
+
+            $statusLabels = $this->getStatusLabels($projectId);
+            foreach ($ids as $id) {
+                $progress[$id] = self::progressOf($todos[$id], $statusLabels);
+            }
+        }
+
+        return $progress;
+    }
+
+    /**
      * Percent done (0-100) of a set of to-dos: each to-do weighs its effort (default 3) times a
      * priority factor (priority 1 weighs 2, 5 weighs 1), and the done ones' share of the total is
-     * the progress. Milestone progress uses it.
+     * the progress. To-dos in a "Not counted" status are left out. Milestone progress uses it.
      *
-     * @param  iterable<array<string, mixed>>  $tickets  To-do rows with storypoints, priority and status.
+     * @param  iterable<array<string, mixed>>  $tickets  To-do rows with storypoints, priority and status, archived ones included.
      * @param  array<int|string, array<string, mixed>>  $statusLabels  The project's status labels, with statusType.
      */
     public static function progressOf(iterable $tickets, array $statusLabels): float
@@ -2624,8 +2755,13 @@ class Tickets extends BaseService
 
         $totalScore = 0;
         $doneScore = 0;
+        $notCounted = TicketRepository::notCountedStatusIds($statusLabels);
 
         foreach ($tickets as $ticket) {
+            if (is_numeric($ticket['status']) && in_array((int) $ticket['status'], $notCounted, true)) {
+                continue;
+            }
+
             $effort = empty($ticket['storypoints']) ? $defaultEffort : $ticket['storypoints'];
             $priority = empty($ticket['priority']) ? $defaultPriority : $ticket['priority'];
 
@@ -2635,7 +2771,7 @@ class Tickets extends BaseService
 
             if (
                 isset($statusLabels[$ticket['status']])
-                && $statusLabels[$ticket['status']]['statusType'] == 'DONE'
+                && TicketRepository::progressStatusType($ticket['status'], $statusLabels[$ticket['status']]) === 'DONE'
             ) {
                 $doneScore += $ticketScore;
             }
@@ -2654,10 +2790,11 @@ class Tickets extends BaseService
             return $milestones;
         }
 
+        $progress = $this->milestoneProgressById($milestones);
+
         foreach ($milestones as &$milestone) {
             if ($milestone->type == 'milestone') {
-                $milestoneProgress = $this->getMilestoneProgress($milestone->id);
-                $milestone->percentDone = $milestoneProgress;
+                $milestone->percentDone = $progress[(int) $milestone->id];
 
                 // Handle associated tickets
                 if (isset($milestone->tickets)) {
@@ -2670,6 +2807,12 @@ class Tickets extends BaseService
     }
 
     /**
+     * The person's to-dos that are done and were set to a Done status in the last week, each once.
+     *
+     * @param  int  $userId  The person.
+     * @param  int|null  $projectId  One project, or null for all of the person's projects.
+     * @return array<int, array<string, mixed>> The to-dos.
+     *
      * @internal Not exposed over JSON-RPC: $userId is caller-supplied and unverified, so it would
      *           expose another user's work. The Welcome widget calls it for the session user.
      */
@@ -2715,6 +2858,7 @@ class Tickets extends BaseService
             foreach ($recentStatusChanges[(int) $ticket['id']] ?? [] as $status) {
                 if (($statusLabelsByProject[$ticket['projectId']][$status]['statusType'] ?? '') === 'DONE') {
                     $doneTasks[] = $ticket;
+                    break; // Once per to-do, however often it was done or then archived.
                 }
             }
         }
@@ -2859,7 +3003,7 @@ class Tickets extends BaseService
 
         if (is_string($tags)) {
             $tags = explode(',', $tags);
-        } elseif (! is_array($tags) || array_filter($tags, fn ($tag) => ! is_string($tag)) !== []) {
+        } elseif (! is_array($tags) || array_filter($tags, fn ($tag): bool => ! is_string($tag)) !== []) {
             $message = "{$field} must be a comma-separated string or a list of strings.";
 
             throw new ValidationException([$field => [$message]], $message);
@@ -2949,9 +3093,10 @@ class Tickets extends BaseService
 
         $values = $this->prepareTicketDates($values);
 
-        $result = $this->ticketRepository->addTicket($values);
+        $origin = $this->resolveTicketOrigin($params['origin'] ?? null, 'quickadd');
+        $result = $this->ticketRepository->addTicket($values, $this->isFinishedNow($values, $origin));
 
-        $this->dispatchTicketCreated($result, $values, $this->resolveTicketOrigin($params['origin'] ?? null, 'quickadd'), __FUNCTION__);
+        $this->dispatchTicketCreated($result, $values, $origin, __FUNCTION__);
 
         if ($result > 0) {
             $values['id'] = $result;
@@ -2981,14 +3126,30 @@ class Tickets extends BaseService
     }
 
     /**
+     * Whether a submitted value is a project ID: a whole number above 0, or that number as text.
+     *
+     * Not an @api method: MCP tools use it before they add a to-do.
+     */
+    public static function isProjectId(mixed $value): bool
+    {
+        // Only numbers and text: FILTER_VALIDATE_INT reads true as project 1.
+        return (is_int($value) || is_string($value))
+            && filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false;
+    }
+
+    /**
      * Adds several to-dos in one go, each as quickAddTicket() adds one.
      *
      * Each to-do is checked and saved on its own: one that can't be added is reported and the
      * others are still added. The project team gets one summary per project ("Ada added 20 open
      * to-dos to Website Redesign") instead of a notification per to-do.
      *
-     * @param  array<int, mixed>  $tickets  The to-dos, each an array with the fields of quickAddTicket(). An
-     *                                      entry that isn't an array is reported as not added. At most
+     * Each to-do has to name its project: unlike quickAddTicket(), a batch doesn't fall back on the
+     * project the person has open.
+     *
+     * @param  array<int, mixed>  $tickets  The to-dos, each an array with the fields of quickAddTicket(),
+     *                                      projectId required. An entry that isn't an array or has no
+     *                                      valid projectId is reported as not added. At most
      *                                      MAX_BULK_TICKETS per call.
      * @return array<int, array<string, mixed>> One result per to-do, in order: headline and status
      *                                          "success" with the new id, or status "error" with a
@@ -3013,6 +3174,11 @@ class Tickets extends BaseService
             foreach ($tickets as $ticket) {
                 // Read without converting: a list as headline would otherwise fail before the try below.
                 $headline = is_array($ticket) && is_scalar($ticket['headline'] ?? null) ? (string) $ticket['headline'] : '';
+                if (is_array($ticket) && ! self::isProjectId($ticket['projectId'] ?? null)) {
+                    $results[] = ['headline' => $headline, 'status' => 'error', 'message' => 'projectId must be the ID of the project to add the to-do to.'];
+
+                    continue;
+                }
                 try {
                     $id = is_array($ticket) ? $this->quickAddTicket($ticket) : false;
                 } catch (LeantimeExceptionInterface $e) {
@@ -3209,7 +3375,7 @@ class Tickets extends BaseService
             $values = $this->prepareTicketDates($values);
 
             // Update Ticket
-            $addTicketResponse = $this->ticketRepository->addTicket($values);
+            $addTicketResponse = $this->ticketRepository->addTicket($values, $this->isFinishedNow($values, $origin));
 
             $this->dispatchTicketCreated($addTicketResponse, $values, $origin, __FUNCTION__);
 
@@ -3269,12 +3435,13 @@ class Tickets extends BaseService
      *                         - 'timeTo': string|null, End time for ticket editing (optional).
      *                         - 'dependingTicketId': int|null, A ticket ID this ticket depends on (optional).
      *                         - 'milestoneid': int|null, The ID of the milestone associated with this ticket (optional).
+     *                         Also accepted as 'milestoneId' and 'milestone'; 0 or empty clears it.
      *                         Fields that are not sent keep their stored value (partial update, #3701);
      *                         send a field with an empty value to clear it.
      * @return array|bool Returns true if the ticket is successfully updated.
      *                    If an error occurs, an array with keys 'msg' and 'type' is returned. Returns false if the update operation fails.
      *
-     * @throws ValidationException When the project is a strategy or program (#4015).
+     * @throws ValidationException When the project is a strategy or program (#4015), or the milestone isn't a whole number.
      *
      * @api
      */
@@ -3302,6 +3469,12 @@ class Tickets extends BaseService
         }
 
         $values['headline'] ??= $currentTicket->headline;
+
+        // The API also calls the milestone milestoneId and milestone. Read before the list of sent
+        // fields below, so a milestone sent under any of its names counts as sent.
+        if (array_intersect_key($values, ['milestoneid' => true, 'milestoneId' => true, 'milestone' => true]) !== []) {
+            $values['milestoneid'] = self::milestoneFromInput($values);
+        }
 
         // Only touch the outcome narrative when the caller sends it — most edit forms don't
         // carry the field, and defaulting it to '' would wipe a saved milestone outcome
@@ -3885,6 +4058,22 @@ class Tickets extends BaseService
     }
 
     /**
+     * Whether a new to-do counts as finished at the moment it is added: it has a Done status and
+     * isn't imported (an imported one was finished earlier). Archived isn't finished. Milestones
+     * don't count: without history, reports date a finished one by its due date.
+     *
+     * @param  array<string, mixed>  $values  The values the to-do is created with.
+     * @param  string  $origin  Where it comes from ({@see resolveTicketOrigin()}).
+     */
+    private function isFinishedNow(array $values, string $origin): bool
+    {
+        return $origin !== 'import'
+            && strtolower((string) ($values['type'] ?? '')) !== 'milestone'
+            && (int) $values['status'] !== self::ARCHIVED_STATUS
+            && $this->statusTypeOf($values['status'], (int) $values['projectId']) === 'DONE';
+    }
+
+    /**
      * When a new to-do was created: now, or for an import the creation date the file gives
      * (a "Created On" column, Jira's "Created") when it isn't in the future. Imported to-dos
      * then keep their history: lists keep their order and the project's pace counts from its
@@ -4359,8 +4548,8 @@ class Tickets extends BaseService
         $currentCollaborators = array_map(intval(...), $currentTicket->collaborators ?? []);
 
         $userIds = array_values(array_unique(array_filter(
-            array_map(fn ($userId) => $this->userIdOrFail('collaborators', $userId), $collaboratorIds),
-            fn (int $userId) => $userId > 0,
+            array_map(fn ($userId): int => $this->userIdOrFail('collaborators', $userId), $collaboratorIds),
+            fn (int $userId): bool => $userId > 0,
         )));
         foreach ($userIds as $userId) {
             if (in_array($userId, $currentCollaborators, true)) {
@@ -4852,7 +5041,7 @@ class Tickets extends BaseService
             return [];
         }
         $projectIds = array_values(array_filter(array_map(
-            fn ($p) => (int) ($p['id'] ?? 0),
+            fn ($p): int => (int) ($p['id'] ?? 0),
             $projects
         )));
         if ($projectIds === []) {
@@ -5097,8 +5286,8 @@ class Tickets extends BaseService
     }
 
     /**
-     * The milestone a new to-do goes into. The column is milestoneid; the API also calls the field
-     * milestoneId and milestone. milestoneid wins when several are sent, as on edits.
+     * The milestone sent for a to-do. The column is milestoneid; the API also calls the field
+     * milestoneId and milestone. milestoneid wins when several are sent.
      *
      * @param  array<string, mixed>  $params  The submitted fields.
      * @return int|string The milestone ID (0 = none), or '' when none of the fields was sent.
@@ -5135,7 +5324,7 @@ class Tickets extends BaseService
      */
     private static function withMilestoneFieldName(array $values): array
     {
-        $keys = array_map(fn ($key): string => strtolower((string) $key), array_keys($values));
+        $keys = array_map(fn (string $key): string => strtolower((string) $key), array_keys($values));
         if (in_array('milestoneid', $keys, true)) {
             return $values;
         }
@@ -5357,7 +5546,7 @@ class Tickets extends BaseService
      * @return bool True on success, false when the ticket is not visible or the write fails.
      *
      * @throws AuthorizationException When the caller may not edit the ticket (or the target project).
-     * @throws ValidationException When the status is unknown, the new parent is missing, hidden or in another project, or the target is a strategy or program (#4015).
+     * @throws ValidationException When the status is unknown, the milestone isn't a whole number, the new parent is missing, hidden or in another project, or the target is a strategy or program (#4015).
      */
     public function patch($id, $params): bool
     {
@@ -5377,6 +5566,11 @@ class Tickets extends BaseService
         // The repository matches field names case-insensitively. Use its canonical names from
         // here on, so every check below sees the fields exactly as they will be written.
         $params = $this->canonicalPatchFields($params);
+
+        // The column is a number: "Release 1" would be written as 0, and the to-do would lose its milestone.
+        if (isset($params['milestoneid']) && $params['milestoneid'] !== '') {
+            $params['milestoneid'] = self::milestoneFromInput($params);
+        }
 
         // Plain text from JSON-RPC or MCP keeps its line breaks; editor HTML passes through.
         // After canonicalPatchFields(), so "Description" or "DESCRIPTION" is converted too.
@@ -6150,6 +6344,8 @@ class Tickets extends BaseService
 
         $formParams['projectId'] = $projectId;
         $formParams['status'] = $statusKey;
+        // The program boards send the milestone filter, which can hold several IDs.
+        $formParams['milestone'] = self::milestoneFromQuickAddFilter($formParams['milestone'] ?? '');
 
         // groupBy 'project' has no per-ticket field to set (the project is the picker choice),
         // so the swimlane value is ignored for it by quickAddTicketFromKanban's field mapping.
@@ -6321,13 +6517,14 @@ class Tickets extends BaseService
         $row['status'] ??= $this->defaultNewStatus($parentProjectId);
         $row = $this->prepareTicketDates($row);
 
-        $newSubtaskId = $this->ticketRepository->addTicket($row);
+        $origin = $this->resolveTicketOrigin($values['origin'] ?? null, 'subtask');
+        $newSubtaskId = $this->ticketRepository->addTicket($row, $this->isFinishedNow($row, $origin));
         if (! $newSubtaskId) {
             return false;
         }
 
         // Legacy listeners know this event under upsertSubtask, where subtasks used to be created.
-        $this->dispatchTicketCreated($newSubtaskId, $row, $this->resolveTicketOrigin($values['origin'] ?? null, 'subtask'), 'upsertSubtask');
+        $this->dispatchTicketCreated($newSubtaskId, $row, $origin, 'upsertSubtask');
 
         SubtasksUpdated::dispatch(parentTicketId: $parentTicketId);
 
@@ -6742,10 +6939,10 @@ class Tickets extends BaseService
         $this->authorize(TicketsPermissions::DELETE, (int) $ticket->projectId);
 
         $subtasks = $deleteSubtasks ? $this->getSubtasksDeepestFirst((int) $id) : [];
-        $ticketIds = [(int) $id, ...array_map(fn (array $subtask) => (int) $subtask['id'], $subtasks)];
+        $ticketIds = [(int) $id, ...array_map(fn (array $subtask): int => (int) $subtask['id'], $subtasks)];
         $deleted = [];
 
-        $result = $this->ticketRepository->withLockedTickets($ticketIds, function () use ($id, $ticket, $subtasks, &$deleted) {
+        $result = $this->ticketRepository->withLockedTickets($ticketIds, function () use ($id, $ticket, $subtasks, &$deleted): array|bool {
             $refusal = $this->deleteRefusal((int) $id, (int) $ticket->projectId);
             if ($refusal !== null) {
                 return ['msg' => $refusal, 'type' => 'error'];
@@ -7128,6 +7325,29 @@ class Tickets extends BaseService
     }
 
     /**
+     * On a view that shows one milestone, "New > Add To-Do" opens with that milestone picked, as quick add
+     * already does. Otherwise the new to-do wouldn't show in the view it was added from.
+     *
+     * @param  array<int, array<string, string>>  $newField  The options of the New menu.
+     * @param  mixed  $filter  The view's milestone filter.
+     * @return array<int, array<string, string>>
+     */
+    private static function withMilestoneFilter(array $newField, mixed $filter): array
+    {
+        $milestoneId = (int) self::milestoneFromQuickAddFilter($filter);
+
+        if ($milestoneId > 0) {
+            foreach ($newField as $key => $option) {
+                if ($option['url'] === '#/tickets/newTicket') {
+                    $newField[$key]['url'] .= '?milestone='.$milestoneId;
+                }
+            }
+        }
+
+        return $newField;
+    }
+
+    /**
      * Compute at-a-glance board metrics (total, unassigned, due-this-week, last
      * updated) from an already-fetched grouped ticket set. Working off the rows
      * the board just rendered means the counts reflect the current filters and
@@ -7245,7 +7465,7 @@ class Tickets extends BaseService
         ]);
 
         $groupByOptions = $this->getGroupByFieldOptions();
-        $newField = $this->getNewFieldOptions();
+        $newField = self::withMilestoneFilter($this->getNewFieldOptions(), $searchCriteria['milestone'] ?? '');
         $sortOptions = $this->getSortByFieldOptions();
 
         // The tab links carry every active filter, the view's defaults included: the Calendar tab
@@ -7278,6 +7498,54 @@ class Tickets extends BaseService
             'newField' => $newField,
             'sortOptions' => $sortOptions,
             'searchParams' => $searchUrlString,
+        ];
+    }
+
+    /**
+     * To-dos of the table by id, with what their rows show (partials/tableRows.blade.php).
+     *
+     * To-dos in projects the person can't see, or may not view to-dos in, are left out.
+     *
+     * @param  array<int, int>  $ticketIds
+     * @return array<string, mixed>
+     *
+     * @internal For Hxcontrollers\TableRows.
+     */
+    public function getTableRowAssignments(array $ticketIds): array
+    {
+        // Their projects, as far as the person may see them. Named below, so a closed project that is
+        // open on the page keeps its rows (a search without a project leaves closed ones out).
+        $projectIds = array_unique(array_map(intval(...), array_column(
+            $this->ticketRepository->simpleTicketQuery(null, null, ticketIds: $ticketIds) ?: [],
+            'projectId'
+        )));
+        $projectIds = array_values(array_filter($projectIds, fn (int $projectId): bool => $this->can(TicketsPermissions::VIEW, $projectId)));
+
+        $tickets = $projectIds === [] ? [] : ($this->ticketRepository->getAllBySearchCriteria(
+            ['ids' => implode(',', $ticketIds), 'projects' => implode(',', $projectIds), 'status' => 'all'],
+            includeCounts: false
+        ) ?: []);
+
+        // Plugins add to these to-dos as to the ones that came with the page.
+        $groups = $this->enrichGroupedTicketsWithCollaborators(['all' => ['items' => $tickets]]);
+        $groups = TicketListFilter::dispatch(tickets: $groups, legacyHook: 'getTicketTemplateAssignments');
+
+        $statusLabels = [];
+        foreach ($projectIds as $projectId) {
+            $statusLabels[$projectId] = $this->ticketRepository->getStateLabels($projectId);
+        }
+
+        return [
+            'rows' => $groups['all']['items'] ?? [],
+            'allTicketStates' => [],
+            'statusLabelsByProject' => $statusLabels,
+            'efforts' => $this->getEffortLabels(),
+            'priorities' => $this->getPriorityLabels(),
+            'onTheClock' => $this->timesheetService->isClocked(session('userdata.id')),
+            'milestones' => $projectIds === [] ? [] : $this->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'projects' => implode(',', $projectIds)]),
+            // Only for the menus, and the page printed those with its first row.
+            'users' => [],
+            'sprints' => [],
         ];
     }
 
@@ -7376,7 +7644,7 @@ class Tickets extends BaseService
         // tickets, milestones and user rosters cannot be pulled from arbitrary projects.
         $childIds = array_values(array_unique(array_filter(
             array_map(intval(...), array_filter($childIds, is_scalar(...))),
-            fn (int $id) => $id > 0 && $this->can(TicketsPermissions::VIEW, $id)
+            fn (int $id): bool => $id > 0 && $this->can(TicketsPermissions::VIEW, $id)
         )));
 
         $searchCriteria = $this->prepareTicketSearchArray($params);
@@ -7390,7 +7658,7 @@ class Tickets extends BaseService
         // project is picked, the board spans every authorized child.
         $requestedProjects = array_values(array_filter(
             array_map(intval(...), explode(',', (string) ($searchCriteria['projects'] ?? ''))),
-            static fn ($id) => $id > 0
+            static fn (int $id): bool => $id > 0
         ));
         $effectiveProjectIds = $requestedProjects !== []
             ? array_values(array_intersect($requestedProjects, $childIds))
@@ -7585,7 +7853,7 @@ class Tickets extends BaseService
                 if ($editorId > 0) {
                     $collaboratorIds = array_values(array_filter(
                         $collaboratorIds,
-                        fn ($userId) => (int) $userId !== $editorId
+                        fn ($userId): bool => (int) $userId !== $editorId
                     ));
                 }
 
@@ -7719,7 +7987,8 @@ class Tickets extends BaseService
      * Retrieves the hierarchical assignments for the ToDoWidget.
      *
      * @param  array  $params  The parameters for filtering the assignments: projectFilter, groupBy,
-     *                         and limit, the rows to show (no limit shows them all).
+     *                         and limit, the rows to show (no limit shows them all). The widget
+     *                         also sends pagePerGroup, see pageOfEachTodoGroup().
      * @return array An array containing the hierarchical assignments for the ToDoWidget, with
      *               hasMoreTickets true when rows remain after this page, shownRows (an item is
      *               shown whole, so it can exceed the limit) and each group's full count of
@@ -7759,10 +8028,7 @@ class Tickets extends BaseService
         // Then apply grouping based on groupBy parameter
         $tickets = $this->applyGroupingToTickets($allTickets, $groupBy, session('userdata.id'));
 
-        $sortingArray = false;
-        if ($userSorting) {
-            $sortingArray = json_decode($userSorting, true);
-        }
+        $savedOrder = $userSorting ? $this->savedOrderById(json_decode($userSorting, true)) : null;
 
         // Each shown to-do's milestone joins its group once; all of them load in one query.
         $milestoneRows = $this->widgetMilestoneRows($allTickets);
@@ -7791,7 +8057,7 @@ class Tickets extends BaseService
         // Process tickets to build hierarchical structure
         foreach ($tickets as $groupKey => &$ticketGroup) {
             if (isset($ticketGroup['tickets']) && is_array($ticketGroup['tickets'])) {
-                $ticketGroup['tickets'] = $this->buildTicketHierarchy($ticketGroup['tickets'], $sortingArray);
+                $ticketGroup['tickets'] = $this->buildTicketHierarchy($ticketGroup['tickets'], $savedOrder);
             }
         }
         unset($ticketGroup);
@@ -7805,7 +8071,10 @@ class Tickets extends BaseService
         // Collaborators were enriched above, before the hierarchy was built.
         $tickets = TodoWidgetTasksFilter::dispatch(tickets: $tickets, hierarchical: true, legacyHook: __FUNCTION__);
 
-        [$tickets, $hasMoreTickets, $shownRows] = $this->firstRowsOfTicketGroups($tickets, $limit);
+        // The widget pages each group by itself; other callers get the first rows of the whole list.
+        [$tickets, $hasMoreTickets, $shownRows] = empty($params['pagePerGroup'])
+            ? $this->firstRowsOfTicketGroups($tickets, $limit)
+            : $this->pageOfEachTodoGroup($tickets, $limit ?? PHP_INT_MAX, $params);
 
         return [
             'tickets' => $tickets,
@@ -7836,22 +8105,13 @@ class Tickets extends BaseService
      */
     private function firstRowsOfTicketGroups(array $groups, ?int $limit): array
     {
-        $countRows = function (array $items) use (&$countRows): int {
-            $rows = 0;
-            foreach ($items as $item) {
-                $rows += 1 + $countRows($item['children'] ?? []);
-            }
-
-            return $rows;
-        };
-
         $shown = 0;
         $hasMore = false;
         foreach ($groups as $key => $group) {
             $items = $group['tickets'] ?? [];
             $groups[$key]['total'] = count($items);
             if ($limit === null) {
-                $shown += $countRows($items);
+                $shown += $this->countTodoRows($items);
 
                 continue;
             }
@@ -7863,7 +8123,7 @@ class Tickets extends BaseService
                     break;
                 }
                 $page[] = $item;
-                $shown += $countRows([$item]);
+                $shown += $this->countTodoRows([$item]);
             }
 
             if ($page === [] && $items !== []) {
@@ -7875,6 +8135,118 @@ class Tickets extends BaseService
         }
 
         return [$groups, $hasMore, $shown];
+    }
+
+    /**
+     * The to-dos the My To-Dos widget shows, paged per group, so loading more of one group never
+     * moves another. Every group keeps its heading, with:
+     * - total: its number of to-dos;
+     * - position: its place in the list, which its saved open/closed state is named after;
+     * - shown: its rows on the page, up to and including this page;
+     * - more: whether rows remain. A closed group has no to-dos on the page until it is opened.
+     *
+     * To-dos stay whole, as in firstRowsOfTicketGroups().
+     *
+     * @param  array<int|string, array<string, mixed>>  $groups  Groups with nested 'tickets'.
+     * @param  int  $limit  The rows of a page. The first page is shared by the open groups, in order.
+     * @param  array<string, mixed>  $params  rows: the rows each group already shows, by group key (a
+     *                                        refresh keeps them). group and from: only the next page of
+     *                                        this group, after its first `from` rows.
+     * @return array{0: array<int|string, array<string, mixed>>, 1: bool, 2: int} The groups, whether
+     *                                                                            rows remain, and the rows shown.
+     */
+    private function pageOfEachTodoGroup(array $groups, int $limit, array $params): array
+    {
+        $onlyGroup = is_scalar($params['group'] ?? null) ? (string) $params['group'] : null;
+        $from = $onlyGroup === null ? 0 : max(0, (int) ($params['from'] ?? 0));
+        $rowsShown = is_array($params['rows'] ?? null) ? $params['rows'] : [];
+
+        $pages = [];
+        $shown = 0;
+        $hasMore = false;
+        foreach (array_keys($groups) as $position => $key) {
+            if ($onlyGroup !== null && (string) $key !== $onlyGroup) {
+                continue;
+            }
+
+            $items = $groups[$key]['tickets'] ?? [];
+            $page = ['total' => count($items), 'position' => $position, 'shown' => 0, 'more' => $items !== [], 'tickets' => []];
+            // A later page of a group that was closed meanwhile is still sent, and leaves it closed.
+            $isClosed = $items !== [] && $from === 0 && $this->isTodoGroupClosed((string) $key, $position, $onlyGroup);
+            if (! $isClosed) {
+                $until = match (true) {
+                    $onlyGroup !== null => $from + $limit,
+                    is_numeric($rowsShown[$key] ?? null) => (int) $rowsShown[$key],
+                    default => $limit - $shown,
+                };
+                $row = 0;
+                foreach ($items as $item) {
+                    if ($row >= $until) {
+                        break;
+                    }
+                    if ($row >= $from) {
+                        $page['tickets'][] = $item;
+                    }
+                    $row += $this->countTodoRows([$item]);
+                }
+                $page['shown'] = $row;
+                $page['more'] = $row < $this->countTodoRows($items);
+                $shown += $row;
+                $hasMore = $hasMore || $page['more'];
+            }
+            $pages[$key] = $page + $groups[$key];
+        }
+
+        return [$pages, $hasMore, $shown];
+    }
+
+    /**
+     * The rows a list of nested to-dos takes, children included.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private function countTodoRows(array $items): int
+    {
+        $rows = 0;
+        foreach ($items as $item) {
+            $rows += 1 + $this->countTodoRows($item['children'] ?? []);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The id a My To-Dos group remembers its open/closed state under (elements.accordion).
+     *
+     * @param  int|string  $groupKey  The group's key: a due-date bucket, project or priority.
+     * @param  int  $position  The group's place in the list, from 0.
+     */
+    public static function todoGroupId(int|string $groupKey, int $position): string
+    {
+        return 'ticketBox1-'.$groupKey.'-'.$position;
+    }
+
+    /**
+     * Whether the current user closed a My To-Dos group. The group being opened right now
+     * ($openGroup) counts as open and is saved as open: the browser saves that too, but its
+     * request can arrive after this one.
+     */
+    private function isTodoGroupClosed(string $groupKey, int $position, ?string $openGroup): bool
+    {
+        $uiState = app(UiState::class);
+        $name = 'accordion_content-'.UiState::accordionId(self::todoGroupId($groupKey, $position));
+
+        if ($uiState->get($name) !== 'closed') {
+            return false;
+        }
+
+        if ($groupKey === $openGroup) {
+            $uiState->set($name, 'open');
+
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -7958,7 +8330,7 @@ class Tickets extends BaseService
 
         $milestoneProjects = array_column($milestones, 'projectId', 'id');
         $todosByMilestone = [];
-        foreach ($search(['projects' => $projectList($milestones), 'milestone' => implode(',', array_keys($milestoneProjects))]) as $todo) {
+        foreach ($search(['projects' => $projectList($milestones), 'milestone' => implode(',', array_keys($milestoneProjects)), 'status' => 'all']) as $todo) {
             $milestoneId = (int) $todo['milestoneid'];
             if ((int) ($milestoneProjects[$milestoneId] ?? 0) === (int) $todo['projectId']) {
                 $todosByMilestone[$milestoneId][] = $todo;
@@ -8014,7 +8386,7 @@ class Tickets extends BaseService
         }
 
         // Sort groups by their order
-        uasort($tickets, function ($a, $b) {
+        uasort($tickets, function ($a, $b): int {
             return $a['order'] <=> $b['order'];
         });
 
@@ -8116,13 +8488,37 @@ class Tickets extends BaseService
     }
 
     /**
+     * The place of each to-do in a saved My To-Dos order, by to-do id. An id that was saved twice
+     * keeps its first place, and entries without a usable id are left out.
+     *
+     * @param  mixed  $savedEntries  The decoded setting: entries with 'id' and 'order'.
+     * @return array<int, mixed>|null Null when nothing is saved, so the to-dos stay as they come.
+     */
+    private function savedOrderById(mixed $savedEntries): ?array
+    {
+        if (! is_array($savedEntries) || $savedEntries === []) {
+            return null;
+        }
+
+        $order = [];
+        foreach ($savedEntries as $entry) {
+            $id = is_array($entry) ? ($entry['id'] ?? null) : null;
+            if (is_numeric($id) && (int) $id == $id) {
+                $order += [(int) $id => $entry['order'] ?? null];
+            }
+        }
+
+        return $order;
+    }
+
+    /**
      * Build a hierarchical structure of tickets based on dependencies and milestones
      *
      * @param  array  $tickets  Flat array of tickets
-     * @param  array  $sortingArray  array of ticket ids and custom sorting index
+     * @param  array<int, mixed>|null  $savedOrder  The saved place by to-do id (savedOrderById), null for none
      * @return array Hierarchical array of tickets
      */
-    private function buildTicketHierarchy($tickets, array|bool $sortingArray = false)
+    private function buildTicketHierarchy($tickets, ?array $savedOrder = null)
     {
         $ticketMap = [];
         $rootTickets = [];
@@ -8136,9 +8532,8 @@ class Tickets extends BaseService
 
             $ticket['children'] = [];
 
-            if ($sortingArray) {
-                $sortIndex = collect($sortingArray)->firstWhere('id', $ticket['id']);
-                $ticket['sortIndex'] = $sortIndex['order'] ?? $ticket['sortindex'] ?? 10;
+            if ($savedOrder !== null) {
+                $ticket['sortIndex'] = $savedOrder[(int) $ticket['id']] ?? $ticket['sortindex'] ?? 10;
             }
 
             $ticketMap[$ticket['id']] = $ticket;

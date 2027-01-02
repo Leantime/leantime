@@ -109,6 +109,6 @@ class AccessTokenRepository
             return null;
         }
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 }

@@ -2,6 +2,8 @@
 
 namespace Unit\app\Domain\Tickets\Repositories;
 
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Database\SQLiteConnection;
 use Illuminate\Support\Facades\Cache;
 use Leantime\Core\Db\Db as DbCore;
@@ -44,6 +46,37 @@ final class StatusLabelsFreshReadTest extends TestCase
     }
 
     /**
+     * My To-Dos asks for the statuses of every project of the person, more than once. Each read is
+     * a file or a trip to Redis.
+     */
+    public function test_a_cached_list_is_read_once_per_call(): void
+    {
+        $cache = new class(new ArrayStore) extends CacheRepository
+        {
+            public int $reads = 0;
+
+            public function get($key, $default = null): mixed
+            {
+                $this->reads++;
+
+                return parent::get($key, $default);
+            }
+        };
+        $cache->put('projectsettings.12.ticketlabels', [3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW', 'kanbanCol' => true, 'sortKey' => 1]], 60);
+
+        $original = Cache::getFacadeRoot();
+        Cache::swap($cache);
+        try {
+            $labels = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor()->getStateLabels(12);
+        } finally {
+            Cache::swap($original);
+        }
+
+        $this->assertSame('New', $labels[3]['name']);
+        $this->assertSame(1, $cache->reads);
+    }
+
+    /**
      * saveStateLabels() is where adding, renaming and the settings form write a project's
      * statuses: it stores the list through the settings repository and drops the cached copy, so
      * the next read sees it, including readers that go through the settings cache.
@@ -54,7 +87,7 @@ final class StatusLabelsFreshReadTest extends TestCase
         $connection->statement('CREATE TABLE zp_settings (key TEXT PRIMARY KEY, value TEXT)');
         $connection->statement('CREATE TABLE zp_user (id INTEGER PRIMARY KEY)');
 
-        $settings = new SettingRepository($this->make(DbCore::class, ['getConnection' => fn () => $connection]), new SettingCache);
+        $settings = new SettingRepository($this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $connection]), new SettingCache);
         $tickets = (new \ReflectionClass(Tickets::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(Tickets::class, 'connection'))->setValue($tickets, $connection);
         (new \ReflectionProperty(Tickets::class, 'settingsRepo'))->setValue($tickets, $settings);

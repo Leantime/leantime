@@ -6,12 +6,14 @@
     1. Goal-as-truth. If an item has any linked goal (projectLinks entry with
        linked_entity_type='goal'), the goal record supplies BOTH current and
        target values. The item description is display label only — never
-       parsed for a number in that case. Items with no goal link show no
-       denominator and no percent.
+       parsed for a number in that case. For an output without a goal,
+       the linked milestones give its status; an outcome needs a goal.
+       The rule is written down in Reports\Services\LogicModelEvidence.
     2. Guard: if aggregate target <= 0 or current/target > 5, drop the ratio
        (impossible math never reaches a funder) and Log it.
     3. Templated read: max 2 lines per stage, one going-well + one exception,
        materiality-weighted at 20%. Vocabulary is fixed — no freeform prose.
+       Milestones that count add one line: how many of them are done.
     4. Belief line is ONE sentence, ≤220 chars, built from first 3 activities
        + first impact.
     5. Risk box: one weakest health badge, single sentence, single period.
@@ -24,6 +26,7 @@
                             coverageMatrix, projectLinks, linkedGoals, projectMeta}
       $hasLM       bool
       $scope       'strategy' | 'program'
+      $lmEvidence  null | {goals, milestones, groups} from LogicModelEvidence::forLogicModel()
 --}}
 
 
@@ -102,6 +105,8 @@
         $unaligned = $logicModel['coverageMatrix']['unalignedColumns'] ?? [];
         $healthBadges = $logicModel['healthBadges'] ?? [];
         $projectLinks = $logicModel['projectLinks'] ?? [];
+        // The state of the milestones of activities and outputs without a goal; see LogicModelEvidence.
+        $evidence = $lmEvidence ?? [];
         $projectMeta = $logicModel['projectMeta'] ?? [];
 
         $activityItems = $stages['activities']['items'] ?? [];
@@ -151,9 +156,7 @@
 
             $goals = array_merge(...array_column($measures, 'goals'));
 
-            $isPending = array_unique(array_column($measures, 'verdict')) === ['pending'];
-
-            return ['measures' => $measures, 'goals' => $goals, 'ragClass' => $isPending ? 'pending' : LogicModelMeasures::verdict($goals)];
+            return ['measures' => $measures, 'goals' => $goals, 'ragClass' => LogicModelMeasures::itemVerdict($goals)];
         };
 
         // Strip leading numeric token from label when it's redundant with a goal
@@ -459,17 +462,36 @@
             $scopeLabel   = $stage['key'] === 'outputs' ? __('stakeholder.lm.scope_outputs') : __('stakeholder.lm.scope_outcomes');
             $readLns      = $renderRead($rollup, $scopeLabel);
 
+            $hasRead      = $readLns !== [];
+            $readTypes    = $hasRead ? array_column($readLns, 'type')
+                : array_map(fn ($p) => ['risk' => 'risk', 'wip' => 'watch'][$p['ragClass']] ?? 'good', $rollup);
+
+            // The milestones of outputs without a goal get one line of their own,
+            // so the badge below still says what the lines say.
+            $groupMilestones = $evidence['groups'][$stage['key']] ?? null;
+            if ($groupMilestones !== null) {
+                $readLns[] = [
+                    'type' => $groupMilestones['done'] === $groupMilestones['total'] ? 'good' : 'watch',
+                    'html' => e(sprintf(__('goalcanvas.milestones_done_stat'), $groupMilestones['done'], $groupMilestones['total'])),
+                ];
+            }
+
             // Badge derives from the READ's outcome, not from item-level rollup.
             // This makes the badge the read's headline — a reader can't catch
             // the card contradicting itself (v4 Fix 4).
-            //   No resolved contributors  → "no evidence yet"
+            //   No lines at all           → "no evidence yet"
             //   Any Critical line         → "At risk"
             //   Any Watch line only       → "In progress"
             //   All going-well            → "On track"
             // Without a read (no shares) the badge follows the programs' status.
-            $readTypes = $readLns !== [] ? array_column($readLns, 'type')
-                : array_map(fn ($p) => ['risk' => 'risk', 'wip' => 'watch'][$p['ragClass']] ?? 'good', $rollup);
-            if (count($rollup) === 0) {
+            // Goals without a program have no line; next to milestones they
+            // still count, through the group's verdict.
+            $readTypes[] = match ($groupMilestones['verdict'] ?? '') {
+                'atrisk'     => 'risk',
+                'inprogress' => 'watch',
+                default      => 'good',
+            };
+            if (count($rollup) === 0 && $groupMilestones === null) {
                 $badgeCls = 'pending';
                 $badgeLbl = __('stakeholder.lm.no_evidence_yet');
             } elseif (in_array('risk', $readTypes, true)) {
@@ -499,13 +521,15 @@
                         </div>
                     @endforeach
                 </div>
-            @elseif ($rollupResult['hasUnresolved'] && count($rollup) === 0)
-                {{-- No resolved contributors, only unresolved: don't render a
-                     read; render the not-linked note alone. --}}
+            @endif
+
+            @if (count($rollup) === 0 && $rollupResult['hasUnresolved'])
+                {{-- No resolved contributors, only unresolved: there is no read
+                     about them; render the not-linked note instead. --}}
                 <div class="p2-unresolved">{{ __('stakeholder.lm.not_linked_note') }}</div>
             @endif
 
-            @if (count($readLns) > 0 && $rollupResult['unresolvedShare'] >= 10)
+            @if ($hasRead && $rollupResult['unresolvedShare'] >= 10)
                 {{-- Data-quality note, muted, non-prose. Not a bullet, not in
                      the read's voice. --}}
                 <div class="p2-unresolved">{{ sprintf(__('stakeholder.lm.unresolved_note'), $rollupResult['unresolvedShare']) }}</div>
@@ -522,6 +546,7 @@
                         // The item's own number sits beside the label; goals that
                         // measure something else get a line each below it.
                         $a = $agg['rolled'][$itemId] ?? null;
+                        $milestones = $evidence['milestones'][$itemId] ?? null;
                         $currentDisplay = '';
                         $ownMeasure = null;
                         $otherMeasures = [];
@@ -540,6 +565,17 @@
                             } else {
                                 $rowCls = 'wip'; $rowLbl = __('stakeholder.lm.status_in_progress');
                             }
+                        } elseif (($milestones['state'] ?? 'open') === 'done') {
+                            $rowCls = 'ok'; $rowLbl = __('goalcanvas.summary_done');
+                            // Without a history entry the date is the due date, which can be ahead.
+                            if ($milestones['completedOn'] !== null && $milestones['completedOn']->isPast()) {
+                                $currentDisplay = $milestones['completedOn']->setToUserTimezone()->formatDateForUser();
+                            }
+                        } elseif (($milestones['state'] ?? 'open') === 'started') {
+                            $rowCls = 'wip'; $rowLbl = __('stakeholder.lm.status_in_progress');
+                            $currentDisplay = $milestones['total'] > 1
+                                ? sprintf(__('goalcanvas.milestones_done_stat'), $milestones['done'], $milestones['total'])
+                                : LogicModelMeasures::format(round($milestones['percentDone']), 'percent');
                         } else {
                             $rowCls = 'pending';
                             $rowLbl = __('stakeholder.lm.status_pending');

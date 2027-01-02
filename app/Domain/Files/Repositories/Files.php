@@ -180,7 +180,7 @@ class Files
             ->orderBy('file.moduleId')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getFolders(string $module): array
@@ -258,7 +258,7 @@ class Files
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function deleteFile(int $id): bool

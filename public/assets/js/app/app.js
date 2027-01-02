@@ -271,7 +271,7 @@ leantime.showNotification = function (evt) {
         if(notification.notification && notification.notification !== "undefined") {
             // Sanitized on the server (GetLatestGrowl); may carry a link, so shown as HTML.
             jQuery.growl({
-                message: notification.notification, style: notification.notificationType, html: true
+                message: notification.notification, style: notification.type || 'success', html: true
             });
         }
     })

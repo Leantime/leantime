@@ -3,6 +3,7 @@
 namespace Unit\app\Core;
 
 use Leantime\Core\Configuration\AppSettings;
+use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Language;
 use Unit\TestCase;
 
@@ -13,6 +14,28 @@ use Unit\TestCase;
  */
 final class LanguageCacheKeyTest extends TestCase
 {
+    private array $dispatcherSnapshot = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $reflection = new \ReflectionClass(EventDispatcher::class);
+        foreach (['filterRegistry', 'available_hooks', 'patternMatchCache', 'compiledPatternCache', 'filterRegistryVersion'] as $prop) {
+            $this->dispatcherSnapshot[$prop] = $reflection->getProperty($prop)->getValue();
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        $reflection = new \ReflectionClass(EventDispatcher::class);
+        foreach ($this->dispatcherSnapshot as $prop => $value) {
+            $reflection->getProperty($prop)->setValue(null, $value);
+        }
+
+        parent::tearDown();
+    }
+
     public function test_cache_key_contains_language_and_app_version(): void
     {
         $language = (new \ReflectionClass(Language::class))->newInstanceWithoutConstructor();
@@ -128,5 +151,50 @@ final class LanguageCacheKeyTest extends TestCase
         (new \ReflectionProperty(Language::class, 'language'))->setValue($language, 'en-US');
 
         $this->assertSame('text', $language->readIni()['cached'] ?? null);
+    }
+
+    /**
+     * Every request reads the strings. Saving them back each time cost a write of the whole list, and
+     * brought back strings that another request had cleared after this one read them.
+     */
+    public function test_reading_cached_strings_does_not_save_them_again(): void
+    {
+        $store = new class(new \Illuminate\Cache\ArrayStore) extends \Illuminate\Cache\Repository
+        {
+            public function get($key, $default = null): mixed
+            {
+                $value = parent::get($key, $default);
+                $this->forget($key); // Cleared by another request, right after this one read it.
+
+                return $value;
+            }
+        };
+        $store->put(Language::cacheKeyFor('en-US'), ['cached' => 'text']);
+        \Illuminate\Support\Facades\Cache::shouldReceive('store')->with('installation')->andReturn($store);
+
+        $language = (new \ReflectionClass(Language::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Language::class, 'language'))->setValue($language, 'en-US');
+
+        $this->assertSame(['cached' => 'text'], $language->readIni());
+        $this->assertNull($store->get(Language::cacheKeyFor('en-US')), 'The cleared strings came back.');
+    }
+
+    /** The strings a listener adds are not in the cache, so the filter has to run on every read. */
+    public function test_strings_added_by_a_listener_are_there_on_every_read(): void
+    {
+        $store = new \Illuminate\Cache\Repository(new \Illuminate\Cache\ArrayStore);
+        $store->put(Language::cacheKeyFor('en-US'), ['cached' => 'text']);
+        \Illuminate\Support\Facades\Cache::shouldReceive('store')->with('installation')->andReturn($store);
+        EventDispatcher::addFilterListener(
+            'leantime.core.language.readIni.language_resources',
+            fn (array $strings) => $strings + ['added' => 'by a listener']
+        );
+
+        $language = (new \ReflectionClass(Language::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Language::class, 'language'))->setValue($language, 'en-US');
+
+        foreach ([1, 2] as $read) {
+            $this->assertSame(['cached' => 'text', 'added' => 'by a listener'], $language->readIni(), "Read {$read}");
+        }
     }
 }

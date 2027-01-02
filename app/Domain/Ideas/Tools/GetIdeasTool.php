@@ -65,7 +65,7 @@ class GetIdeasTool extends Tool
             return Response::text('There are no ideas on this board, or you can\'t see it.');
         }
 
-        return Response::text("## Ideas\n".implode('', array_map(fn (array $idea) => Str::toMarkdown([
+        return Response::text("## Ideas\n".implode('', array_map(fn (array $idea): string => Str::toMarkdown([
             'id' => (int) $idea['id'],
             'title' => Str::sanitizeForLLM((string) ($idea['description'] ?? ''), true),
             'stage' => $this->stage($idea),

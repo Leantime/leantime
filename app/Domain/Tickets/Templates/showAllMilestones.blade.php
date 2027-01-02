@@ -91,12 +91,11 @@
 
                             <td>
                                 @if ($row['type'] == 'milestone')
-                                    <div hx-trigger="load"
-                                         hx-get="{{ BASE_URL }}/hx/tickets/milestones/progress?milestoneId={{ $row['id'] }}&view=Progress">
+                                    <x-global::hx near :indicator="false" :endpoint="'tickets/milestones/progress?milestoneId='.$row['id'].'&view=Progress'">
                                         <div class="htmx-indicator">
                                             {!! __('label.calculating_progress') !!}
                                         </div>
-                                    </div>
+                                    </x-global::hx>
                                 @endif
                             </td>
 
@@ -131,11 +130,11 @@
                             </td>
 
                             <td data-order="{{ $row['editFrom'] }}" >
-                                {!! __('label.due_icon') !!}<input type="text" title="{{ __('label.planned_start_date') }}" value="{{ format($row['editFrom'])->date() }}" class="editFromDate secretInput milestoneEditFromAsync fromDateTicket-{{ $row['id'] }}" data-id="{{ $row['id'] }}" name="editFrom" @unless ($rowCanEdit) disabled @endunless class=""/>
+                                {!! __('label.due_icon') !!}<input type="text" title="{{ __('label.planned_start_date') }}" value="{{ format($row['editFrom'])->date() }}" data-lt-date="{{ substr(format($row['editFrom'])->isoDateTime(), 0, 10) }}" class="editFromDate secretInput milestoneEditFromAsync fromDateTicket-{{ $row['id'] }}" data-id="{{ $row['id'] }}" name="editFrom" @unless ($rowCanEdit) disabled @endunless class=""/>
                             </td>
 
                             <td data-order="{{ $row['editTo'] }}" >
-                                {!! __('label.due_icon') !!}<input type="text" title="{{ __('label.planned_end_date') }}" value="{{ format($row['editTo'])->date() }}" class="editToDate secretInput milestoneEditToAsync toDateTicket-{{ $row['id'] }}" data-id="{{ $row['id'] }}" name="editTo" @unless ($rowCanEdit) disabled @endunless class="" />
+                                {!! __('label.due_icon') !!}<input type="text" title="{{ __('label.planned_end_date') }}" value="{{ format($row['editTo'])->date() }}" data-lt-date="{{ substr(format($row['editTo'])->isoDateTime(), 0, 10) }}" class="editToDate secretInput milestoneEditToAsync toDateTicket-{{ $row['id'] }}" data-id="{{ $row['id'] }}" name="editTo" @unless ($rowCanEdit) disabled @endunless class="" />
                             </td>
 
                             <td data-order="{{ $row['planHours'] }}" >
@@ -144,8 +143,9 @@
                             <td data-order="{{ $row['hourRemaining'] }}" >
                                 {{ $row['hourRemaining'] }}
                             </td>
-                            <td data-order="{{ $row['bookedHours'] }}" >
-                                {{ $row['bookedHours'] }}
+                            @php $loggedHours = $milestoneHours[(int) $row['id']] ?? $row['bookedHours']; @endphp
+                            <td data-order="{{ $loggedHours }}" >
+                                {{ $loggedHours }}
                             </td>
 
                             <td>

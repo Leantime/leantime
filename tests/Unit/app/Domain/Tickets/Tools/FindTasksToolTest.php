@@ -25,7 +25,7 @@ final class FindTasksToolTest extends TestCase
     {
         $criteria = null;
         $tickets = $this->make(Tickets::class, [
-            'getAll' => function ($searchCriteria) use (&$criteria) {
+            'getAll' => function ($searchCriteria) use (&$criteria): array {
                 $criteria = $searchCriteria;
 
                 return [];

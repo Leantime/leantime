@@ -89,7 +89,7 @@ final class MailerHtmlToTextTest extends \Unit\TestCase
                 return true;
             }
         };
-        app()->instance(\Leantime\Core\Http\TrustedAppUrl::class, $this->make(\Leantime\Core\Http\TrustedAppUrl::class, ['forLinks' => fn () => 'https://pm.example.test']));
+        app()->instance(\Leantime\Core\Http\TrustedAppUrl::class, $this->make(\Leantime\Core\Http\TrustedAppUrl::class, ['forLinks' => fn (): string => 'https://pm.example.test']));
 
         $mailer = (new \ReflectionClass(Mailer::class))->newInstanceWithoutConstructor();
         $set = function (string $property, mixed $value) use ($mailer): void {
@@ -98,7 +98,7 @@ final class MailerHtmlToTextTest extends \Unit\TestCase
         };
         $set('mailAgent', $sent);
         $set('emailDomain', 'noreply@example.test');
-        $set('language', $this->make(\Leantime\Core\Language::class, ['__' => fn (string $key) => $key === 'email_notifications.hi' ? 'Hi, ' : 'unsubscribe from these']));
+        $set('language', $this->make(\Leantime\Core\Language::class, ['__' => fn (string $key): string => $key === 'email_notifications.hi' ? 'Hi, ' : 'unsubscribe from these']));
         $set('logo', 'https://example.test/logo.png');
         $set('companyColor', '#006c9e');
         $mailer->subject = 'Test email';

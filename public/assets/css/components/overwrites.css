@@ -177,6 +177,13 @@ span.btn-white:hover{
     width:90%;
 }
 
+/* As wide as the searchable select that takes its place. Narrower, and the columns would change
+   their width when that happens, and with them the height of every row. */
+.timesheetTable select[data-lt-select] {
+    width: var(--field-width-sm);
+    max-width: none;
+}
+
 
 .ui-weekpicker td a.ui-state-hover{
     background:#eee;
@@ -338,6 +345,12 @@ div.growl div.growl-closer {
 
 }
 
+/* A message is removed once it has faded out, so no style may keep it visible while it does. */
+div.growl.growl-incoming,
+div.growl.growl-outgoing {
+    opacity:0;
+}
+
 div.growl growl-close {
     color:var(--primary-font-color);
     font-size: var(--base-font-size);
@@ -348,10 +361,12 @@ div.growl.growl-success{
     border-left:5px solid var(--green);
 }
 
+div.growl.growl-info,
 div.growl.growl-notice {
     border-left:5px solid var(--blue);
 }
 
+div.growl.growl-danger,
 div.growl.growl-error {
     border-left:5px solid var(--dark-red);
 }

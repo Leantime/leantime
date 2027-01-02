@@ -100,7 +100,7 @@ final class SearchQuery
      */
     public static function tokenize(string $term): array
     {
-        $words = array_filter(explode(' ', self::normalize($term)), fn (string $word) => $word !== '');
+        $words = array_filter(explode(' ', self::normalize($term)), fn (string $word): bool => $word !== '');
 
         return array_slice(array_values(array_unique($words)), 0, self::MAX_TOKENS);
     }
@@ -180,7 +180,7 @@ final class SearchQuery
      */
     public function booleanModeQuery(): string
     {
-        return implode(' ', array_map(fn (string $token) => '+'.$token.'*', $this->fullTextTokens() ?? []));
+        return implode(' ', array_map(fn (string $token): string => '+'.$token.'*', $this->fullTextTokens() ?? []));
     }
 
     /**

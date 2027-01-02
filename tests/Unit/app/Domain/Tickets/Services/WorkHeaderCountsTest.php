@@ -163,7 +163,7 @@ class WorkHeaderCountsTest extends TestCase
         $done = array_column($this->service($todos)->getRecentlyCompletedTicketsByUser(7), 'id');
 
         $this->assertSame($this->doneOneTodoAtATime($todos), $done);
-        $this->assertSame([4, 4, 1, 5], $done);
+        $this->assertSame([4, 1, 5], $done, 'the to-do that was done twice counts once');
     }
 
     public function test_a_todo_the_person_collaborates_on_counts(): void
@@ -213,7 +213,7 @@ class WorkHeaderCountsTest extends TestCase
     }
 
     /**
-     * The count as it was made before: one history lookup per to-do.
+     * The same count with one history lookup per to-do.
      *
      * @param  array<int, array<string, mixed>>  $todos
      * @return array<int, int>
@@ -235,6 +235,7 @@ class WorkHeaderCountsTest extends TestCase
                     && $labels[$todo['projectId']][$activity->changeValue]['statusType'] == 'DONE'
                 ) {
                     $done[] = $todo['id'];
+                    break;
                 }
             }
         }
@@ -325,7 +326,7 @@ class WorkHeaderCountsTest extends TestCase
 
                     return array_values(array_filter($todos, fn (array $todo): bool => $this->isDone($todo) && in_array($todo['id'], explode(',', $searchCriteria['ids']))));
                 },
-                'countTicketGroups' => fn () => array_map(fn (array $todo): array => ['milestoneid' => (int) $todo['milestoneid'], 'count' => 1] + $todo, $todos),
+                'countTicketGroups' => fn (): array => array_map(fn (array $todo): array => ['milestoneid' => (int) $todo['milestoneid'], 'count' => 1] + $todo, $todos),
                 'getStateLabels' => fn ($projectId) => $this->labels()[$projectId] ?? [],
             ]),
             timesheetsRepo: $this->make(TimesheetRepository::class),

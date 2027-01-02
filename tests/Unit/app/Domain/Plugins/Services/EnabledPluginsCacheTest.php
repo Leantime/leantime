@@ -57,7 +57,7 @@ final class EnabledPluginsCacheTest extends TestCase
 
     public function test_database_failure_is_not_cached_as_no_plugins(): void
     {
-        $plugins = $this->service(fn () => throw new \PDOException('plugin table unavailable'));
+        $plugins = $this->service(fn (): never => throw new \PDOException('plugin table unavailable'));
 
         $this->assertSame([], $plugins->getEnabledPlugins());
         $this->assertFalse(Cache::store('installation')->has($this->cacheKey()));
@@ -65,7 +65,7 @@ final class EnabledPluginsCacheTest extends TestCase
 
     public function test_database_failure_is_rethrown_when_requested(): void
     {
-        $plugins = $this->service(fn () => throw new \PDOException('plugin table unavailable'));
+        $plugins = $this->service(fn (): never => throw new \PDOException('plugin table unavailable'));
 
         $this->expectException(\PDOException::class);
 
@@ -74,7 +74,7 @@ final class EnabledPluginsCacheTest extends TestCase
 
     public function test_successful_read_is_cached(): void
     {
-        $plugins = $this->service(fn () => []);
+        $plugins = $this->service(fn (): array => []);
 
         $this->assertSame([], $plugins->getEnabledPlugins());
         $this->assertTrue(Cache::store('installation')->has($this->cacheKey()));
@@ -113,7 +113,7 @@ final class EnabledPluginsCacheTest extends TestCase
             'compatibility' => app(PluginCompatibility::class),
             // Already notified for this version, so the test never reaches the notification queries.
             'settingsService' => $this->makeEmpty(SettingsService::class, [
-                'getSetting' => fn () => '1.0.0|'.app(AppSettings::class)->appVersion,
+                'getSetting' => fn (): string => '1.0.0|'.app(AppSettings::class)->appVersion,
             ]),
         ]);
         $directory = new \ReflectionProperty(Plugins::class, 'pluginDirectory');
@@ -134,13 +134,13 @@ final class EnabledPluginsCacheTest extends TestCase
     /** System plugins come from config; whoever configures them owns their compatibility. */
     public function test_system_plugins_are_not_guarded(): void
     {
-        $this->assertSystemPluginsLoaded(fn () => []);
+        $this->assertSystemPluginsLoaded(fn (): array => []);
     }
 
     /** The plugin table is down: the system plugins still load. */
     public function test_system_plugins_load_when_the_plugin_table_fails(): void
     {
-        $this->assertSystemPluginsLoaded(fn () => throw new \PDOException('plugin table unavailable'));
+        $this->assertSystemPluginsLoaded(fn (): never => throw new \PDOException('plugin table unavailable'));
     }
 
     private function assertSystemPluginsLoaded(callable $getAllPlugins): void
@@ -159,7 +159,7 @@ final class EnabledPluginsCacheTest extends TestCase
         }
 
         $config = $this->make(Environment::class, [
-            'has' => fn ($key) => $key === 'plugins',
+            'has' => fn ($key): bool => $key === 'plugins',
             'get' => fn ($key, $default = null) => match ($key) {
                 'debug' => false,
                 'plugins' => 'CurrentSystem,FutureSystem',
@@ -197,12 +197,12 @@ final class EnabledPluginsCacheTest extends TestCase
         // As in a console boot before the language is initialised: every key comes back as itself.
         $language = app(\Leantime\Core\Language::class);
         app()->instance(\Leantime\Core\Language::class, $this->makeEmpty(\Leantime\Core\Language::class, [
-            '__' => fn (string $index, string $default = '') => $index,
+            '__' => fn (string $index, string $default = ''): string => $index,
         ]));
 
         $sent = [];
         app()->instance(\Leantime\Domain\Users\Services\Users::class, $this->makeEmpty(\Leantime\Domain\Users\Services\Users::class, [
-            'getAll' => fn () => [['id' => 1, 'role' => 50]],
+            'getAll' => fn (): array => [['id' => 1, 'role' => 50]],
         ]));
         app()->instance(\Leantime\Domain\Notifications\Services\Notifications::class, $this->makeEmpty(\Leantime\Domain\Notifications\Services\Notifications::class, [
             'addNotifications' => function ($notifications) use (&$sent): void {
@@ -227,13 +227,13 @@ final class EnabledPluginsCacheTest extends TestCase
             'get' => fn ($key, $default = null) => $key === 'debug' ? false : $default,
         ]);
         $plugins = $this->make(Plugins::class, [
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => [$plugin]]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn (): array => [$plugin]]),
             'config' => $config,
             'appSettings' => app(AppSettings::class),
             'compatibility' => app(PluginCompatibility::class),
             'settingsService' => $this->makeEmpty(SettingsService::class, [
                 'getSetting' => fn ($key, $default = false) => $default,
-                'saveSetting' => function ($key, $value) use (&$saved) {
+                'saveSetting' => function ($key, $value) use (&$saved): bool {
                     $saved[$key] = $value;
 
                     return true;

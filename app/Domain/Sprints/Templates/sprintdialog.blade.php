@@ -36,7 +36,7 @@
             @php $lockedProject = $allAssignedprojects[0] ?? null; @endphp
             <input type="hidden" name="projectId" value="{{ $lockedProject['id'] ?? $currentProject }}" />
             <x-global::forms.select id="sprintProject" disabled>
-                <option selected>{{ $tpl->escape($lockedProject['name'] ?? '') }}</option>
+                <option selected>{{ $lockedProject['name'] ?? '' }}</option>
             </x-global::forms.select>
         @else
             <x-global::forms.select name="projectId" id="sprintProject">
@@ -45,7 +45,7 @@
                         @if ((isset($currentSprint) && ($currentSprint->projectId == $project['id'] || $currentProject == $project['id'])) || (! isset($currentSprint) && $currentProject == $project['id']))
                             selected
                         @endif
-                    >{{ $tpl->escape($project['name']) }}</option>
+                    >{{ $project['name'] }}</option>
                 @endforeach
             </x-global::forms.select>
         @endif

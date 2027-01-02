@@ -2,7 +2,7 @@
 
 namespace Leantime\Domain\Projects\Services;
 
-use DateInterval;
+use Carbon\CarbonImmutable;
 use DateTime;
 use GuzzleHttp\Client;
 use Illuminate\Contracts\Container\BindingResolutionException;
@@ -21,6 +21,7 @@ use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer;
 use Leantime\Core\Support\Avatarcreator;
+use Leantime\Core\Support\DateFields;
 use Leantime\Core\Support\FromFormat;
 use Leantime\Core\Support\OutboundUrlGuard;
 use Leantime\Domain\Auth\Models\Roles;
@@ -75,6 +76,16 @@ class Projects extends BaseService implements ChecksProjectAccess
 {
     /** Project types that group projects and never hold to-dos or milestones themselves (#4015). */
     private const CONTAINER_TYPES = ['program', 'strategy'];
+
+    /**
+     * What it takes before a project's pace says something about when it will be done: the
+     * project's age, the to-dos finished so far, and how long ago the last one may have been.
+     */
+    private const ESTIMATE_MIN_DAYS = 14;
+
+    private const ESTIMATE_MIN_FINISHED = 5;
+
+    private const ESTIMATE_RECENT_DAYS = 14;
 
     /**
      * The fields editProject() saves, so fields that aren't sent keep their stored value.
@@ -177,13 +188,11 @@ class Projects extends BaseService implements ChecksProjectAccess
     #[RequiresPermission(ProjectsPermissions::VIEW, projectIdParam: 'projectId')]
     public function getProjectProgress($projectId): array
     {
-        // Same shape as the computed return below — including
-        // `estimatedCompletionState`. Without it the no-data early return
-        // let templates fall back to the default 'ready' state and render
-        // as though an estimate existed. Copy is i18n'd to match.
+        // Same shape as the computed return below, including `estimatedCompletionState`.
+        // Without to-dos there is nothing to estimate, so there is no text.
         $returnValue = [
             'percent' => 0,
-            'estimatedCompletionDate' => $this->language->__('label.complete_more_todos'),
+            'estimatedCompletionDate' => '',
             'estimatedCompletionState' => 'needs_more_data',
             'plannedCompletionDate' => '',
         ];
@@ -226,52 +235,90 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $finalPercent = $percentEffort;
 
-        if ($totalprojectDays > 0) {
-            $dailyPercent = $finalPercent / $totalprojectDays;
+        if ($finalPercent == 100) {
+            $estimate = [
+                'estimatedCompletionDate' => $this->language->__('label.project_complete_onto_next'),
+                'estimatedCompletionState' => 'complete',
+            ];
         } else {
-            $dailyPercent = 0;
+            $estimate = $numberOfClosedTickets === $numberOfTotalTickets
+                ? array_diff_key($returnValue, ['percent' => 0, 'plannedCompletionDate' => 0])
+                : $this->estimateCompletion((int) $projectId, $numberOfClosedTickets, $finalPercent, $totalprojectDays);
         }
 
-        $percentLeft = 100 - $finalPercent;
+        // estimatedCompletionDate is the text to show, '' when there is nothing to say; the state
+        // ('ready', 'complete' or 'needs_more_data') is for callers that want to branch on it.
+        return ['percent' => $finalPercent, ...$estimate, 'plannedCompletionDate' => ''];
+    }
 
-        if ($dailyPercent == 0) {
-            $estDaysLeftInProject = 10000;
-        } else {
-            $estDaysLeftInProject = ceil($percentLeft / $dailyPercent);
-        }
-
-        $today->add(new DateInterval('P'.$estDaysLeftInProject.'D'));
-
-        // Fix this
-        $currentDate = new DateTime;
-        $inFiveYears = intval($currentDate->format('Y')) + 5;
-
-        if (intval($today->format('Y')) >= $inFiveYears) {
-            $completionDate = 'Past '.$inFiveYears;
-        } else {
-            $completionDate = $today->format($this->language->__('language.dateformat'));
-        }
-
-        // Return shape carries a plain-text status and a machine-readable
-        // state — templates branch on the state to render the appropriate
-        // CTA (e.g. a "showAll" link) instead of embedding presentation
-        // HTML in the string. Non-template callers (MCP tools, JSON-RPC)
-        // just read the plain text as-is.
-        $returnValue = [
-            'percent' => $finalPercent,
-            'estimatedCompletionDate' => $completionDate,
-            'estimatedCompletionState' => 'ready',
-            'plannedCompletionDate' => '',
+    /**
+     * When a project will be done at its current pace, as a part of a month: the pace doesn't
+     * carry an exact day. Without enough to go by, the reason why there is no estimate. A closed
+     * project gets neither.
+     *
+     * @param  int  $finished  To-dos finished so far
+     * @param  float  $percent  How much of the project is done
+     * @param  int  $days  Days since the first to-do; the pace is measured over them
+     * @return array{estimatedCompletionDate: string, estimatedCompletionState: string}
+     */
+    private function estimateCompletion(int $projectId, int $finished, float $percent, int $days): array
+    {
+        $noEstimate = fn (string $reason): array => [
+            'estimatedCompletionDate' => $reason === '' ? '' : $this->language->__($reason),
+            'estimatedCompletionState' => 'needs_more_data',
         ];
-        if ($numberOfClosedTickets < 10) {
-            $returnValue['estimatedCompletionState'] = 'needs_more_data';
-            $returnValue['estimatedCompletionDate'] = $this->language->__('label.complete_more_todos');
-        } elseif ($finalPercent == 100) {
-            $returnValue['estimatedCompletionState'] = 'complete';
-            $returnValue['estimatedCompletionDate'] = $this->language->__('label.project_complete_onto_next');
+
+        $hasPace = $finished >= self::ESTIMATE_MIN_FINISHED && $days >= self::ESTIMATE_MIN_DAYS && $percent > 0;
+        $now = dtHelper()->userNow();
+        $activity = $this->projectRepository->getFinishActivity(
+            $projectId,
+            $hasPace ? array_keys(array_filter(
+                $this->ticketRepository->getStateLabels($projectId),
+                fn ($label) => ($label['statusType'] ?? '') === 'DONE'
+            )) : [],
+            $now->subDays(self::ESTIMATE_RECENT_DAYS)->formatDateTimeForDb(),
+        );
+
+        if ($activity['closed']) {
+            return $noEstimate('');
         }
 
-        return $returnValue;
+        // Imported to-dos can be older than the project they are in.
+        $isNew = $activity['created'] !== null && $activity['created'] > $now->subDays(self::ESTIMATE_MIN_DAYS)->formatDateTimeForDb();
+        if (! $hasPace || $isNew) {
+            return $noEstimate('label.too_early_to_estimate');
+        }
+
+        if (! $activity['finishedSince']) {
+            return $noEstimate('label.estimate_no_recent_progress');
+        }
+
+        $daysLeft = (int) ceil((100 - $percent) / ($percent / $days));
+
+        return [
+            'estimatedCompletionDate' => $daysLeft > 5 * 365
+                ? $this->language->__('label.estimate_over_five_years')
+                : $this->describePartOfMonth($now, $now->addDays($daysLeft)),
+            'estimatedCompletionState' => 'ready',
+        ];
+    }
+
+    /**
+     * "Around mid-March at the current pace", with the year when it isn't this one.
+     */
+    private function describePartOfMonth(CarbonImmutable $now, CarbonImmutable $date): string
+    {
+        // The month as it reads inside a sentence ("marca", not "marzec").
+        $month = $date->getTranslatedMonthName('D MMMM');
+        if ($date->year !== $now->year) {
+            $month = sprintf($this->language->__('label.estimate_month_of_year'), $month, $date->year);
+        }
+
+        return sprintf($this->language->__(match (true) {
+            $date->day <= 10 => 'label.estimate_early_month',
+            $date->day <= 20 => 'label.estimate_mid_month',
+            default => 'label.estimate_late_month',
+        }), $month);
     }
 
     /**
@@ -403,7 +450,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         // One read of the team serves email and personal webhooks.
         $activeMembers = array_values(array_filter(
             $this->projectRepository->getUsersAssignedToProject($notification->projectId) ?: [],
-            fn (array $member) => strtolower((string) $member['status']) === 'a'
+            fn (array $member): bool => strtolower((string) $member['status']) === 'a'
         ));
         $projectName = $this->getProjectName($notification->projectId);
 
@@ -555,7 +602,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         // Apply same two-layer filtering to in-app notification users
         $allUsersToNotify = $this->getAllUserInfoToNotify($notification->projectId);
-        $allUserIds = array_map(fn ($u) => $u['id'], $allUsersToNotify);
+        $allUserIds = array_map(fn (array $u) => $u['id'], $allUsersToNotify);
         $filteredIds = $this->filterUsersByProjectRelevance($allUserIds, $notification, $preloadedSettings);
         $filteredIds = $this->filterUsersByEventType($filteredIds, $notification->module, $preloadedSettings);
 
@@ -563,7 +610,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         $filteredIds = $this->addBypassRecipients($filteredIds, $mentionedUserIds, $notification->authorId);
         $filteredIds = $this->addBypassRecipients($filteredIds, $collaboratorIds, $notification->authorId);
 
-        $filteredUsersToNotify = array_filter($allUsersToNotify, fn ($u) => in_array($u['id'], $filteredIds));
+        $filteredUsersToNotify = array_filter($allUsersToNotify, fn (array $u): bool => in_array($u['id'], $filteredIds));
 
         /**
          * This event is fired to notify project users of important updates.
@@ -644,7 +691,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             $companyDefault = Notification::RELEVANCE_ALL;
         }
 
-        return array_values(array_filter($userIds, function (int $userId) use ($projectId, $notification, $preloadedSettings, $companyDefault) {
+        return array_values(array_filter($userIds, function (int $userId) use ($projectId, $notification, $preloadedSettings, $companyDefault): bool {
             $level = $this->getProjectRelevanceLevel($userId, $projectId, $preloadedSettings, $companyDefault);
 
             if ($level === Notification::RELEVANCE_MUTED) {
@@ -763,7 +810,7 @@ class Projects extends BaseService implements ChecksProjectAccess
     {
         return array_values(array_filter(
             $userIds,
-            fn (int $userId) => $this->isUserInvolvedInNotification($userId, $notification)
+            fn (int $userId): bool => $this->isUserInvolvedInNotification($userId, $notification)
         ));
     }
 
@@ -854,7 +901,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             }
         }
 
-        return array_values(array_filter($userIds, function (int $userId) use ($category, $preloadedSettings, $companyEnabledTypes) {
+        return array_values(array_filter($userIds, function (int $userId) use ($category, $preloadedSettings, $companyEnabledTypes): bool {
             $key = 'usersettings.'.$userId.'.notificationEventTypes';
             $setting = $preloadedSettings[$key] ?? false;
 
@@ -989,8 +1036,8 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         // Only keep scalar, numeric values so non-scalars can't become bogus IDs (e.g. intval([]) === 0).
-        $scalarNumeric = array_filter($collaborators, fn ($c) => is_scalar($c) && is_numeric($c));
-        $ids = array_filter(array_map(intval(...), $scalarNumeric), fn ($id) => $id > 0);
+        $scalarNumeric = array_filter($collaborators, fn ($c): bool => is_scalar($c) && is_numeric($c));
+        $ids = array_filter(array_map(intval(...), $scalarNumeric), fn (int $id): bool => $id > 0);
 
         return array_values(array_unique($ids));
     }
@@ -1008,7 +1055,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      */
     private function personalWebhookCandidates(array $activeMembers, Notification $notification): array
     {
-        $candidates = array_map(fn (array $member) => (int) $member['id'], $activeMembers);
+        $candidates = array_map(fn (array $member): int => (int) $member['id'], $activeMembers);
 
         $authorId = (int) $notification->authorId;
         if ($authorId > 0) {
@@ -1605,7 +1652,7 @@ class Projects extends BaseService implements ChecksProjectAccess
     {
         return array_values(array_filter(
             $projects ?: [],
-            fn ($project) => is_array($project)
+            fn ($project): bool => is_array($project)
                 && ($this->holdsTodos($project) || ($keepProjectId !== null && (int) ($project['id'] ?? 0) === $keepProjectId))
         ));
     }
@@ -1677,7 +1724,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             return false;
         }
 
-        $projectIds = array_filter(array_map(fn ($p) => (int) ($p['id'] ?? 0), $projects));
+        $projectIds = array_filter(array_map(fn ($p): int => (int) ($p['id'] ?? 0), $projects));
         if ($projectIds === []) {
             return $projects;
         }
@@ -1706,7 +1753,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
         unset($p);
 
-        usort($projects, function ($a, $b) {
+        usort($projects, function ($a, $b): int {
             $aActivity = $a['userLastActivity'] ?? null;
             $bActivity = $b['userLastActivity'] ?? null;
             if ($aActivity && $bActivity) {
@@ -2120,7 +2167,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      *                         - end: string|null The end date of the project in user format or null.
      * @return int|false The ID of the added project, or false if the project could not be added.
      *
-     * @throws ValidationException When clientId names no client.
+     * @throws ValidationException When the name is missing or empty, or clientId names no client.
      *
      * @api
      */
@@ -2130,6 +2177,8 @@ class Projects extends BaseService implements ChecksProjectAccess
         // Mirrors the attribute in-body: MCP tools and other in-process callers bypass the gate.
         $this->authorize(ProjectsPermissions::CREATE, null, true);
 
+        $values['name'] = $this->requiredName($values['name'] ?? null);
+
         if (empty($values['clientId'])) {
             $values['clientId'] = $this->defaultClientId();
         } else {
@@ -2137,6 +2186,26 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         return $this->createProject($values);
+    }
+
+    /**
+     * The project name without the spaces around it. A project always has one.
+     *
+     * @param  mixed  $name  The name given for the project.
+     * @return string The name to save.
+     *
+     * @throws ValidationException When the name is empty, only spaces or not a text.
+     */
+    private function requiredName(mixed $name): string
+    {
+        $name = is_string($name) || is_int($name) || is_float($name) ? trim((string) $name) : '';
+        if ($name !== '') {
+            return $name;
+        }
+
+        $message = $this->language->__('notification.no_project_name');
+
+        throw new ValidationException(['name' => [$message]], $message);
     }
 
     /**
@@ -2251,11 +2320,14 @@ class Projects extends BaseService implements ChecksProjectAccess
      * @param  bool  $assignSameUsers  Whether to assign the same users as the original project.
      * @return bool|int Returns true if the project was successfully duplicated, or the ID of the new project if successful.
      *
+     * @throws ValidationException When the name is empty.
+     *
      * @api
      */
     #[RequiresPermission(ProjectsPermissions::CREATE, global: true)]
     public function duplicateProject(int $projectId, int $clientId, string $projectName, string $userStartDate, bool $assignSameUsers): bool|int
     {
+        $projectName = $this->requiredName($projectName);
 
         if (! empty($userStartDate)) {
 
@@ -2454,7 +2526,8 @@ class Projects extends BaseService implements ChecksProjectAccess
     private function duplicateCanvas(string $repository, int $originalProjectId, int $newProjectId, string $canvasTypeName = ''): bool
     {
 
-        $canvasIdList = [];
+        // Source item id => its copy. Kept across boards, so a parent on another board is found.
+        $copies = [];
         $canvasRepo = app()->make($repository);
         $canvasBoards = $canvasRepo->getAllCanvas($originalProjectId, $canvasTypeName);
 
@@ -2476,7 +2549,6 @@ class Projects extends BaseService implements ChecksProjectAccess
             ];
 
             $newCanvasId = $canvasRepo->addCanvas($canvasValues, $canvasTypeName);
-            $canvasIdList[$canvas['id']] = $newCanvasId;
 
             $canvasItems = $commentModule === null
                 ? $canvasRepo->getCanvasItemsById($canvas['id'])
@@ -2493,6 +2565,10 @@ class Projects extends BaseService implements ChecksProjectAccess
                     if (isset($idMap[$item['milestoneId']])) {
                         $milestoneId = $idMap[$item['milestoneId']];
                     }
+
+                    // A goal's "kpi" is the goal it adds up into. The copy is not part of that goal:
+                    // it is linked below, and only when the parent goal was copied too.
+                    $isGoal = ($item['box'] ?? '') === 'goal';
 
                     $canvasItemValues = [
                         'description' => $item['description'] ?? '',
@@ -2511,7 +2587,7 @@ class Projects extends BaseService implements ChecksProjectAccess
                         'parent' => $item['parent'] ?? '',
                         'featured' => $item['featured'] ?? '',
                         'tags' => $item['tags'] ?? '',
-                        'kpi' => $item['kpi'] ?? '',
+                        'kpi' => $isGoal ? '' : ($item['kpi'] ?? ''),
                         'data1' => $item['data1'] ?? '',
                         'data2' => $item['data2'] ?? '',
                         'data3' => $item['data3'] ?? '',
@@ -2533,21 +2609,19 @@ class Projects extends BaseService implements ChecksProjectAccess
 
                     $newId = $canvasRepo->addCanvasItem($canvasItemValues);
                     $idMap[$item['id']] = $newId;
+                    $copies[$item['id']] = ['id' => (int) $newId, 'parent' => (int) ($item['parent'] ?? 0), 'parentGoal' => $isGoal ? (int) ($item['kpi'] ?? 0) : 0];
                 }
+            }
+        }
 
-                // Now fix relates to and parent relationships
-                $newCanvasItems = $commentModule === null
-                    ? $canvasRepo->getCanvasItemsById($newCanvasId)
-                    : $canvasRepo->getCanvasItemsById($newCanvasId, $commentModule);
-                foreach ($canvasItems as $newItem) {
-                    $newCanvasItemValues = [
-                        'relates' => ($newItem['relates'] ?? false) ? ($idMap[$newItem['relates']] ?? '') : '',
-                        'parent' => ($newItem['relates'] ?? false) ? ($idMap[$newItem['parent']] ?? '') : '',
-
-                    ];
-
-                    $canvasRepo->patchCanvasItem($newItem['id'], $newCanvasItemValues);
-                }
+        // Point each copy at the copy of its parent. The originals are never written: patching
+        // them here blanked their parent and relates values.
+        foreach ($copies as $copy) {
+            if (isset($copies[$copy['parent']])) {
+                $canvasRepo->patchCanvasItem($copy['id'], ['parent' => $copies[$copy['parent']]['id']]);
+            }
+            if (isset($copies[$copy['parentGoal']])) {
+                $canvasRepo->patchCanvasItem($copy['id'], ['kpi' => $copies[$copy['parentGoal']]['id']]);
             }
         }
 
@@ -2562,9 +2636,15 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * Recommended for API usage to avoid accidentally overwriting fields.
      *
+     * A plain day for start or end (2026-12-31) is that day in the caller's timezone, from its start
+     * or up to its end. An ISO 8601 date and time is that moment, in the caller's timezone unless it
+     * has an offset. YYYY-MM-DD HH:MM:SS, the format a project is read in, is UTC.
+     *
      * @param  int  $id  The ID of the project.
      * @param  array  $params  Fields to update (only these fields will be changed).
      * @return bool Returns true if the project was successfully updated, false otherwise.
+     *
+     * @throws ValidationException When name is sent empty, or start or end is not a real day.
      *
      * @api
      */
@@ -2574,8 +2654,13 @@ class Projects extends BaseService implements ChecksProjectAccess
         // Mirrors the attribute in-body: MCP tools and other in-process callers bypass the gate.
         $this->authorize(ProjectsPermissions::EDIT, null, true);
 
+        if (array_key_exists('name', $params)) {
+            $params['name'] = $this->requiredName($params['name']);
+        }
+
         $params = $this->rejectCyclicParent((int) $id, $params);
         $params = self::detailsAsHtml($params);
+        $params = self::projectDatesForDb($params);
 
         // The repository reports success for zero affected rows, so only a project that
         // existed before the write can transition into archived.
@@ -2835,7 +2920,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         return array_values(array_filter(
             $projects,
-            static fn ($project) => isset($accessibleIds[(int) ($project['id'] ?? 0)])
+            static fn ($project): bool => isset($accessibleIds[(int) ($project['id'] ?? 0)])
         ));
     }
 
@@ -2969,7 +3054,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             $stepsCompleted = safe_unserialize($stepsCompleted, []);
         }
 
-        $stepsCompleted = array_map(fn ($status) => 'done', $stepsCompleted);
+        $stepsCompleted = array_map(fn ($status): string => 'done', $stepsCompleted);
 
         $halfStep = (1 / count($progressSteps)) / 2 * 100;
         $position = 0;
@@ -3022,7 +3107,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         }
 
         // Set the Percentage done of the progress Bar
-        $numberDone = count(array_filter(data_get($progressSteps, '*.stepType'), fn ($status) => $status == 'complete'));
+        $numberDone = count(array_filter(data_get($progressSteps, '*.stepType'), fn ($status): bool => $status == 'complete'));
         $stepsTotal = count($progressSteps);
         $percentDone = $numberDone == $stepsTotal ? 100 : $numberDone / $stepsTotal * 100 + $halfStep;
 
@@ -3295,13 +3380,18 @@ class Projects extends BaseService implements ChecksProjectAccess
      *
      * Every field is saved at once. A field that isn't in $values keeps its stored value; a field
      * sent empty is saved empty. So the web form (which sends every field) can clear a field,
-     * and a partial edit (MCP, JSON-RPC, imports) changes only what it sends.
+     * and a partial edit (MCP, JSON-RPC, imports) changes only what it sends. The name is the
+     * exception: it can be changed, but not emptied.
+     *
+     * A plain day for start or end (2026-12-31) is that day in the caller's timezone, from its start
+     * or up to its end. An ISO 8601 date and time is that moment, in the caller's timezone unless it
+     * has an offset. YYYY-MM-DD HH:MM:SS, the format a project is read in, is UTC.
      *
      * @param  mixed  $values  The values to be updated in the project.
      * @param  int  $id  The ID of the project to be edited.
      * @return void
      *
-     * @throws ValidationException When clientId names no client.
+     * @throws ValidationException When name is sent empty, clientId names no client, or start or end is not a real day.
      *
      *  @api
      */
@@ -3313,6 +3403,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         $values = $this->rejectCyclicParent((int) $id, $values);
         $values = self::detailsAsHtml($values);
+        $values = self::projectDatesForDb($values);
         // 0 stays allowed: projects saved without a client before keep saving.
         if (! empty($values['clientId'])) {
             $values['clientId'] = $this->knownClientId($values['clientId']);
@@ -3325,6 +3416,12 @@ class Projects extends BaseService implements ChecksProjectAccess
         if (is_array($previousProject)) {
             $values += array_intersect_key($previousProject, array_flip(self::EDIT_PROJECT_FIELDS));
         }
+
+        // A project that already has no name can still be saved as it was read, such as to move it.
+        $nameUnchanged = is_array($previousProject) && ($values['name'] ?? null) === ($previousProject['name'] ?? null);
+        if (! $nameUnchanged) {
+            $values['name'] = $this->requiredName($values['name'] ?? null);
+        }
         $values['type'] ??= 'project';
 
         $this->projectRepository->editProject($values, $id);
@@ -3334,6 +3431,26 @@ class Projects extends BaseService implements ChecksProjectAccess
             is_array($previousProject) ? ($previousProject['state'] ?? null) : null,
             $values['state'] ?? null
         );
+    }
+
+    /**
+     * A sent start and end date as stored: in UTC. A plain day (2026-12-31) is that day in the
+     * caller's timezone. A value already in the database format (2026-12-31 08:00:00) is a stored
+     * UTC date, as the project settings form and a project read from the API pass it, and stays.
+     *
+     * @param  array<string, mixed>  $values  Project values that may hold start and end.
+     * @return array<string, mixed> The values with those dates in the database format.
+     *
+     * @throws ValidationException When a date can't be read or isn't a real day.
+     */
+    private static function projectDatesForDb(array $values): array
+    {
+        $sent = array_filter(
+            array_intersect_key($values, ['start' => true, 'end' => true]),
+            static fn (mixed $date): bool => $date !== false && (! is_string($date) || preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $date) !== 1),
+        );
+
+        return array_replace($values, DateFields::forDb($sent, ['start' => 'start', 'end' => 'end']));
     }
 
     /**
@@ -3627,7 +3744,7 @@ class Projects extends BaseService implements ChecksProjectAccess
      * date/sort changes from the Program Timeline).
      *
      * Enforces manager+ access on the target project, strips framework/control
-     * fields, then delegates to the internal patch().
+     * fields, then delegates to the internal patch(), which says how dates are read.
      *
      * @param  int  $id  The project id to patch
      * @param  array  $values  Fields to update (e.g. start, end, sortIndex)

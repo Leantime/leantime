@@ -222,7 +222,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
             $this->devCommands
         ));
 
-        Signals::resolveAvailabilityUsing(function () {
+        Signals::resolveAvailabilityUsing(function (): bool {
             return $this->app->runningInConsole()
                 && ! $this->app->runningUnitTests()
                 && extension_loaded('pcntl');
@@ -256,7 +256,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerAboutCommand()
     {
-        $this->app->singleton(AboutCommand::class, function ($app) {
+        $this->app->singleton(AboutCommand::class, function ($app): AboutCommand {
             return new AboutCommand($app['composer']);
         });
     }
@@ -268,7 +268,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerCacheClearCommand()
     {
-        $this->app->singleton(CacheClearCommand::class, function ($app) {
+        $this->app->singleton(CacheClearCommand::class, function ($app): CacheClearCommand {
             return new CacheClearCommand($app['cache'], $app['files']);
         });
     }
@@ -280,7 +280,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerCacheForgetCommand()
     {
-        $this->app->singleton(CacheForgetCommand::class, function ($app) {
+        $this->app->singleton(CacheForgetCommand::class, function ($app): CacheForgetCommand {
             return new CacheForgetCommand($app['cache']);
         });
     }
@@ -292,7 +292,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerCacheTableCommand()
     {
-        $this->app->singleton(CacheTableCommand::class, function ($app) {
+        $this->app->singleton(CacheTableCommand::class, function ($app): CacheTableCommand {
             return new CacheTableCommand($app['files']);
         });
     }
@@ -304,7 +304,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerCastMakeCommand()
     {
-        $this->app->singleton(CastMakeCommand::class, function ($app) {
+        $this->app->singleton(CastMakeCommand::class, function ($app): CastMakeCommand {
             return new CastMakeCommand($app['files']);
         });
     }
@@ -316,7 +316,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerChannelMakeCommand()
     {
-        $this->app->singleton(ChannelMakeCommand::class, function ($app) {
+        $this->app->singleton(ChannelMakeCommand::class, function ($app): ChannelMakeCommand {
             return new ChannelMakeCommand($app['files']);
         });
     }
@@ -328,7 +328,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerComponentMakeCommand()
     {
-        $this->app->singleton(ComponentMakeCommand::class, function ($app) {
+        $this->app->singleton(ComponentMakeCommand::class, function ($app): ComponentMakeCommand {
             return new ComponentMakeCommand($app['files']);
         });
     }
@@ -340,7 +340,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerConfigCacheCommand()
     {
-        $this->app->singleton(ConfigCacheCommand::class, function ($app) {
+        $this->app->singleton(ConfigCacheCommand::class, function ($app): ConfigCacheCommand {
             return new ConfigCacheCommand($app['files']);
         });
     }
@@ -352,7 +352,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerConfigClearCommand()
     {
-        $this->app->singleton(ConfigClearCommand::class, function ($app) {
+        $this->app->singleton(ConfigClearCommand::class, function ($app): ConfigClearCommand {
             return new ConfigClearCommand($app['files']);
         });
     }
@@ -364,7 +364,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerConsoleMakeCommand()
     {
-        $this->app->singleton(ConsoleMakeCommand::class, function ($app) {
+        $this->app->singleton(ConsoleMakeCommand::class, function ($app): ConsoleMakeCommand {
             return new ConsoleMakeCommand($app['files']);
         });
     }
@@ -376,7 +376,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerControllerMakeCommand()
     {
-        $this->app->singleton(ControllerMakeCommand::class, function ($app) {
+        $this->app->singleton(ControllerMakeCommand::class, function ($app): ControllerMakeCommand {
             return new ControllerMakeCommand($app['files']);
         });
     }
@@ -388,7 +388,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerEventMakeCommand()
     {
-        $this->app->singleton(EventMakeCommand::class, function ($app) {
+        $this->app->singleton(EventMakeCommand::class, function ($app): EventMakeCommand {
             return new EventMakeCommand($app['files']);
         });
     }
@@ -400,7 +400,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerExceptionMakeCommand()
     {
-        $this->app->singleton(ExceptionMakeCommand::class, function ($app) {
+        $this->app->singleton(ExceptionMakeCommand::class, function ($app): ExceptionMakeCommand {
             return new ExceptionMakeCommand($app['files']);
         });
     }
@@ -412,7 +412,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerFactoryMakeCommand()
     {
-        $this->app->singleton(FactoryMakeCommand::class, function ($app) {
+        $this->app->singleton(FactoryMakeCommand::class, function ($app): FactoryMakeCommand {
             return new FactoryMakeCommand($app['files']);
         });
     }
@@ -424,7 +424,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerEventClearCommand()
     {
-        $this->app->singleton(EventClearCommand::class, function ($app) {
+        $this->app->singleton(EventClearCommand::class, function ($app): EventClearCommand {
             return new EventClearCommand($app['files']);
         });
     }
@@ -436,7 +436,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerJobMakeCommand()
     {
-        $this->app->singleton(JobMakeCommand::class, function ($app) {
+        $this->app->singleton(JobMakeCommand::class, function ($app): JobMakeCommand {
             return new JobMakeCommand($app['files']);
         });
     }
@@ -448,7 +448,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerListenerMakeCommand()
     {
-        $this->app->singleton(ListenerMakeCommand::class, function ($app) {
+        $this->app->singleton(ListenerMakeCommand::class, function ($app): ListenerMakeCommand {
             return new ListenerMakeCommand($app['files']);
         });
     }
@@ -460,7 +460,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerMailMakeCommand()
     {
-        $this->app->singleton(MailMakeCommand::class, function ($app) {
+        $this->app->singleton(MailMakeCommand::class, function ($app): MailMakeCommand {
             return new MailMakeCommand($app['files']);
         });
     }
@@ -472,7 +472,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerMiddlewareMakeCommand()
     {
-        $this->app->singleton(MiddlewareMakeCommand::class, function ($app) {
+        $this->app->singleton(MiddlewareMakeCommand::class, function ($app): MiddlewareMakeCommand {
             return new MiddlewareMakeCommand($app['files']);
         });
     }
@@ -484,7 +484,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerModelMakeCommand()
     {
-        $this->app->singleton(ModelMakeCommand::class, function ($app) {
+        $this->app->singleton(ModelMakeCommand::class, function ($app): ModelMakeCommand {
             return new ModelMakeCommand($app['files']);
         });
     }
@@ -496,7 +496,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerNotificationMakeCommand()
     {
-        $this->app->singleton(NotificationMakeCommand::class, function ($app) {
+        $this->app->singleton(NotificationMakeCommand::class, function ($app): NotificationMakeCommand {
             return new NotificationMakeCommand($app['files']);
         });
     }
@@ -508,7 +508,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerNotificationTableCommand()
     {
-        $this->app->singleton(NotificationTableCommand::class, function ($app) {
+        $this->app->singleton(NotificationTableCommand::class, function ($app): NotificationTableCommand {
             return new NotificationTableCommand($app['files']);
         });
     }
@@ -520,7 +520,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerObserverMakeCommand()
     {
-        $this->app->singleton(ObserverMakeCommand::class, function ($app) {
+        $this->app->singleton(ObserverMakeCommand::class, function ($app): ObserverMakeCommand {
             return new ObserverMakeCommand($app['files']);
         });
     }
@@ -532,7 +532,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerPolicyMakeCommand()
     {
-        $this->app->singleton(PolicyMakeCommand::class, function ($app) {
+        $this->app->singleton(PolicyMakeCommand::class, function ($app): PolicyMakeCommand {
             return new PolicyMakeCommand($app['files']);
         });
     }
@@ -544,7 +544,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerProviderMakeCommand()
     {
-        $this->app->singleton(ProviderMakeCommand::class, function ($app) {
+        $this->app->singleton(ProviderMakeCommand::class, function ($app): ProviderMakeCommand {
             return new ProviderMakeCommand($app['files']);
         });
     }
@@ -566,7 +566,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerQueueListenCommand()
     {
-        $this->app->singleton(QueueListenCommand::class, function ($app) {
+        $this->app->singleton(QueueListenCommand::class, function ($app): QueueListenCommand {
             return new QueueListenCommand($app['queue.listener']);
         });
     }
@@ -578,7 +578,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerQueueMonitorCommand()
     {
-        $this->app->singleton(QueueMonitorCommand::class, function ($app) {
+        $this->app->singleton(QueueMonitorCommand::class, function ($app): QueueMonitorCommand {
             return new QueueMonitorCommand($app['queue'], $app['events']);
         });
     }
@@ -590,7 +590,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerQueuePruneBatchesCommand()
     {
-        $this->app->singleton(QueuePruneBatchesCommand::class, function () {
+        $this->app->singleton(QueuePruneBatchesCommand::class, function (): QueuePruneBatchesCommand {
             return new QueuePruneBatchesCommand;
         });
     }
@@ -602,7 +602,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerQueuePruneFailedJobsCommand()
     {
-        $this->app->singleton(QueuePruneFailedJobsCommand::class, function () {
+        $this->app->singleton(QueuePruneFailedJobsCommand::class, function (): QueuePruneFailedJobsCommand {
             return new QueuePruneFailedJobsCommand;
         });
     }
@@ -614,7 +614,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerQueueRestartCommand()
     {
-        $this->app->singleton(QueueRestartCommand::class, function ($app) {
+        $this->app->singleton(QueueRestartCommand::class, function ($app): QueueRestartCommand {
             return new QueueRestartCommand($app['cache.store']);
         });
     }
@@ -626,7 +626,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerQueueWorkCommand()
     {
-        $this->app->singleton(QueueWorkCommand::class, function ($app) {
+        $this->app->singleton(QueueWorkCommand::class, function ($app): QueueWorkCommand {
             return new QueueWorkCommand($app['queue.worker'], $app['cache.store']);
         });
     }
@@ -638,7 +638,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerQueueFailedTableCommand()
     {
-        $this->app->singleton(FailedTableCommand::class, function ($app) {
+        $this->app->singleton(FailedTableCommand::class, function ($app): FailedTableCommand {
             return new FailedTableCommand($app['files']);
         });
     }
@@ -650,7 +650,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerQueueTableCommand()
     {
-        $this->app->singleton(TableCommand::class, function ($app) {
+        $this->app->singleton(TableCommand::class, function ($app): TableCommand {
             return new TableCommand($app['files']);
         });
     }
@@ -662,7 +662,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerQueueBatchesTableCommand()
     {
-        $this->app->singleton(BatchesTableCommand::class, function ($app) {
+        $this->app->singleton(BatchesTableCommand::class, function ($app): BatchesTableCommand {
             return new BatchesTableCommand($app['files']);
         });
     }
@@ -674,7 +674,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerRequestMakeCommand()
     {
-        $this->app->singleton(RequestMakeCommand::class, function ($app) {
+        $this->app->singleton(RequestMakeCommand::class, function ($app): RequestMakeCommand {
             return new RequestMakeCommand($app['files']);
         });
     }
@@ -686,7 +686,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerResourceMakeCommand()
     {
-        $this->app->singleton(ResourceMakeCommand::class, function ($app) {
+        $this->app->singleton(ResourceMakeCommand::class, function ($app): ResourceMakeCommand {
             return new ResourceMakeCommand($app['files']);
         });
     }
@@ -698,7 +698,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerRuleMakeCommand()
     {
-        $this->app->singleton(RuleMakeCommand::class, function ($app) {
+        $this->app->singleton(RuleMakeCommand::class, function ($app): RuleMakeCommand {
             return new RuleMakeCommand($app['files']);
         });
     }
@@ -710,7 +710,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerScopeMakeCommand()
     {
-        $this->app->singleton(ScopeMakeCommand::class, function ($app) {
+        $this->app->singleton(ScopeMakeCommand::class, function ($app): ScopeMakeCommand {
             return new ScopeMakeCommand($app['files']);
         });
     }
@@ -722,7 +722,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerSeederMakeCommand()
     {
-        $this->app->singleton(SeederMakeCommand::class, function ($app) {
+        $this->app->singleton(SeederMakeCommand::class, function ($app): SeederMakeCommand {
             return new SeederMakeCommand($app['files']);
         });
     }
@@ -734,7 +734,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerSessionTableCommand()
     {
-        $this->app->singleton(SessionTableCommand::class, function ($app) {
+        $this->app->singleton(SessionTableCommand::class, function ($app): SessionTableCommand {
             return new SessionTableCommand($app['files']);
         });
     }
@@ -746,7 +746,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerRouteCacheCommand()
     {
-        $this->app->singleton(RouteCacheCommand::class, function ($app) {
+        $this->app->singleton(RouteCacheCommand::class, function ($app): RouteCacheCommand {
             return new RouteCacheCommand($app['files']);
         });
     }
@@ -758,7 +758,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerRouteClearCommand()
     {
-        $this->app->singleton(RouteClearCommand::class, function ($app) {
+        $this->app->singleton(RouteClearCommand::class, function ($app): RouteClearCommand {
             return new RouteClearCommand($app['files']);
         });
     }
@@ -770,7 +770,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerRouteListCommand()
     {
-        $this->app->singleton(RouteListCommand::class, function ($app) {
+        $this->app->singleton(RouteListCommand::class, function ($app): RouteListCommand {
             return new RouteListCommand($app['router']);
         });
     }
@@ -782,7 +782,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerSeedCommand()
     {
-        $this->app->singleton(SeedCommand::class, function ($app) {
+        $this->app->singleton(SeedCommand::class, function ($app): SeedCommand {
             return new SeedCommand($app['db']);
         });
     }
@@ -794,7 +794,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerTestMakeCommand()
     {
-        $this->app->singleton(TestMakeCommand::class, function ($app) {
+        $this->app->singleton(TestMakeCommand::class, function ($app): TestMakeCommand {
             return new TestMakeCommand($app['files']);
         });
     }
@@ -806,7 +806,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerVendorPublishCommand()
     {
-        $this->app->singleton(VendorPublishCommand::class, function ($app) {
+        $this->app->singleton(VendorPublishCommand::class, function ($app): VendorPublishCommand {
             return new VendorPublishCommand($app['files']);
         });
     }
@@ -818,7 +818,7 @@ class CliServiceProvider extends ServiceProvider implements DeferrableProvider
      */
     protected function registerViewClearCommand()
     {
-        $this->app->singleton(ViewClearCommand::class, function ($app) {
+        $this->app->singleton(ViewClearCommand::class, function ($app): ViewClearCommand {
             return new ViewClearCommand($app['files']);
         });
     }

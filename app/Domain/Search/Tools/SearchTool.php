@@ -154,7 +154,7 @@ class SearchTool extends Tool
             $description['project'] = Str::sanitizeForLLM($result->projectName, true);
         }
         if ($result->modified) {
-            $description['modified'] = $result->modified;
+            $description['modified'] = format($result->modified)->isoDateTimeWithOffset();
         }
 
         $description['open'] = BASE_URL.'/search/open?type='.rawurlencode($result->type).'&id='.$result->id;

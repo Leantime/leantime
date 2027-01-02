@@ -376,6 +376,7 @@ body .maincontent .priority-border-5 {
 
 .lt-status-dot.priority-bg-1,
 body .maincontent .priority-bg-1,
+body .nyroModalCont .ticketDropdown a.priority-bg-1,
 body .maincontent .ticketDropdown .priority-bg-1{
     background:var(--dark-red);
     color:var(--dark-red-text-color);
@@ -383,6 +384,7 @@ body .maincontent .ticketDropdown .priority-bg-1{
 
 .lt-status-dot.priority-bg-2,
 body .maincontent .priority-bg-2,
+body .nyroModalCont .ticketDropdown a.priority-bg-2,
 body .maincontent .ticketDropdown .priority-bg-2{
     background: var(--red);
     color:var(--red-text-color);
@@ -390,6 +392,7 @@ body .maincontent .ticketDropdown .priority-bg-2{
 
 .lt-status-dot.priority-bg-3,
 body .maincontent .priority-bg-3,
+body .nyroModalCont .ticketDropdown a.priority-bg-3,
 body .maincontent .ticketDropdown .priority-bg-3{
     background: var(--yellow);
     color:var(--yellow-text-color);
@@ -397,6 +400,7 @@ body .maincontent .ticketDropdown .priority-bg-3{
 
 .lt-status-dot.priority-bg-4,
 body .maincontent .priority-bg-4,
+body .nyroModalCont .ticketDropdown a.priority-bg-4,
 body .maincontent .ticketDropdown .priority-bg-4{
     background:var(--green);
     color:var(--green-text-color);
@@ -404,6 +408,7 @@ body .maincontent .ticketDropdown .priority-bg-4{
 
 .lt-status-dot.priority-bg-5,
 body .maincontent .priority-bg-5,
+body .nyroModalCont .ticketDropdown a.priority-bg-5,
 body .maincontent .ticketDropdown .priority-bg-5{
     background:var(--dark-grey);
     color:var(--dark-grey-text-color);

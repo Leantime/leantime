@@ -45,7 +45,7 @@ final class SprintToolsTest extends TestCase
 
     public function test_sprints_are_listed_as_current_upcoming_or_finished(): void
     {
-        $sprints = $this->make(Sprints::class, ['getAllSprints' => fn () => [
+        $sprints = $this->make(Sprints::class, ['getAllSprints' => fn (): array => [
             $this->sprint(3, 'Next', $this->days(10), $this->days(20)),
             $this->sprint(2, 'Now', $this->days(-3), $this->days(3), inherited: true),
             $this->sprint(1, 'Done', $this->days(-30), $this->days(-20)),
@@ -112,7 +112,7 @@ final class SprintToolsTest extends TestCase
     public function test_create_passes_the_values_and_returns_the_services_refusal(): void
     {
         $created = [];
-        $tool = new CreateSprintTool($this->make(Sprints::class, ['addSprint' => function (array $values) use (&$created) {
+        $tool = new CreateSprintTool($this->make(Sprints::class, ['addSprint' => function (array $values) use (&$created): int {
             $created[] = $values;
             if ($values['endDate'] < $values['startDate']) {
                 throw new ValidationException(['endDate' => ['The last day can\'t be before the first day.']], 'The last day can\'t be before the first day.');
@@ -137,7 +137,7 @@ final class SprintToolsTest extends TestCase
     public function test_edit_passes_only_the_given_fields_and_returns_the_services_refusal(): void
     {
         $calls = [];
-        $tool = new EditSprintTool($this->make(Sprints::class, ['patch' => function (int $id, array $params) use (&$calls) {
+        $tool = new EditSprintTool($this->make(Sprints::class, ['patch' => function (int $id, array $params) use (&$calls): bool {
             $calls[] = [$id, $params];
             if (($params['endDate'] ?? '') === '2026-12-01') {
                 throw new ValidationException(['endDate' => ['The last day can\'t be before the first day.']], 'The last day can\'t be before the first day.');
@@ -157,7 +157,7 @@ final class SprintToolsTest extends TestCase
     {
         $deleted = [];
         $service = $this->make(Sprints::class, [
-            'getSprint' => fn (int $id) => match ($id) {
+            'getSprint' => fn (int $id): Sprint|false => match ($id) {
                 2 => $this->sprint(2, 'Now', '2026-12-14 00:00:00', '2026-12-27 23:59:59'),
                 7 => throw new AuthorizationException('You don\'t have permission to do this.'),
                 default => false,
@@ -192,7 +192,7 @@ final class SprintToolsTest extends TestCase
     public function test_find_tasks_filters_by_sprint(): void
     {
         $criteria = [];
-        $tickets = $this->make(Tickets::class, ['getAll' => function ($filters) use (&$criteria) {
+        $tickets = $this->make(Tickets::class, ['getAll' => function ($filters) use (&$criteria): array {
             $criteria[] = $filters;
 
             return [];

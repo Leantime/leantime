@@ -93,7 +93,7 @@ final class CommentDeletionTest extends TestCase
             return -1;
         }
 
-        $ticket = array_values(array_filter($tickets, fn ($row) => (int) $row['id'] === 7))[0] ?? [];
+        $ticket = array_values(array_filter($tickets, fn (array $row): bool => (int) $row['id'] === 7))[0] ?? [];
 
         return (int) ($ticket['commentCount'] ?? -1);
     }

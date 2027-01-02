@@ -49,7 +49,7 @@ final class ReminderNotifierTest extends TestCase
 
         $mail = ['subject' => '', 'html' => '', 'standalone' => false, 'text' => ''];
         app()->instance(MailerCore::class, $this->make(MailerCore::class, [
-            'setContext' => fn () => null,
+            'setContext' => fn (): null => null,
             'setSubject' => function ($subject) use (&$mail): void {
                 $mail['subject'] = $subject;
             },
@@ -60,7 +60,7 @@ final class ReminderNotifierTest extends TestCase
             'setText' => function ($text) use (&$mail): void {
                 $mail['text'] = $text;
             },
-            'sendMail' => function (array $to) use (&$mail) {
+            'sendMail' => function (array $to) use (&$mail): bool {
                 $this->emails[] = ['to' => $to] + $mail;
 
                 return true;
@@ -73,7 +73,7 @@ final class ReminderNotifierTest extends TestCase
         $strings = parse_ini_file(APP_ROOT.'/app/Language/en-US.ini', false, INI_SCANNER_RAW);
 
         return new ReminderNotifier(
-            $this->make(NotificationService::class, ['addNotifications' => function (array $rows) {
+            $this->make(NotificationService::class, ['addNotifications' => function (array $rows): ?bool {
                 if ($this->inboxResult === true) {
                     $this->inbox = array_merge($this->inbox, $rows);
                 }
@@ -88,13 +88,13 @@ final class ReminderNotifierTest extends TestCase
                 }
                 $this->pushes[] = compact('userIds', 'title', 'body', 'data');
             }]),
-            $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://pm.example.test']),
+            $this->make(TrustedAppUrl::class, ['forLinks' => fn (): string => 'https://pm.example.test']),
         );
     }
 
     private function summary(): array
     {
-        $item = fn (string $kind, int $id, string $title, int $days) => ['kind' => $kind, 'id' => $id, 'title' => $title, 'projectId' => 1, 'projectName' => 'Website', 'due' => '', 'daysUntil' => $days, 'url' => 'https://pm.example.test/x/'.$id];
+        $item = fn (string $kind, int $id, string $title, int $days): array => ['kind' => $kind, 'id' => $id, 'title' => $title, 'projectId' => 1, 'projectName' => 'Website', 'due' => '', 'daysUntil' => $days, 'url' => 'https://pm.example.test/x/'.$id];
 
         return [
             'date' => '2026-11-22',
@@ -258,21 +258,21 @@ final class ReminderNotifierTest extends TestCase
     {
         $order = [];
         $notifier = new ReminderNotifier(
-            $this->make(NotificationService::class, ['addNotifications' => function () use (&$order) {
+            $this->make(NotificationService::class, ['addNotifications' => function () use (&$order): bool {
                 $order[] = 'inbox';
 
                 return true;
             }]),
-            $this->make(SettingRepository::class, ['getSetting' => fn () => false]),
-            $this->make(LanguageCore::class, ['__' => fn (string $key) => $key]),
+            $this->make(SettingRepository::class, ['getSetting' => fn (): bool => false]),
+            $this->make(LanguageCore::class, ['__' => fn (string $key): string => $key]),
             $this->make(Push::class, ['send' => function () use (&$order): void {
                 $order[] = 'push';
             }]),
-            $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://pm.example.test']),
+            $this->make(TrustedAppUrl::class, ['forLinks' => fn (): string => 'https://pm.example.test']),
         );
         app()->instance(MailerCore::class, $this->make(MailerCore::class, [
-            'setContext' => fn () => null, 'setSubject' => fn () => null, 'setHtml' => fn () => null, 'setText' => fn () => null,
-            'sendMail' => function () use (&$order) {
+            'setContext' => fn (): null => null, 'setSubject' => fn (): null => null, 'setHtml' => fn (): null => null, 'setText' => fn (): null => null,
+            'sendMail' => function () use (&$order): bool {
                 $order[] = 'email';
 
                 return true;
@@ -302,7 +302,7 @@ final class ReminderNotifierTest extends TestCase
     /** A week as WeeklySummaryBuilder::buildWeek() returns it: Monday 2026-11-23 to Sunday. */
     private function week(bool $withToday = false, bool $withPlugin = true): array
     {
-        $item = fn (string $kind, int $id, string $title, int $days) => ['kind' => $kind, 'id' => $id, 'title' => $title, 'projectId' => 1, 'projectName' => 'Website', 'due' => '', 'daysUntil' => $days, 'url' => 'https://pm.example.test/x/'.$id, 'isYours' => true];
+        $item = fn (string $kind, int $id, string $title, int $days): array => ['kind' => $kind, 'id' => $id, 'title' => $title, 'projectId' => 1, 'projectName' => 'Website', 'due' => '', 'daysUntil' => $days, 'url' => 'https://pm.example.test/x/'.$id, 'isYours' => true];
         $ahead = [
             'kind' => 'ahead',
             'items' => [$item('task', 1, 'Send the invoice', 0), $item('milestone', 3, 'Beta', 3), $item('task', 2, 'Call <Ada>', 4)],
@@ -494,7 +494,7 @@ final class ReminderNotifierTest extends TestCase
     public function test_the_combined_email_counts_more_only_for_what_it_leaves_out(): void
     {
         // Five milestones end today and a to-do is due tomorrow: all six are listed, nothing "more".
-        $endingToday = array_map(fn (int $i) => $this->item('milestone', 20 + $i, 'Milestone '.$i, 0), range(1, 5));
+        $endingToday = array_map(fn (int $i): array => $this->item('milestone', 20 + $i, 'Milestone '.$i, 0), range(1, 5));
         $tomorrow = $this->item('task', 30, 'Call the printer', 1);
         $email = $this->notifier()->weeklyEmail($this->wholeWeek(array_merge($endingToday, [$tomorrow]), array_merge($endingToday, [$tomorrow])), 'https://pm.example.test/week', 'Sam', 'Monday', '08:00 AM');
 
@@ -508,7 +508,7 @@ final class ReminderNotifierTest extends TestCase
     public function test_the_combined_email_says_how_many_week_ahead_notices_it_leaves_out(): void
     {
         // Six milestones end in seven days (morning notices past the week): five listed, "And 1 more".
-        $weekOut = array_map(fn (int $i) => $this->item('milestone', 40 + $i, 'Launch '.$i, 7), range(1, 6));
+        $weekOut = array_map(fn (int $i): array => $this->item('milestone', 40 + $i, 'Launch '.$i, 7), range(1, 6));
         $email = $this->notifier()->weeklyEmail($this->wholeWeek(array_merge([$this->item('task', 1, 'Send the invoice', 0)], $weekOut), []), 'https://pm.example.test/week', 'Sam', 'Monday', '08:00 AM');
 
         $this->assertSame(5, preg_match_all('/>Launch \d</', $email['html']));
@@ -518,7 +518,7 @@ final class ReminderNotifierTest extends TestCase
 
     public function test_today_lists_at_most_five_and_counts_the_rest(): void
     {
-        $dueToday = array_map(fn (int $i) => $this->item('task', 50 + $i, 'Today task '.$i, 0), range(1, 7));
+        $dueToday = array_map(fn (int $i): array => $this->item('task', 50 + $i, 'Today task '.$i, 0), range(1, 7));
         $email = $this->notifier()->weeklyEmail($this->wholeWeek($dueToday, $dueToday), 'https://pm.example.test/week', 'Sam', 'Monday', '08:00 AM');
 
         $this->assertSame(5, preg_match_all('/>Today task \d</', $email['html']), 'First up and four more');

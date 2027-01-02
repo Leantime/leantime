@@ -46,7 +46,7 @@ final class ProjectModuleGateTest extends \Unit\TestCase
         $headers = ['page' => [], 'xhr' => ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest'], 'htmx' => ['HTTP_HX_REQUEST' => 'true']][$kind];
         $request = IncomingRequest::create('https://leantime.example.com'.$path, $method, [], [], [], $headers);
 
-        return $this->gate->handle($request, fn () => new Response('next'))->getContent() === 'next';
+        return $this->gate->handle($request, fn (): Response => new Response('next'))->getContent() === 'next';
     }
 
     /**

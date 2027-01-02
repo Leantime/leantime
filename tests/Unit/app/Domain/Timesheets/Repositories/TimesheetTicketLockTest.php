@@ -62,7 +62,7 @@ final class TimesheetTicketLockTest extends TestCase
             [$timesheets, $connection] = $this->repositories();
             $locked = false;
             $wrote = false;
-            $connection->method('select')->willReturnCallback(function ($sql, $bindings) use ($connection, &$locked) {
+            $connection->method('select')->willReturnCallback(function ($sql, $bindings) use ($connection, &$locked): array {
                 if (str_contains($sql, 'from `zp_tickets`')) {
                     $this->assertStringEndsWith('for update', $sql);
                     $this->assertSame([5], $bindings);
@@ -76,7 +76,7 @@ final class TimesheetTicketLockTest extends TestCase
 
                 return str_contains($sql, 'from `zp_punch_clock`') ? [(object) ['punchIn' => time() - 3600]] : [];
             });
-            $connection->method('insert')->willReturnCallback(function ($sql) use ($connection, &$locked, &$wrote) {
+            $connection->method('insert')->willReturnCallback(function ($sql) use ($connection, &$locked, &$wrote): bool {
                 $this->assertTrue($locked, $sql);
                 $this->assertGreaterThan(0, $connection->transactionLevel());
                 $this->assertStringStartsWith('insert into `zp_timesheets`', $sql);
@@ -84,7 +84,7 @@ final class TimesheetTicketLockTest extends TestCase
 
                 return true;
             });
-            $connection->method('affectingStatement')->willReturnCallback(function ($sql) use ($connection, &$locked, &$wrote) {
+            $connection->method('affectingStatement')->willReturnCallback(function ($sql) use ($connection, &$locked, &$wrote): int {
                 if (str_starts_with($sql, 'insert into `zp_timesheets`') || str_contains($sql, 'set `ticketId` = ?')) {
                     $this->assertTrue($locked, $sql);
                     $this->assertGreaterThan(0, $connection->transactionLevel());
@@ -131,12 +131,12 @@ final class TimesheetTicketLockTest extends TestCase
         foreach (['addTime', 'upsertTimesheetEntry', 'updateTime'] as $method) {
             [$timesheets, $connection] = $this->repositories();
             $wrote = false;
-            $connection->method('select')->willReturnCallback(function ($sql) {
+            $connection->method('select')->willReturnCallback(function ($sql): array {
                 $this->assertStringNotContainsString('`zp_tickets`', $sql);
 
                 return [];
             });
-            $write = function ($sql, $bindings) use ($connection, &$wrote) {
+            $write = function ($sql, $bindings) use ($connection, &$wrote): int {
                 if (! str_starts_with($sql, 'delete')) {
                     $this->assertContains(-1, $bindings);
                     $this->assertGreaterThan(0, $connection->transactionLevel());
@@ -145,7 +145,7 @@ final class TimesheetTicketLockTest extends TestCase
 
                 return 1;
             };
-            $connection->method('insert')->willReturnCallback(fn ($sql, $bindings) => (bool) $write($sql, $bindings));
+            $connection->method('insert')->willReturnCallback(fn ($sql, $bindings): bool => (bool) $write($sql, $bindings));
             $connection->method('affectingStatement')->willReturnCallback($write);
 
             $timesheets->$method(['ticket' => Timesheets::GENERAL_WORK_TICKET_ID] + self::VALUES);

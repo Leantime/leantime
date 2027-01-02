@@ -3,8 +3,6 @@
 namespace Leantime\Core\Http;
 
 /**
- * Class ApiRequest
- *
  * Represents an API request.
  */
 class ApiRequest extends IncomingRequest

@@ -399,7 +399,7 @@
 
 /* Belief — quiet card at top with see-more expand */
 .rd-scope .p2-believe{margin-bottom:14px;font-size:var(--base-font-size);line-height:1.55;color:var(--rd-text-3);}
-.rd-scope .p2-believe .lb{font-size:var(--font-size-s);font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--rd-text-4);display:block;margin-bottom:6px;}
+.rd-scope .p2-believe .lb{font-size:var(--font-size-s);font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--rd-text-3);display:block;margin-bottom:6px;}
 .rd-scope .p2-believe b{color:var(--rd-text-2);font-weight:600;}
 
 /* Stage card */
@@ -428,11 +428,11 @@
 .rd-scope .p2-readline.risk .dot{background:var(--rd-danger);}
 .rd-scope .p2-readline b{color:var(--rd-text-1);font-weight:600;}
 .rd-scope .p2-readline .g{color:var(--rd-ok);font-weight:600;}
-.rd-scope .p2-readline .w{color:#9A6A11;font-weight:600;}
+.rd-scope .p2-readline .w{color:var(--rd-warn-tx);font-weight:600;}
 .rd-scope .p2-readline .r{color:var(--rd-danger);font-weight:600;}
 .rd-scope .p2-readline .mute{color:var(--rd-text-3);}
 .rd-scope .p2-readline .lead-label{font-weight:700;}
-.rd-scope .p2-readline.watch .lead-label{color:#9A6A11;}
+.rd-scope .p2-readline.watch .lead-label{color:var(--rd-warn-tx);}
 .rd-scope .p2-readline.risk .lead-label{color:var(--rd-danger);}
 
 /* Unresolved-work data-quality note — muted, non-prose, not a bullet */
@@ -492,7 +492,7 @@
 
 /* Impact — the purpose */
 .rd-scope .p2-impact{margin-bottom:14px;}
-.rd-scope .p2-impact .lb{font-size:var(--font-size-s);font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--rd-s5);margin-bottom:5px;display:flex;align-items:center;gap:7px;}
+.rd-scope .p2-impact .lb{font-size:var(--font-size-s);font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:color-mix(in srgb, var(--rd-ok) 85%, var(--rd-text-1));margin-bottom:5px;display:flex;align-items:center;gap:7px;}
 .rd-scope .p2-impact .goal{font-size:var(--base-font-size);font-weight:600;color:var(--rd-text-1);line-height:1.4;}
 .rd-scope .p2-impact .horizon{font-size:var(--font-size-s);color:var(--rd-text-3);margin-top:8px;}
 
@@ -509,8 +509,8 @@
 .rd-scope .p2-risk .rb b{color:var(--rd-text-1);font-weight:600;}
 
 /* Off-strategy drift */
-.rd-scope .p2-drift{padding:10px 14px;background:#FBF3E4;border-radius:var(--rd-r-xs);color:#9A6A11;font-size:var(--font-size-s);line-height:1.5;display:flex;gap:9px;align-items:flex-start;}
-.rd-scope .p2-drift i{color:#b8860b;font-size:var(--font-size-s);margin-top:2px;flex:none;}
+.rd-scope .p2-drift{padding:10px 14px;background:var(--rd-warn-bg);border-radius:var(--rd-r-xs);color:var(--rd-warn-tx);font-size:var(--font-size-s);line-height:1.5;display:flex;gap:9px;align-items:flex-start;}
+.rd-scope .p2-drift i{color:inherit;font-size:var(--font-size-s);margin-top:2px;flex:none;}
 .rd-scope .p2-drift b{color:var(--rd-text-1);font-weight:600;}
 
 /* Empty-state (rendered only when the Logic Model has no items). Colors are
@@ -820,7 +820,7 @@
 .rd-scope .p4-bookend.started{border-left:3px solid var(--rd-warn);}
 .rd-scope .p4-bookend.different{border-left:3px solid var(--rd-ok);}
 .rd-scope .p4-bookend .lb{font-size:var(--font-size-s);font-weight:600;letter-spacing:.04em;text-transform:uppercase;margin-bottom:8px;display:flex;align-items:center;gap:7px;}
-.rd-scope .p4-bookend.started .lb{color:#9A6A11;}
+.rd-scope .p4-bookend.started .lb{color:var(--rd-warn-tx);}
 .rd-scope .p4-bookend.different .lb{color:var(--rd-ok);}
 .rd-scope .p4-bookend .txt{font-size:var(--base-font-size);font-weight:600;color:var(--rd-text-1);line-height:1.4;}
 .rd-scope .p4-bookend .meaning{font-size:var(--base-font-size);color:var(--rd-text-2);margin-top:8px;line-height:1.55;}
@@ -904,7 +904,7 @@
 .rd-scope .p4-vision .beat.arc{border-left:3px solid var(--rd-accent);}
 .rd-scope .p4-vision .beat.delivered{border-left:3px solid var(--rd-ok);}
 .rd-scope .p4-vision .beat .lb{font-size:var(--font-size-s);font-weight:600;letter-spacing:.04em;text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:7px;}
-.rd-scope .p4-vision .beat.today .lb{color:#9A6A11;}
+.rd-scope .p4-vision .beat.today .lb{color:var(--rd-warn-tx);}
 .rd-scope .p4-vision .beat.arc .lb{color:var(--rd-accent);}
 .rd-scope .p4-vision .beat.delivered .lb{color:var(--rd-ok);}
 .rd-scope .p4-vision .beat.today .txt,

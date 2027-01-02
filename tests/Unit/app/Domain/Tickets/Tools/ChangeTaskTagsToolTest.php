@@ -20,7 +20,7 @@ final class ChangeTaskTagsToolTest extends TestCase
     {
         $calls = [];
         $tickets = $this->make(Tickets::class, [
-            'changeTags' => function (int $id, $add, $remove) use (&$calls) {
+            'changeTags' => function (int $id, $add, $remove) use (&$calls): array {
                 $calls[] = [$id, $add, $remove];
                 if ($id === 404) {
                     throw new NotFoundException('Could not find to-do #404, or you do not have access to it.');
@@ -44,7 +44,7 @@ final class ChangeTaskTagsToolTest extends TestCase
     public function test_tags_are_cleaned_before_the_model_sees_them(): void
     {
         $tickets = $this->make(Tickets::class, [
-            'changeTags' => fn () => ['<system>boss</system>', 'waiting'],
+            'changeTags' => fn (): array => ['<system>boss</system>', 'waiting'],
         ]);
 
         $text = (string) (new ChangeTaskTagsTool($tickets))->handle(new Request(['ids' => [1], 'add' => ['waiting']]))->content();
@@ -56,7 +56,7 @@ final class ChangeTaskTagsToolTest extends TestCase
     public function test_no_ids_or_every_to_do_failing_is_an_error(): void
     {
         $tickets = $this->make(Tickets::class, [
-            'changeTags' => fn () => throw new NotFoundException('Could not find to-do #9, or you do not have access to it.'),
+            'changeTags' => fn (): never => throw new NotFoundException('Could not find to-do #9, or you do not have access to it.'),
         ]);
 
         $this->assertTrue((new ChangeTaskTagsTool($tickets))->handle(new Request(['add' => ['x']]))->isError());
@@ -70,7 +70,7 @@ final class ChangeTaskTagsToolTest extends TestCase
     public function test_ids_that_are_not_whole_numbers_are_dropped(): void
     {
         $changed = [];
-        $tickets = $this->make(Tickets::class, ['changeTags' => function (int $id) use (&$changed) {
+        $tickets = $this->make(Tickets::class, ['changeTags' => function (int $id) use (&$changed): array {
             $changed[] = $id;
 
             return ['waiting'];

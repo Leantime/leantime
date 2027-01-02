@@ -50,7 +50,8 @@ class Wiki extends BaseService
      *
      * A draft belongs to its author until it is published: another user's draft is not found
      * (false), the same rule getAllWikiHeadlines() applies to the Contents list. A null or unknown
-     * id falls back to the project's featured article, under the same rule.
+     * id falls back to the project's featured article, under the same rule. To read a doc by its id
+     * from whatever project it is in, use getArticleById().
      *
      * @param  int|null  $id  Article id (null loads the featured article)
      * @param  int|null  $projectId  Project id (defaults to the session project)
@@ -513,10 +514,15 @@ class Wiki extends BaseService
      * user may view it there. Unlike getArticle(), an unknown id never falls back to another
      * (featured) article, so a page or window that writes back by id always gets this article.
      *
+     * Use this to read a doc by its id alone: getArticle() without a project looks in the
+     * session's project.
+     *
      * @param  int  $id  Article id
      * @return Article|false False for an unknown id and for another user's draft
      *
      * @throws AuthorizationException When the user may not view the article's project.
+     *
+     * @api
      */
     #[RequiresPermission(WikiPermissions::VIEW, entityScoped: true)]
     public function getArticleById(int $id): Article|false

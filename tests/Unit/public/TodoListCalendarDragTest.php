@@ -36,7 +36,7 @@ class TodoListCalendarDragTest extends Unit
         global.window = global;
         global.jQuery = $;
         require(process.argv[1]);
-        $.fn.nestedSortable.call({ sortable: (options) => { list = options; } });
+        $.fn.nestedSortable.call({ addClass: () => {}, sortable: (options) => { list = options; } });
 
         const letsGo = (clientX, clientY) => {
             cancelled = 0;

@@ -31,17 +31,17 @@ final class OnboardingProgressTest extends TestCase
 
         $this->db = new SQLiteConnection(new PDO('sqlite::memory:'));
         $schema = $this->db->getSchemaBuilder();
-        $schema->create('zp_settings', function (Blueprint $t) {
+        $schema->create('zp_settings', function (Blueprint $t): void {
             $t->string('key', 175)->primary();
             $t->text('value')->nullable();
         });
-        $schema->create('zp_user', function (Blueprint $t) {
+        $schema->create('zp_user', function (Blueprint $t): void {
             $t->increments('id');
             $t->string('status')->nullable();
             $t->string('source')->nullable();
             $t->dateTime('createdOn')->nullable();
         });
-        $schema->create('zp_tickets', function (Blueprint $t) {
+        $schema->create('zp_tickets', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('projectId')->nullable();
             $t->string('type')->nullable();
@@ -53,32 +53,32 @@ final class OnboardingProgressTest extends TestCase
             $t->dateTime('editFrom')->nullable();
             $t->dateTime('editTo')->nullable();
         });
-        $schema->create('zp_timesheets', function (Blueprint $t) {
+        $schema->create('zp_timesheets', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('userId')->nullable();
         });
-        $schema->create('zp_punch_clock', function (Blueprint $t) {
+        $schema->create('zp_punch_clock', function (Blueprint $t): void {
             $t->integer('id');
             $t->integer('userId');
             $t->integer('punchIn')->nullable();
         });
-        $schema->create('zp_access_tokens', function (Blueprint $t) {
+        $schema->create('zp_access_tokens', function (Blueprint $t): void {
             $t->increments('id');
             $t->string('tokenable_type');
             $t->integer('tokenable_id');
             $t->string('name');
             $t->string('push_token')->nullable();
         });
-        $schema->create('zp_canvas', function (Blueprint $t) {
+        $schema->create('zp_canvas', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('projectId');
             $t->string('type');
         });
-        $schema->create('zp_canvas_items', function (Blueprint $t) {
+        $schema->create('zp_canvas_items', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('canvasId');
         });
-        $schema->create('zp_relationuserproject', function (Blueprint $t) {
+        $schema->create('zp_relationuserproject', function (Blueprint $t): void {
             $t->increments('id');
             $t->integer('userId');
             $t->integer('projectId');
@@ -193,7 +193,7 @@ final class OnboardingProgressTest extends TestCase
             $this->db->enableQueryLog();
             $this->line();
 
-            return array_values(array_filter(array_column($this->db->getQueryLog(), 'query'), fn ($sql) => str_contains($sql, '"zp_tickets"')));
+            return array_values(array_filter(array_column($this->db->getQueryLog(), 'query'), fn ($sql): bool => str_contains($sql, '"zp_tickets"')));
         };
 
         $this->assertCount(4, $ticketQueries(), 'nothing yet: assigned and created, for two steps');
@@ -273,7 +273,7 @@ final class OnboardingProgressTest extends TestCase
     public function test_it_knows_who_uses_the_phone_app_at_any_time(): void
     {
         $this->db->table('zp_user')->where('id', self::USER)->update(['createdOn' => '2025-01-01 09:00:00']);
-        $knows = fn () => (new OnboardingProgress($this->db, new UiState($this->db)))->knowsApp(self::USER);
+        $knows = fn (): bool => (new OnboardingProgress($this->db, new UiState($this->db)))->knowsApp(self::USER);
         $this->assertFalse($knows());
 
         $this->db->table('zp_access_tokens')->insert(['tokenable_type' => 'Leantime\\Domain\\Auth\\Services\\Auth', 'tokenable_id' => self::USER, 'name' => 'Leantime Mobile']);
@@ -291,7 +291,7 @@ final class OnboardingProgressTest extends TestCase
     public function test_people_who_can_add_users_also_get_invite_a_teammate(): void
     {
         $this->finishSteps();
-        $owner = fn () => (new OnboardingProgress($this->db, new UiState($this->db)))->forUser(self::USER, $this->now, true);
+        $owner = fn (): ?array => (new OnboardingProgress($this->db, new UiState($this->db)))->forUser(self::USER, $this->now, true);
 
         $this->assertSame(['app', 'team', 'docs'], array_keys($owner()['extras']));
         $this->assertSame(['app', 'docs'], array_keys($this->line()['extras']), 'invited people: no team item');
@@ -306,7 +306,7 @@ final class OnboardingProgressTest extends TestCase
 
     public function test_only_the_steps_a_person_may_do_count(): void
     {
-        $for = fn (array $only) => (new OnboardingProgress($this->db, new UiState($this->db)))->forUser(self::USER, $this->now, false, $only);
+        $for = fn (array $only): ?array => (new OnboardingProgress($this->db, new UiState($this->db)))->forUser(self::USER, $this->now, false, $only);
 
         $this->assertSame(['timer' => false], $for(['timer'])['steps'] ?? null);
         $this->assertNull($for([]));

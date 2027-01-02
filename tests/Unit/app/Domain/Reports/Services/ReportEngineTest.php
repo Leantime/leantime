@@ -46,7 +46,7 @@ final class ReportEngineTest extends TestCase
         app()->instance(Environment::class, $environmentMock);
 
         $languageMock = $this->createMock(Language::class);
-        $languageMock->method('__')->willReturnCallback(function ($index) {
+        $languageMock->method('__')->willReturnCallback(function (string $index): string {
             $map = [
                 'language.dateformat' => 'm/d/Y',
                 'language.timeformat' => 'h:i A',
@@ -83,6 +83,7 @@ final class ReportEngineTest extends TestCase
             1 => ['statusType' => 'NEW', 'name' => 'New'],
             2 => ['statusType' => 'INPROGRESS', 'name' => 'In Progress'],
             3 => ['statusType' => 'DONE', 'name' => 'Done'],
+            7 => ['statusType' => 'NONE', 'name' => 'Canceled'],
         ]);
     }
 
@@ -196,6 +197,8 @@ final class ReportEngineTest extends TestCase
             // Done: 5 points × priority-1 factor 2 = 10. Open: 5 × factor 1 (priority 5) = 5.
             (object) ['id' => 100, 'headline' => 'Done task', 'status' => 3, 'projectId' => 10, 'milestoneid' => 1, 'storypoints' => 5, 'priority' => 1, 'editTo' => null, 'dateToFinish' => null],
             (object) ['id' => 101, 'headline' => 'Open task', 'status' => 1, 'projectId' => 10, 'milestoneid' => 1, 'storypoints' => 5, 'priority' => 5, 'editTo' => null, 'dateToFinish' => null],
+            // "Not counted": in neither the total nor the done count.
+            (object) ['id' => 102, 'headline' => 'Canceled task', 'status' => 7, 'projectId' => 10, 'milestoneid' => 1, 'storypoints' => 13, 'priority' => 1, 'editTo' => null, 'dateToFinish' => null],
         ]);
 
         $report = $this->service->getMilestoneReportForProjects([10], $this->lastQuarter());
@@ -206,6 +209,48 @@ final class ReportEngineTest extends TestCase
         // Key tasks list leads with completed work.
         $this->assertSame(100, $milestone->keyTasks[0]->id);
         $this->assertTrue($milestone->keyTasks[0]->isDone);
+    }
+
+    public function test_milestone_states_follow_the_status_and_the_progress(): void
+    {
+        $this->repository->expects($this->once())->method('getMilestonesByIds')->with([1, 2, 3, 4, 5, 6])->willReturn([
+            $this->milestone(1, ['status' => 3]),
+            $this->milestone(2, ['status' => 2]),
+            // Status still "New", but one of its two tasks is done.
+            $this->milestone(3, ['status' => 1]),
+            $this->milestone(4, ['status' => 1]),
+            // 5 was deleted, 6 is canceled.
+            $this->milestone(6, ['status' => 7]),
+        ]);
+        $this->repository->expects($this->once())->method('getTasksForMilestones')->willReturn([
+            (object) ['id' => 31, 'milestoneid' => 3, 'projectId' => 10, 'status' => 3, 'storypoints' => 3, 'priority' => 3],
+            (object) ['id' => 32, 'milestoneid' => 3, 'projectId' => 10, 'status' => 1, 'storypoints' => 3, 'priority' => 3],
+            // Canceled, so in neither the total nor the done count.
+            (object) ['id' => 33, 'milestoneid' => 3, 'projectId' => 10, 'status' => 7, 'storypoints' => 13, 'priority' => 1],
+            (object) ['id' => 41, 'milestoneid' => 4, 'projectId' => 10, 'status' => 1, 'storypoints' => 3, 'priority' => 3],
+        ]);
+        $this->repository->expects($this->once())->method('getStatusHistoryForTickets')->with([1])->willReturn([
+            (object) ['ticketId' => 1, 'changeValue' => '3', 'dateModified' => '2026-05-10 09:00:00'],
+        ]);
+
+        $states = $this->service->getMilestoneStates([1, 2, 3, 4, 5, 6, 1]);
+
+        $this->assertSame([1 => 'done', 2 => 'started', 3 => 'started', 4 => 'open'], array_map(fn (array $s) => $s['state'], $states));
+        $this->assertSame('2026-05-10', $states[1]['completedOn']->format('Y-m-d'));
+        $this->assertSame(50.0, $states[3]['percentDone']);
+    }
+
+    public function test_milestone_states_leave_out_projects_whose_reports_the_user_may_not_see(): void
+    {
+        $permissionService = $this->createMock(PermissionService::class);
+        $permissionService->method('currentUserCan')->willReturnCallback(fn (string $permission, ?int $projectId) => $projectId === 10);
+        $this->service->setPermissionService($permissionService);
+        $this->repository->method('getMilestonesByIds')->willReturn([
+            $this->milestone(1, ['status' => 3]),
+            $this->milestone(2, ['status' => 3, 'projectId' => 11]),
+        ]);
+
+        $this->assertSame([1], array_keys($this->service->getMilestoneStates([1, 2])));
     }
 
     public function test_slippage_reports_milestones_pushed_out_and_added_mid_period(): void
@@ -237,7 +282,9 @@ final class ReportEngineTest extends TestCase
             (object) ['id' => 1, 'title' => 'Graduates', 'description' => '', 'status' => 'status_ontrack', 'metricType' => 'count', 'startValue' => 0.0, 'currentValue' => 42.0, 'endValue' => 60.0, 'setting' => '', 'milestoneId' => '', 'kpi' => '', 'startDate' => null, 'endDate' => null, 'canvasId' => 5, 'projectId' => 10, 'boardTitle' => 'Goals', 'milestoneHeadline' => null],
             (object) ['id' => 2, 'title' => 'Rollup KPI', 'description' => '', 'status' => 'status_atrisk', 'metricType' => 'count', 'startValue' => 0.0, 'currentValue' => 0.0, 'endValue' => 100.0, 'setting' => 'linkAndReport', 'milestoneId' => '', 'kpi' => '', 'startDate' => null, 'endDate' => null, 'canvasId' => 5, 'projectId' => 10, 'boardTitle' => 'Goals', 'milestoneHeadline' => null],
         ]);
-        $this->goalService->method('getChildGoalsForReporting')->with(2)->willReturn(25.0);
+        // Once for all goals that sum up others, however many there are.
+        $this->goalService->expects($this->once())->method('getLinkedGoalSums')->with([2 => 10])->willReturn([2 => 25.0]);
+        $this->goalService->expects($this->never())->method('getChildGoalsForReporting');
         // The engine batches milestone-chip hydration up front; stub it so the
         // test exercises the rollup/progress path without relying on a mock's
         // default null return.

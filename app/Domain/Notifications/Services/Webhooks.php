@@ -165,12 +165,12 @@ class Webhooks
      */
     private function optedInEndpoints(array $userIds, bool $useCache): array
     {
-        $userIds = array_values(array_unique(array_filter(array_map(intval(...), $userIds), fn (int $userId) => $userId > 0)));
+        $userIds = array_values(array_unique(array_filter(array_map(intval(...), $userIds), fn (int $userId): bool => $userId > 0)));
         if ($userIds === []) {
             return [];
         }
 
-        $settings = $this->settingsRepo->getSettingsForKeys(array_map(fn (int $userId) => self::settingKey($userId), $userIds), $useCache);
+        $settings = $this->settingsRepo->getSettingsForKeys(array_map(fn (int $userId): string => self::settingKey($userId), $userIds), $useCache);
 
         $enabledEndpoints = [];
         foreach ($userIds as $userId) {
@@ -212,7 +212,7 @@ class Webhooks
 
         return array_filter(
             $enabledEndpoints,
-            fn (int $userId) => $this->mayReceiveProjectNotifications($userId, $projectId),
+            fn (int $userId): bool => $this->mayReceiveProjectNotifications($userId, $projectId),
             ARRAY_FILTER_USE_KEY
         );
     }

@@ -9,6 +9,7 @@ use Leantime\Core\Exceptions\MissingParameterException;
 use Leantime\Domain\Clients\Permissions\ClientsPermissions;
 use Leantime\Domain\Clients\Services\Clients as ClientService;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Files\Services\Files as FileService;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -17,6 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ShowClient extends Controller
 {
+    use SavesCommentEdits;
+
     private ClientService $clientService;
 
     private CommentService $commentService;
@@ -123,7 +126,7 @@ class ShowClient extends Controller
         }
 
         // Handle comment
-        if (isset($_POST['comment'])) {
+        if (! $this->saveCommentEdit($_POST) && isset($_POST['comment'])) {
             if ($this->commentService->addCommentToLoadedEntity($_POST, 'client', (int) $id, $client)) {
                 $this->tpl->setNotification($this->language->__('notifications.comment_create_success'), 'success');
             } else {

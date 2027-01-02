@@ -3,8 +3,6 @@
 namespace Leantime\Domain\Plugins\Contracts;
 
 /**
- * Interface PluginInterface
- *
  * This interface represents a plugin that can be installed, uninstalled, enabled, and disabled.
  */
 interface PluginInterface

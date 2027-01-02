@@ -64,7 +64,7 @@ final class EnableProblemTest extends TestCase
         $appSettings->appVersion = $leantimeVersion;
         $users = $this->makeEmpty(UsersService::class, ['getNumberOfUsers' => 10, 'getAll' => [['id' => 1, 'role' => '50']]]);
         app()->instance(UsersService::class, $users);
-        app()->instance(Notifications::class, $this->makeEmpty(Notifications::class, ['addNotifications' => function (array $notifications) {
+        app()->instance(Notifications::class, $this->makeEmpty(Notifications::class, ['addNotifications' => function (array $notifications): void {
             $this->notified = [...$this->notified, ...array_column($notifications, 'message')];
         }]));
 
@@ -74,7 +74,7 @@ final class EnableProblemTest extends TestCase
             'pluginDirectory' => $this->pluginDir,
             'appSettings' => $appSettings,
             'compatibility' => new PluginCompatibility($appSettings),
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getPlugin' => fn () => $plugin, 'enablePlugin' => true, 'disablePlugin' => true]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getPlugin' => fn (): InstalledPlugin => $plugin, 'enablePlugin' => true, 'disablePlugin' => true]),
             'settingsService' => $this->makeEmpty(SettingsService::class, ['getCompanyId' => 'instance-1', 'getSetting' => '[]']),
             'usersService' => $users,
             'clearCache' => null,

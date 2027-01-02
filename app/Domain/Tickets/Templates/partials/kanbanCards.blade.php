@@ -97,7 +97,7 @@
             @php $rowProjectStatus = $rowProjectStatuses[$row['status']] ?? null; @endphp
             <div style="margin-top:4px;">
                 <x-tickets::chip-status style="display:inline-block;" :shared-menu="'status-'.$row['projectId']" :ticket-id="$row['id']" :status="$row['status']" :labels="$rowProjectStatuses" />
-                <small class="tw-text-[var(--secondary-font-color)]">{{ $tpl->escape($row['projectName'] ?? '') }}</small>
+                <small class="tw-text-[var(--secondary-font-color)]">{{ $row['projectName'] ?? '' }}</small>
             </div>
         @endif
 

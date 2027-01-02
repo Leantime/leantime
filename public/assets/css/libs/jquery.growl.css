@@ -73,6 +73,7 @@
 .growl.growl-default {
     color: #FFF;
     background: #7f8c8d; }
+.growl.growl-danger,
 .growl.growl-error {
     color: #FFF;
     background: #C0392B; }

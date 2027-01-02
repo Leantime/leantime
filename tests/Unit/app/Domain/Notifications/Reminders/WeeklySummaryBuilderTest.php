@@ -70,16 +70,16 @@ final class WeeklySummaryBuilderTest extends TestCase
             $this->repository(),
             $this->makeEmpty(TicketRepository::class),
             $this->makeEmpty(ProjectRepository::class),
-            $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://pm.example.test']),
+            $this->make(TrustedAppUrl::class, ['forLinks' => fn (): string => 'https://pm.example.test']),
             $this->make(TicketService::class, [
-                'closedTicketsBetween' => function (int $userId, CarbonImmutable $start, CarbonImmutable $end, bool $withTheirAccess = false) {
+                'closedTicketsBetween' => function (int $userId, CarbonImmutable $start, CarbonImmutable $end, bool $withTheirAccess = false): array {
                     $this->closedCalls[] = [$userId, $start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s'), $withTheirAccess];
 
                     return $this->finished;
                 },
             ]),
             $this->make(UserRepository::class, [
-                'getUser' => fn ($id) => $id === 8 ? ['id' => 8, 'firstname' => 'Marcel', 'lastname' => ''] : false,
+                'getUser' => fn ($id): array|bool => $id === 8 ? ['id' => 8, 'firstname' => 'Marcel', 'lastname' => ''] : false,
             ]),
         );
     }
@@ -180,7 +180,7 @@ final class WeeklySummaryBuilderTest extends TestCase
 
     public function test_the_look_back_is_the_seven_days_before_today_and_names_three(): void
     {
-        $this->finished = array_map(fn (int $id) => $this->closed($id, closedBy: $id === 2 ? 8 : 7), [2, 1, 0, 9]);
+        $this->finished = array_map(fn (int $id): array => $this->closed($id, closedBy: $id === 2 ? 8 : 7), [2, 1, 0, 9]);
 
         $week = $this->week();
 
@@ -278,7 +278,7 @@ final class WeeklySummaryBuilderTest extends TestCase
 
     public function test_plugin_sections_are_cleaned_and_only_count_when_they_say_so(): void
     {
-        EventDispatcher::add_filter_listener(WeeklySummarySectionsFilter::class, function (array $sections, WeeklySummarySectionsFilter $filter) {
+        EventDispatcher::add_filter_listener(WeeklySummarySectionsFilter::class, function (array $sections, WeeklySummarySectionsFilter $filter): array {
             $sections[] = [
                 'kind' => 'plugin:myweek.picks',
                 'title' => '<b>What you picked</b>',
@@ -296,7 +296,7 @@ final class WeeklySummaryBuilderTest extends TestCase
         });
 
         $week = $this->week();
-        $plugins = array_values(array_filter($week['sections'], fn (array $section) => str_starts_with($section['kind'], 'plugin:')));
+        $plugins = array_values(array_filter($week['sections'], fn (array $section): bool => str_starts_with($section['kind'], 'plugin:')));
 
         $this->assertSame(['plugin:myweek.picks', 'plugin:other.notes', 'plugin:other.user'], array_column($plugins, 'kind'));
         $this->assertSame([
@@ -314,7 +314,7 @@ final class WeeklySummaryBuilderTest extends TestCase
 
     public function test_a_plugin_section_that_does_not_count_sends_nothing_on_its_own(): void
     {
-        EventDispatcher::add_filter_listener(WeeklySummarySectionsFilter::class, fn (array $sections) => [...$sections, ['kind' => 'plugin:other.notes', 'title' => 'Notes']]);
+        EventDispatcher::add_filter_listener(WeeklySummarySectionsFilter::class, fn (array $sections): array => [...$sections, ['kind' => 'plugin:other.notes', 'title' => 'Notes']]);
 
         $week = $this->week();
 
@@ -325,7 +325,7 @@ final class WeeklySummaryBuilderTest extends TestCase
     public function test_a_failing_plugin_is_left_out_and_the_week_still_builds(): void
     {
         $this->addTicket(1, ['editorId' => '7', 'dateToFinish' => '2026-11-25 09:00:00']);
-        EventDispatcher::add_filter_listener(WeeklySummarySectionsFilter::class, function (): void {
+        EventDispatcher::add_filter_listener(WeeklySummarySectionsFilter::class, function (): never {
             throw new \RuntimeException('plugin broke');
         });
 

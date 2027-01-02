@@ -6,6 +6,7 @@ use DateInterval;
 use DatePeriod;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\AccountStatus;
@@ -119,7 +120,7 @@ class Projects implements StoresProjectModules
         }
 
         // Merge comment status into results
-        return $results->map(function ($item) use ($latestComments) {
+        return $results->map(function ($item) use ($latestComments): array {
             $arr = (array) $item;
             $arr['status'] = $latestComments[$arr['id']] ?? null;
 
@@ -191,7 +192,7 @@ class Projects implements StoresProjectModules
         }
 
         // Merge comment status into results
-        return $results->map(function ($item) use ($latestComments) {
+        return $results->map(function ($item) use ($latestComments): array {
             $arr = (array) $item;
             $arr['status'] = $latestComments[$arr['id']] ?? null;
 
@@ -222,7 +223,7 @@ class Projects implements StoresProjectModules
     public function getTicketsPeopleIds(array $ticketIds): array
     {
         $people = [];
-        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id): bool => $id > 0)));
 
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             $rows = $this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'userId', 'editorId']);
@@ -243,7 +244,7 @@ class Projects implements StoresProjectModules
     public function getTicketsAssignees(array $ticketIds): array
     {
         $assignees = [];
-        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id) => $id > 0)));
+        $ticketIds = array_values(array_unique(array_filter(array_map(intval(...), $ticketIds), fn (int $id): bool => $id > 0)));
 
         foreach (array_chunk($ticketIds, 1000) as $chunk) {
             foreach ($this->connection->table('zp_tickets')->whereIn('id', $chunk)->get(['id', 'editorId']) as $row) {
@@ -323,7 +324,7 @@ class Projects implements StoresProjectModules
         $results = $query->get();
 
         // Post-process to use firstname if available, otherwise username
-        return $results->map(function ($item) {
+        return $results->map(function ($item): array {
             $arr = (array) $item;
             $arr['firstname'] = $arr['firstname'] ?? $arr['username'];
 
@@ -393,7 +394,7 @@ class Projects implements StoresProjectModules
 
         $results = $query->orderBy('zp_user.lastname')->get();
 
-        return $results->map(function ($item) {
+        return $results->map(function ($item): array {
             $arr = (array) $item;
             $arr['firstname'] = $arr['firstname'] ?? $arr['username'];
 
@@ -501,10 +502,13 @@ class Projects implements StoresProjectModules
                 'parent.name as parentName',
             ])
             ->selectRaw('CASE WHEN favorite.id IS NULL THEN false ELSE true END as '.$this->dbHelper->wrapColumn('isFavorite'))
-            ->leftJoin('zp_relationuserproject as relation', 'project.id', '=', 'relation.projectId')
+            // Only this person's membership. Joining every member multiplied the rows by the size of the team.
+            ->leftJoin('zp_relationuserproject as relation', function ($join) use ($userId): void {
+                $join->on('project.id', '=', 'relation.projectId')
+                    ->where('relation.userId', $userId);
+            })
             ->leftJoin('zp_projects as parent', 'parent.id', '=', 'project.parent')
             ->leftJoin('zp_clients as client', 'project.clientId', '=', 'client.id')
-            ->leftJoin('zp_user as user', 'relation.userId', '=', 'user.id')
             ->leftJoin('zp_reactions as favorite', function ($join) use ($userId): void {
                 $join->on('project.id', '=', 'favorite.moduleId')
                     ->where('favorite.module', 'project')
@@ -589,7 +593,7 @@ class Projects implements StoresProjectModules
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     // This populates the projects show all tab and shows users all the projects that they could access
@@ -610,7 +614,11 @@ class Projects implements StoresProjectModules
                 'client.id as clientId',
             ])
             ->selectRaw('CASE WHEN favorite.id IS NULL THEN false ELSE true END as '.$this->dbHelper->wrapColumn('isFavorite'))
-            ->leftJoin('zp_relationuserproject as relation', 'project.id', '=', 'relation.projectId')
+            // Only this person's membership. Joining every member multiplied the rows by the size of the team.
+            ->leftJoin('zp_relationuserproject as relation', function ($join) use ($userId): void {
+                $join->on('project.id', '=', 'relation.projectId')
+                    ->where('relation.userId', $userId);
+            })
             ->leftJoin('zp_clients as client', 'project.clientId', '=', 'client.id')
             ->leftJoin('zp_reactions as favorite', function ($join) use ($userId): void {
                 $join->on('project.id', '=', 'favorite.moduleId')
@@ -663,7 +671,7 @@ class Projects implements StoresProjectModules
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -701,7 +709,7 @@ class Projects implements StoresProjectModules
             ->where('clientId', $clientId)
             ->orderBy('name')
             ->get()
-            ->map(fn ($project) => ['id' => (int) $project->id, 'name' => (string) $project->name])
+            ->map(fn ($project): array => ['id' => (int) $project->id, 'name' => (string) $project->name])
             ->all();
     }
 
@@ -744,7 +752,7 @@ class Projects implements StoresProjectModules
             ->orderBy('project.name')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getProjectTickets($projectId): false|array
@@ -765,7 +773,7 @@ class Projects implements StoresProjectModules
             ->orderBy('zp_tickets.editFrom')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -875,7 +883,7 @@ class Projects implements StoresProjectModules
             ->orderBy('workDate')
             ->get();
 
-        $results = array_map(fn ($item) => (array) $item, $results->toArray());
+        $results = array_map(fn ($item): array => (array) $item, $results->toArray());
 
         $chartArr = [];
 
@@ -1098,7 +1106,7 @@ class Projects implements StoresProjectModules
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -1189,7 +1197,7 @@ class Projects implements StoresProjectModules
             ->where('userId', $id)
             ->get();
 
-        $values = array_map(fn ($item) => (array) $item, $results->toArray());
+        $values = array_map(fn ($item): array => (array) $item, $results->toArray());
 
         // Add relations that don't exist
         foreach ($projects as $project) {
@@ -1302,7 +1310,7 @@ class Projects implements StoresProjectModules
             return [];
         }
 
-        return array_map(fn ($enabled) => (bool) $enabled, $modules);
+        return array_map(fn ($enabled): bool => (bool) $enabled, $modules);
     }
 
     /**
@@ -1320,7 +1328,7 @@ class Projects implements StoresProjectModules
         return $this->connection->table('zp_projects')
             ->whereIn('id', $projectIds)
             ->pluck('id')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->all();
     }
 
@@ -1351,7 +1359,7 @@ class Projects implements StoresProjectModules
 
         foreach ($metadataByProject as $projectId => $json) {
             $modules = $this->decodeMetadata($json)['modules'] ?? [];
-            $overridesByProject[(int) $projectId] = is_array($modules) ? array_map(fn ($enabled) => (bool) $enabled, $modules) : [];
+            $overridesByProject[(int) $projectId] = is_array($modules) ? array_map(fn ($enabled): bool => (bool) $enabled, $modules) : [];
         }
 
         return $overridesByProject;
@@ -1381,7 +1389,7 @@ class Projects implements StoresProjectModules
             $modules = $this->decodeMetadata($json)['modules'] ?? [];
 
             if (is_array($modules) && $modules !== []) {
-                $overridesByProject[(int) $projectId] = array_map(fn ($enabled) => (bool) $enabled, $modules);
+                $overridesByProject[(int) $projectId] = array_map(fn ($enabled): bool => (bool) $enabled, $modules);
             }
         }
 
@@ -1404,7 +1412,7 @@ class Projects implements StoresProjectModules
 
             $metadata = $this->decodeMetadata($json);
             $modules = is_array($metadata['modules'] ?? null) ? $metadata['modules'] : [];
-            $metadata['modules'] = (object) $change(array_map(fn ($enabled) => (bool) $enabled, $modules));
+            $metadata['modules'] = (object) $change(array_map(fn ($enabled): bool => (bool) $enabled, $modules));
 
             $this->connection->table('zp_projects')
                 ->where('id', $projectId)
@@ -1448,6 +1456,57 @@ class Projects implements StoresProjectModules
         $metadata = json_decode($json, true);
 
         return is_array($metadata) ? $metadata : [];
+    }
+
+    /**
+     * Whether a project is closed, when it was created, and whether one of its to-dos was
+     * finished since a date (and is still finished). Milestones don't count. Read from the status
+     * history: it has to go from an open to a done status, so editing, importing, archiving or
+     * restoring a finished to-do isn't finishing it.
+     *
+     * @param  int[]  $doneStatuses  The project's done statuses; none to leave the last part out
+     * @param  string  $since  In database format (UTC)
+     * @return array{closed: bool, created: string|null, finishedSince: bool}
+     */
+    public function getFinishActivity(int $projectId, array $doneStatuses, string $since): array
+    {
+        // changeValue is a text column.
+        $doneValues = array_map(strval(...), $doneStatuses);
+
+        $finished = $this->connection->table('zp_tickets')
+            ->select('zp_tickets.id')
+            ->join('zp_tickethistory as finished', 'finished.ticketId', '=', 'zp_tickets.id')
+            ->where('zp_tickets.projectId', $projectId)
+            ->where('zp_tickets.type', '<>', 'milestone')
+            ->whereIn('zp_tickets.status', $doneStatuses)
+            ->where('finished.changeType', 'status')
+            ->whereIn('finished.changeValue', array_diff($doneValues, ['-1']))
+            ->where('finished.dateModified', '>=', $since)
+            ->whereNotExists(function (Builder $query) use ($doneValues): void {
+                $query->select('before.id')
+                    ->from('zp_tickethistory as before')
+                    ->whereIn('before.changeValue', $doneValues)
+                    ->where('before.id', function (Builder $query): void {
+                        $query->selectRaw('MAX('.$this->dbHelper->wrapColumn('id').')')
+                            ->from('zp_tickethistory')
+                            ->whereColumn('zp_tickethistory.ticketId', 'finished.ticketId')
+                            ->where('zp_tickethistory.changeType', 'status')
+                            ->whereColumn('zp_tickethistory.id', '<', 'finished.id');
+                    });
+            })
+            ->limit(1);
+
+        $row = $this->connection->table('zp_projects')
+            ->select(['created', 'state'])
+            ->selectSub($finished, 'finishedId')
+            ->where('id', $projectId)
+            ->first();
+
+        return [
+            'closed' => $row !== null && (int) $row->state === -1,
+            'created' => $row?->created,
+            'finishedSince' => $row?->finishedId !== null,
+        ];
     }
 
     /**

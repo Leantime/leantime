@@ -197,6 +197,7 @@
     <x-global::elements.card compact class="subtask-form ticketBox" style="margin:10px; margin-left:40px;">
         <form class="form-group"
               hx-post="{{ BASE_URL }}/widgets/myToDos/addSubtask?ticketId={{$ticket['id']}}"
+              hx-include="#yourToDoContainer .todo-rows"
               hx-target="#yourToDoContainer"
               hx-sync="#yourToDoContainer:replace"
               hx-disabled-elt="find [type=submit]"
@@ -238,6 +239,7 @@
                 <form class="form-group"
                       id="task-add-form-{{ $groupKey }}-{{$ticket['id']}}-form"
                       hx-post="{{ BASE_URL }}/widgets/myToDos/addTodo"
+                      hx-include="#yourToDoContainer .todo-rows"
                       hx-target="#yourToDoContainer"
                       hx-sync="#yourToDoContainer:replace"
                       hx-disabled-elt="find [type=submit]"

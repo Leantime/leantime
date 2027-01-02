@@ -5,6 +5,7 @@
         "tests/Support/_generated"
     ],
     "rules": {
+        "fully_qualified_strict_types": false,
         "no_unneeded_braces": {
             "namespaces": true
         },

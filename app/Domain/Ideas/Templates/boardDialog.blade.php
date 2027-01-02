@@ -3,7 +3,8 @@
     $boardId = (int) ($currentCanvas ?? 0);
 @endphp
 
-<form action="{{ BASE_URL }}/ideas/boardDialog{{ $boardId > 0 ? '/' . $boardId : '' }}" method="post" class="formModal">
+<form action="{{ BASE_URL }}/ideas/boardDialog{{ $boardId > 0 ? '/' . $boardId : '' }}" method="post" class="formModal"
+    @if (($justCreated ?? false) && $boardId > 0) data-lt-new-idea-board="{{ $boardId }}" @endif>
     <x-global::actions.modal-header :icon="$boardId > 0 ? 'fa fa-pen' : 'fa fa-plus'"
         :title="__($boardId > 0 ? 'headlines.edit_board_name' : 'subtitles.create_new_board')" />
 

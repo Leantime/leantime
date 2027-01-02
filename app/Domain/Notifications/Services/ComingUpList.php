@@ -51,7 +51,7 @@ class ComingUpList
             $sections['today']['note'] = sprintf($this->language->__('reminders.routine'), $summary['routine']['count']);
         }
 
-        $sections = array_values(array_filter($sections, fn (array $section) => $section['items'] !== [] || $section['note'] !== null));
+        $sections = array_values(array_filter($sections, fn (array $section): bool => $section['items'] !== [] || $section['note'] !== null));
 
         return [
             'sections' => $sections,
@@ -165,9 +165,9 @@ class ComingUpList
                 : $line;
         }
 
-        uasort($groups, fn (array $a, array $b) => [$a['offset'], $a['key']] <=> [$b['offset'], $b['key']]);
+        uasort($groups, fn (array $a, array $b): int => [$a['offset'], $a['key']] <=> [$b['offset'], $b['key']]);
 
-        return array_values(array_map(fn (array $g) => [
+        return array_values(array_map(fn (array $g): array => [
             'key' => $g['key'],
             'label' => match (true) {
                 $g['key'] === 'later' => $this->language->__('reminders.panel_later'),

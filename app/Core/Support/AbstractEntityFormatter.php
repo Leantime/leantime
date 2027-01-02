@@ -115,7 +115,7 @@ abstract class AbstractEntityFormatter implements EntityFormatterInterface
 
         // Remove empty values unless specifically requested to keep them
         if (! isset($context['keepEmpty']) || ! $context['keepEmpty']) {
-            $data = array_filter($data, function ($value) {
+            $data = array_filter($data, function ($value): bool {
                 return $value !== null && $value !== '' && $value !== [];
             });
         }

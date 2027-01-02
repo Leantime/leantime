@@ -65,6 +65,7 @@ final class NarrowWindowLayoutTest extends TestCase
         global.htmx = { process: () => {} };
         global.leantime = { appUrl: '' };
         global.document = {
+            addEventListener: () => {},
             querySelector: (selector) => (selector === '.grid-stack' ? gridEl : null),
             querySelectorAll: () => gridEl.children,
             getElementById: (id) => gridEl.children.find((el) => el.id === id) ?? null,

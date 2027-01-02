@@ -134,4 +134,46 @@ final class TemplateEscapeMinimalTest extends TestCase
     {
         $this->assertSame('', $this->escapeMinimal(null));
     }
+
+    /**
+     * What the editor gets: a textarea decodes its content once.
+     */
+    private function textInTheEditor(string $saved): string
+    {
+        $template = (new \ReflectionClass(Template::class))->newInstanceWithoutConstructor();
+
+        return html_entity_decode($template->escapeForEditor($saved), ENT_QUOTES, 'UTF-8');
+    }
+
+    public function test_text_in_angle_brackets_reaches_the_editor_as_text(): void
+    {
+        $saved = '<p>Jane &lt;jane@example.org&gt; &amp; <strong>two</strong> partners</p>';
+
+        $this->assertSame($saved, $this->textInTheEditor($saved));
+    }
+
+    public function test_the_editor_still_gets_sanitized_text(): void
+    {
+        $output = $this->textInTheEditor('<p>a</p><script>alert(1)</script></textarea>');
+
+        $this->assertStringNotContainsString('<script', $output);
+        $this->assertStringNotContainsString('</textarea', $output);
+    }
+
+    public function test_a_very_long_text_is_encoded_once(): void
+    {
+        $saved = '<p>'.str_repeat('a', 1048576).'</p>';
+
+        $this->assertSame($saved, $this->textInTheEditor($saved));
+    }
+
+    public function test_docs_and_ideas_hand_their_text_to_the_editor_encoded(): void
+    {
+        foreach (['Wiki/Templates/show', 'Ideas/Templates/ideaDialog'] as $page) {
+            $template = file_get_contents(APP_ROOT.'/app/Domain/'.$page.'.blade.php');
+
+            $this->assertStringContainsString('escapeForEditor(', $template, $page);
+            $this->assertDoesNotMatchRegularExpression('/escapeMinimal\([^\n]*<\/textarea>/', $template, $page);
+        }
+    }
 }

@@ -6,12 +6,14 @@
       percentDone  float        0–100.
       color        string|null  Bar colour as hex, with or without '#' ('1b75bb'), or 'default'/null for the theme.
       noText       bool         Only the bar, without the due date and percent line.
+      loading      bool         "Loading" and no bar, in the same height: the place of a progress that is on its way.
 --}}
 @props([
     'due' => null,
     'percentDone' => 0,
     'color' => null,
     'noText' => false,
+    'loading' => false,
 ])
 
 @php
@@ -23,17 +25,26 @@
 
 @if (! $noText)
     <div class="row progress-wrapper">
-        <div class="col-md-7 percent-label">
-            {{ __('label.due') }}
-            {{ format($due)->date(__('text.no_date_defined')) }}
-        </div>
-        <div class="col-md-5 percent-label" style="text-align:right">
-            {{ $percentLabel }}
-        </div>
+        @if ($loading)
+            <div class="col-md-7 percent-label">{{ __('label.loading_milestone') }}</div>
+            <div class="col-md-5 percent-label">&nbsp;</div>
+        @else
+            <div class="col-md-7 percent-label">
+                {{ __('label.due') }}
+                {{ format($due)->date(__('text.no_date_defined')) }}
+            </div>
+            <div class="col-md-5 percent-label" style="text-align:right">
+                {{ $percentLabel }}
+            </div>
+        @endif
     </div>
 @endif
 <div class="row">
     <div class="col-md-12">
-        <x-global::feedback.progress :value="$percentDone" :color="$barColor" :label="$percentLabel" :data-tippy-content="$percentLabel" />
+        @if ($loading)
+            <x-global::feedback.progress style="visibility: hidden;" />
+        @else
+            <x-global::feedback.progress :value="$percentDone" :color="$barColor" :label="$percentLabel" :data-tippy-content="$percentLabel" />
+        @endif
     </div>
 </div>

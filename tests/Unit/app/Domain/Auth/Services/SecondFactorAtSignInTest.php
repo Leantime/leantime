@@ -80,10 +80,12 @@ final class SecondFactorAtSignInTest extends TestCase
             $this->make(SettingRepository::class),
             $this->make(AuthRepository::class, [
                 'updateUserSession' => fn () => true,
+                'invalidateSession' => fn () => true,
                 'getUserByLogin' => fn () => $this->user(),
             ]),
             $this->make(UserRepository::class, [
                 'getUserByEmail' => fn () => $this->user() + ['status' => 'a'],
+                'getUser' => fn () => $this->user() + ['status' => 'a'],
                 'editUser' => fn () => true,
             ]),
             $this->make(AccessTokenRepository::class),
@@ -169,5 +171,40 @@ final class SecondFactorAtSignInTest extends TestCase
         $service->setUserSession($this->user(), secondFactorSatisfied: true);
 
         $this->assertSame($completed, session()->getId());
+    }
+
+    /**
+     * After the full import the same person has another id. Nothing of the old session may stay, and a
+     * second factor that was still owed stays owed.
+     *
+     * @dataProvider secondFactor
+     */
+    public function test_going_on_as_the_new_account_keeps_only_the_second_factor(bool $passed): void
+    {
+        session(['userdata' => ['id' => 1, 'twoFAVerified' => $passed, 'isExternalAuth' => false], 'currentProject' => 3, 'lastTicketView' => 'kanban']);
+        $service = $this->service();
+        $oldSession = session()->getId();
+
+        $this->assertTrue($service->continueAs(5));
+
+        $this->assertSame([5, $passed], [(int) session('userdata.id'), (bool) session('userdata.twoFAVerified')]);
+        $this->assertFalse(session()->has('currentProject') || session()->has('lastTicketView'));
+        $this->assertNotSame($oldSession, session()->getId());
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function secondFactor(): array
+    {
+        return ['passed' => [true], 'still owed' => [false]];
+    }
+
+    public function test_going_on_as_nobody_signs_out(): void
+    {
+        session(['userdata' => ['id' => 1, 'twoFAVerified' => true]]);
+        $service = $this->service();
+        $service->userRepo = $this->make(UserRepository::class, ['getUser' => fn () => false]);
+
+        $this->assertFalse($service->continueAs(5));
+        $this->assertNull(session('userdata.id'));
     }
 }

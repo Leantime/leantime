@@ -71,7 +71,7 @@ final class RolesTest extends \Unit\TestCase
     public function test_without_a_database_the_built_in_roles_are_used(): void
     {
         $this->app->instance(PermissionRepository::class, $this->make(PermissionRepository::class, [
-            'getAllRoles' => fn () => throw new \RuntimeException('no database'),
+            'getAllRoles' => fn (): never => throw new \RuntimeException('no database'),
         ]));
         Roles::flushCache();
 

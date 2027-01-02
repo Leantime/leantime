@@ -94,7 +94,7 @@ class OnboardingProgress
 
         $steps = [];
         foreach ($only as $key) {
-            $steps[$key] = $this->sticky($key, fn () => $this->checkStep($key, $userId));
+            $steps[$key] = $this->sticky($key, fn (): bool => $this->checkStep($key, $userId));
         }
 
         if (in_array(false, $steps, true)) {
@@ -103,7 +103,7 @@ class OnboardingProgress
 
         $extras = [];
         foreach ($canInvite ? self::TEAM_EXTRAS : self::EXTRAS as $key) {
-            $extras[$key] = $this->sticky($key, fn () => $this->checkExtra($key, $userId));
+            $extras[$key] = $this->sticky($key, fn (): bool => $this->checkExtra($key, $userId));
         }
 
         // Everything done: nothing left to show.
@@ -124,13 +124,13 @@ class OnboardingProgress
             return false;
         }
 
-        return $this->sticky($key, fn () => $this->checkStep($key, $userId));
+        return $this->sticky($key, fn (): bool => $this->checkStep($key, $userId));
     }
 
     /** Whether the person signed in from the phone app, or opened its guide from "More to try". Sticky like the rest. */
     public function knowsApp(int $userId): bool
     {
-        return $userId > 0 && $this->sticky('app', fn () => $this->hasSignedInFromApp($userId));
+        return $userId > 0 && $this->sticky('app', fn (): bool => $this->hasSignedInFromApp($userId));
     }
 
     /**
@@ -259,7 +259,7 @@ class OnboardingProgress
     private function hasOwnTodo(int $userId): bool
     {
         // Nothing at all: no need to look for seeded to-dos.
-        if ($this->ownTodos($userId, 1, fn (Builder $q) => $q) === []) {
+        if ($this->ownTodos($userId, 1, fn (Builder $q): Builder => $q) === []) {
             return false;
         }
 

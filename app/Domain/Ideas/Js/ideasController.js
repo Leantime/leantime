@@ -16,13 +16,16 @@ leantime.ideasController = (function () {
                     jQuery(".showDialogOnLoad").show();
                     if (closeModal == true) {
                         closeModal = false;
-                        location.reload();
+                        leantime.modals.closeModal();
                     }
                 },
                 afterShowCont: function () {
 
                     jQuery(".ideaModal, #commentForm, .leanCanvasMilestone .deleteMilestone").nyroModal(canvasoptions());
 
+                },
+                beforeClose: function () {
+                    leantime.modals.refreshAfterModalClose();
                 }
             }
         }
@@ -38,14 +41,61 @@ leantime.ideasController = (function () {
         jQuery.nmManual(url, canvasoptions);
     };
 
+    var wallOptions = {
+        itemSelector: '.ticketBox',
+        columnWidth: 260,
+        isResizable: true
+    };
+
+    var arrivingIdeas = null;
+
+    /**
+     * Gives every idea its place on the wall while the page is still arriving, so the ideas never stand
+     * in one long column first and jump. Runs until initMasonryWall takes over. An observer runs before
+     * the browser paints what just arrived.
+     *
+     * @param {HTMLElement} grid The wall
+     */
+    var placeIdeasAsTheyArrive = function (grid) {
+        var $grid = jQuery(grid).packery(jQuery.extend({ layoutInstant: true }, wallOptions));
+
+        arrivingIdeas = new MutationObserver(function () {
+            $grid.packery('reloadItems');
+            $grid.packery('layout');
+        });
+        arrivingIdeas.observe(grid, { childList: true });
+    };
+
+    /**
+     * Waits for the wall while the page arrives. This file loads in the head, before the wall is there.
+     */
+    var watchForWall = function () {
+        if (document.readyState !== 'loading' || !/\/ideas\/showBoards/i.test(window.location.pathname)) {
+            return;
+        }
+
+        var arrivingPage = new MutationObserver(function () {
+            var grid = document.getElementById('ideaMason');
+            if (grid) {
+                arrivingPage.disconnect();
+                placeIdeasAsTheyArrive(grid);
+            }
+        });
+        arrivingPage.observe(document.documentElement, { childList: true, subtree: true });
+        document.addEventListener('DOMContentLoaded', function () { arrivingPage.disconnect(); });
+    };
+
+    watchForWall();
+
     var initMasonryWall = function () {
 
-        var $grid = jQuery('#ideaMason').packery({
-            // options
-            itemSelector: '.ticketBox',
-            columnWidth: 260,
-            isResizable: true
-        });
+        if (arrivingIdeas) {
+            arrivingIdeas.disconnect();
+            arrivingIdeas = null;
+        }
+
+        var $grid = jQuery('#ideaMason').packery(wallOptions);
+        $grid.packery('option', { layoutInstant: undefined }); // from here on, ideas glide to a new place
 
         $grid.imagesLoaded().progress(function () {
             $grid.packery('layout');
@@ -296,6 +346,16 @@ leantime.ideasController = (function () {
         });
 
     };
+
+    // The dialog says that it just created a board. The page behind it may have another board in its
+    // address, and closing the dialog loads the page from there again: point it to the new board.
+    document.addEventListener('lt:ui:content.loaded', function (event) {
+        var created = event.detail.root.querySelector('[data-lt-new-idea-board]');
+        var page = window.location.pathname.match(/^.*\/ideas\/(?:showBoards|advancedBoards)(?=\/|$)/);
+        if (created && page) {
+            window.history.replaceState(null, document.title, page[0] + '/' + created.getAttribute('data-lt-new-idea-board') + window.location.hash);
+        }
+    });
 
     // Make public what you want to have public, everything else is private
     return {

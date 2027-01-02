@@ -14,12 +14,12 @@ use Unit\TestCase;
 /**
  * Guard for the settings layout building blocks: they are opt-in, so nothing that doesn't ask for them may change.
  *
- * - Every section-tabs set in the app (project switcher, To-Do window and page, New To-Do window and page, Company
- *   settings, My Profile, Client, New project, Project settings) renders byte for byte what the same component
+ * - Every section-tabs set in the app (project switcher, To-Do page, New To-Do page, Company
+ *   settings, My Profile, Client, New project) renders byte for byte what the same component
  *   renders with the `layout` prop and its class taken out, with the same props and tabs each page passes. The
  *   baseline is built from the current component file, so other changes to section tabs don't break this check;
  *   only the opt-in part is compared.
- * - No page passes `layout=` to section tabs or uses the menu class yet. A page that switches to the new layout
+ * - Only the pages in MENU_LAYOUT_PAGES pass `layout=` to section tabs. A page that switches to the new layout
  *   has to change this test on purpose.
  * - ListItem and ButtonGroup without the new props render byte for byte what they rendered before.
  * - Every selector in settings-layout.css names one of the new classes, so the stylesheet can't reach existing markup.
@@ -27,6 +27,9 @@ use Unit\TestCase;
 final class SettingsLayoutInertTest extends TestCase
 {
     private const FIXTURES = __DIR__.'/fixtures/settings-layout-inert';
+
+    /** Pages with the menu beside the open section. */
+    private const MENU_LAYOUT_PAGES = ['app/Domain/Projects/Templates/partials/settings/page.blade.php'];
 
     /**
      * Isolated Blade stack (see SectionTabsTest): the app's view factory needs a database.
@@ -43,7 +46,7 @@ final class SettingsLayoutInertTest extends TestCase
         $compiler->anonymousComponentNamespace('global::components', 'global');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', array_values(array_filter([$overrides, APP_ROOT.'/app/Views/Templates'])));
@@ -72,9 +75,9 @@ final class SettingsLayoutInertTest extends TestCase
      */
     public static function sectionTabSets(): array
     {
-        $set = fn (string $attributes, string $tabs, array $panels) => '<x-global::navigation.section-tabs '.$attributes.'>'
+        $set = fn (string $attributes, string $tabs, array $panels): string => '<x-global::navigation.section-tabs '.$attributes.'>'
             .'<x-slot:tabs>'.$tabs.'</x-slot:tabs>'
-            .implode('', array_map(fn ($id) => '<div id="'.$id.'">'.$id.'</div>', $panels))
+            .implode('', array_map(fn ($id): string => '<div id="'.$id.'">'.$id.'</div>', $panels))
             .'</x-global::navigation.section-tabs>';
 
         return [
@@ -83,22 +86,11 @@ final class SettingsLayoutInertTest extends TestCase
                 self::tab('myProjects', 'My Projects').self::tab('favorites', 'Favorites').self::tab('recentProjects', 'Recent').self::tab('allProjects', 'All Projects'),
                 ['myProjects', 'favorites', 'recentProjects', 'allProjects'],
             )],
-            'todo-window' => ['app/Domain/Tickets/Templates/showTicketModal.blade.php', $set(
-                'class="ticketTabs" label="To-Do" remember="query:tab"',
-                self::tab('ticketdetails', 'To-Do', 'fa-star').self::tab('files', 'Files (2)', 'fa-file').self::tab('timesheet', 'Time Tracking', 'fa-clock')
-                    .self::tab('history', 'History', 'fa-clock-rotate-left').'<li><a href="#customfields">Custom fields</a></li>',
-                ['ticketdetails', 'files', 'timesheet', 'history', 'customfields'],
-            )],
             'todo-page' => ['app/Domain/Tickets/Templates/showTicket.blade.php', $set(
                 'class="ticketTabs" label="To-Do" remember="query:tab"',
                 self::tab('ticketdetails', 'To-Do', 'fa-star').self::tab('subtasks', 'Subtasks (3)', 'fa-list-check').self::tab('files', 'Files (2)', 'fa-file')
                     .self::tab('timesheet', 'Time Tracking', 'fa-clock', ' id="timesheetTab"').self::tab('history', 'History', 'fa-clock-rotate-left'),
                 ['ticketdetails', 'subtasks', 'files', 'timesheet', 'history'],
-            )],
-            'new-todo-window' => ['app/Domain/Tickets/Templates/newTicketModal.blade.php', $set(
-                'class="ticketTabs" label="To-Do" remember="query:tab"',
-                self::tab('ticketdetails', 'To-Do', 'fa-star'),
-                ['ticketdetails'],
             )],
             'new-todo-page' => ['app/Domain/Tickets/Templates/newTicket.blade.php', $set(
                 'class="ticketTabs" label="To-Do" remember="query:tab"',
@@ -127,13 +119,6 @@ final class SettingsLayoutInertTest extends TestCase
                 'class="projectTabs" label="Project Details"',
                 self::tab('projectdetails', 'Project Details', 'fa-leaf'),
                 ['projectdetails'],
-            )],
-            'project-settings' => ['app/Domain/Projects/Templates/showProject.blade.php', $set(
-                'class="projectTabs" label="Project Details" remember="hash"',
-                self::tab('projectdetails', 'Project Details', 'fa-leaf').self::tab('team', 'Team', 'fa-group').self::tab('modules', 'Modules', 'fa-puzzle-piece')
-                    .self::tab('integrations', 'Integrations', 'fa-asterisk').self::tab('todosettings', 'To-Do Statuses', 'fa-list-ul')
-                    ."<li><a href='#aisettings'><span class='fa fa-robot'></span> AI Settings</a></li>",
-                ['projectdetails', 'team', 'modules', 'integrations', 'todosettings', 'aisettings'],
             )],
         ];
     }
@@ -196,7 +181,7 @@ final class SettingsLayoutInertTest extends TestCase
     }
 
     /**
-     * The section-tabs component as it is now, minus the opt-in `layout` prop and the class it adds, in a folder
+     * The section-tabs component as it is now, minus the opt-in `layout` prop and what it adds, in a folder
      * that render() searches first.
      */
     private function sectionTabsWithoutLayout(): string
@@ -204,14 +189,24 @@ final class SettingsLayoutInertTest extends TestCase
         $component = '/components/navigation/section-tabs.blade.php';
         $source = (string) file_get_contents(APP_ROOT.'/app/Views/Templates'.$component);
 
-        $prop = "    'layout' => null,\n";
-        $class = "@php\n    if (\$layout === 'menu') {\n        \$attributes = \$attributes->class(['lt-section-tabs--menu']);\n    }\n@endphp\n\n";
-        $this->assertSame(1, substr_count($source, $prop), 'the layout prop is where this test expects it');
-        $this->assertSame(1, substr_count($source, $class), 'the menu class is added where this test expects it');
+        // The prop, the block that reads it, and what the template prints only for the menu.
+        $parts = [
+            'the layout prop' => "/^    'layout' => null,\n/m",
+            'the menu setup' => '/^@php\n    \$isMenu = .*?^@endphp\n\n/ms',
+            'the side panel classes and id' => '/\{\{ \$isMenu \? .*? \}\}|@if \(\$isMenu\) id=.*?@endif/',
+            'the heading and the hide button' => '/^( *)@if \(\$isMenu\)\n.*?^\1@endif\n/ms',
+        ];
+        foreach ($parts as $what => $pattern) {
+            // A block leaves its indentation behind in the output, so an empty one takes its place.
+            $left = str_starts_with($pattern, '/^( *)') ? "$1@if (false)\n$1@endif\n" : '';
+            $source = (string) preg_replace($pattern, $left, $source, -1, $removed);
+            $this->assertGreaterThan(0, $removed, $what.' is where this test expects it');
+        }
+        $this->assertStringNotContainsString('$isMenu', $source);
 
         $dir = sys_get_temp_dir().'/lt-settings-inert-baseline-'.getmypid();
         (new Filesystem)->ensureDirectoryExists(dirname($dir.$component));
-        file_put_contents($dir.$component, str_replace([$prop, $class], '', $source));
+        file_put_contents($dir.$component, $source);
 
         return $dir;
     }
@@ -228,7 +223,7 @@ final class SettingsLayoutInertTest extends TestCase
         }
     }
 
-    public function test_no_page_uses_the_menu_layout_yet(): void
+    public function test_only_the_pages_that_moved_use_the_menu_layout(): void
     {
         $setsFound = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(APP_ROOT.'/app/Domain', \FilesystemIterator::SKIP_DOTS));
@@ -238,6 +233,9 @@ final class SettingsLayoutInertTest extends TestCase
             }
             $source = (string) file_get_contents($file->getPathname());
             $relative = substr($file->getPathname(), strlen(APP_ROOT) + 1);
+            if (in_array($relative, self::MENU_LAYOUT_PAGES, true)) {
+                continue;
+            }
 
             $this->assertStringNotContainsString('lt-section-tabs--menu', $source, $relative.' uses the menu layout.');
 
@@ -249,7 +247,7 @@ final class SettingsLayoutInertTest extends TestCase
         }
 
         // The sets this guard pins. A new set (or one moved to another file) means updating sectionTabSets().
-        $expected = array_values(array_unique(array_map(fn ($set) => $set[0], self::sectionTabSets())));
+        $expected = array_values(array_unique(array_map(fn (array $set) => $set[0], self::sectionTabSets())));
         sort($expected);
         $setsFound = array_values(array_unique($setsFound));
         sort($setsFound);
@@ -292,7 +290,7 @@ final class SettingsLayoutInertTest extends TestCase
         }
         $parts[] = trim($current);
 
-        return array_filter($parts, fn ($part) => $part !== '');
+        return array_filter($parts, fn (string $part): bool => $part !== '');
     }
 
     public function test_every_rule_in_the_settings_layout_stylesheet_is_scoped_to_a_new_class(): void
@@ -302,7 +300,7 @@ final class SettingsLayoutInertTest extends TestCase
 
         // Selector lists: the text before each "{", skipping at-rules (@media).
         preg_match_all('/([^{};]+)\{/', $css, $matches);
-        $scopes = '/lt-section-tabs--menu|lt-list-item--tile|lt-list-item--current|lt-list-item--edge|lt-btn-group--radio|lt-settings-section|lt-settings-row/';
+        $scopes = '/lt-section-tabs--menu|lt-list-item--tile|lt-list-item--current|lt-list-item--edge|lt-accordion--tile|lt-btn-group--radio|lt-settings-section|lt-settings-row|lt-settings-page/';
 
         $checked = 0;
         foreach ($matches[1] as $selectorList) {

@@ -63,20 +63,14 @@
 
                 @if($row['milestoneHeadline'] != '')
                     <br/>
-                    <div hx-trigger="load"
-                         hx-indicator=".htmx-indicator"
-                         hx-get="{{ BASE_URL }}/hx/tickets/milestones/showCard?milestoneId={{ $row['milestoneId'] }}">
-                        <div class="htmx-indicator">
-                            {!! __('label.loading_milestone') !!}
-                        </div>
-                    </div>
+                    <x-tickets::milestone-card-loader :milestone-id="$row['milestoneId']" />
                 @endif
             </x-global::elements.card>
         @endif
     @endforeach
     <br />
     @can('blueprints.create')
-        <a href="#/blueprints/{{ $canvasSlug }}/editCanvasItem?type={{ $elementName }}"
+        <a href="#/blueprints/{{ $canvasSlug }}/editCanvasItem?type={{ $elementName }}&canvasId={{ (int) $currentCanvas }}"
            class="" id="{{ $elementName }}"
            style="padding-bottom: 10px;">{!! __('links.add_new_canvas_item') !!}</a>
     @endcan

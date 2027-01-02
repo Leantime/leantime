@@ -72,8 +72,8 @@ class Show extends Controller
     {
         $projects = $this->projectService->getProjectsUserHasAccessTo() ?: [];
 
-        $open = array_filter($projects, fn (array $project) => (int) ($project['state'] ?? 0) !== -1);
+        $open = array_filter($projects, fn (array $project): bool => (int) ($project['state'] ?? 0) !== -1);
 
-        return array_map(fn (array $project) => ['id' => (int) $project['id'], 'name' => (string) $project['name']], array_values($open));
+        return array_map(fn (array $project): array => ['id' => (int) $project['id'], 'name' => (string) $project['name']], array_values($open));
     }
 }

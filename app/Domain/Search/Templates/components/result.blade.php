@@ -43,16 +43,19 @@
         @if ($result->snippet !== '')
             <span class="searchResult__snippet">{!! \Leantime\Domain\Search\Support\Highlighter::mark($result->snippet, $tokens) !!}</span>
         @endif
-        @if ($result->badge !== '' || $result->projectName !== '' || $result->modified)
+        @if ($result->badge !== '' || $result->done || $result->projectName !== '' || $result->modified)
             <span class="searchResult__meta">
                 @if ($result->badge !== '')
                     <span class="searchResult__badge">{{ $result->badge }}</span>
+                @endif
+                @if ($result->done)
+                    <span class="searchResult__badge">{{ __('status.done') }}</span>
                 @endif
                 @if ($result->projectName !== '')
                     <span class="searchResult__project">{{ $result->projectName }}</span>
                 @endif
                 @if ($result->modified)
-                    <span class="searchResult__date">{{ format($result->modified)->date() }}</span>
+                    <span class="searchResult__date">{{ sprintf(__('search.changed_on'), format($result->modified)->date()) }}</span>
                 @endif
             </span>
         @endif

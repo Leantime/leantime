@@ -38,6 +38,9 @@ class ShowAllMilestones extends Controller
             filterDefaults: $this->ticketService->normalizeRoadmapParams([]),
         );
         array_map([$this->tpl, 'assign'], array_keys($template_assignments), array_values($template_assignments));
+        $this->tpl->assign('milestoneHours', $this->ticketService->getLoggedHoursOfMilestones(
+            collect($template_assignments['allTickets'])->pluck('items')->flatten(1)
+        ));
         // Milestone pages list milestones, so their Type filter keeps "milestone".
         $this->tpl->assign('types', $this->ticketService->getTypeFilterOptions(milestoneView: true));
 

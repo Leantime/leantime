@@ -50,7 +50,7 @@ final class RemovePluginCommandTest extends TestCase
         return new CommandTester($command);
     }
 
-    private function output(CommandTester $tester): string
+    private function outputOf(CommandTester $tester): string
     {
         return trim((string) preg_replace('/\s+/', ' ', str_replace('!', ' ', $tester->getDisplay())));
     }
@@ -70,8 +70,8 @@ final class RemovePluginCommandTest extends TestCase
             $tester->setInputs([(string) $answer]);
 
             $this->assertSame(Command::SUCCESS, $tester->execute(['plugin' => 'acme/notes'], ['interactive' => true]));
-            $this->assertStringContainsString('This deletes the files of plugin acme/notes in app/Plugins/Notes', $this->output($tester));
-            $this->assertStringContainsString($changes === [] ? 'Nothing was deleted.' : __('notification.plugin_remove_success'), $this->output($tester));
+            $this->assertStringContainsString('This deletes the files of plugin acme/notes in app/Plugins/Notes', $this->outputOf($tester));
+            $this->assertStringContainsString($changes === [] ? 'Nothing was deleted.' : __('notification.plugin_remove_success'), $this->outputOf($tester));
             $this->assertSame($changes, $this->changes);
         }
     }
@@ -80,12 +80,12 @@ final class RemovePluginCommandTest extends TestCase
     {
         $tester = $this->tester(RemovePluginCommand::class);
         $this->assertSame(Command::FAILURE, $tester->execute(['plugin' => 'acme/notes'], ['interactive' => false]));
-        $this->assertStringContainsString('Nothing was deleted. Add --force', $this->output($tester));
+        $this->assertStringContainsString('Nothing was deleted. Add --force', $this->outputOf($tester));
         $this->assertSame([], $this->changes);
 
         $tester = $this->tester(RemovePluginCommand::class);
         $this->assertSame(Command::SUCCESS, $tester->execute(['plugin' => 'acme/notes', '--force' => true], ['interactive' => false]));
-        $this->assertStringContainsString('This deletes the files', $this->output($tester));
+        $this->assertStringContainsString('This deletes the files', $this->outputOf($tester));
         $this->assertSame([['remove', 3]], $this->changes);
     }
 
@@ -100,7 +100,7 @@ final class RemovePluginCommandTest extends TestCase
             $tester = $this->tester(RemovePluginCommand::class, $plugin, $readOnly);
 
             $this->assertSame(Command::FAILURE, $tester->execute(['plugin' => 'acme/notes', '--force' => true]));
-            $this->assertStringContainsString($message, $this->output($tester));
+            $this->assertStringContainsString($message, $this->outputOf($tester));
             $this->assertSame([], $this->changes);
         }
     }
@@ -110,14 +110,14 @@ final class RemovePluginCommandTest extends TestCase
         $tester = $this->tester(RemovePluginCommand::class, result: ['notification.plugin_remove_error', 'error']);
 
         $this->assertSame(Command::FAILURE, $tester->execute(['plugin' => 'acme/notes', '--force' => true]));
-        $this->assertStringContainsString(__('notification.plugin_remove_error'), $this->output($tester));
+        $this->assertStringContainsString(__('notification.plugin_remove_error'), $this->outputOf($tester));
     }
 
     public function test_installing_is_refused_where_plugins_are_read_only(): void
     {
         $tester = $this->tester(InstallPluginCommand::class, readOnly: true);
         $this->assertSame(Command::FAILURE, $tester->execute(['plugin' => 'acme/notes'], ['interactive' => false]));
-        $this->assertStringContainsString(__('notification.plugins_read_only').' LEAN_PLUGINS_READ_ONLY is on', $this->output($tester));
+        $this->assertStringContainsString(__('notification.plugins_read_only').' LEAN_PLUGINS_READ_ONLY is on', $this->outputOf($tester));
         $this->assertSame([], $this->changes);
 
         $tester = $this->tester(InstallPluginCommand::class);

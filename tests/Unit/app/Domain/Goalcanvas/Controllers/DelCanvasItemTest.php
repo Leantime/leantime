@@ -39,7 +39,7 @@ final class DelCanvasItemTest extends TestCase
 
         $tpl = $this->createMock(Template::class);
         $tpl->method('displayPartial')->willReturnCallback(
-            fn (string $template, int $responseCode = 200) => new Response($template, $responseCode)
+            fn (string $template, int $responseCode = 200): Response => new Response($template, $responseCode)
         );
 
         return new DelCanvasItem(

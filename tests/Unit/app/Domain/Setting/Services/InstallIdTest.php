@@ -65,7 +65,7 @@ final class InstallIdTest extends TestCase
 
     private function repository(): SettingRepository
     {
-        return new SettingRepository($this->make(DbCore::class, ['getConnection' => fn () => $this->database]), $this->cache);
+        return new SettingRepository($this->make(DbCore::class, ['getConnection' => fn (): SqliteStandInForInstalledDatabase => $this->database]), $this->cache);
     }
 
     private function settings(?SettingRepository $repository = null): SettingService
@@ -116,13 +116,13 @@ final class InstallIdTest extends TestCase
     {
         // The other process stores its ID between this one's "no such row" and its insert.
         $repository = $this->construct(SettingRepository::class, [
-            $this->make(DbCore::class, ['getConnection' => fn () => $this->database]),
+            $this->make(DbCore::class, ['getConnection' => fn (): SqliteStandInForInstalledDatabase => $this->database]),
             $this->cache,
         ], [
-            'getSetting' => function () {
+            'getSetting' => function (): bool {
                 return false;
             },
-            'addSettingIfAbsent' => function (string $key, string $value) {
+            'addSettingIfAbsent' => function (string $key, string $value): bool {
                 $this->store(self::STORED_ID);
 
                 return $this->repository()->addSettingIfAbsent($key, $value);

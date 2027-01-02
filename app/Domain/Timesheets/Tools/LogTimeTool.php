@@ -36,7 +36,7 @@ class LogTimeTool extends Tool
                 ->description('ID of the ticket to log time for.')
                 ->required(),
             'hours' => $schema->number()
-                ->description('Number of hours to log.')
+                ->description('The hours worked, as a number above 0 and at most 24, for example 1.5 for an hour and a half.')
                 ->required(),
             'date' => $schema->string()
                 ->description('The day the time was worked, YYYY-MM-DD or in your date format, or an ISO 8601 datetime.')
@@ -72,11 +72,21 @@ class LogTimeTool extends Tool
     {
         $arguments = $request->all();
 
+        // The same limits as editTimeEntry. Text like "1:30" or "1h 30m" would otherwise be
+        // stored as 1 without a word. Missing hours go on to the service, which names them.
+        $hours = $arguments['hours'] ?? null;
+        if ($hours !== null) {
+            $hours = self::readHours($hours);
+            if ($hours === null) {
+                return Response::error('Give hours as a number above 0 and at most 24, for example 1.5 for an hour and a half.');
+            }
+        }
+
         try {
             $ticketId = (int) ($arguments['ticketId'] ?? 0);
             $params = [
                 'date' => ($arguments['date'] ?? null),
-                'hours' => ($arguments['hours'] ?? null),
+                'hours' => $hours,
                 'kind' => ($arguments['kind'] ?? null),
                 'description' => ($arguments['description'] ?? ''),
             ];
@@ -84,8 +94,6 @@ class LogTimeTool extends Tool
             $result = $this->timesheetsService->logTime($ticketId, $params);
 
             if ($result) {
-                $hours = ($arguments['hours'] ?? null);
-
                 return Response::text("Time entry successfully logged: {$hours} hours on ticket #{$ticketId}.");
             }
 
@@ -102,5 +110,20 @@ class LogTimeTool extends Tool
 
             return Response::error('Failed to log time entry. Please try again.');
         }
+    }
+
+    /**
+     * The hours as a number above 0 and at most 24, or null when they are anything else (text,
+     * a list, true or false, zero, negative, more than a day).
+     */
+    private static function readHours(mixed $hours): ?float
+    {
+        if (is_bool($hours) || is_array($hours)) {
+            return null;
+        }
+
+        $number = filter_var($hours, FILTER_VALIDATE_FLOAT, FILTER_NULL_ON_FAILURE);
+
+        return $number !== null && is_finite($number) && $number > 0 && $number <= 24 ? $number : null;
     }
 }
