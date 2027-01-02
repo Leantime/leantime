@@ -6,7 +6,7 @@
     $provider = $provider ?? null;
 @endphp
 
-<x-global::layout.page-header icon="fa-solid fa-circle-nodes">
+<x-global::layout.page-header icon="fa-solid fa-right-left">
     {!! __('headlines.integrations') !!} // {{ $provider->name }}
 </x-global::layout.page-header>
 

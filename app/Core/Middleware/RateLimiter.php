@@ -14,7 +14,7 @@ class RateLimiter extends ServiceProvider
      */
     public function register()
     {
-        $this->app->singleton(\Illuminate\Cache\RateLimiter::class, function ($app) {
+        $this->app->singleton(\Illuminate\Cache\RateLimiter::class, function ($app): \Illuminate\Cache\RateLimiter {
             return new \Illuminate\Cache\RateLimiter(Cache::store('installation'));
         });
     }

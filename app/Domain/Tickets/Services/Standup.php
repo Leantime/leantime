@@ -23,9 +23,9 @@ use Leantime\Domain\Timesheets\Services\Timesheets as TimesheetService;
 /**
  * Everything a project's standup or weekly summary needs, in one read.
  *
- * - Done: to-dos whose last status change within the period moved them into a Done status
- *   (from the status history, so a to-do finished earlier and only edited in the period doesn't
- *   count, and one reopened later in the period doesn't either), with who closed it.
+ * - Done: to-dos whose last status change within the period moved them into a Done status, or that
+ *   were added in one (from the status history, so a to-do finished earlier and only edited in the
+ *   period doesn't count, and one reopened later in the period doesn't either), with who closed it.
  * - Open: to-dos in an in-progress status (Blocked, In Progress, Waiting for Approval by default),
  *   grouped by status name, with the assignee, the hours logged on each and its latest comment.
  * - Coming up and overdue: open to-dos due within the next 7 days, and those past due.
@@ -193,7 +193,7 @@ class Standup extends BaseService
     {
         $labels = $this->ticketRepository->getStateLabels($projectId);
 
-        uasort($labels, fn ($a, $b) => ((int) ($a['sortKey'] ?? 0)) <=> ((int) ($b['sortKey'] ?? 0)));
+        uasort($labels, fn ($a, $b): int => ((int) ($a['sortKey'] ?? 0)) <=> ((int) ($b['sortKey'] ?? 0)));
 
         $out = [];
         foreach ($labels as $key => $label) {
@@ -251,8 +251,8 @@ class Standup extends BaseService
         }
 
         $names = $this->ticketHistory->getUserNames(array_values(array_unique(array_filter(array_merge(
-            array_map(fn ($c) => (int) ($c['ticket']['editorId'] ?? 0), $closed),
-            array_map(fn ($c) => (int) $c['event']['userId'], $closed),
+            array_map(fn (array $c): int => (int) ($c['ticket']['editorId'] ?? 0), $closed),
+            array_map(fn (array $c): int => (int) $c['event']['userId'], $closed),
         )))));
 
         $out = [];
@@ -282,10 +282,10 @@ class Standup extends BaseService
     {
         $inProgress = array_values(array_filter(
             $openTickets,
-            fn ($ticket) => ($labels[(int) $ticket['status']]['statusType'] ?? '') === 'INPROGRESS'
+            fn (array $ticket): bool => ($labels[(int) $ticket['status']]['statusType'] ?? '') === 'INPROGRESS'
         ));
 
-        $latest = $withComments ? $this->comments->getLatestComments('ticket', array_map(fn ($t) => (int) $t['id'], $inProgress)) : [];
+        $latest = $withComments ? $this->comments->getLatestComments('ticket', array_map(fn (array $t): int => (int) $t['id'], $inProgress)) : [];
         $timezone = dtHelper()->userNow()->getTimezone()->getName();
 
         $groups = [];
@@ -354,7 +354,7 @@ class Standup extends BaseService
             }
         }
 
-        $byDue = fn ($a, $b) => [$a['due'], $a['id']] <=> [$b['due'], $b['id']];
+        $byDue = fn ($a, $b): int => [$a['due'], $a['id']] <=> [$b['due'], $b['id']];
         usort($comingUp, $byDue);
         usort($overdue, $byDue);
 
@@ -377,7 +377,7 @@ class Standup extends BaseService
         $today = $untilAt->format('Y-m-d');
 
         $milestones = array_map(
-            fn ($milestone) => (array) $milestone,
+            fn ($milestone): array => (array) $milestone,
             $this->ticketRepository->getAllMilestones(['currentProject' => $projectId, 'type' => 'milestone', 'status' => 'not_done']) ?: []
         );
 
@@ -388,9 +388,10 @@ class Standup extends BaseService
         $byMilestone = [];
         foreach ($this->ticketRepository->getAllBySearchCriteria([
             'currentProject' => $projectId,
-            'milestone' => implode(',', array_map(fn ($m) => (int) $m['id'], $milestones)),
+            'milestone' => implode(',', array_map(fn (array $m): int => (int) $m['id'], $milestones)),
             'excludeType' => 'milestone',
             'sprint' => '',
+            'status' => 'all',
         ], 'standard', null, false) ?: [] as $ticket) {
             $byMilestone[(int) $ticket['milestoneid']][] = $ticket;
         }
@@ -410,7 +411,7 @@ class Standup extends BaseService
         }
 
         // Soonest end first; milestones without an end date last.
-        usort($out, fn ($a, $b) => [$a['end'] === null, $a['end'], $a['id']] <=> [$b['end'] === null, $b['end'], $b['id']]);
+        usort($out, fn (array $a, array $b): int => [$a['end'] === null, $a['end'], $a['id']] <=> [$b['end'] === null, $b['end'], $b['id']]);
 
         return $out;
     }
@@ -485,7 +486,7 @@ class Standup extends BaseService
         }
         unset($person);
 
-        usort($byPerson, fn ($a, $b) => [$b['hours'], $a['name']] <=> [$a['hours'], $b['name']]);
+        usort($byPerson, fn (array $a, array $b): int => [$b['hours'], $a['name']] <=> [$a['hours'], $b['name']]);
 
         $result['scope'] = $everyone ? 'everyone' : 'you';
         $result['byPerson'] = $byPerson;
@@ -502,10 +503,10 @@ class Standup extends BaseService
     {
         try {
             return dtHelper()->parseUserDateTime($value)->setTimezone(dtHelper()->userNow()->getTimezone());
-        } catch (CarbonInvalidArgument) {
+        } catch (CarbonInvalidArgument $e) {
             $message = "{$field} must be a date and time in ISO 8601 format, like 2026-11-30T09:00:00.";
 
-            throw new ValidationException([$field => [$message]], $message);
+            throw new ValidationException([$field => [$message]], $message, $e);
         }
     }
 

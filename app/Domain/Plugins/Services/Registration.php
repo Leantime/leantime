@@ -29,13 +29,13 @@ class Registration
     {
 
         EventDispatcher::add_filter_listener('leantime.core.middleware.loadplugins.handle.pluginsEvents',
-            function (array $existing) use ($middleware) {
+            function (array $existing) use ($middleware): array {
                 return array_merge($existing, $middleware);
             }
         );
 
         EventDispatcher::add_filter_listener('leantime.core.http.httpkernel.*.plugins_middleware',
-            function (array $existing) use ($middleware) {
+            function (array $existing) use ($middleware): array {
                 return array_merge($existing, $middleware);
             }
         );
@@ -273,7 +273,7 @@ class Registration
         );
 
         EventDispatcher::add_filter_listener('leantime.domain.menu.repositories.menu.getSectionMenuType.menuSections',
-            function ($routes) use ($section, $item) {
+            function ($routes) use ($section, $item): array {
 
                 $route = str_replace('/', '.', $item['href']);
 
@@ -324,7 +324,7 @@ class Registration
             if ($distPath !== '') {
                 EventDispatcher::add_filter_listener(
                     'leantime.core.support.mix.__construct.mix_manifest_directories',
-                    function (array $directories) use ($distPath) {
+                    function (array $directories) use ($distPath): array {
                         return array_merge($directories, [$distPath]);
                     }
                 );

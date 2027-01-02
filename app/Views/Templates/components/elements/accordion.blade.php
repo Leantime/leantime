@@ -28,6 +28,9 @@
                        With a picture in the `title` slot, set `--lt-accordion-lead` on the wrapper
                        to its width plus the gap, so that button lines up with the title.
 
+      lead     string  'tile': the icon sits in a 32px rounded square, the same look and option as
+                       elements.list-item. For a `row` among rows with squares.
+
     Slots:
       default  The content.
       title    Summary with markup.
@@ -47,6 +50,7 @@
     'onPage' => false,
     'size' => 'md',
     'row' => false,
+    'lead' => null,
 ])
 
 @php
@@ -68,7 +72,7 @@
     $hasSubtitle = trim((string) $subtitle) !== '';
 @endphp
 
-<div {{ $attributes->class(['lt-accordion', 'lt-accordion--card' => $card, 'lt-accordion--on-page' => $onPage, 'lt-accordion--sm' => $size === 'sm', 'lt-accordion--row' => $row]) }}>
+<div {{ $attributes->class(['lt-accordion', 'lt-accordion--card' => $card, 'lt-accordion--on-page' => $onPage, 'lt-accordion--sm' => $size === 'sm', 'lt-accordion--row' => $row, 'lt-accordion--tile' => $lead === 'tile']) }}>
     {{-- Before <details> so focus reaches the actions before the body; CSS places them on the summary row. --}}
     @isset($actions)
         <div class="lt-accordion-actions">{{ $actions }}</div>

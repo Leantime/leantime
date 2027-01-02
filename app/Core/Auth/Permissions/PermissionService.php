@@ -301,7 +301,7 @@ class PermissionService
     private function meta(): array
     {
         // An empty vocabulary (tables not seeded yet) is not kept, so a seed in this request counts.
-        return $this->permissionMeta ?: $this->permissionMeta = Cache::store()->rememberForever(self::META_CACHE_KEY, function () {
+        return $this->permissionMeta ?: $this->permissionMeta = Cache::store()->rememberForever(self::META_CACHE_KEY, function (): array {
             $meta = [];
             foreach ($this->repo->getAllPermissions() as $permission) {
                 $meta[$permission['permissionKey']] = ['projectScoped' => (bool) $permission['isProjectScoped']];

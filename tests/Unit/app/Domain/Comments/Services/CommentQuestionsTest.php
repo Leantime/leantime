@@ -74,7 +74,7 @@ final class CommentQuestionsTest extends TestCase
             },
         ]));
         $this->app->instance(RecipientAccess::class, new RecipientAccess(
-            $this->make(ReminderRepository::class, []),
+            $this->make(ReminderRepository::class, ['userRole' => fn () => '20', 'projectRole' => fn (int $userId) => $userId === 10 ? '5' : '']),
             $this->make(PermissionService::class, ['roleHasPermission' => fn (string $role, string $key) => $key === 'comments.create' && $role !== 'readonly']),
         ));
         $this->app->instance(NotificationService::class, $this->make(NotificationService::class, [

@@ -115,7 +115,7 @@
         "codeception/module-phpbrowser": "*",
         "codeception/module-asserts": "^3.0",
         "codeception/module-db": "^3.1",
-        "codeception/module-webdriver": "^3.2",
+        "codeception/module-webdriver": "^4.1",
         "codeception/stub": "^4.1",
         "codeception/module-laravel": "^3.1",
         "codeception/module-rest": "^3.4",

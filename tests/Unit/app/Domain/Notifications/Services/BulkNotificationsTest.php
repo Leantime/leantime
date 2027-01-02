@@ -56,12 +56,12 @@ final class BulkNotificationsTest extends TestCase
                 'notifyProjectUsers' => function (Notification $notification): void {
                     $this->sent[] = $notification;
                 },
-                'getProjectName' => fn ($id) => $projectName ?? 'Project '.$id,
-                'withProjectAccess' => fn (array $userIds, int $projectId) => array_values(array_diff(array_unique($userIds), $this->outsiders)),
+                'getProjectName' => fn ($id): string => $projectName ?? 'Project '.$id,
+                'withProjectAccess' => fn (array $userIds, int $projectId): array => array_values(array_diff(array_unique($userIds), $this->outsiders)),
             ]),
             $this->make(TicketRepository::class, [
                 // 3 new, 4 in progress, 5 "Don't report", 0 done, -1 archived (DONE type).
-                'getStateLabels' => fn ($projectId = null) => [
+                'getStateLabels' => fn ($projectId = null): array => [
                     3 => ['statusType' => 'NEW'],
                     4 => ['statusType' => 'INPROGRESS'],
                     5 => ['statusType' => 'NONE'],
@@ -70,26 +70,26 @@ final class BulkNotificationsTest extends TestCase
                 ],
             ]),
             $this->make(Language::class, [
-                '__' => fn (string $index, string $default = '') => str_starts_with($index, 'email_notifications.import_closed_note') || str_starts_with($index, 'email_notifications.import_unfinished_note')
+                '__' => fn (string $index, string $default = ''): string => str_starts_with($index, 'email_notifications.import_closed_note') || str_starts_with($index, 'email_notifications.import_unfinished_note')
                     ? $index.'|%1$s'
                     : $index.'|%1$s|%2$s|%3$s',
             ]),
             // Assignee and creator of to-dos as saved.
             $this->make(ProjectRepository::class, [
-                'getTicketsPeopleIds' => function (array $ticketIds) {
+                'getTicketsPeopleIds' => function (array $ticketIds): array {
                     $this->peopleLookups[] = $ticketIds;
 
                     return array_intersect_key($this->stored, array_flip($ticketIds));
                 },
-                'getTicketsAssignees' => fn (array $ticketIds) => array_map(fn (array $people) => (int) ($people[0] ?? 0), array_intersect_key($this->stored, array_flip($ticketIds))),
+                'getTicketsAssignees' => fn (array $ticketIds): array => array_map(fn (array $people): int => (int) ($people[0] ?? 0), array_intersect_key($this->stored, array_flip($ticketIds))),
             ]),
             $this->make(NotificationService::class, [
                 'notifyBatchMention' => function (int $userId, string $message, string $url, int $authorId, int $projectId, array $itemIds = []): void {
                     $this->mentionNotices[] = [$userId, $message, $projectId];
                     $this->recordedFor[$userId] = $itemIds;
                 },
-                'mentionedItems' => fn (string $module, array $userIds, array $itemIds) => array_map(
-                    fn (array $ids) => array_values(array_intersect($ids, $itemIds)),
+                'mentionedItems' => fn (string $module, array $userIds, array $itemIds): array => array_map(
+                    fn (array $ids): array => array_values(array_intersect($ids, $itemIds)),
                     array_intersect_key($this->mentionedBefore, array_flip($userIds)),
                 ),
             ]),
@@ -252,7 +252,7 @@ final class BulkNotificationsTest extends TestCase
     public function test_mentioned_people_get_the_summary_and_one_notice_for_the_batch(): void
     {
         $bulk = $this->bulk();
-        $mention = fn (int $userId) => '<p>Ask <a data-tagged-user-id="'.$userId.'">@someone</a></p>';
+        $mention = fn (int $userId): string => '<p>Ask <a data-tagged-user-id="'.$userId.'">@someone</a></p>';
 
         $bulk->hold(function () use ($mention): void {
             BulkNotifications::record($this->saved(1, 3, extra: ['description' => $mention(8)]));
@@ -277,7 +277,7 @@ final class BulkNotificationsTest extends TestCase
         $bulk = $this->bulk();
         // Person 10 isn't on this private project's team.
         $this->outsiders = [10];
-        $mention = fn (int $userId) => '<p>Ask <a data-tagged-user-id="'.$userId.'">@someone</a></p>';
+        $mention = fn (int $userId): string => '<p>Ask <a data-tagged-user-id="'.$userId.'">@someone</a></p>';
 
         $bulk->hold(function () use ($mention): void {
             BulkNotifications::record($this->saved(1, 3, extra: ['description' => $mention(8).$mention(10)]));
@@ -391,8 +391,8 @@ final class BulkNotificationsTest extends TestCase
     public function test_each_batch_carries_its_own_identity_and_no_item_id(): void
     {
         $bulk = $this->bulk();
-        $bulk->hold(fn () => BulkNotifications::record($this->saved(1, 3)));
-        $bulk->hold(fn () => BulkNotifications::record($this->saved(2, 3)));
+        $bulk->hold(fn (): bool => BulkNotifications::record($this->saved(1, 3)));
+        $bulk->hold(fn (): bool => BulkNotifications::record($this->saved(2, 3)));
 
         $this->assertCount(2, $this->sent);
         $this->assertSame($this->sent[0]->subject, $this->sent[1]->subject, 'the same wording');
@@ -441,7 +441,7 @@ final class BulkNotificationsTest extends TestCase
             BulkNotifications::record($this->saved(2, 4, 'created', 9));
         });
 
-        $subjects = array_map(fn (Notification $summary) => $summary->subject, $this->sent);
+        $subjects = array_map(fn (Notification $summary): string => $summary->subject, $this->sent);
         sort($subjects);
         // Project 9 counts only to-do 2; to-do 1 counts in project 10 alone.
         $this->assertSame([
@@ -487,8 +487,8 @@ final class BulkNotificationsTest extends TestCase
         $bulk = $this->bulk();
 
         try {
-            $bulk->hold(function () use ($bulk): void {
-                $bulk->hold(fn () => BulkNotifications::record($this->saved(1, 3)));
+            $bulk->hold(function () use ($bulk): never {
+                $bulk->hold(fn (): bool => BulkNotifications::record($this->saved(1, 3)));
                 $this->assertSame([], $this->sent, 'the inner hold does not send');
 
                 throw new \RuntimeException('row 2 failed');
@@ -561,7 +561,7 @@ final class BulkNotificationsTest extends TestCase
 
         // Not holding: nothing is counted, and the next summary doesn't inherit it.
         BulkNotifications::recordUnfinished(4, 9);
-        $this->bulk()->hold(fn () => BulkNotifications::record($this->saved(3, 3)));
+        $this->bulk()->hold(fn (): bool => BulkNotifications::record($this->saved(3, 3)));
         $this->assertStringNotContainsString('import_unfinished_note', $this->sent[0]->message);
     }
 }

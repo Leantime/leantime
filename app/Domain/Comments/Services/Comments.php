@@ -116,9 +116,9 @@ class Comments extends BaseService
             $ids[] = $collaborator;
         }
 
-        $ids = array_map(intval(...), array_filter($ids, fn ($id) => is_scalar($id) && is_numeric($id)));
+        $ids = array_map(intval(...), array_filter($ids, fn ($id): bool => is_scalar($id) && is_numeric($id)));
 
-        return array_values(array_unique(array_filter($ids, fn ($id) => $id > 0)));
+        return array_values(array_unique(array_filter($ids, fn ($id): bool => $id > 0)));
     }
 
     /**
@@ -268,7 +268,8 @@ class Comments extends BaseService
      * -32602 / -32002) instead of returning a silent false (#3704).
      *
      * @param  array  $values  Comment values: text (required), father/parentId, status, questionFor (the id of the
-     *                         person a new comment on a to-do or milestone asks; not for replies).
+     *                         person on the project's team a new comment on a to-do or milestone asks; not for
+     *                         replies).
      * @param  string  $module  ticket, project, article, idea, {type}canvasitem (aliases such as "tickets" are accepted).
      * @param  int  $entityId  The id of the entity being commented on.
      * @param  mixed  $entity  Ignored; kept for backwards compatibility of the RPC signature.
@@ -331,7 +332,7 @@ class Comments extends BaseService
         $module = $this->recordModule($module);
         $question = trim($question);
         $chosen = trim($chosen);
-        $options = array_values(array_filter(array_map(fn ($option) => is_string($option) ? trim($option) : '', $options), fn (string $option) => $option !== ''));
+        $options = array_values(array_filter(array_map(fn ($option): string => is_string($option) ? trim($option) : '', $options), fn (string $option): bool => $option !== ''));
 
         $missing = match (true) {
             $question === '' => ['question', 'Give the question that was decided.'],
@@ -343,7 +344,7 @@ class Comments extends BaseService
             throw new ValidationException([$missing[0] => [$missing[1]]], $missing[1]);
         }
 
-        $items = implode('', array_map(fn (string $option) => '<li>'.e($option).'</li>', $options));
+        $items = implode('', array_map(fn (string $option): string => '<li>'.e($option).'</li>', $options));
         $text = '<p><strong>'.e($this->language->__('label.decision_question')).'</strong> '.e($question).'</p>'
             .'<p><strong>'.e($this->language->__('label.decision_options')).'</strong></p><ul>'.$items.'</ul>'
             .'<p><strong>'.e($this->language->__('label.decision_chosen')).'</strong> '.e($chosen).'</p>'
@@ -421,7 +422,7 @@ class Comments extends BaseService
 
         return array_map(fn (array $row): array => [
             'id' => (int) $row['id'],
-            'date' => self::userDate((string) $row['date']),
+            'date' => format($row['date'])->isoDateTimeWithOffset(),
             'author' => trim(($row['firstname'] ?? '').' '.($row['lastname'] ?? '')),
             'module' => (string) $row['module'],
             'entityId' => (int) $row['moduleId'],
@@ -480,23 +481,10 @@ class Comments extends BaseService
             // In the person's date format (12/01/2026) a plain date covers the whole day too; a value
             // with a time falls through to the standard formats and keeps its time.
             return dtHelper()->parseUserDateTime($value, $field === 'until' ? 'end' : 'start')->formatDateTimeForDb();
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
             $message = "{$field} must be a date, for example 2026-12-01.";
 
-            throw new ValidationException([$field => [$message]], $message);
-        }
-    }
-
-    /**
-     * A stored comment date (UTC) as ISO 8601 in the person's timezone, as the other API readers
-     * return dates.
-     */
-    private static function userDate(string $dbDate): string
-    {
-        try {
-            return dtHelper()->parseDbDateTime($dbDate)->setToUserTimezone()->toIso8601String();
-        } catch (\Throwable) {
-            return $dbDate;
+            throw new ValidationException([$field => [$message]], $message, $e);
         }
     }
 
@@ -688,7 +676,7 @@ class Comments extends BaseService
                         userId: (int) $asked['id'],
                         authorId: (int) session('userdata.id'),
                         question: $question,
-                        itemName: (string) (is_object($entity) ? ($entity->headline ?? '') : ($entity['name'] ?? '')),
+                        itemName: (string) $entity->headline,
                         commentId: (int) $comment,
                         // Milestones have their own window.
                         url: $isMilestone
@@ -705,26 +693,6 @@ class Comments extends BaseService
         }
 
         return false;
-    }
-
-    /**
-     * The people a question can be for: active people who can comment in the project, and so
-     * answer, except the one asking.
-     *
-     * @param  array<int, array<string, mixed>>  $projectUsers  The people with access to the project
-     *                                                          (Projects::getUsersWithAccessToProject()).
-     * @return array<int, array<string, mixed>> The same rows, narrowed.
-     */
-    public function questionPeople(array $projectUsers): array
-    {
-        $access = app()->make(RecipientAccess::class);
-
-        return array_values(array_filter(
-            $projectUsers,
-            fn (array $user): bool => in_array($user['status'] ?? '', AccountStatus::ACTIVE_VALUES, true)
-                && (int) $user['id'] !== (int) session('userdata.id')
-                && $access->roleCan((string) ($user['role'] ?? ''), (string) ($user['projectRole'] ?? ''), CommentsPermissions::CREATE)
-        ));
     }
 
     /**
@@ -747,12 +715,15 @@ class Comments extends BaseService
         $message = 'A question starts its own comment on a to-do or a milestone; it can\'t be a reply.';
         if ($module === 'ticket' && $father === 0) {
             $userId = is_bool($questionFor) ? false : filter_var($questionFor, FILTER_VALIDATE_INT);
-            foreach ($userId ? $this->questionPeople($this->projectService->getUsersWithAccessToProject($projectId)) : [] as $person) {
-                if ((int) $person['id'] === $userId) {
+            foreach ($userId ? $this->projectService->getUsersWithAccessToProject($projectId) : [] as $person) {
+                if ((int) $person['id'] === $userId
+                    && $userId !== (int) session('userdata.id')
+                    && in_array($person['status'] ?? '', AccountStatus::ACTIVE_VALUES, true)
+                    && app()->make(RecipientAccess::class)->can($userId, $projectId, CommentsPermissions::CREATE)) {
                     return $person;
                 }
             }
-            $message = 'questionFor must be the id of another active person who can comment in this project.';
+            $message = 'questionFor must be the id of another active person on this project\'s team who can comment.';
         }
 
         throw new ValidationException(['questionFor' => [$message]], $message);

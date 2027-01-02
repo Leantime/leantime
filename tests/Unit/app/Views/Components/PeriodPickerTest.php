@@ -30,7 +30,7 @@ final class PeriodPickerTest extends TestCase
         $compiler->anonymousComponentNamespace('tickets::components', 'tickets');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');
@@ -189,5 +189,19 @@ final class PeriodPickerTest extends TestCase
         $this->assertStringContainsString('href="/reports/project?preset='.ReportPeriod::PRESET_LAST_QUARTER.'"', $html);
         $this->assertStringContainsString('action="/reports/project"', $html);
         $this->assertSame(1, substr_count($html, 'type="hidden"'), 'only the preset');
+    }
+
+    public function test_the_last_quarter_link_of_a_quarter_so_far_keeps_the_pages_own_query(): void
+    {
+        $html = $this->render('<x-global::periodpicker :period="$period" url="/r?id=5&view=changes" />', [
+            'period' => ReportPeriod::thisQuarterSoFar(),
+        ]);
+
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($html);
+        $link = (new \DOMXPath($dom))->query('//a[contains(@class, "lt-periodpicker-other")]')->item(0);
+
+        $this->assertNotNull($link);
+        $this->assertSame('/r?id=5&view=changes&preset='.ReportPeriod::PRESET_LAST_QUARTER, $link->getAttribute('href'));
     }
 }

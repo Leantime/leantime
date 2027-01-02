@@ -25,9 +25,8 @@ class TicketsCest
         $I->waitForElementVisible('.main-title-input', 120);
         $I->fillField(['class' => 'main-title-input'], 'Test Ticket');
 
-        // Tags (forms.tags): open the field, type a new tag, Enter adds it.
-        $I->waitForElementClickable('.lt-tags .ss-main', 15);
-        $I->clickWithRetry('.lt-tags .ss-main', 90);
+        // Tags (forms.tags): "+ Tags" shows the field and opens it. Type a new tag, Enter adds it.
+        $I->clickWithRetry('.nyroModalCont [data-todo-add="tags"]');
         $I->waitForElementVisible('.ss-content.ss-open-below .ss-search input, .ss-content.ss-open-above .ss-search input', 15);
         $I->fillField('.ss-content.ss-open-below .ss-search input, .ss-content.ss-open-above .ss-search input', 'test-tag');
         $I->wait(1);
@@ -177,5 +176,40 @@ class TicketsCest
             'headline' => 'Test Ticket',
             'description like' => '%Test Description Edited%',
         ]);
+    }
+
+    #[Group('ticket')]
+    #[Depends('editTicket')]
+    public function anOpenToDoChangesOnlyOnSave(AcceptanceTester $I): void
+    {
+        $I->wantTo('Close a to-do without saving, then change it and save');
+
+        $ticketId = $I->grabFromDatabase('zp_tickets', 'id', ['headline' => 'Test Ticket']);
+        $date = '[data-todo-date="dateToFinish"] input[data-lt-datepicker]';
+        $open = function () use ($I, $ticketId, $date): void {
+            $I->amOnPage('/tickets/showKanban#/tickets/showTicket/'.$ticketId);
+            $I->reloadPage();
+            $I->waitForElementClickable($date, 120);
+            $I->wait(2);
+        };
+        $change = fn () => $I->executeJS('document.querySelector("[data-todo-title]").value = "Changed title"; const date = document.querySelector(arguments[0]); date.value = "01/20/2027"; jQuery(date).trigger("change"); document.querySelector("[data-todo-date=dateToFinish] [data-todo-add-time]").click(); const time = document.querySelector("#dueTime"); time.value = "17:00"; jQuery(time).trigger("change"); document.querySelector(".nyroModalCont [data-lt-chip][data-field=priority]").closest(".dropdown, [data-lt-chip]").querySelector("a[data-value=\'1\']").click();', [$date]);
+
+        $open();
+        $change();
+        $I->wait(2);
+        $I->seeInDatabase('zp_tickets', ['id' => $ticketId, 'headline' => 'Test Ticket']);
+
+        $open();
+        $I->dontSeeInField('#dueTime', '17:00');
+        $change();
+        $I->click('.nyroModalCont .saveTicketBtn');
+        $I->waitForJS('return document.querySelector("[data-todo-title-text]").textContent === "Changed title";', 30);
+        $I->seeInDatabase('zp_tickets', ['id' => $ticketId, 'headline' => 'Changed title', 'priority' => 1]);
+
+        $open();
+        $I->seeInField('#dueTime', '17:00');
+
+        // Other tests look this to-do up by its name.
+        $I->updateInDatabase('zp_tickets', ['headline' => 'Test Ticket'], ['id' => $ticketId]);
     }
 }

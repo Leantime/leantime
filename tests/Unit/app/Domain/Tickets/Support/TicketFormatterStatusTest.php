@@ -19,7 +19,7 @@ final class TicketFormatterStatusTest extends TestCase
         0 => ['name' => 'Done', 'statusType' => 'DONE'],
     ];
 
-    private function status(mixed $status, array $labels = self::LABELS): string
+    private function statusOf(mixed $status, array $labels = self::LABELS): string
     {
         $ticket = new Tickets;
         $ticket->status = $status;
@@ -30,15 +30,15 @@ final class TicketFormatterStatusTest extends TestCase
 
     public function test_a_status_shows_by_its_project_name_and_id(): void
     {
-        $this->assertSame('🔄 In Review (ID: 2)', $this->status(2));
-        $this->assertSame('🆕 New (ID: 3)', $this->status('3'));
-        $this->assertSame('✅ Done (ID: 0)', $this->status(0), 'Done is id 0, not "not set"');
+        $this->assertSame('🔄 In Review (ID: 2)', $this->statusOf(2));
+        $this->assertSame('🆕 New (ID: 3)', $this->statusOf('3'));
+        $this->assertSame('✅ Done (ID: 0)', $this->statusOf(0), 'Done is id 0, not "not set"');
     }
 
     public function test_without_a_matching_label_only_the_id_is_shown(): void
     {
-        $this->assertSame('ID: 7', $this->status(7));
-        $this->assertSame('ID: 2', $this->status(2, []));
+        $this->assertSame('ID: 7', $this->statusOf(7));
+        $this->assertSame('ID: 2', $this->statusOf(2, []));
     }
 
     public function test_the_full_output_and_the_summary_use_the_name(): void
