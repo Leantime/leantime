@@ -3,9 +3,8 @@
     <p>{{ __('text.import_from_other') }}</p>
     <ul class="lt-way-tools">
         @foreach ($tools as $slug => $tool)
-            <li><x-global::elements.badge href="{{ BASE_URL }}/csvImport/upload?from={{ $slug }}">{{ $tool['name'] }}</x-global::elements.badge></li>
+            <li><x-global::forms.button tag="a" link="{{ BASE_URL }}/csvImport/upload?from={{ $slug }}" contentRole="default">{{ $tool['name'] }}</x-global::forms.button></li>
         @endforeach
-        <li><x-global::elements.badge href="{{ BASE_URL }}/csvImport/upload">{{ __('label.import_any_file') }}</x-global::elements.badge></li>
     </ul>
     <x-slot:action>
         <x-global::forms.button tag="a" link="{{ BASE_URL }}/csvImport/upload" contentRole="primary">{{ __('buttons.import_from_other') }}</x-global::forms.button>

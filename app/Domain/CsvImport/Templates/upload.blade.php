@@ -4,10 +4,12 @@
 
 @php
     $maxSize = \Leantime\Core\Files\FileManager::getMaximumFileUploadSize();
+    // The tool picked on the Import & export page, or null for any other file.
+    $picked = $tools[$fromTool ?? ''] ?? null;
 @endphp
 
 <x-global::layout.page-header icon="fa-solid fa-right-left">
-    {{ __('headlines.integrations') }} / {{ $provider->name }}
+    {{ __('headlines.integrations') }} / {{ $picked ? sprintf(__('headlines.import_upload_from'), $picked['name']) : $provider->name }}
 </x-global::layout.page-header>
 
 <div class="maincontent">
@@ -16,7 +18,7 @@
 
         {!! $tpl->displayNotification() !!}
 
-        <x-global::elements.section-header as="h2" :description="__('text.import_upload_checked')">{{ __('headlines.import_upload_add') }}</x-global::elements.section-header>
+        <x-global::elements.section-header as="h2" :description="__('text.import_upload_checked')">{{ $picked ? sprintf(__('headlines.import_upload_add_from'), $picked['name']) : __('headlines.import_upload_add') }}</x-global::elements.section-header>
 
         {{-- The whole box takes a dropped file; the button opens the file picker. --}}
         <form id="upload-form">
@@ -25,7 +27,7 @@
                 <p class="fileUploadDrop-title">{{ __('text.import_drop_file') }}</p>
                 <p class="fileUploadDrop-or">{{ __('text.import_drop_or') }}</p>
                 <div class="file-upload-input"></div>
-                <p class="fileUploadDrop-hint">{{ __('text.import_file_types') }}</p>
+                <p class="fileUploadDrop-hint">{{ __($picked && $fromTool !== 'trello' ? 'text.import_file_types_table' : 'text.import_file_types') }}</p>
             </div>
             <div class="input-progress"></div>
             <div class="input-error" role="alert"></div>
@@ -35,14 +37,18 @@
             <x-global::forms.button tag="a" link="{{ BASE_URL }}/connector/show" contentRole="tertiary">{{ __('buttons.cancel') }}</x-global::forms.button>
         </div>
 
-        {{-- How to export from each tool Leantime recognises, then from any other one. --}}
+        {{-- How to export from the picked tool. Without one: from each tool Leantime recognises, then from any other. --}}
         <x-slot:right>
+            @if ($picked)
+            <x-global::elements.section-header as="h3">{{ sprintf(__('headlines.import_where_file_from'), $picked['name']) }}</x-global::elements.section-header>
+            @include('csvimport::partials.toolSteps', ['tool' => $picked, 'slug' => $fromTool])
+            <p class="lt-import-hint"><a href="{{ BASE_URL }}/csvImport/upload">{{ __('links.import_other_tools') }}</a></p>
+            @else
             <x-global::elements.section-header as="h3" :description="__('text.import_pick_tool')">{{ __('headlines.import_where_file') }}</x-global::elements.section-header>
             <div class="lt-import-tools">
                 @foreach ($tools ?? [] as $slug => $tool)
-                    <x-global::elements.accordion size="sm" :title="$tool['name']" :open="$slug === ($fromTool ?? '')">
-                        <p>{{ $tool['steps'] }}</p>
-                        <p><a href="{{ \Leantime\Domain\CsvImport\Services\CsvImport::DOCS_URL }}#from-{{ $slug }}" target="_blank" rel="noopener">{{ sprintf(__('links.import_from_guide'), $tool['name']) }}</a></p>
+                    <x-global::elements.accordion size="sm" :title="$tool['name']">
+                        @include('csvimport::partials.toolSteps')
                     </x-global::elements.accordion>
                 @endforeach
                 <x-global::elements.accordion size="sm" :title="__('label.import_other_tool')">
@@ -50,6 +56,7 @@
                     <p><a href="{{ \Leantime\Domain\CsvImport\Services\CsvImport::DOCS_URL }}#export-from-your-old-tool" target="_blank" rel="noopener">{{ __('links.import_export_help') }}</a></p>
                 </x-global::elements.accordion>
             </div>
+            @endif
         </x-slot:right>
     </x-global::layout.content-box>
 </div>
