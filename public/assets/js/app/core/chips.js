@@ -199,6 +199,8 @@ leantime.chipController = (function () {
 
     return {
         fillMenusIn: fillMenusIn,
+        // A pick from code. The option is any element with an option's data-value and data-label.
+        pick: pick,
         registerAdapter: registerAdapter
     };
 })();

@@ -121,11 +121,80 @@ final class TodoWindowRenderTest extends TestCase
         $this->assertCountOf(3, $window, '//*[contains(@class, "lt-todo-subtasks") or contains(@class, "lt-todo-discussion") or contains(@class, "lt-todo-files")]');
     }
 
+    public function test_every_field_under_add_field_can_be_taken_out_again(): void
+    {
+        foreach ([null, 137] as $id) {
+            $window = $this->window($id, true);
+            $adds = $window->query('//*[@id="todo-adds"]//*[@data-todo-add]');
+            $this->assertSame(10, $adds->length);
+            foreach ($adds as $add) {
+                $row = $add->getAttribute('data-todo-add');
+                $this->assertCountOf(1, $window, '//*[@data-todo-row="'.$row.'"]//button[@data-todo-remove="'.$row.'"]');
+            }
+            // Who, when and where always show.
+            foreach (['editor', 'due', 'project'] as $row) {
+                $this->assertCountOf(0, $window, '//*[@data-todo-row="'.$row.'"]//*[@data-todo-remove]');
+            }
+            // An emptied pick holds what an empty to-do holds: 0 for a milestone and a sprint, nothing for the others.
+            foreach (['priority' => '', 'effort' => '', 'milestone' => '0', 'sprint' => '0'] as $row => $empty) {
+                $button = $window->query('//button[@data-todo-remove="'.$row.'"]')->item(0);
+                $this->assertTrue($button->hasAttribute('data-value'), $row);
+                $this->assertSame($empty, $button->getAttribute('data-value'), $row);
+                $this->assertNotSame('', $button->getAttribute('data-label'), $row);
+            }
+        }
+        // Logged hours are entries of their own: taking out the row would hide them.
+        $this->assertCountOf(0, $this->window(137, true, '', 2.5), '//*[@data-todo-remove="hours"]');
+    }
+
+    public function test_what_acts_as_a_button_is_the_shared_button(): void
+    {
+        foreach ([null, 137] as $id) {
+            $window = $this->window($id, true, '', $id ? 2.5 : 0);
+            $this->assertCountOf(0, $window, '//a[@role="button"][not(contains(@class, "dropdown-toggle"))]');
+            foreach ($window->query('//button[contains(@class, "lt-todo-link")]') as $button) {
+                $this->assertStringContainsString('btn-link', $button->getAttribute('class'));
+                $this->assertSame('button', $button->getAttribute('type'));
+            }
+        }
+    }
+
+    public function test_every_part_has_a_title(): void
+    {
+        $window = $this->window(137, true);
+
+        foreach (['lt-todo-description' => 'fa-align-left', 'lt-todo-files' => 'fa-paperclip', 'lt-todo-discussion' => 'fa-comments'] as $part => $icon) {
+            $this->assertCountOf(1, $window, '//*[contains(@class, "'.$part.'")]//*[contains(@class, "lt-card-title")]/i[contains(@class, "'.$icon.'")]');
+        }
+    }
+
+    public function test_add_field_folds_out_to_the_buttons(): void
+    {
+        foreach ([null, 137] as $id) {
+            $window = $this->window($id, true);
+
+            $this->assertCountOf(1, $window, $id ? '//*[@data-todo-adds]/details[not(@open)]/summary' : '//*[@data-todo-adds]/details[@open]/summary');
+            // What plugins add stands under it, on a new to-do inside the form.
+            $this->assertCountOf(1, $window, '//*[@data-todo-adds]/following-sibling::*[@data-todo-plugins]');
+            $this->assertCountOf($id ? 0 : 1, $window, '//form//*[@data-todo-plugins]');
+            $this->assertCountOf(1, $window, '//*[@data-todo-adds]/details//*[@id="todo-adds"][.//button[@data-todo-add]]');
+        }
+    }
+
+    public function test_files_are_above_the_discussion(): void
+    {
+        $window = $this->window(137, true);
+
+        $this->assertCountOf(1, $window, '//*[contains(@class, "lt-todo-files")]/following-sibling::*[contains(@class, "lt-todo-discussion")]');
+        $this->assertCountOf(1, $window, '//button[@data-todo-toggle-upload][@aria-expanded="false"][@aria-controls="todo-upload"]');
+        $this->assertCountOf(1, $window, '//*[@id="todo-upload"][@hidden]//*[@data-todo-add-file]');
+    }
+
     public function test_without_the_right_to_edit_there_is_nothing_to_change(): void
     {
         $window = $this->window(137, false);
 
-        foreach (['//textarea[@data-todo-title]', '//*[@data-todo-save]', '//*[@data-todo-add]', '//*[@data-todo-add-file]', '//i[contains(@class, "fa-pencil")]'] as $query) {
+        foreach (['//textarea[@data-todo-title]', '//*[@data-todo-save]', '//*[@data-todo-add]', '//*[@data-todo-remove]', '//*[@data-todo-adds]', '//*[@data-todo-add-file]', '//i[contains(@class, "fa-pencil")]'] as $query) {
             $this->assertCountOf(0, $window, $query);
         }
         $this->assertSame('Tools & <b>staff</b> "quoted"', $window->query('//*[@data-todo-title-text]')->item(0)->textContent);
@@ -142,12 +211,12 @@ final class TodoWindowRenderTest extends TestCase
         foreach (['' => 0, '7' => 0, '2' => 1] as $assignedTo => $hidden) {
             $window = $this->window(137, true, '', 0, (string) $assignedTo);
 
-            $this->assertCountOf(1, $window, '//a[@data-todo-assign-me="2"]');
-            $this->assertCountOf($hidden, $window, '//a[@data-todo-assign-me][@hidden]');
+            $this->assertCountOf(1, $window, '//button[@data-todo-assign-me="2"]');
+            $this->assertCountOf($hidden, $window, '//button[@data-todo-assign-me][@hidden]');
             // It picks this entry of the list.
             $this->assertCountOf(1, $window, '//*[@data-todo-row="editor"]//a[@data-value="2"]');
         }
-        $this->assertCountOf(0, $this->window(137, false), '//a[@data-todo-assign-me]');
+        $this->assertCountOf(0, $this->window(137, false), '//button[@data-todo-assign-me]');
     }
 
     /** Project and milestone are rows in Details, so the line above the title doesn't repeat them. */
@@ -188,8 +257,8 @@ final class TodoWindowRenderTest extends TestCase
         foreach ([0 => 0, 2 => 1] as $logged => $links) {
             $window = $this->window(137, true, '', $logged);
 
-            $this->assertCountOf(1, $window, '//a[@data-todo-toggle-time][@aria-controls="todo-time"]');
-            $this->assertCountOf($links, $window, '//a[@data-todo-toggle-hours][@aria-controls="todo-hours"]');
+            $this->assertCountOf(1, $window, '//button[@data-todo-toggle-time][@aria-controls="todo-time"]');
+            $this->assertCountOf($links, $window, '//button[@data-todo-toggle-hours][@aria-controls="todo-hours"]');
             $this->assertCountOf(1, $window, '//li[@id="todo-time"][@hidden]//form');
             $this->assertCountOf(1, $window, '//li[@id="todo-hours"][@hidden]');
             $this->assertCountOf($links, $window, '//li[@id="todo-hours"]//ul/li');

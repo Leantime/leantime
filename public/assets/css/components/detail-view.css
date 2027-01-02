@@ -1,6 +1,6 @@
 /*
  * One thing on one screen (a project's details, a to-do): a title area, the text on the left, its details as rows
- * on the right, thin lines between the parts instead of boxes. Opt-in: every rule names one of these classes.
+ * on the right, a title above each part instead of boxes. Opt-in: every rule names one of these classes.
  *   lt-title-area     layout.title-area, and actions.modal-header `band`
  *   lt-title-field    forms.title-field
  *   lt-editor-box     around a tiptap editor: a box to write in, its toolbar shows while someone writes; with
@@ -304,7 +304,7 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     padding-block: 0;
 }
 
-/* ── Two columns, thin lines instead of boxes ──────────────────────────────────────────────────────────── */
+/* ── Two columns, titles instead of boxes ──────────────────────────────────────────────────────────── */
 .lt-detail-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 362px;
@@ -345,16 +345,23 @@ body .lt-title-field > :is(input[type=text], textarea).main-title-input.main-tit
     padding: 0;
 }
 
+/* The titles of Docs and the settings pages. */
 .lt-detail-body .lt-card-title {
-    color: var(--accent1-text, var(--accent1));
+    color: var(--primary-color-text, var(--primary-color));
+    font-size: var(--font-size-l);
+    font-weight: 700;
 }
 
-/* A line above every part but the first one. */
+.lt-detail-body .lt-card-title > :is(i, .fa):first-child {
+    width: 1.1em;
+    margin-inline-end: 4px;
+    text-align: center;
+}
+
+/* Space between the parts. Their titles set them apart, so there are no lines. */
 .lt-detail-body > :not(.lt-detail-side, :first-child),
 .lt-detail-side > :not(:first-child) {
-    margin-top: 18px;
-    padding-top: 14px;
-    border-top: 1px solid var(--main-border-color);
+    margin-top: 24px;
 }
 
 /* ── Details as rows: icon, name, the value on the right ───────────────────────────────────────────────── */
@@ -469,10 +476,9 @@ body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=
     .lt-detail-body > .lt-detail-side {
         grid-column: 1;
         grid-row: auto;
-        margin-top: 18px;
-        padding: 14px 0 0;
+        margin-top: 24px;
+        padding: 0;
         border-inline-start: 0;
-        border-top: 1px solid var(--main-border-color);
     }
 
     /* The rows stay one line: the shared list moves a field under its label on phones. */

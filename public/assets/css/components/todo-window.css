@@ -110,6 +110,39 @@
     --lt-editor-box-height: 260px;
 }
 
+/* Buttons that read as links (Assign to me, Add a file, Add Field …). */
+.lt-todo-window .btn.lt-todo-link {
+    min-width: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--element-radius);
+    background: none;
+    box-shadow: none;
+    color: var(--primary-color-text, var(--primary-color));
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+    text-align: start;
+    text-transform: none;
+}
+
+.lt-todo-window .btn.lt-todo-link:is(:hover, :focus, :active) {
+    background: none;
+    box-shadow: none;
+    color: var(--primary-color-text, var(--primary-color));
+}
+
+.lt-todo-window .btn.lt-todo-link:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.lt-todo-window .btn.lt-todo-link[hidden] {
+    display: none;
+}
+
 /* ── Details ───────────────────────────────────────────────────────────────────────────────────────────── */
 /* Only priority keeps its chip color here (the status is in the band): the others read as plain values. */
 .lt-todo-window .lt-todo-details .ticketDropdown > a {
@@ -256,8 +289,13 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
     flex: 1 1 auto;
 }
 
-.lt-todo-details [data-todo-row="hours"] .lt-list-item-trail {
-    flex: none;
+/* "Add hours" ends where the values of the other rows end; the caret ends there too, beside the numbers it opens. */
+.lt-todo-hours-head,
+.lt-todo-hours-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
 }
 
 .lt-todo-details [data-todo-row="hours"] .progress {
@@ -341,14 +379,11 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
     resize: vertical;
 }
 
-/* The caret sits at the end of the row, under the carets of the rows above; "Add hours" is below it. */
-.lt-todo-hours-actions {
-    display: grid;
-    gap: 4px;
-    justify-items: end;
+.lt-todo-window .lt-todo-hours-head .lt-todo-link {
+    font-weight: var(--font-weight-body);
 }
 
-.lt-todo-window .lt-todo-details .lt-todo-hours-actions a[data-todo-toggle-hours] {
+.lt-todo-window .lt-todo-details .lt-todo-hours-line [data-todo-toggle-hours] {
     padding-inline-start: 16px;
     color: var(--primary-font-color);
     line-height: 20px;
@@ -374,8 +409,8 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
 }
 
 /* Parts plugins add, under the rows. */
-.lt-todo-plugins > .lt-section-hd-eyebrow {
-    margin: 14px 0 6px;
+.lt-todo-plugins .lt-card-title {
+    margin: 20px 0 8px;
 }
 
 .lt-todo-plugins .lt-field--inline {
@@ -399,16 +434,76 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
 
 /* "+ Priority", "+ Effort" … */
 .lt-todo-adds {
+    margin-top: 20px;
+}
+
+/* A title like the others, that opens. */
+.lt-todo-adds .lt-accordion-summary {
+    color: var(--primary-color-text, var(--primary-color));
+}
+
+/* A file is its name: no box around an icon as in Details. */
+.lt-todo-files .lt-list > .lt-list-item .lt-list-item-title a {
+    color: var(--primary-color-text, var(--primary-color));
+    font-weight: var(--font-weight-body);
+    overflow-wrap: anywhere;
+}
+
+#todo-adds {
+    scroll-margin-bottom: 84px; /* the buttons under it */
+}
+
+.lt-todo-adds[hidden] {
+    display: none;
+}
+
+.lt-todo-adds-list,
+div.lt-todo-adds > .lt-todo-after-dates {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    margin-top: 6px;
-    padding-top: 14px;
-    border-top: 1px solid var(--main-border-color);
 }
 
-.lt-todo-window .lt-todo-adds .btn,
+/* The × of a row stands at its end. Every row keeps that space free, so the values share one edge. */
+.lt-todo-window .lt-todo-details:has(.lt-todo-remove) .lt-list > .lt-list-item {
+    position: relative;
+    padding-inline-end: 24px;
+}
+
+.lt-todo-window .lt-todo-details .lt-todo-remove {
+    position: absolute;
+    top: 50%;
+    inset-inline-end: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    min-width: 0;
+    height: 28px;
+    transform: translateY(-50%);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+}
+
+/* It shows on the row someone points at or is in. Without a mouse it always shows. */
+@media (hover: hover) {
+    .lt-todo-window .lt-todo-details .lt-list-item:not(:hover, :focus-within) > * .lt-todo-remove,
+    .lt-todo-window .lt-todo-details .lt-list-item:not(:hover, :focus-within) > .lt-todo-remove {
+        opacity: 0;
+    }
+}
+
+.lt-todo-window .lt-todo-details .lt-todo-remove:is(:hover, :focus-visible) {
+    color: var(--primary-font-color);
+}
+
+.lt-todo-window .lt-todo-adds .btn:not(.lt-todo-link),
 .lt-todo-window .lt-todo-after-dates .dropdown > a {
     margin: 0;
     padding: 4px 12px;
@@ -416,7 +511,7 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
     text-transform: none;
 }
 
-.lt-todo-window .lt-todo-adds .btn[hidden] {
+.lt-todo-window .lt-todo-adds .btn:not(.lt-todo-link)[hidden] {
     display: none;
 }
 
@@ -445,7 +540,7 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
 }
 
 /* Its menu opens in the column, below all the buttons, so nothing is covered and no button moves. */
-.lt-todo-window .lt-todo-adds :is(.lt-todo-after-dates, .lt-todo-after-dates > .dropdown) {
+.lt-todo-window .lt-todo-adds-list :is(.lt-todo-after-dates, .lt-todo-after-dates > .dropdown) {
     display: contents;
 }
 
@@ -502,6 +597,16 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
     margin-top: 10px;
 }
 
+.lt-todo-subtasks .lt-card-bd > .lt-todo-add-subtask:first-child,
+.lt-todo-files .lt-card-bd > .lt-todo-upload:first-child {
+    margin-top: 0;
+}
+
+.lt-todo-window .lt-todo-add-subtask .lt-add-toggle {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+}
+
 .lt-todo-add-subtask form {
     display: grid;
     gap: 10px;
@@ -554,18 +659,23 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
     border-bottom: 0 !important;
 }
 
-.lt-todo-upload {
+.lt-todo-upload-area {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 10px;
+    margin-top: 10px;
 }
 
-.lt-todo-upload > div {
+.lt-todo-upload-area[hidden] {
+    display: none;
+}
+
+.lt-todo-upload-area > div {
     flex-basis: 100%;
 }
 
-.lt-todo-upload > div:empty {
+.lt-todo-upload-area > div:empty {
     display: none;
 }
 
@@ -659,11 +769,6 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
         max-height: calc(100vh - 66px) !important;
         top: 50px !important;
         left: 8px !important;
-    }
-
-    /* Hours: the bar takes the row, "Log time" only its own width. */
-    .lt-detail-side .lt-list > .lt-list-item.lt-list-item[data-todo-row="hours"] > .lt-list-item-trail.lt-list-item-trail {
-        flex: none;
     }
 
     .lt-detail-side .lt-list > .lt-list-item.lt-list-item:is([data-todo-row="hours"], .lt-todo-planned) > .lt-list-item-main.lt-list-item-main {

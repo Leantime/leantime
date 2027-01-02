@@ -6,7 +6,14 @@
     $hasHours = ! empty($hoursPerDay) || ($subtaskHours['loggedHours'] ?? 0) > 0 || ($subtaskHours['planHours'] ?? 0) > 0;
 @endphp
 <x-global::elements.list-item lead="tile" icon="fa fa-clock" tone="accent" data-todo-row="hours" data-todo-section="hours" :hidden="! $filled['hours']">
-    <x-slot:title>{{ __('label.hours') }}</x-slot:title>
+    <x-slot:title>
+        <span class="lt-todo-hours-head">
+            {{ __('label.hours') }}
+            @if ($canLogTime)
+                <x-global::forms.button inputType="button" contentRole="link" class="lt-todo-link" leadingVisual="fa-solid fa-plus" aria-expanded="false" aria-controls="todo-time" data-todo-toggle-time>{{ __('todo_window.add_hours') }}</x-global::forms.button>
+            @endif
+        </span>
+    </x-slot:title>
     @if ($canLogTime && $plannedHours > 0)
         <x-global::feedback.progress size="sm" :value="$loggedHours / $plannedHours * 100"
             :label="sprintf(__('setup.count'), $loggedHours, $plannedHours)" />
@@ -26,18 +33,17 @@
     @php
         $leftField = trim((string) ob_get_clean());
     @endphp
-    <span class="lt-todo-hours-line">{!! $canLogTime
-        ? sprintf(e(__('todo_window.hours_line')), e($loggedHours), $planField, $leftField)
-        : sprintf(e(__('todo_window.hours_plan')), $planField, $leftField) !!}</span>
-    @if ($canLogTime)
-        <x-slot:trailing>
-            <span class="lt-todo-hours-actions">
-                @if ($hasHours)
-                    <a href="javascript:void(0);" role="button" aria-expanded="false" aria-controls="todo-hours" aria-label="{{ __('todo_window.see_hours') }}" data-todo-toggle-hours><i class="fa fa-caret-down" aria-hidden="true"></i></a>
-                @endif
-                <a href="javascript:void(0);" role="button" aria-expanded="false" aria-controls="todo-time" data-todo-toggle-time>{{ __('todo_window.add_hours') }}</a>
-            </span>
-        </x-slot:trailing>
+    <div class="lt-todo-hours-line">
+        <span>{!! $canLogTime
+            ? sprintf(e(__('todo_window.hours_line')), e($loggedHours), $planField, $leftField)
+            : sprintf(e(__('todo_window.hours_plan')), $planField, $leftField) !!}</span>
+        @if ($canLogTime && $hasHours)
+            <x-global::forms.button icon="fa fa-caret-down" contentRole="link" class="lt-todo-link" :ariaLabel="__('todo_window.see_hours')" aria-expanded="false" aria-controls="todo-hours" data-todo-toggle-hours />
+        @endif
+    </div>
+    {{-- Logged hours are entries of their own, so with some the row stays. --}}
+    @if (! $loggedHours)
+        @include('tickets::partials.todoWindowRemove', ['row' => 'hours'])
     @endif
 </x-global::elements.list-item>
 

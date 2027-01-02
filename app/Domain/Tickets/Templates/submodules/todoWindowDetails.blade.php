@@ -1,5 +1,5 @@
 {{--
-    The Details box of the to-do window. Rows with a value show; the others wait behind "+ …" buttons.
+    The Details box of the to-do window. Rows with a value show; the others wait under "Add Field", and each of them can be taken out again.
     Nothing here is saved before Save (Tickets/Js/todoWindow.js): it reads the chips, [data-todo-save-field]
     and [data-todo-date]. A new to-do sends the same controls as one form.
 --}}
@@ -60,7 +60,8 @@
     ];
 @endphp
 
-<x-global::elements.card class="lt-todo-details" :title="__('tabs.ticketDetails')" data-todo-section="details">
+<x-global::elements.card class="lt-todo-details" data-todo-section="details">
+    <x-slot:title><i class="fa fa-leaf" aria-hidden="true"></i> {{ __('tabs.ticketDetails') }}</x-slot:title>
     <ul class="lt-list">
         {{-- First what someone needs right now: who, when, how important, how much. Then where it belongs. --}}
         <x-global::elements.list-item lead="tile" icon="fa fa-user" tone="accent" data-todo-row="editor">
@@ -73,7 +74,7 @@
                 </div>
             </x-slot:trailing>
             @if ($canEdit && $mayAssignMe)
-                <a href="javascript:void(0);" role="button" data-todo-assign-me="{{ $me }}" @if ((string) $ticket->editorId === $me) hidden @endif>{{ __('label.assign_to_me') }}</a>
+                <x-global::forms.button inputType="button" contentRole="link" class="lt-todo-link" data-todo-assign-me="{{ $me }}" :hidden="(string) $ticket->editorId === $me">{{ __('label.assign_to_me') }}</x-global::forms.button>
             @endif
         </x-global::elements.list-item>
 
@@ -88,6 +89,7 @@
                         <option value="{{ $userRow['id'] }}" @selected(in_array((string) $userRow['id'], $collaborators, true))>{{ $userRow['firstname'].' '.$userRow['lastname'] }}</option>
                     @endforeach
                 </x-global::forms.select>
+                @include('tickets::partials.todoWindowRemove', ['row' => 'people'])
             </x-slot:trailing>
         </x-global::elements.list-item>
 
@@ -106,6 +108,7 @@
                     <x-tickets::chip-priority :ticket-id="$chipId" :priority="$ticket->priority" :priorities="$priorities" :float="false"
                         :adapter="$chipAdapter" data-lt-dropdown-float="" />
                 </div>
+                @include('tickets::partials.todoWindowRemove', ['row' => 'priority', 'value' => '', 'text' => __('label.priority_unkown')])
             </x-slot:trailing>
         </x-global::elements.list-item>
 
@@ -117,6 +120,7 @@
                 <x-global::forms.label for="ticket-edit-to">{{ __('label.period_to') }}</x-global::forms.label>
                 @include('tickets::partials.todoWindowDate', ['name' => 'editTo', 'id' => 'ticket-edit-to', 'range' => 'to', 'date' => format($ticket->editTo)->date(), 'timeName' => 'timeTo', 'timeId' => 'timeTo', 'time' => $toTime, 'label' => __('label.working_date_to')])
             </div>
+            @include('tickets::partials.todoWindowRemove', ['row' => 'planned'])
         </x-global::elements.list-item>
 
         <x-global::elements.list-item lead="tile" icon="fa fa-shirt" tone="success" data-todo-row="effort" :hidden="! $filled['effort']">
@@ -127,6 +131,7 @@
                     <x-tickets::chip-effort :ticket-id="$chipId" :storypoints="$ticket->storypoints" :efforts="$efforts" :float="false"
                         :adapter="$chipAdapter" data-lt-dropdown-float="" />
                 </div>
+                @include('tickets::partials.todoWindowRemove', ['row' => 'effort', 'value' => '', 'text' => __('label.story_points_unkown')])
             </x-slot:trailing>
         </x-global::elements.list-item>
 
@@ -162,6 +167,7 @@
                     <x-tickets::chip-milestone :ticket-id="$chipId" :milestone-id="$filled['milestone'] ? $ticket->milestoneid : ''" :headline="$currentMilestone->headline ?? ''"
                         :color="$currentMilestone->tags ?? ''" :milestones="$milestones ?: []" :float="false" :adapter="$chipAdapter" data-lt-dropdown-float="" />
                 </div>
+                @include('tickets::partials.todoWindowRemove', ['row' => 'milestone', 'value' => '0', 'text' => __('label.no_milestone')])
             </x-slot:trailing>
         </x-global::elements.list-item>
 
@@ -173,6 +179,7 @@
                     <x-tickets::chip-sprint :ticket-id="$chipId" :sprint-id="$filled['sprint'] ? $ticket->sprint : ''" :sprint-name="$currentSprint->name ?? ''"
                         :sprints="$sprints ?: []" :float="false" :adapter="$chipAdapter" data-lt-dropdown-float="" />
                 </div>
+                @include('tickets::partials.todoWindowRemove', ['row' => 'sprint', 'value' => '0', 'text' => __('label.not_assigned_to_sprint')])
             </x-slot:trailing>
         </x-global::elements.list-item>
 
@@ -180,6 +187,7 @@
             <x-slot:title>{{ __('label.tags') }}</x-slot:title>
             <x-slot:trailing>
                 <x-global::forms.tags :value="$ticket->tags" width="full" />
+                @include('tickets::partials.todoWindowRemove', ['row' => 'tags'])
             </x-slot:trailing>
         </x-global::elements.list-item>
 
@@ -191,6 +199,7 @@
                     <option value="">{{ __('label.not_related') }}</option>
                     @include('tickets::partials.parentChoices', ['choices' => $ticketParents, 'more' => $moreTicketParents, 'picked' => $ticket->dependingTicketId])
                 </x-global::forms.select>
+                @include('tickets::partials.todoWindowRemove', ['row' => 'related'])
             </x-slot:trailing>
         </x-global::elements.list-item>
 
@@ -202,28 +211,34 @@
                         <option value="{{ strtolower($types) }}" @selected(strtolower($types) === $currentType)>{{ __('label.'.strtolower($types)) }}</option>
                     @endforeach
                 </x-global::forms.select>
+                @include('tickets::partials.todoWindowRemove', ['row' => 'type'])
             </x-slot:trailing>
         </x-global::elements.list-item>
     </ul>
 
-    {{-- Plugin tabs: their content becomes part of the page, each under its tab's name (todoWindow.js). --}}
-    @if (! $isNew)
-        <div class="lt-todo-plugins" data-todo-plugins>
-            <ul hidden data-todo-plugin-labels>@dispatchEvent('ticketTabs', ['ticket' => $ticket])</ul>
-            @dispatchEvent('ticketTabsContent', ['ticket' => $ticket])
+    @if ($canEdit)
+        {{-- Folded out: a button for every row that isn't shown, and what plugins add (repeat). Open on a new to-do. --}}
+        <x-global::elements.accordion class="lt-todo-adds" :open="$isNew" data-todo-adds :title="__('todo_window.add_field')">
+            <div class="lt-todo-adds-list" id="todo-adds">
+                @foreach ($addLabels as $row => $label)
+                    <x-global::forms.button inputType="button" contentRole="default" scale="s" data-todo-add="{{ $row }}" :hidden="$filled[$row]">+ {{ $label }}</x-global::forms.button>
+                    @if ($row === 'planned')
+                        <div class="lt-todo-after-dates">@dispatchEvent('afterDates', ['ticket' => $ticket])</div>
+                    @endif
+                @endforeach
+            </div>
+        </x-global::elements.accordion>
+    @else
+        <div class="lt-todo-adds">
+            <div class="lt-todo-after-dates">@dispatchEvent('afterDates', ['ticket' => $ticket])</div>
         </div>
     @endif
 
-    <div class="lt-todo-adds">
-        @if ($canEdit)
-            @foreach ($addLabels as $row => $label)
-                <x-global::forms.button inputType="button" contentRole="default" scale="s" data-todo-add="{{ $row }}" :hidden="$filled[$row]">+ {{ $label }}</x-global::forms.button>
-                @if ($row === 'planned')
-                    <div class="lt-todo-after-dates">@dispatchEvent('afterDates', ['ticket' => $ticket])</div>
-                @endif
-            @endforeach
-        @else
-            <div class="lt-todo-after-dates">@dispatchEvent('afterDates', ['ticket' => $ticket])</div>
-        @endif
+    {{-- Plugin tabs: their content becomes part of the page, each under its tab's name (todoWindow.js).
+         On a new to-do they are newTicketModal.ticketTabs and .ticketTabsContent: inside the window's form,
+         so a plugin's fields are sent with it. --}}
+    <div class="lt-todo-plugins" data-todo-plugins>
+        <ul hidden data-todo-plugin-labels>@dispatchEvent('ticketTabs', ['ticket' => $ticket])</ul>
+        @dispatchEvent('ticketTabsContent', ['ticket' => $ticket])
     </div>
 </x-global::elements.card>
