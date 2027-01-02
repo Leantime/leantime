@@ -799,7 +799,8 @@ class Calendar extends BaseService
                         borderColor: $statusColor,
                         dateFrom: $ticket['dateToFinish'],
                         dateTo: $ticket['dateToFinish'],
-                        projectName: $ticket['projectName'] ?? null
+                        projectName: $ticket['projectName'] ?? null,
+                        headline: $ticket['headline'],
                     );
                 }
 
@@ -846,7 +847,8 @@ class Calendar extends BaseService
                         borderColor: $statusColor,
                         dateFrom: $ticket['editFrom'],
                         dateTo: $hasValidEditTo ? $ticket['editTo'] : $ticket['editFrom'],
-                        projectName: $ticket['projectName'] ?? null
+                        projectName: $ticket['projectName'] ?? null,
+                        headline: $ticket['headline'],
                     );
                 }
             }
@@ -1466,7 +1468,8 @@ class Calendar extends BaseService
      * Generates an event array for fullcalendar.io frontend.
      *
      * A to-do's event carries its project's name (`projectName`), which the calendars show on its
-     * own line above the title; personal events have none.
+     * own line above the title; personal events have none. `headline` is the to-do's name alone, for
+     * the month views: `title` also says what the date is and which status the to-do has.
      */
     private function mapEventData(
         string $title,
@@ -1480,7 +1483,8 @@ class Calendar extends BaseService
         ?string $borderColor,
         ?string $dateFrom,
         ?string $dateTo,
-        ?string $projectName = null
+        ?string $projectName = null,
+        ?string $headline = null,
     ): array {
         // Ticket records in MySQL can legitimately have NULL for any of
         // the user-facing optional fields here (description, dates, colours)
@@ -1501,6 +1505,7 @@ class Calendar extends BaseService
             'id' => $id ?? 0,
             'projectId' => $projectId ?? 0,
             'projectName' => $projectName ?? '',
+            'headline' => $headline ?? '',
             'eventType' => $eventType,
             'dateContext' => $dateContext,
             'backgroundColor' => $backgroundColor ?? '',

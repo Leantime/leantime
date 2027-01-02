@@ -445,6 +445,8 @@ final class CalendarServiceTest extends TestCase
         $this->assertSame('Food Pantry', $shown[21]['projectName'], 'a to-do event carries its project, shown on its own line');
         $this->assertSame('', $shown[22]['projectName'], 'no project name in the row: empty, never missing');
         $this->assertStringNotContainsString('Food Pantry', $shown[21]['title'], 'the title itself stays as it was');
+        $this->assertSame('Draft the survey', $shown[21]['headline'], 'the name alone, for the month views');
+        $this->assertStringContainsString('Draft the survey (', $shown[21]['title'], 'calendar apps read the title: it keeps the status');
 
         $hidden = $editEvents('0');
         $this->assertSame([22], array_keys($hidden), 'turned off, only the time box shows');

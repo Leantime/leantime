@@ -98,6 +98,8 @@ class FullCalendarSources
             'dateContext' => (string) ($entry['dateContext'] ?? ''),
             // Shown with the title on hover.
             'projectName' => $isCalendarEvent ? '' : (string) ($entry['projectName'] ?? ''),
+            // What a month view shows: a day is too narrow for the whole title.
+            'headline' => $isCalendarEvent ? '' : (string) ($entry['headline'] ?? ''),
             // The hash router opens the dialog on top of whatever page is showing.
             'url' => $isCalendarEvent
                 ? '#/calendar/editEvent/'.(int) $entry['id']
