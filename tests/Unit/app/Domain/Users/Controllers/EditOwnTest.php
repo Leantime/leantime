@@ -67,8 +67,8 @@ final class EditOwnTest extends TestCase
         app()->instance(UserService::class, $userService);
 
         $tpl = $this->make(Template::class, [
-            'assign' => fn () => null,
-            'display' => fn () => new Response,
+            'assign' => fn (): null => null,
+            'display' => fn (): Response => new Response,
             'setNotification' => function (string $message, string $type): void {
                 $this->notifications[] = [$message, $type];
             },
@@ -165,8 +165,8 @@ final class EditOwnTest extends TestCase
         session()->forget(['formTokenName', 'formTokenValue']);
 
         $userService = $this->make(UserService::class, [
-            'getOwnProfileSettings' => fn () => [],
-            'getNotificationPreferences' => fn () => [],
+            'getOwnProfileSettings' => fn (): array => [],
+            'getNotificationPreferences' => fn (): array => [],
             'saveOwnProfile' => \Codeception\Stub\Expected::once('success'),
         ]);
 

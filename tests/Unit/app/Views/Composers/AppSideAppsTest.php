@@ -61,7 +61,7 @@ class AppSideAppsTest extends TestCase
     {
         $data = $this->viewData(['sideApps.open' => 'secret']);
 
-        $this->assertSame(['Notes'], array_map(fn (SideApp $app) => $app->id, $data['sideApps']));
+        $this->assertSame(['Notes'], array_map(fn (SideApp $app): string => $app->id, $data['sideApps']));
         $this->assertNull($data['openSideApp']);
     }
 

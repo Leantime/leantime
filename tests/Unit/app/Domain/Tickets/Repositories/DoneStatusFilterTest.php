@@ -60,7 +60,7 @@ final class DoneStatusFilterTest extends TestCase
         $dbHelper->shouldReceive('getDriverName')->andReturn('mysql');
 
         $repo = Mockery::mock(Tickets::class)->makePartial();
-        $repo->shouldReceive('getStateLabels')->andReturnUsing(fn ($projectId) => [
+        $repo->shouldReceive('getStateLabels')->andReturnUsing(fn ($projectId): array => [
             // Project 1: default labels.
             1 => [3 => ['statusType' => 'NEW'], 4 => ['statusType' => 'INPROGRESS'], 0 => ['statusType' => 'DONE'], -1 => ['statusType' => 'DONE']],
             // Project 2: status 4 is repurposed as Done.

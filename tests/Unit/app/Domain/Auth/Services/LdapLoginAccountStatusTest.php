@@ -138,8 +138,8 @@ final class LdapLoginAccountStatusTest extends TestCase
     public function test_ldap_login_fails_when_no_account_can_be_added(): void
     {
         $auth = $this->authService($this->make(UserRepository::class, [
-            'getUserByEmail' => fn () => false,
-            'addUser' => fn () => false,
+            'getUserByEmail' => fn (): false => false,
+            'addUser' => fn (): false => false,
         ]));
 
         $this->assertFalse($auth->login('ada', 'directory-password'));

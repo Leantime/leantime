@@ -82,7 +82,7 @@ final class FullExportFileTest extends TestCase
         $changed = $change($json);
         $this->assertNotSame($json, $changed);
 
-        $this->assertRefused($why, fn () => $this->file($changed)->check());
+        $this->assertRefused($why, fn (): array => $this->file($changed)->check());
     }
 
     /** @return array<string, array{0: \Closure(string): string, 1?: string}> */
@@ -130,7 +130,7 @@ final class FullExportFileTest extends TestCase
     /** @dataProvider names */
     public function test_a_zip_with_anything_else_in_it_is_refused(string $name): void
     {
-        $this->assertRefused('damaged', fn () => $this->file($this->exportJson(), ['files/abc.txt' => 'abc', $name => 'x'])->check());
+        $this->assertRefused('damaged', fn (): array => $this->file($this->exportJson(), ['files/abc.txt' => 'abc', $name => 'x'])->check());
     }
 
     /** @return array<string, array{string}> */
@@ -146,10 +146,10 @@ final class FullExportFileTest extends TestCase
     {
         foreach (['', 'just text', "PK\x03\x04 broken"] as $content) {
             file_put_contents($this->path, $content);
-            $this->assertRefused('not_an_export', fn () => new FullExportFile($this->path, '3.5.44'));
+            $this->assertRefused('not_an_export', fn (): FullExportFile => new FullExportFile($this->path, '3.5.44'));
         }
-        $this->assertRefused('not_an_export', fn () => $this->file(null));
-        $this->assertRefused('not_an_export', fn () => new FullExportFile($this->path.'-missing', '3.5.44'));
+        $this->assertRefused('not_an_export', fn (): FullExportFile => $this->file(null));
+        $this->assertRefused('not_an_export', fn (): FullExportFile => new FullExportFile($this->path.'-missing', '3.5.44'));
     }
 
     public function test_bytes_changed_inside_the_zip_are_noticed(): void
@@ -158,12 +158,12 @@ final class FullExportFileTest extends TestCase
         $zip = (string) file_get_contents($this->path);
         file_put_contents($this->path, str_replace('Second', 'SECOND', $zip));
 
-        $this->assertRefused('damaged', fn () => (new FullExportFile($this->path, '3.5.44'))->check());
+        $this->assertRefused('damaged', fn (): array => (new FullExportFile($this->path, '3.5.44'))->check());
     }
 
     public function test_a_small_zip_that_unpacks_to_something_huge_is_refused(): void
     {
-        $this->assertRefused('damaged', fn () => $this->file($this->exportJson(), ['files/abc.txt' => str_repeat("\0", 70 * 1024 * 1024)])->check());
+        $this->assertRefused('damaged', fn (): array => $this->file($this->exportJson(), ['files/abc.txt' => str_repeat("\0", 70 * 1024 * 1024)])->check());
     }
 
     public function test_a_zip_that_lies_about_its_packed_size_is_refused(): void

@@ -109,7 +109,7 @@ final class CountTicketGroupsTest extends TestCase
     public function test_the_list_can_be_narrowed_to_each_projects_open_statuses(): void
     {
         $rows = fn (?array $statusesByProject): array => array_count_values(array_map(
-            fn (array $ticket) => "{$ticket['projectId']} {$ticket['status']}",
+            fn (array $ticket): string => "{$ticket['projectId']} {$ticket['status']}",
             $this->repository->simpleTicketQuery(7, null, statusesByProject: $statusesByProject)
         ));
 

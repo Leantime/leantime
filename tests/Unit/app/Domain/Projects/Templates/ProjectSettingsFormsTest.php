@@ -166,7 +166,7 @@ final class ProjectSettingsFormsTest extends TestCase
     /** @return array<int, string> */
     private function valuesOf(string $query): array
     {
-        return array_map(fn (DOMElement $field) => $field->getAttribute('value'), iterator_to_array($this->page->query($query), false));
+        return array_map(fn (DOMElement $field): string => $field->getAttribute('value'), iterator_to_array($this->page->query($query), false));
     }
 
     private function renderPage(): string

@@ -136,7 +136,7 @@ final class TodoExportTest extends TestCase
     {
         $this->todo(14, ['headline' => 'Bare', 'status' => 99, 'type' => '', 'priority' => '', 'storypoints' => '0', 'editorId' => '-1', 'sprint' => 0, 'milestoneid' => 0, 'dependingTicketId' => 0, 'editFrom' => '0000-00-00 00:00:00', 'dateToFinish' => '1969-12-31 00:00:00']);
 
-        $filled = array_filter($this->todos()[14], fn (string $cell) => $cell !== '');
+        $filled = array_filter($this->todos()[14], fn (string $cell): bool => $cell !== '');
 
         $this->assertSame(['ID' => '14', 'Type' => 'task', 'Project' => 'Launch', 'Title' => 'Bare', 'Logged hours' => '0'], $filled);
     }
@@ -372,7 +372,7 @@ final class TodoExportTest extends TestCase
         $sprint->startDate = '2027-01-04 05:00:00';
         $sprint->endDate = '2027-01-18 04:59:59';
         $sprints = $this->createMock(SprintService::class);
-        $sprints->method('getAllSprints')->willReturnCallback(fn ($projectId) => (int) $projectId === 3 ? [$sprint] : []);
+        $sprints->method('getAllSprints')->willReturnCallback(fn ($projectId): array => (int) $projectId === 3 ? [$sprint] : []);
 
         $service = new TodoExport(new TodoExportRepository($db, new DatabaseHelper($this->connection)), $tickets, $projects, $sprints);
         $service->setPermissionService($this->make(PermissionService::class, [

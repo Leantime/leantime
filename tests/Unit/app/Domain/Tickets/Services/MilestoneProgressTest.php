@@ -144,14 +144,14 @@ final class MilestoneProgressTest extends TestCase
         foreach ([[20, 'milestone', 3, 0], [30, 'milestone', 3, 0], [21, 'task', 0, 20], [22, 'task', 0, 20], [23, 'task', 3, 20], [24, 'task', -1, 20]] as [$id, $type, $status, $milestone]) {
             $this->connection->table('zp_tickets')->insert(['id' => $id, 'type' => $type, 'status' => $status, 'milestoneid' => $milestone] + $row);
         }
-        $alone = array_map(fn (int $id) => $this->ticketsService->getMilestoneProgress($id), [10, 20, 30]);
+        $alone = array_map(fn (int $id): float => $this->ticketsService->getMilestoneProgress($id), [10, 20, 30]);
 
         $this->connection->enableQueryLog();
         $listed = $this->ticketsService->getBulkMilestoneProgress(array_map(
-            fn (int $id) => (object) ['id' => $id, 'type' => 'milestone', 'projectId' => self::PROJECT_ID],
+            fn (int $id): \stdClass => (object) ['id' => $id, 'type' => 'milestone', 'projectId' => self::PROJECT_ID],
             [10, 20, 30],
         ));
-        $searches = array_filter($this->connection->getQueryLog(), fn (array $query) => str_contains($query['query'], 'milestoneColor'));
+        $searches = array_filter($this->connection->getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'milestoneColor'));
 
         $this->assertSame($alone, array_map(fn (object $milestone) => $milestone->percentDone, $listed));
         $this->assertSame([50.0, 0.0], [$alone[0], $alone[2]]);

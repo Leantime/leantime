@@ -92,7 +92,7 @@ final class UserByEmailTest extends TestCase
 
         $this->assertFalse($users->addUser(['user' => 'andre@example.com'] + $new));
         $this->assertSame(1, $connection->table('zp_user')->count());
-        Log::shouldHaveReceived('error')->twice()->withArgs(fn (string $message, array $context) => ! str_contains($message.json_encode($context), 'example.com'));
+        Log::shouldHaveReceived('error')->twice()->withArgs(fn (string $message, array $context): bool => ! str_contains($message.json_encode($context), 'example.com'));
 
         $this->assertSame('5', $users->addUser(['user' => 'jane@example.com'] + $new));
     }

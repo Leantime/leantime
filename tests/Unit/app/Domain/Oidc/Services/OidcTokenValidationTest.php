@@ -83,7 +83,7 @@ final class OidcTokenValidationTest extends \Unit\TestCase
 
     private function decode(Oidc $oidc, string $jwt, string $expectedNonce = 'expected-nonce'): ?array
     {
-        return (fn () => $this->decodeJWT($jwt, $expectedNonce))->call($oidc);
+        return (fn (): ?array => $this->decodeJWT($jwt, $expectedNonce))->call($oidc);
     }
 
     public function test_valid_token_is_accepted(): void
@@ -146,7 +146,7 @@ final class OidcTokenValidationTest extends \Unit\TestCase
 
     private function emailAccepted(Oidc $oidc, array $userInfo): bool
     {
-        return (fn () => $this->emailVerificationAccepted($userInfo))->call($oidc);
+        return (fn (): bool => $this->emailVerificationAccepted($userInfo))->call($oidc);
     }
 
     public function test_unverified_email_is_rejected_by_default(): void

@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Timesheets\Tools;
 use Carbon\Exceptions\InvalidDateException;
 use Carbon\Exceptions\InvalidFormatException;
 use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\MissingParameterException;
 use Leantime\Domain\Timesheets\Services\Timesheets;
@@ -53,7 +54,7 @@ final class LogTimeToolTest extends TestCase
             },
         ]);
         $tool = new LogTimeTool($timesheets);
-        $log = fn (mixed $hours) => $tool->handle(new Request(['ticketId' => 7, 'hours' => $hours, 'date' => '2026-12-10', 'kind' => 'GENERAL_BILLABLE']));
+        $log = fn (mixed $hours): Response => $tool->handle(new Request(['ticketId' => 7, 'hours' => $hours, 'date' => '2026-12-10', 'kind' => 'GENERAL_BILLABLE']));
 
         foreach (['1:30', '1,5', '1h 30m', 0, -1, 24.5, '', true, [1], 'INF', 'NAN'] as $hours) {
             $result = $log($hours);

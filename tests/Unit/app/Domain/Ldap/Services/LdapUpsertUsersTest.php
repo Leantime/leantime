@@ -22,7 +22,7 @@ final class LdapUpsertUsersTest extends TestCase
         $deactivatedRow = ['id' => 7, 'username' => 'ada@example.com', 'status' => ''];
 
         app()->instance(UserRepository::class, $this->make(UserRepository::class, [
-            'getUserByEmail' => fn (string $email, string $status = 'a') => $status === 'a' ? false : $deactivatedRow,
+            'getUserByEmail' => fn (string $email, string $status = 'a'): false|array => $status === 'a' ? false : $deactivatedRow,
             'patchUser' => function (int $id, array $params) use (&$writes): bool {
                 $writes[] = ['patchUser', $id, $params];
 
@@ -56,8 +56,8 @@ final class LdapUpsertUsersTest extends TestCase
     {
         $tried = [];
         app()->instance(UserRepository::class, $this->make(UserRepository::class, [
-            'getUserByEmail' => fn () => false,
-            'addUser' => function (array $values) use (&$tried) {
+            'getUserByEmail' => fn (): false => false,
+            'addUser' => function (array $values) use (&$tried): false|string {
                 $tried[] = $values['user'];
 
                 return $values['user'] === 'andre@example.com' ? false : '99';

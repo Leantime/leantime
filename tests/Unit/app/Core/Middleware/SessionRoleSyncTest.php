@@ -48,7 +48,7 @@ final class SessionRoleSyncTest extends \Unit\TestCase
         $this->projectRoleLookups = 0;
 
         app()->instance(AuthService::class, $this->make(AuthService::class, [
-            'logout' => fn () => $this->fail('a role change must not log the user out'),
+            'logout' => fn (): never => $this->fail('a role change must not log the user out'),
         ]));
 
         app()->instance(ChecksProjectAccess::class, $this->makeEmpty(ChecksProjectAccess::class, [

@@ -245,7 +245,7 @@ final class QuickPlanTest extends TestCase
         $strings = parse_ini_file(APP_ROOT.'/app/Language/en-US.ini', false, INI_SCANNER_RAW);
 
         $quickPlan = new QuickPlan(
-            $this->make(Suggestions::class, ['forTomorrow' => fn () => $this->tomorrow]),
+            $this->make(Suggestions::class, ['forTomorrow' => fn (): array => $this->tomorrow]),
             $this->make(Planning::class, [
                 'planTaskForDay' => function (int $taskId, string $date): array {
                     $this->changes[] = ['plan', $taskId, $date];
@@ -258,16 +258,16 @@ final class QuickPlanTest extends TestCase
                     return true;
                 },
             ]),
-            $this->make(Tickets::class, ['quickAddTicket' => function (array $params) {
+            $this->make(Tickets::class, ['quickAddTicket' => function (array $params): int|array {
                 $this->changes[] = ['new', $params];
 
                 return $this->created;
             }]),
             $this->make(Projects::class, ['getProjectsAssignedToUser' => [], 'todoProjects' => [], 'whereAllowed' => [['id' => '3', 'name' => 'Spring workshop']]]),
-            $this->make(Users::class, ['getWorkHours' => fn () => $this->hours]),
-            $this->make(Plugins::class, ['isEnabled' => fn () => $this->planner]),
-            $this->make(Calendar::class, ['getShowPlannedDays' => fn () => $this->showsPlannedDays]),
-            $this->make(ReminderSettings::class, ['workspaceEnabled' => fn () => $this->workspaceOn, 'quickPlanOn' => fn () => $this->on]),
+            $this->make(Users::class, ['getWorkHours' => fn (): array => $this->hours]),
+            $this->make(Plugins::class, ['isEnabled' => fn (): bool => $this->planner]),
+            $this->make(Calendar::class, ['getShowPlannedDays' => fn (): bool => $this->showsPlannedDays]),
+            $this->make(ReminderSettings::class, ['workspaceEnabled' => fn (): bool => $this->workspaceOn, 'quickPlanOn' => fn (): bool => $this->on]),
             $this->make(UiState::class, [
                 'get' => fn (string $name) => $this->states[$name] ?? null,
                 'set' => function (string $name, string $value): void {
@@ -277,7 +277,7 @@ final class QuickPlanTest extends TestCase
             $this->make(Language::class, ['__' => fn (string $key) => $strings[$key] ?? $key]),
         );
         $quickPlan->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $permission) => $permission === CalendarPermissions::VIEW && $this->mayOpenCalendar,
+            'currentUserCan' => fn (string $permission): bool => $permission === CalendarPermissions::VIEW && $this->mayOpenCalendar,
         ]));
 
         return $quickPlan;

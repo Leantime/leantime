@@ -111,10 +111,10 @@ final class CalendarSchedulingToolsTest extends TestCase
         $tickets = $this->make(Tickets::class, [
             'getTicket' => fn () => $this->make(TicketModel::class, ['id' => 7, 'projectId' => 12]),
             // The first step has no title, so quick add refuses it.
-            'addSubtask' => fn ($parentId, $values) => $values['headline'] === '' ? throw new ValidationException(['headline' => ['Headline Missing']], 'Headline Missing') : $nextId++,
+            'addSubtask' => fn ($parentId, $values): int => $values['headline'] === '' ? throw new ValidationException(['headline' => ['Headline Missing']], 'Headline Missing') : $nextId++,
             'patch' => fn (): bool => true,
         ]);
-        $calendar = $this->calendar(fn (array $items): array => ['scheduled' => array_map(fn ($i) => $i + ['dateFrom' => '2026-12-12T09:00:00-08:00', 'dateTo' => '2026-12-12T09:30:00-08:00'], $items), 'unscheduled' => []]);
+        $calendar = $this->calendar(fn (array $items): array => ['scheduled' => array_map(fn ($i): array => $i + ['dateFrom' => '2026-12-12T09:00:00-08:00', 'dateTo' => '2026-12-12T09:30:00-08:00'], $items), 'unscheduled' => []]);
 
         (new BreakdownTaskTool($calendar, $tickets))->handle(new Request([
             'taskId' => 7,
@@ -146,7 +146,7 @@ final class CalendarSchedulingToolsTest extends TestCase
 
     public function test_schedule_day_passes_the_hours_given(): void
     {
-        $calendar = $this->calendar(fn (array $items) => ['scheduled' => [], 'unscheduled' => []]);
+        $calendar = $this->calendar(fn (array $items): array => ['scheduled' => [], 'unscheduled' => []]);
 
         (new ScheduleDayTool($calendar, $this->make(Tickets::class)))->handle(new Request([
             'date' => '2026-12-12T00:00:00-08:00',

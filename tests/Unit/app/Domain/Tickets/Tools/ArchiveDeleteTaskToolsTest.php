@@ -29,7 +29,7 @@ final class ArchiveDeleteTaskToolsTest extends TestCase
 
                 return 'Call the venue';
             },
-            'delete' => fn () => $this->fail('assistants never delete to-dos for good'),
+            'delete' => fn (): never => $this->fail('assistants never delete to-dos for good'),
         ]);
 
         foreach ([new DeleteTaskTool($tickets), new ArchiveTaskTool($tickets)] as $tool) {

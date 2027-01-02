@@ -170,8 +170,8 @@ final class BlueprintsReadApiTest extends TestCase
         return [
             'getCanvasType' => fn (): string => $dbType,
             'getCanvasProjectId' => fn (int $id, ?string $type = null): ?int => $type === null || $type === $dbType ? $projectId : null,
-            'getSingleCanvas' => fn () => $read([['id' => 12, 'title' => 'Q1', 'created' => '2026-12-01 10:00:00', 'authorFirstname' => 'Ana', 'authorLastname' => 'Lee']]),
-            'getCanvasItemsById' => fn () => $read([[
+            'getSingleCanvas' => fn (): array => $read([['id' => 12, 'title' => 'Q1', 'created' => '2026-12-01 10:00:00', 'authorFirstname' => 'Ana', 'authorLastname' => 'Lee']]),
+            'getCanvasItemsById' => fn (): array => $read([[
                 'id' => 40, 'box' => 'swot_strengths', 'description' => 'Loyal members', 'status' => '', 'relates' => 'relates_customers',
                 'conclusion' => 'Renewals at 90%', 'data' => '', 'assumptions' => '', 'authorFirstname' => 'Ana', 'authorLastname' => 'Lee',
                 'created' => '2026-12-01 10:00:00', 'modified' => '2026-12-02 10:00:00', 'commentCount' => 2,

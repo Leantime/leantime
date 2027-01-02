@@ -217,7 +217,7 @@ final class ReviewFixesTest extends TestCase
                 'label.import_person_add_to_team' => '%s (joins the team)',
                 default => $key,
             }]),
-            $this->make(PermissionService::class, ['currentUserCan' => fn () => $mayEditProjects]),
+            $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => $mayEditProjects]),
         );
         $fields = [['sourceField' => 'Owner', 'leantimeField' => 'editorId']];
         $raw = [['Owner' => 'Zed Nobody'], ['Owner' => 'Zed Nobody']];

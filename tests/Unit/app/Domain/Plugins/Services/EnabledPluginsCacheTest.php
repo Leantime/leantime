@@ -107,7 +107,7 @@ final class EnabledPluginsCacheTest extends TestCase
             'get' => fn ($key, $default = null) => $key === 'debug' ? false : $default,
         ]);
         $plugins = $this->make(Plugins::class, [
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => $rows]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn (): array => $rows]),
             'config' => $config,
             'appSettings' => app(AppSettings::class),
             'compatibility' => app(PluginCompatibility::class),

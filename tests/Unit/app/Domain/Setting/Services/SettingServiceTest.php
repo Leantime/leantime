@@ -190,7 +190,7 @@ final class SettingServiceTest extends TestCase
     {
         $readFor = [];
         $ideaRepo = $this->make(IdeaRepository::class, [
-            'getCanvasLabels' => fn () => $this->fail('the open project\'s labels must not be read'),
+            'getCanvasLabels' => fn (): never => $this->fail('the open project\'s labels must not be read'),
             'getStageNames' => function (int $projectId) use (&$readFor): array {
                 $readFor[] = $projectId;
 
@@ -221,13 +221,13 @@ final class SettingServiceTest extends TestCase
                 },
             ]),
             ideaRepo: $this->make(IdeaRepository::class, [
-                'getCanvasLabels' => fn () => $this->fail('the open project\'s labels must not be read'),
+                'getCanvasLabels' => fn (): never => $this->fail('the open project\'s labels must not be read'),
                 'getStageNames' => fn (int $projectId) => $projectId === 12
                     ? ['idea' => 'Inbox', 'research' => 'Discovery', 'validation' => 'Board review']
                     : $this->fail('only project 12 is read'),
             ]),
         );
-        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn () => true, 'authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn (): true => true, 'authorize' => fn (): null => null]));
 
         $this->assertTrue($service->saveProjectLabel('idealabels', 'research', ' Exploring ', 12));
         $this->assertSame([[
@@ -243,11 +243,11 @@ final class SettingServiceTest extends TestCase
     public function test_renaming_an_idea_column_refuses_a_project_that_does_not_exist(): void
     {
         $service = $this->makeService(
-            settingsRepo: $this->make(SettingRepository::class, ['saveSetting' => fn () => $this->fail('nothing is saved')]),
-            ideaRepo: $this->make(IdeaRepository::class, ['getStageNames' => fn () => $this->fail('nothing is read')]),
-            projectRepo: $this->make(ProjectRepository::class, ['getProject' => fn () => false]),
+            settingsRepo: $this->make(SettingRepository::class, ['saveSetting' => fn (): never => $this->fail('nothing is saved')]),
+            ideaRepo: $this->make(IdeaRepository::class, ['getStageNames' => fn (): never => $this->fail('nothing is read')]),
+            projectRepo: $this->make(ProjectRepository::class, ['getProject' => fn (): false => false]),
         );
-        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn () => true, 'authorize' => fn () => null]));
+        $service->setPermissionService($this->make(PermissionService::class, ['currentUserCan' => fn (): true => true, 'authorize' => fn (): null => null]));
 
         foreach ([99, 0] as $projectId) {
             try {
@@ -287,7 +287,7 @@ final class SettingServiceTest extends TestCase
         app()->instance(ReportService::class, $reports);
 
         $settingsRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn ($key) => $key === 'companysettings.telemetry.optOut' ? $storedOptOut : false,
+            'getSetting' => fn ($key): string|false => $key === 'companysettings.telemetry.optOut' ? $storedOptOut : false,
         ]);
 
         try {
@@ -369,7 +369,7 @@ final class SettingServiceTest extends TestCase
         $this->assertSame(21600, $this->saveMainDetails(['messageFrequency' => '36000'])['companysettings.messageFrequency'], 'the number a page opened before the update still sends');
 
         $settingsRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn ($key) => $key === 'companysettings.messageFrequency' ? '36000' : false,
+            'getSetting' => fn ($key): string|false => $key === 'companysettings.messageFrequency' ? '36000' : false,
         ]);
         $settings = $this->makeService(settingsRepo: $settingsRepo)->getCompanySettings('');
 
@@ -590,7 +590,7 @@ final class SettingServiceTest extends TestCase
     public function test_emoji_suggestions_are_on_unless_switched_off(string|false $stored, bool $expected): void
     {
         $settingsRepo = $this->make(SettingRepository::class, [
-            'getSetting' => fn ($key) => $key === SettingService::SETTING_EMOJI_SUGGESTIONS ? $stored : false,
+            'getSetting' => fn ($key): string|false => $key === SettingService::SETTING_EMOJI_SUGGESTIONS ? $stored : false,
         ]);
 
         $view = $this->makeService(settingsRepo: $settingsRepo)->getCompanySettings('');

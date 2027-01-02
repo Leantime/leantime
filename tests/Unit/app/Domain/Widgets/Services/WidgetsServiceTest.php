@@ -75,7 +75,7 @@ final class WidgetsServiceTest extends TestCase
             ['id' => 'todos', 'gridX' => 0, 'gridY' => 2, 'gridWidth' => 6, 'gridHeight' => 4],
         ]);
         $settingRepo = $this->make(Setting::class, [
-            'getSetting' => fn ($key) => str_ends_with($key, '.dashboardGrid') ? $savedGridWithoutWelcome : false,
+            'getSetting' => fn ($key): string|false => str_ends_with($key, '.dashboardGrid') ? $savedGridWithoutWelcome : false,
         ]);
 
         $service = new Widgets($settingRepo, $this->make(ProjectService::class), $this->make(ReportService::class));
@@ -170,11 +170,11 @@ final class WidgetsServiceTest extends TestCase
     public function test_my_projects_widget_data_can_leave_out_the_progress(): void
     {
         $projectService = $this->make(ProjectService::class, [
-            'getProjectsAssignedToUser' => fn () => [['id' => 1, 'clientId' => 10, 'clientName' => 'Acme']],
-            'getProjectProgress' => fn () => $this->fail('The progress was read.'),
+            'getProjectsAssignedToUser' => fn (): array => [['id' => 1, 'clientId' => 10, 'clientName' => 'Acme']],
+            'getProjectProgress' => fn (): never => $this->fail('The progress was read.'),
         ]);
         $reportService = $this->make(ReportService::class, [
-            'getRealtimeReport' => fn () => $this->fail('The report was read.'),
+            'getRealtimeReport' => fn (): never => $this->fail('The report was read.'),
         ]);
 
         $result = $this->makeService($projectService, $reportService)->getMyProjectsWidgetData(5, withProgress: false);

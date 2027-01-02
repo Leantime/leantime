@@ -24,7 +24,7 @@ class SideAppRegistryTest extends \Unit\TestCase
         $registry->register($this->app('assistant'));
         $registry->register($this->app('calendar', 10));
 
-        $ids = array_map(fn (SideApp $app) => $app->id, $registry->all());
+        $ids = array_map(fn (SideApp $app): string => $app->id, $registry->all());
 
         $this->assertSame(['calendar', 'notes', 'timer', 'assistant'], $ids);
     }
@@ -47,9 +47,9 @@ class SideAppRegistryTest extends \Unit\TestCase
         $registry->register($this->app('reports', 30, 'reports.view'));
 
         $permissions = $this->createMock(PermissionService::class);
-        $permissions->method('currentUserCan')->willReturnCallback(fn (string $permission) => $permission === 'calendar.view');
+        $permissions->method('currentUserCan')->willReturnCallback(fn (string $permission): bool => $permission === 'calendar.view');
 
-        $ids = array_map(fn (SideApp $app) => $app->id, $registry->visibleToCurrentUser($permissions));
+        $ids = array_map(fn (SideApp $app): string => $app->id, $registry->visibleToCurrentUser($permissions));
 
         $this->assertSame(['calendar', 'timer'], $ids);
     }

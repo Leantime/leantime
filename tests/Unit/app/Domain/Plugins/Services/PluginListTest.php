@@ -217,14 +217,14 @@ final class PluginListTest extends TestCase
         // What yesterday's version kept in the session says nothing any more.
         session(['pluginInstalled-9' => 'acme_off']);
 
-        $new = array_filter($this->pluginList(installed: $plugins, neverTurnedOn: [7, 8])->installed(), fn (InstalledPlugin $plugin) => $plugin->neverTurnedOn);
+        $new = array_filter($this->pluginList(installed: $plugins, neverTurnedOn: [7, 8])->installed(), fn (InstalledPlugin $plugin): bool => $plugin->neverTurnedOn);
 
         $this->assertSame(['New'], array_values($this->names($new)));
     }
 
     public function test_only_plugins_that_change_things_for_others_have_a_note(): void
     {
-        $notes = fn (bool $enabled) => array_map(fn ($plugin) => $plugin->turnOnNote, $this->pluginList(installed: [
+        $notes = fn (bool $enabled): array => array_map(fn ($plugin) => $plugin->turnOnNote, $this->pluginList(installed: [
             $this->installedPlugin('CalDAV', 'CalDAV', 'leantime_calDAV', enabled: $enabled),
             $this->installedPlugin('Notes', 'Notes', 'leantime_notes', enabled: $enabled),
         ])->installed());

@@ -297,11 +297,11 @@ final class IdeasServiceTest extends TestCase
                 return true;
             },
             'addCanvasItem' => fn (): never => throw new \LogicException('must not write'),
-            'getStageNames' => fn () => self::STAGE_NAMES,
+            'getStageNames' => fn (): array => self::STAGE_NAMES,
         ]);
         $service = $this->makeService(ideasRepo: $repo);
 
-        foreach ([fn () => $service->patchIdeaItem(5, ['box' => 'done']), fn () => $service->createIdeaItem(['canvasId' => 3, 'box' => 'someday', 'description' => 'Taco bar', 'status' => '', 'data' => ''], 9, self::SESSION_USER)] as $call) {
+        foreach ([fn (): bool => $service->patchIdeaItem(5, ['box' => 'done']), fn (): int => $service->createIdeaItem(['canvasId' => 3, 'box' => 'someday', 'description' => 'Taco bar', 'status' => '', 'data' => ''], 9, self::SESSION_USER)] as $call) {
             try {
                 $call();
                 $this->fail('Expected the stage to be refused.');
@@ -360,7 +360,7 @@ final class IdeasServiceTest extends TestCase
         $patched = [];
         $names = array_merge(self::STAGE_NAMES, ['deferred' => 'research', 'prototype' => 'Later', 'implemented' => 'later']);
         $repo = $this->ideaRepoInProject9([
-            'getStageNames' => fn () => $names,
+            'getStageNames' => fn (): array => $names,
             'patchCanvasItem' => function (int $id, array $params) use (&$patched): bool {
                 $patched[] = $params['box'];
 
@@ -382,7 +382,7 @@ final class IdeasServiceTest extends TestCase
     {
         $repo = $this->ideaRepoInProject9([
             'getCanvasItemsById' => fn (): array => [['id' => 41, 'box' => 'validation'], ['id' => 42, 'box' => '0']],
-            'getStageNames' => fn (int $projectId) => $projectId === 9 ? self::STAGE_NAMES : [],
+            'getStageNames' => fn (int $projectId): array => $projectId === 9 ? self::STAGE_NAMES : [],
         ]);
 
         $items = $this->makeService(ideasRepo: $repo)->getBoardItems(3);
@@ -394,7 +394,7 @@ final class IdeasServiceTest extends TestCase
 
     public function test_stage_names_need_view_rights_in_the_project(): void
     {
-        $repo = $this->make(IdeasRepository::class, ['getStageNames' => fn () => self::STAGE_NAMES]);
+        $repo = $this->make(IdeasRepository::class, ['getStageNames' => fn (): array => self::STAGE_NAMES]);
 
         $this->assertSame(self::STAGE_NAMES, $this->makeService(ideasRepo: $repo)->getStageNames(9));
 
@@ -511,7 +511,7 @@ final class IdeasServiceTest extends TestCase
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
             projects: $this->make(ProjectService::class, ['notifyProjectUsers' => fn (): null => null]),
         );
-        $update = fn (string $data) => $service->updateIdeaItem(['itemId' => 5, 'box' => 'idea', 'description' => 'x', 'status' => 'idea', 'data' => $data, 'tags' => '', 'canvasId' => 3, 'milestoneId' => ''], 9, self::SESSION_USER);
+        $update = fn (string $data): int => $service->updateIdeaItem(['itemId' => 5, 'box' => 'idea', 'description' => 'x', 'status' => 'idea', 'data' => $data, 'tags' => '', 'canvasId' => 3, 'milestoneId' => ''], 9, self::SESSION_USER);
 
         $update("Monthly.\n- short\n- useful");
         $update('<p>From the editor</p>');

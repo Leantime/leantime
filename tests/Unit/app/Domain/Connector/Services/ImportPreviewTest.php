@@ -28,7 +28,7 @@ final class ImportPreviewTest extends TestCase
                 'getEffortLabels' => fn (): array => ['1' => 'XS', '3' => 'M'],
                 'getDefaultStatusLabels' => fn (): array => [3 => ['name' => 'New', 'class' => 'label-info']],
             ]),
-            $this->make(ReviewTable::class, ['personName' => fn (int $id) => [7 => 'Sam Rivera'][$id] ?? (string) $id]),
+            $this->make(ReviewTable::class, ['personName' => fn (int $id): string => [7 => 'Sam Rivera'][$id] ?? (string) $id]),
             // The importer's own milestone dates: its due date, else its to-dos' latest.
             $this->make(Connector::class, [...['milestoneDueDate' => fn (array $fields, array $rows, array $row): string => '2026-12-18 00:00:00', 'projectsOfItems' => fn (array $ids): array => [], 'storedStatuses' => fn (array $ids): array => []], ...$connector]),
             $this->make(Language::class, ['__' => fn (string $key): string => $key]),
@@ -99,7 +99,7 @@ final class ImportPreviewTest extends TestCase
                 'getStatusLabels' => fn ($projectId = null): array => [3 => ['name' => 'New', 'class' => 'label-info', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'class' => 'label-success', 'statusType' => 'DONE']],
                 'getEffortLabels' => fn (): array => [],
                 // A parent an earlier import made: #50 in project 9.
-                'getTicket' => function ($id) {
+                'getTicket' => function ($id): false|\Leantime\Domain\Tickets\Models\Tickets {
                     // #50, a story an earlier import made, in project 9.
                     $stored = [50 => ['Old story', 9]][(int) $id] ?? null;
                     if ($stored === null) {

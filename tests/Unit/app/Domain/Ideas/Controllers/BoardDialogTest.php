@@ -49,7 +49,7 @@ final class BoardDialogTest extends TestCase
         app()->instance(ProjectService::class, $this->createMock(ProjectService::class));
 
         $tpl = $this->createMock(Template::class);
-        $tpl->method('displayPartial')->willReturnCallback(fn (string $template) => new Response($template));
+        $tpl->method('displayPartial')->willReturnCallback(fn (string $template): Response => new Response($template));
         $tpl->method('assign')->willReturnCallback(function (string $name, mixed $value): void {
             $this->assigned[$name] = $value;
         });

@@ -331,7 +331,7 @@ final class GoalcanvasServiceTest extends TestCase
             return '0';
         };
         $service = $this->service($this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn () => 7,
+            'getCanvasProjectId' => fn (): int => 7,
             'addCanvasItem' => $save,
             'createGoal' => $save,
         ]));
@@ -428,8 +428,8 @@ final class GoalcanvasServiceTest extends TestCase
     {
         $merged = 0;
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn () => 5,
-            'mergeCanvas' => function () use (&$merged) {
+            'getCanvasProjectId' => fn (): int => 5,
+            'mergeCanvas' => function () use (&$merged): true {
                 $merged++;
 
                 return true;
@@ -452,9 +452,9 @@ final class GoalcanvasServiceTest extends TestCase
             return ++$written;
         };
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasProjectId' => fn () => 5,
+            'getCanvasProjectId' => fn (): int => 5,
             'copyCanvas' => $write,
-            'mergeCanvas' => fn () => $write() > 0,
+            'mergeCanvas' => fn (): bool => $write() > 0,
         ]);
         $onlyLooking = $this->make(PermissionService::class, [
             'authorize' => function (string $permission): void {
@@ -462,12 +462,12 @@ final class GoalcanvasServiceTest extends TestCase
                     throw new AuthorizationException;
                 }
             },
-            'currentUserCan' => fn (string $permission) => $permission === GoalcanvasPermissions::VIEW,
+            'currentUserCan' => fn (string $permission): bool => $permission === GoalcanvasPermissions::VIEW,
         ]);
 
         foreach (['no access' => $this->denyingPermissions(), 'only looking' => $onlyLooking] as $who => $permissions) {
             $service = $this->service($repo, $permissions);
-            foreach (['copy' => fn () => $service->copyGoalBoard(2, 5, 1, 'Copy'), 'merge' => fn () => $service->mergeGoalBoard(2, 1)] as $what => $action) {
+            foreach (['copy' => fn (): int => $service->copyGoalBoard(2, 5, 1, 'Copy'), 'merge' => fn (): bool => $service->mergeGoalBoard(2, 1)] as $what => $action) {
                 try {
                     $action();
                     $this->fail("$what should refuse: $who");
@@ -1187,7 +1187,7 @@ final class GoalcanvasServiceTest extends TestCase
 
     public function test_linked_goal_sums_match_the_single_sums_in_one_read(): void
     {
-        $row = fn (int $parent, int $id, string $setting, float $value, int $projectId = 6, ?float $childValue = null, ?int $childProjectId = null) => [
+        $row = fn (int $parent, int $id, string $setting, float $value, int $projectId = 6, ?float $childValue = null, ?int $childProjectId = null): array => [
             'kpi' => $parent, 'id' => $id, 'setting' => $setting, 'currentValue' => $value, 'projectId' => $projectId,
             'childCurrentValue' => $childValue, 'childProjectId' => $childProjectId,
         ];
@@ -1197,12 +1197,12 @@ final class GoalcanvasServiceTest extends TestCase
         ];
         $reads = [];
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn () => 6,
-            'getCanvasItemsByKPI' => fn ($id) => $rows[$id] ?? [],
-            'getCanvasItemsByKPIs' => function (array $ids) use (&$reads, $rows) {
+            'getCanvasItemProjectId' => fn (): int => 6,
+            'getCanvasItemsByKPI' => fn ($id): array => $rows[$id] ?? [],
+            'getCanvasItemsByKPIs' => function (array $ids) use (&$reads, $rows): array {
                 $reads[] = $ids;
 
-                return array_merge(...array_map(fn ($id) => $rows[$id] ?? [], $ids));
+                return array_merge(...array_map(fn ($id): array => $rows[$id] ?? [], $ids));
             },
         ]);
         $service = new GoalcanvasService($repo, $this->projectsWithAccess([5, 6]), $this->goalsOffInProject5());
@@ -1220,14 +1220,14 @@ final class GoalcanvasServiceTest extends TestCase
     public function test_linked_goal_sums_are_zero_where_goals_may_not_be_seen(): void
     {
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemsByKPIs' => function (array $ids) {
+            'getCanvasItemsByKPIs' => function (array $ids): array {
                 $this->assertSame([1], $ids);
 
                 return [['kpi' => 1, 'id' => 2, 'setting' => 'linkonly', 'currentValue' => 10.0, 'projectId' => 6, 'childCurrentValue' => null, 'childProjectId' => null]];
             },
         ]);
         $permissions = $this->createMock(PermissionService::class);
-        $permissions->method('currentUserCan')->willReturnCallback(fn (string $permission, ?int $projectId = null) => $projectId === 6);
+        $permissions->method('currentUserCan')->willReturnCallback(fn (string $permission, ?int $projectId = null): bool => $projectId === 6);
         $service = new GoalcanvasService($repo, $this->projectsWithAccess([5, 6]), $this->goalsOffInProject5());
         $service->setPermissionService($permissions);
 
@@ -1312,7 +1312,7 @@ final class GoalcanvasServiceTest extends TestCase
     public function test_guarded_goal_boards_answer_empty_without_access(): void
     {
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getAllCanvas' => fn () => [['id' => 3, 'title' => 'Q1 targets', 'boxItems' => 0]],
+            'getAllCanvas' => fn (): array => [['id' => 3, 'title' => 'Q1 targets', 'boxItems' => 0]],
         ]);
         $guardedClass = GuardedServices::guardedClass(GoalcanvasService::class);
         $guarded = fn (PermissionService $perms): GoalcanvasService => tap(
@@ -1325,16 +1325,16 @@ final class GoalcanvasServiceTest extends TestCase
 
         // As in PermissionService, a switched-off module denies the module's permissions there.
         $goalsOffIn5 = $this->make(PermissionService::class, [
-            'authorize' => fn () => null,
+            'authorize' => fn (): null => null,
             'currentUserCan' => fn (string $permission, ?int $projectId = null): bool => $projectId !== 5,
         ]);
         $enforce = config('permissions.enforce');
         config(['permissions.enforce' => true]);
 
         try {
-            $this->assertSame([], GuardedServices::scope(fn () => $guarded($goalsOffIn5)->getGoalBoards(5)), 'Goals switched off');
-            $this->assertSame([], GuardedServices::scope(fn () => $guarded($this->denyingPermissions())->getGoalBoards(9)), 'no goals.view');
-            $this->assertCount(1, GuardedServices::scope(fn () => $guarded($goalsOffIn5)->getGoalBoards(9)));
+            $this->assertSame([], GuardedServices::scope(fn (): array => $guarded($goalsOffIn5)->getGoalBoards(5)), 'Goals switched off');
+            $this->assertSame([], GuardedServices::scope(fn (): array => $guarded($this->denyingPermissions())->getGoalBoards(9)), 'no goals.view');
+            $this->assertCount(1, GuardedServices::scope(fn (): array => $guarded($goalsOffIn5)->getGoalBoards(9)));
         } finally {
             config(['permissions.enforce' => $enforce]);
             app()->forgetInstance(PermissionService::class);

@@ -320,7 +320,7 @@ final class SprintsServiceTest extends TestCase
         $saved = [];
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
             'getSprint' => fn (int $id) => $id === 42 ? clone $stored : false,
-            'editSprint' => fn () => $this->fail('the whole row must not be rewritten'),
+            'editSprint' => fn (): never => $this->fail('the whole row must not be rewritten'),
             // Like the repository: merge into the stored row, run the check, then write.
             'patchSprint' => function (int $id, array $fields, \Closure $check) use (&$saved, $stored): bool {
                 $check($fields + ['name' => $stored->name, 'startDate' => $stored->startDate, 'endDate' => $stored->endDate, 'projectId' => $stored->projectId]);
@@ -390,7 +390,7 @@ final class SprintsServiceTest extends TestCase
     {
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
             'getSprint' => fn () => $this->make(SprintModel::class, ['id' => 42, 'projectId' => 9]),
-            'patchSprint' => fn () => $this->fail('nothing may be saved without permission'),
+            'patchSprint' => fn (): never => $this->fail('nothing may be saved without permission'),
         ]));
         $service->setPermissionService($this->denyingPermissions());
 
@@ -469,7 +469,7 @@ final class SprintsServiceTest extends TestCase
     public function test_add_sprint_refuses_an_empty_name_and_backwards_or_unreadable_days(): void
     {
         $service = $this->makeService(sprintRepo: $this->make(SprintRepository::class, [
-            'addSprint' => fn () => $this->fail('nothing may be saved'),
+            'addSprint' => fn (): never => $this->fail('nothing may be saved'),
         ]));
         $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null]));
 

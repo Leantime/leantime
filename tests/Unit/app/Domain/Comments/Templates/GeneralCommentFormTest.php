@@ -252,7 +252,7 @@ final class GeneralCommentFormTest extends TestCase
             'commentProjectId' => 4,
         ])->render().'</body></html>', LIBXML_NOERROR);
 
-        $replies = array_map(fn ($element) => trim($element->textContent), iterator_to_array($doc->querySelectorAll('.replies')));
+        $replies = array_map(fn ($element): string => trim($element->textContent), iterator_to_array($doc->querySelectorAll('.replies')));
         $this->assertCount(2, $replies);
         $this->assertSame('', $replies[0]);
         $this->assertStringContainsString('A reply to four', $replies[1]);

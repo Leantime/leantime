@@ -49,7 +49,7 @@ final class NeverTurnedOnTest extends TestCase
         session()->flush();
         $settings = new AppSettings;
         $settings->appVersion = '3.18.0';
-        $db = $this->make(DbCore::class, ['getConnection' => fn () => $this->database]);
+        $db = $this->make(DbCore::class, ['getConnection' => fn (): SqliteStandInForInstalledDatabase => $this->database]);
         $repository = $this->construct(SettingRepository::class, [$db, new SettingCache], ['checkIfInstalled' => true]);
 
         return $this->make(Plugins::class, [

@@ -397,7 +397,7 @@ class Connector
                 }
             }
             $milestone = isset($milestoneKeys[(string) $key]);
-            $ids = array_keys(array_filter($ids, fn ($yes, $id) => $updatable((int) $id, $milestone), ARRAY_FILTER_USE_BOTH));
+            $ids = array_keys(array_filter($ids, fn ($yes, $id): bool => $updatable((int) $id, $milestone), ARRAY_FILTER_USE_BOTH));
             if (count($ids) === 1) {
                 $found[(string) $key] = $ids[0];
             }
@@ -1344,7 +1344,7 @@ class Connector
         // A project the import creates (below 0) has no milestones yet, and nothing is read from
         // a project the person can't open.
         $userId = (int) session('userdata.id');
-        $projectIds = array_values(array_filter(array_unique($projectOfRow), fn (int $projectId) => $projectId > 0 && $this->projectService->isUserAssignedToProject($userId, $projectId)));
+        $projectIds = array_values(array_filter(array_unique($projectOfRow), fn (int $projectId): bool => $projectId > 0 && $this->projectService->isUserAssignedToProject($userId, $projectId)));
         $idsByName = [];
         foreach ($projectIds === [] ? [] : $this->ticketRepository->getMilestoneNames($projectIds) as $projectId => $names) {
             foreach ($names as $id => $name) {

@@ -139,7 +139,7 @@ final class ProjectsAccessTest extends TestCase
     private function repoWithCapturingQuery(object $builder): ProjectRepository
     {
         $connection = $this->make(MySqlConnection::class, [
-            'table' => fn ($table = null) => $builder,
+            'table' => fn ($table = null): object => $builder,
             'raw' => fn ($value) => $value,
         ]);
 

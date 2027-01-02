@@ -787,7 +787,7 @@ a,b,c,d
 
     public function test_a_refused_workbook_leaves_no_copy_in_temp(): void
     {
-        $copies = fn () => glob(sys_get_temp_dir().'/lt-xlsx*') ?: [];
+        $copies = fn (): array => glob(sys_get_temp_dir().'/lt-xlsx*') ?: [];
         $before = $copies();
 
         // Refused while copying: the first parts were already added to the copy.

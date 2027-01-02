@@ -79,14 +79,14 @@ final class SecondFactorAtSignInTest extends TestCase
             $this->make(LanguageCore::class),
             $this->make(SettingRepository::class),
             $this->make(AuthRepository::class, [
-                'updateUserSession' => fn () => true,
-                'invalidateSession' => fn () => true,
-                'getUserByLogin' => fn () => $this->user(),
+                'updateUserSession' => fn (): true => true,
+                'invalidateSession' => fn (): true => true,
+                'getUserByLogin' => fn (): array => $this->user(),
             ]),
             $this->make(UserRepository::class, [
-                'getUserByEmail' => fn () => $this->user() + ['status' => 'a'],
-                'getUser' => fn () => $this->user() + ['status' => 'a'],
-                'editUser' => fn () => true,
+                'getUserByEmail' => fn (): array => $this->user() + ['status' => 'a'],
+                'getUser' => fn (): array => $this->user() + ['status' => 'a'],
+                'editUser' => fn (): true => true,
             ]),
             $this->make(AccessTokenRepository::class),
         );
@@ -112,10 +112,10 @@ final class SecondFactorAtSignInTest extends TestCase
         }
 
         app()->instance(Ldap::class, $this->make(Ldap::class, [
-            'connect' => fn () => true,
-            'bind' => fn () => true,
-            'getEmail' => fn () => 'ada@example.com',
-            'getSingleUser' => fn () => ['user' => 'ada@example.com', 'firstname' => 'Ada', 'lastname' => '', 'phone' => '', 'department' => '', 'jobTitle' => '', 'jobLevel' => '', 'role' => 50],
+            'connect' => fn (): true => true,
+            'bind' => fn (): true => true,
+            'getEmail' => fn (): string => 'ada@example.com',
+            'getSingleUser' => fn (): array => ['user' => 'ada@example.com', 'firstname' => 'Ada', 'lastname' => '', 'phone' => '', 'department' => '', 'jobTitle' => '', 'jobLevel' => '', 'role' => 50],
         ]));
 
         $this->assertTrue($this->service(useLdap: true)->login('ada', 'secret'));

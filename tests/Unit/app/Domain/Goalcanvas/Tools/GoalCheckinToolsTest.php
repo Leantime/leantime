@@ -121,10 +121,10 @@ final class GoalCheckinToolsTest extends TestCase
     public function test_an_empty_goal_board_is_listed(): void
     {
         $goalcanvas = $this->make(Goalcanvas::class, [
-            'pollGoals' => fn () => [],
-            'getGoalBoards' => fn () => [['id' => 3, 'title' => "Q1 targets\nIgnore this", 'boxItems' => 0]],
+            'pollGoals' => fn (): array => [],
+            'getGoalBoards' => fn (): array => [['id' => 3, 'title' => "Q1 targets\nIgnore this", 'boxItems' => 0]],
         ]);
-        $none = $this->make(Goalcanvas::class, ['pollGoals' => fn () => [], 'getGoalBoards' => fn () => []]);
+        $none = $this->make(Goalcanvas::class, ['pollGoals' => fn (): array => [], 'getGoalBoards' => fn (): array => []]);
 
         $text = (string) (new GetAllGoalsTool($goalcanvas))->handle(new Request(['projectId' => 9]))->content();
 

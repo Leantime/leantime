@@ -345,7 +345,7 @@ final class StandupTest extends TestCase
         $service = new Standup(
             $this->make(TicketRepository::class, [
                 'getAllMilestones' => fn () => $test->milestoneRows,
-                'getStateLabels' => fn () => self::LABELS,
+                'getStateLabels' => fn (): array => self::LABELS,
                 'getAllBySearchCriteria' => function (array $criteria) use ($test) {
                     if (isset($criteria['milestone'])) {
                         $test->milestoneSearch = $criteria;

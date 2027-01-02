@@ -51,7 +51,7 @@ final class RemindersServiceTest extends TestCase
             new ReminderSettings($this->settingRepository(), $config),
             $this->make(SummaryBuilder::class, ['build' => fn (int $userId, $now, string $timezone, string $preset, int $limit = 5): array => ['for' => $userId, 'preset' => $preset] + ($limit === 5 ? [] : ['limit' => $limit])]),
             $this->make(TicketRepository::class, [
-                'getTicket' => function ($id) {
+                'getTicket' => function ($id): false|TicketModel {
                     if (! in_array((int) $id, [1, 2, 3, 4, 5, 6], true)) {
                         return false;
                     }
@@ -181,7 +181,7 @@ final class RemindersServiceTest extends TestCase
     {
         $service = $this->service();
 
-        foreach ([fn () => $service->getTaskReminders(2), fn () => $service->setTaskPreset(2, 'off')] as $call) {
+        foreach ([fn (): array => $service->getTaskReminders(2), fn (): bool => $service->setTaskPreset(2, 'off')] as $call) {
             try {
                 $call();
                 $this->fail('a to-do in a project the person can\'t see');
@@ -200,9 +200,9 @@ final class RemindersServiceTest extends TestCase
         $service = $this->service();
 
         foreach ([
-            fn () => $service->getTaskReminders(6),
-            fn () => $service->setTaskPreset(6, 'off'),
-            fn () => $service->chooseTaskReminder(6, 'off'),
+            fn (): array => $service->getTaskReminders(6),
+            fn (): bool => $service->setTaskPreset(6, 'off'),
+            fn (): array => $service->chooseTaskReminder(6, 'off'),
         ] as $call) {
             try {
                 $call();

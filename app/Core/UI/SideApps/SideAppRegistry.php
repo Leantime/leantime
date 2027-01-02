@@ -34,7 +34,7 @@ class SideAppRegistry
         $apps = array_values($this->apps);
 
         // usort is stable: apps with the same order keep their registration order.
-        usort($apps, fn (SideApp $first, SideApp $second) => $first->order <=> $second->order);
+        usort($apps, fn (SideApp $first, SideApp $second): int => $first->order <=> $second->order);
 
         return $apps;
     }

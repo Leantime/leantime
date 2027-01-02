@@ -31,7 +31,7 @@ final class StakeholderSaysWhatIsKnownTest extends TestCase
     public function test_links_are_only_called_solid_when_all_of_them_were_assessed(array $statuses, bool $saysSolid, bool $saysNoneAssessed): void
     {
         $html = $this->overview(['healthBadges' => array_map(
-            fn (string $status) => ['has_data' => true, 'health_status' => $status, 'connector_label' => ''],
+            fn (string $status): array => ['has_data' => true, 'health_status' => $status, 'connector_label' => ''],
             $statuses
         )]);
 

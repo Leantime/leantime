@@ -84,7 +84,7 @@ class TimelineDatesTest extends TestCase
 
     public function test_milestones_keep_their_planned_dates_and_ignore_the_due_date(): void
     {
-        $milestone = fn (?string $from, ?string $to) => array_values(
+        $milestone = fn (?string $from, ?string $to): array => array_values(
             TimelineDates::range('milestone', $from, $to, '2027-02-01 17:00:00', self::now(self::LA))
         );
 

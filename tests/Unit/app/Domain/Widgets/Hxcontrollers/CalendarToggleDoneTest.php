@@ -29,7 +29,7 @@ final class CalendarToggleDoneTest extends TestCase
         $request = IncomingRequest::create('/widgets/calendar/toggleDone', $method);
 
         $tpl = $this->make(Template::class, [
-            'getToggleState' => fn (string $name) => $currentState,
+            'getToggleState' => fn (string $name): string|false => $currentState,
             'emptyResponse' => fn ($code = 200): Response => new Response('', $code),
             'assign' => fn (): null => null,
         ]);

@@ -786,7 +786,7 @@ class Timesheets extends Repository
      */
     public function punchOut(int $ticketId): float|false|int
     {
-        $hoursBooked = $this->tickets->withLockedTickets([$ticketId], function () use ($ticketId) {
+        $hoursBooked = $this->tickets->withLockedTickets([$ticketId], function () use ($ticketId): false|int|float {
             $result = $this->db->table('zp_punch_clock')
                 ->where('userId', session('userdata.id'))
                 ->where('id', $ticketId)

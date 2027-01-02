@@ -100,7 +100,7 @@ final class LocalizationTimezoneTest extends TestCase
         dtHelper();
 
         $zone = '';
-        $this->middleware()->handle($this->make(IncomingRequest::class), function () use (&$zone) {
+        $this->middleware()->handle($this->make(IncomingRequest::class), function () use (&$zone): Response {
             $zone = dtHelper()->userNow()->getTimezone()->getName();
 
             return new Response('ok');
@@ -117,7 +117,7 @@ final class LocalizationTimezoneTest extends TestCase
         session(['localization.cached' => true, 'usersettings.timezone' => 'Asia/Tokyo']);
 
         $zone = '';
-        $this->middleware()->handle($this->make(IncomingRequest::class), function () use (&$zone) {
+        $this->middleware()->handle($this->make(IncomingRequest::class), function () use (&$zone): Response {
             $zone = dtHelper()->userNow()->getTimezone()->getName();
 
             return new Response('ok');

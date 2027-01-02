@@ -31,7 +31,7 @@ final class ViewSettingsTest extends TestCase
             return true;
         });
         $tpl = $this->createMock(Template::class);
-        $tpl->method('emptyResponse')->willReturnCallback(fn (int $code = 200) => new Response('', $code));
+        $tpl->method('emptyResponse')->willReturnCallback(fn (int $code = 200): Response => new Response('', $code));
 
         $class = new \ReflectionClass(ViewSettings::class);
         $controller = $class->newInstanceWithoutConstructor();

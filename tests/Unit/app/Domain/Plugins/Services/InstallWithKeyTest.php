@@ -85,7 +85,7 @@ final class InstallWithKeyTest extends TestCase
             'pharSignature' => ['hash' => 'x', 'hash_type' => 'SHA-256'],
             'clearCache' => null,
             'installMarketplacePlugin' => function (MarketplacePlugin $plugin, string $version) use (&$service): void {
-                ($this->duringInstall ?? static fn () => null)();
+                ($this->duringInstall ?? static fn (): null => null)();
                 $this->installs[] = [$plugin->identifier, $version, $plugin->license];
                 (new \ReflectionProperty(Plugins::class, 'installedPluginId'))->setValue($service, 7);
             },
@@ -515,7 +515,7 @@ final class InstallWithKeyTest extends TestCase
             $this->duringInstall = null;
             // However the identifier is spelled.
             $seen = [$service->isBeingInstalled('Acme-Notes'), $service->isBeingInstalled('acme_other')];
-            $second = $this->messageOf(fn () => $service->installWithKey('acme_notes', self::KEY));
+            $second = $this->messageOf(fn (): int => $service->installWithKey('acme_notes', self::KEY));
         };
 
         $this->assertFalse($service->isBeingInstalled('acme_notes'));

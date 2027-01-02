@@ -274,7 +274,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             $projectId,
             $hasPace ? array_keys(array_filter(
                 $this->ticketRepository->getStateLabels($projectId),
-                fn ($label) => ($label['statusType'] ?? '') === 'DONE'
+                fn ($label): bool => ($label['statusType'] ?? '') === 'DONE'
             )) : [],
             $now->subDays(self::ESTIMATE_RECENT_DAYS)->formatDateTimeForDb(),
         );

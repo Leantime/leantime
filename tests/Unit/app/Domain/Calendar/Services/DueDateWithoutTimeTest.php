@@ -32,15 +32,15 @@ final class DueDateWithoutTimeTest extends TestCase
         session(['usersettings.timezone' => $timezone]);
         app()->forgetInstance(DateTimeHelper::class);
         app()->instance(Tickets::class, $this->make(Tickets::class, [
-            'getOpenUserTicketsThisWeekAndLater' => fn () => ['thisWeek' => ['tickets' => [[
+            'getOpenUserTicketsThisWeekAndLater' => fn (): array => ['thisWeek' => ['tickets' => [[
                 'id' => 11, 'headline' => 'Order name badges', 'description' => '', 'projectId' => 3, 'status' => 3,
                 'dateToFinish' => $dueInUtc, 'editFrom' => '', 'editTo' => '',
             ]]]],
-            'getStatusLabels' => fn () => [],
+            'getStatusLabels' => fn (): array => [],
         ]));
 
         $entries = (new Calendar(
-            calendarRepo: $this->make(CalendarRepository::class, ['getAll' => fn () => []]),
+            calendarRepo: $this->make(CalendarRepository::class, ['getAll' => fn (): array => []]),
             language: $this->make(Language::class, ['__' => fn ($key) => $key]),
             settingsRepo: $this->make(Setting::class, ['getSetting' => '']),
             config: $this->make(Environment::class),

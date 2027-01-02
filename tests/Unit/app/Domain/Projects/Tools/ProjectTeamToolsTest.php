@@ -25,7 +25,7 @@ final class ProjectTeamToolsTest extends TestCase
 
     private function users(array|false $user = ['id' => 2, 'status' => 'a']): UserRepository
     {
-        return $this->make(UserRepository::class, ['getUser' => fn () => $user]);
+        return $this->make(UserRepository::class, ['getUser' => fn (): array|false => $user]);
     }
 
     private function projects(bool $visible, bool $changed): Projects

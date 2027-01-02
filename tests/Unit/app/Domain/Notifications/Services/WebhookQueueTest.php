@@ -105,7 +105,7 @@ final class WebhookQueueTest extends TestCase
     private function makeRunner(?\Throwable $failOnPayload = null): WebhookQueue
     {
         $queueRepo = $this->make(QueueRepository::class, [
-            'listMessageInQueue' => function (Workers $channel, mixed $recipients = null, int $projectId = 0, ?int $limit = null) {
+            'listMessageInQueue' => function (Workers $channel, mixed $recipients = null, int $projectId = 0, ?int $limit = null): array {
                 $this->listedChannels[] = $channel->value;
                 $this->requestedLimits[] = $limit;
                 $rows = array_values(array_filter($this->queueTable, fn (array $row): bool => $row['channel'] === $channel->value));

@@ -138,7 +138,7 @@ final class PeriodPickerTest extends TestCase
 
     public function test_pickers_with_different_periods_get_different_ids_and_a_passed_id_wins(): void
     {
-        $id = fn (string $html) => preg_match('/id="(ltPeriodPicker[0-9a-f]{8})"/', $html, $m) ? $m[1] : null;
+        $id = fn (string $html): ?string => preg_match('/id="(ltPeriodPicker[0-9a-f]{8})"/', $html, $m) ? $m[1] : null;
         $week = $id($this->render('<x-global::periodpicker variant="stepper" from="2026-12-07" to="2026-12-13" />'));
         $longer = $id($this->render('<x-global::periodpicker variant="stepper" from="2026-12-07" to="2026-12-20" />'));
 

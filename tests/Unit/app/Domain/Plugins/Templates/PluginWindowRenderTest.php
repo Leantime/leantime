@@ -90,7 +90,7 @@ final class PluginWindowRenderTest extends TestCase
         $controller->init(
             $this->make(Plugins::class, $service + [
                 'marketplaceUrl' => 'https://store.example',
-                'getMarketplacePlugin' => fn () => $plugin ?? throw new MarketplaceUnreachableException,
+                'getMarketplacePlugin' => fn (): MarketplacePlugin|false => $plugin ?? throw new MarketplaceUnreachableException,
                 'knownListing' => null,
                 'installedFolder' => null,
                 'hasStoredLicenseKey' => false,

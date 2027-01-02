@@ -1400,7 +1400,7 @@ class Tickets extends BaseService
             // All of its open statuses, not only the ones in use: someone can move a to-do meanwhile.
             $openStatuses[$projectId] = array_keys(array_filter(
                 $projectStatusLabels[$projectId],
-                fn (array $label) => $label['statusType'] !== 'DONE',
+                fn (array $label): bool => $label['statusType'] !== 'DONE',
             ));
         }
 
@@ -2549,7 +2549,7 @@ class Tickets extends BaseService
 
     private function sortTicketsWithinMilestone($tickets): array
     {
-        usort($tickets, function ($a, $b) {
+        usort($tickets, function ($a, $b): int|float {
             // First priority: Dependencies
             if ($a->dependingTicketId == $b->id) {
                 return 1;

@@ -67,7 +67,7 @@ final class DetailsTest extends TestCase
             'plugin' => ['identifier' => 'leantime_notes', 'marketplaceId' => '12', 'version' => '1.5.2', 'license' => $license],
         ]));
         $controller->init($this->make(Plugins::class, [
-            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => $installed]),
+            'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn (): array => $installed]),
             'installMarketplacePlugin' => fn (): never => throw new \RuntimeException($message),
             'marketplaceUrl' => 'https://store.example',
         ]));

@@ -266,7 +266,7 @@ final class ApiServiceTest extends TestCase
             3 => ['firstname' => 'Key', 'lastname' => '', 'username' => 'lt_key', 'phone' => '', 'status' => 'a', 'role' => '20', 'hours' => '', 'wage' => '', 'clientId' => '', 'source' => 'api', 'pwReset' => 'secret'],
         ];
         $userRepo = $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => $rows[$id] ?? false,
+            'getUser' => fn ($id): array|false => $rows[$id] ?? false,
         ]);
         $service = $this->makeService(userRepo: $userRepo);
 
@@ -293,7 +293,7 @@ final class ApiServiceTest extends TestCase
             3 => ['id' => 3, 'role' => '20', 'source' => 'api'],
         ];
         $userRepo = $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => $rows[$id] ?? false,
+            'getUser' => fn ($id): array|false => $rows[$id] ?? false,
             'deleteUser' => function ($id) use (&$deleted): bool {
                 $deleted[] = $id;
 

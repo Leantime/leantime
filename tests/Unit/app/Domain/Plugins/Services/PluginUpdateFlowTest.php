@@ -155,7 +155,7 @@ final class PluginUpdateFlowTest extends TestCase
 
                 return [3];
             },
-        ], ['createPluginFromComposer' => fn () => $installed]);
+        ], ['createPluginFromComposer' => fn (): InstalledPlugin => $installed]);
         Http::swap(new \Illuminate\Http\Client\Factory);
         Http::fake([
             // The marketplace names the file after the lower-cased identifier it was asked for.
@@ -466,9 +466,9 @@ final class PluginUpdateFlowTest extends TestCase
         $plugin = $this->notes();
         $plugin->license = '';
 
-        $service = $this->service([[], null], ['getAllPlugins' => fn (): array => [$installed], 'getPlugin' => fn () => $installed]);
+        $service = $this->service([[], null], ['getAllPlugins' => fn (): array => [$installed], 'getPlugin' => fn (): InstalledPlugin => $installed]);
 
-        foreach ([fn () => $service->updatePlugin(3), fn () => $service->installMarketplacePlugin($plugin, '1.5.0', 'Notes')] as $update) {
+        foreach ([fn (): bool => $service->updatePlugin(3), fn () => $service->installMarketplacePlugin($plugin, '1.5.0', 'Notes')] as $update) {
             try {
                 $update();
                 $this->fail('An update without a key must fail');

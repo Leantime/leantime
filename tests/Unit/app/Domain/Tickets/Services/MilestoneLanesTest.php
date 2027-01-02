@@ -103,7 +103,7 @@ final class MilestoneLanesTest extends TestCase
             'status' => 3,
         ], $tickets);
 
-        $milestone = function ($id) {
+        $milestone = function ($id): false|TicketModel {
             if (! isset(self::MILESTONES[$id])) {
                 return false;
             }
@@ -124,7 +124,7 @@ final class MilestoneLanesTest extends TestCase
         return new Tickets(
             language: $this->make(Language::class, ['__' => fn ($key) => $key]),
             ticketRepository: $this->make(TicketRepository::class, [
-                'getAllBySearchCriteria' => fn () => $tickets,
+                'getAllBySearchCriteria' => fn (): array => $tickets,
                 'getTicket' => $milestone,
                 'getStateLabels' => [],
             ]),

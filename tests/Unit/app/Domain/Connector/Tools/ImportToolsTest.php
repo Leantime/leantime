@@ -43,7 +43,7 @@ final class ImportToolsTest extends TestCase
 
         $integrations = $this->make(Integrations::class, [
             'getAvailableEntities' => fn (): array => ['tickets' => ['name' => 'To-Dos']],
-            'getEntityFields' => fn () => $fields,
+            'getEntityFields' => fn (): array => $fields,
         ]);
         $permissions = $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => $canImport]);
 

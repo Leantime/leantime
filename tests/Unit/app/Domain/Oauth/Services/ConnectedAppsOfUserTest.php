@@ -64,8 +64,8 @@ final class ConnectedAppsOfUserTest extends TestCase
     {
         $roles = [1 => '40', 2 => '20', 3 => '20', 4 => '50'];
         $service = new ConnectedApps(
-            new OAuthTokenStore($this->make(DatabaseManager::class, ['connection' => fn () => $this->connection])),
-            $this->make(UserRepository::class, ['getUser' => fn ($id) => isset($roles[$id]) ? ['id' => $id, 'role' => $roles[$id]] : false]),
+            new OAuthTokenStore($this->make(DatabaseManager::class, ['connection' => fn (): SQLiteConnection => $this->connection])),
+            $this->make(UserRepository::class, ['getUser' => fn ($id): array|false => isset($roles[$id]) ? ['id' => $id, 'role' => $roles[$id]] : false]),
             new RoleCeiling,
         );
         $service->setPermissionService($this->make(PermissionService::class, [
@@ -115,7 +115,7 @@ final class ConnectedAppsOfUserTest extends TestCase
         $service = $this->service($mayEditUsers);
         $this->assertFalse($service->canManageAppsOfUser($userId), 'the edit user page leaves the box out');
 
-        foreach ([fn () => $service->getConnectedAppsOfUser($userId), fn () => $service->disconnectAppOfUser($userId, self::CLAUDE)] as $call) {
+        foreach ([fn (): array => $service->getConnectedAppsOfUser($userId), fn (): bool => $service->disconnectAppOfUser($userId, self::CLAUDE)] as $call) {
             try {
                 $call();
                 $this->fail('refused');

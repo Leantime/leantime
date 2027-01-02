@@ -158,7 +158,7 @@ final class ImportStepsTest extends TestCase
         session(['currentImportEntity' => 'tickets']);
         $started = [];
         $pick = [ReviewFixes::fixKey('Owner', 'Ann, Bo') => ['column' => 'Owner', 'from' => 'Ann, Bo', 'to' => 'ann@example.com']];
-        $steps = $this->steps(importReview: ['startingChoices' => function (?array $preset, array $fields, array $values, string $entity) use (&$started, $pick) {
+        $steps = $this->steps(importReview: ['startingChoices' => function (?array $preset, array $fields, array $values, string $entity) use (&$started, $pick): array {
             $started[] = [$preset, $entity];
 
             return $pick;

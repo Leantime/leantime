@@ -66,25 +66,25 @@ final class BoardTitleTest extends TestCase
     private function save(string $controller, int $boardId, string $title): void
     {
         $database = ['connection' => $this->connection, 'dbHelper' => new DatabaseHelper($this->connection)];
-        $language = $this->make(Language::class, ['__' => fn (string $key) => $key]);
-        $service = new BlueprintsService($this->make(BlueprintsRepository::class, $database + ['getCanvasItemsById' => fn () => []]), new TemplateRegistry, $language, new ContentTemplateRegistry, $this->allModulesOn());
-        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn () => null, 'currentUserCan' => fn () => true]));
+        $language = $this->make(Language::class, ['__' => fn (string $key): string => $key]);
+        $service = new BlueprintsService($this->make(BlueprintsRepository::class, $database + ['getCanvasItemsById' => fn (): array => []]), new TemplateRegistry, $language, new ContentTemplateRegistry, $this->allModulesOn());
+        $service->setPermissionService($this->make(PermissionService::class, ['authorize' => fn (): null => null, 'currentUserCan' => fn (): true => true]));
 
         app()->instance(BlueprintsService::class, $service);
         app()->instance(ProjectService::class, $this->createMock(ProjectService::class));
         app()->instance(LogicmodelcanvasRepository::class, $this->make(LogicmodelcanvasRepository::class, $database + [
             // The board page reads its labels from here.
-            'getCanvasTypes' => fn () => [],
-            'getStatusLabels' => fn () => [],
-            'getRelatesLabels' => fn () => [],
-            'getDataLabels' => fn () => [],
-            'getDisclaimer' => fn () => '',
-            'getAllCanvas' => fn () => $this->connection->table('zp_canvas')->get()->map(fn (object $row) => (array) $row)->all(),
+            'getCanvasTypes' => fn (): array => [],
+            'getStatusLabels' => fn (): array => [],
+            'getRelatesLabels' => fn (): array => [],
+            'getDataLabels' => fn (): array => [],
+            'getDisclaimer' => fn (): string => '',
+            'getAllCanvas' => fn () => $this->connection->table('zp_canvas')->get()->map(fn (object $row): array => (array) $row)->all(),
         ]));
 
         $tpl = $this->createMock(Template::class);
-        $tpl->method('displayPartial')->willReturnCallback(fn (string $template) => new Response($template));
-        $tpl->method('display')->willReturnCallback(fn (string $template) => new Response($template));
+        $tpl->method('displayPartial')->willReturnCallback(fn (string $template): Response => new Response($template));
+        $tpl->method('display')->willReturnCallback(fn (string $template): Response => new Response($template));
         $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type): void {
             $this->notifications[] = [$message, $type];
         });

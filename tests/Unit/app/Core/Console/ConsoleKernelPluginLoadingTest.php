@@ -75,7 +75,7 @@ final class ConsoleKernelPluginLoadingTest extends \Unit\TestCase
     public function test_pre_install_is_skipped_quietly_and_not_marked_loaded(): void
     {
         $this->bindSettings(installed: false);
-        $this->bindEnabledPlugins(fn () => $this->fail('Plugins must not be read before install'));
+        $this->bindEnabledPlugins(fn (): never => $this->fail('Plugins must not be read before install'));
 
         $kernel = $this->kernel('schedule:run');
         $this->loadEnabledPlugins($kernel);

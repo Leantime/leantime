@@ -11,6 +11,7 @@ use Leantime\Core\Middleware\AuthCheck;
 use Leantime\Domain\Api\Services\Api;
 use Leantime\Domain\Auth\Guards\WebGuard;
 use Leantime\Domain\Users\Services\Users;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Guards the Bearer-auth regression (3.9.0): the permission engine reads the user's id + role from
@@ -52,7 +53,7 @@ final class AuthCheckTest extends \Unit\TestCase
         $row = ['id' => 42, 'firstname' => 'Gloria', 'role' => 20];
 
         app()->instance(Users::class, $this->make(Users::class, [
-            'getUser' => fn ($id = null) => (int) $id === 42 ? $row : false,
+            'getUser' => fn ($id = null): array|false => (int) $id === 42 ? $row : false,
         ]));
 
         $captured = null;
@@ -170,7 +171,7 @@ final class AuthCheckTest extends \Unit\TestCase
     /** @return true|\Symfony\Component\HttpFoundation\Response */
     private function authenticateApi(AuthCheck $authCheck, IncomingRequest $request, array $guards): mixed
     {
-        return (fn () => $this->authenticateApi($request, $guards))->call($authCheck);
+        return (fn (): bool|Response => $this->authenticateApi($request, $guards))->call($authCheck);
     }
 
     private function loggedInSessionGuard(): WebGuard

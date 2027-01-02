@@ -93,14 +93,14 @@ final class TimesheetReadToolsTest extends TestCase
         session(['usersettings.timezone' => 'Europe/Berlin']);
         app()->forgetInstance(DateTimeHelper::class);
         CarbonImmutable::mixin(new CarbonMacros('Europe/Berlin', 'en-US', 'm/d/Y', 'h:i A'));
-        $entry = fn (string $workDate, float $hours) => ['projectId' => 5, 'name' => 'Website', 'hours' => $hours, 'workDate' => $workDate, 'headline' => 'Call', 'kind' => 'GENERAL_BILLABLE', 'firstname' => 'Ana', 'lastname' => 'Lopez', 'userId' => 1, 'ticketId' => 3];
-        $service = $this->make(Timesheets::class, ['getAll' => fn () => [
+        $entry = fn (string $workDate, float $hours): array => ['projectId' => 5, 'name' => 'Website', 'hours' => $hours, 'workDate' => $workDate, 'headline' => 'Call', 'kind' => 'GENERAL_BILLABLE', 'firstname' => 'Ana', 'lastname' => 'Lopez', 'userId' => 1, 'ticketId' => 3];
+        $service = $this->make(Timesheets::class, ['getAll' => fn (): array => [
             $entry('2026-12-19 23:00:00', 1.0), // Sunday Dec 20 in Berlin
             $entry('2026-12-20 23:00:00', 2.0), // Monday Dec 21 in Berlin
             $entry('2026-12-22 05:00:00', 3.0), // Tuesday Dec 22
         ]]);
         $tool = new GetTimesheetSummaryTool($service);
-        $summary = fn (string $groupBy) => (string) $tool->handle(new Request(['dateFrom' => '2026-12-14', 'dateTo' => '2026-12-27', 'groupBy' => $groupBy]))->content();
+        $summary = fn (string $groupBy): string => (string) $tool->handle(new Request(['dateFrom' => '2026-12-14', 'dateTo' => '2026-12-27', 'groupBy' => $groupBy]))->content();
 
         $weeks = $summary('week');
         $this->assertStringContainsString('**Week of 12/21/2026**: 5.00 hours', $weeks, 'Monday and Tuesday share their Monday week');

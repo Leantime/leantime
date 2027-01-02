@@ -34,7 +34,7 @@ final class UserConnectedAppsTest extends TestCase
         $controller->tpl = $this->make(Template::class, [
             'assign' => null,
             'setNotification' => null,
-            'emptyResponse' => fn (int $code = 200) => new Response('', $code),
+            'emptyResponse' => fn (int $code = 200): Response => new Response('', $code),
         ]);
         (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, IncomingRequest::create('/hx/oauth/userConnectedApps/disconnect/2?id=2&clientId=claude', $method));
         $controller->init($this->make(ConnectedApps::class, [
@@ -82,7 +82,7 @@ final class UserConnectedAppsTest extends TestCase
         $compiler = new BladeCompiler($files, $cache);
         $compiler->anonymousComponentNamespace('global::components', 'global');
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');
         $factory = new Factory($resolver, $finder, new Dispatcher);
