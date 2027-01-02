@@ -162,7 +162,8 @@ leantime.timesheetsController = (function () {
                     }
 
                 },
-                "dom": '<"top">rt<"bottom"ilp><"clear">',
+                // More columns than the page is wide: the table scrolls inside its box (tables.css).
+                "dom": '<"top">r<"lt-table-scroll lt-table-scroll--overflowing"t><"bottom"ilp><"clear">',
                 "searching": false,
                 "stateSave": true,
                 "displayLength":100,
