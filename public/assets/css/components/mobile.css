@@ -1044,7 +1044,7 @@ min-width: 1200px
     }
 }
 
-@media (min-width: 576px) and (max-width:1200px) {
+@media (min-width: 576px) and (max-width: 1199px) {
 
     .progressWrapper .step {
         display:none;
@@ -1709,7 +1709,7 @@ min-width: 1200px
 
 }
 
-@media (min-width: 1201px) {
+@media (min-width: 1200px) {
     .col-md {
         -webkit-flex-basis: 0;
         -ms-flex-preferred-size: 0;
