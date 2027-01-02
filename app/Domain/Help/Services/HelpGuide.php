@@ -564,7 +564,7 @@ class HelpGuide
 
         // Language keys look like "help.guide.todos.title": no spaces, at least one dot.
         if (preg_match('/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$/', $value) === 1) {
-            return (string) __($value);
+            return __($value);
         }
 
         return $value;

@@ -66,7 +66,7 @@ class PluginList
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function find(int $id): ?InstalledPlugin
     {
-        return collect($this->installed())->first(fn (InstalledPlugin $plugin): bool => (int) ($plugin->id ?? 0) === $id);
+        return collect($this->installed())->first(fn (InstalledPlugin $plugin): bool => ($plugin->id ?? 0) === $id);
     }
 
     /**
@@ -167,7 +167,7 @@ class PluginList
     {
         $key = self::TURN_ON_NOTES[Str::lower($this->plugins->marketplaceIdentifier($plugin))] ?? null;
 
-        return $key === null ? null : (string) __($key);
+        return $key === null ? null : __($key);
     }
 
     /**
@@ -188,7 +188,7 @@ class PluginList
                 if ($plugin instanceof MarketplacePlugin) {
                     $plugin->excerpt = MarketplacePlugin::firstSentence((string) $plugin->excerpt);
                 } else {
-                    $plugin->description = MarketplacePlugin::firstSentence((string) ($plugin->description ?? ''));
+                    $plugin->description = MarketplacePlugin::firstSentence($plugin->description ?? '');
                 }
 
                 return $plugin;
@@ -209,7 +209,7 @@ class PluginList
         $plain = fn (string $name): string => Str::lower(str_replace(['-', '_'], '', $name));
         // The menu item names its plugin as module, or its page's address starts with it.
         $isThisPlugin = fn (string ...$names): bool => in_array($plain($folder), array_map($plain, $names), true);
-        $firstPart = fn (string $address): string => (string) (explode('/', ltrim($address, '/'))[0]);
+        $firstPart = fn (string $address): string => explode('/', ltrim($address, '/'))[0];
 
         foreach ($this->menu->listItems() as $item) {
             if (! $isThisPlugin($item['module'], $firstPart($item['href'])) || $item['title'] === '') {

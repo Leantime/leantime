@@ -381,7 +381,7 @@ class Push
     public static function buildData(NotificationModel $notification): array
     {
         // Module is a literal string ('tickets'/'comments'/'goalcanvas'/…) on the model.
-        $module = (string) ($notification->module ?? '');
+        $module = $notification->module ?? '';
 
         // The entity is an array (legacy) or an object (newer models); read both the same way.
         $entity = $notification->entity ?? null;
@@ -412,7 +412,7 @@ class Push
             ? (string) $notification->url['url']
             : '';
 
-        $projectId = isset($notification->projectId) ? (int) $notification->projectId : 0;
+        $projectId = isset($notification->projectId) ? $notification->projectId : 0;
 
         $data = [
             'module' => $module,

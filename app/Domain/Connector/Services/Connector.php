@@ -1680,7 +1680,7 @@ class Connector
             }
 
             // Where it came from, so importing the same file again can update it.
-            $ticketId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
+            $ticketId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? $saved : 0);
 
             $this->recordSkipped($result, $fields, $row, $ticket, $ticketId);
             if ($ticketId > 0) {
@@ -2216,7 +2216,7 @@ class Connector
             }
 
             $this->recordSave($result, $index, $saved, isset($ticket['id']));
-            $milestoneId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? (int) $saved : 0);
+            $milestoneId = isset($ticket['id']) ? (int) $ticket['id'] : (is_numeric($saved) ? $saved : 0);
             if (! is_array($saved) && $saved !== false && $milestoneId > 0) {
                 $items[] = $this->importedItem($milestoneId, ! isset($ticket['id']), null, $finalMappings, $row);
                 $this->recordSkipped($result, $this->fieldsOf($finalMappings), $row, $ticket, $milestoneId);
@@ -3692,8 +3692,8 @@ class Connector
                 $id = false;
             }
             if ($id !== false && $id > 0) {
-                $ids[$standIn] = (int) $id;
-                $result->projects[(int) $id] = $name;
+                $ids[$standIn] = $id;
+                $result->projects[$id] = $name;
             }
         }
 

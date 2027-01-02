@@ -196,7 +196,7 @@ class PushRelay
             return;
         }
 
-        $instanceId = $this->pluginService->activatedInstallId((int) ($plugin->id ?? 0));
+        $instanceId = $this->pluginService->activatedInstallId($plugin->id ?? 0);
         if ($instanceId === null) {
             Log::error('Push relay request not sent: the install ID could not be read.');
 

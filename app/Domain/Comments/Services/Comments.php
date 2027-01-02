@@ -549,11 +549,11 @@ class Comments extends BaseService
         // check is scoped to it (ticket -> projectId; project -> its own id), then authorize.
         $projectId = is_object($entity) && isset($entity->projectId)
             ? (int) $entity->projectId
-            : ($module === 'project' ? (int) $entityId : null);
+            : ($module === 'project' ? $entityId : null);
 
         // Fall back to resolving the host entity's project by (module, id) so canvas-family and
         // other targets (whose $entity may be an array or unloaded) are also project-fenced.
-        $projectId ??= $this->commentRepository->resolveModuleProjectId((string) $module, (int) $entityId);
+        $projectId ??= $this->commentRepository->resolveModuleProjectId($module, $entityId);
 
         $this->authorize(CommentsPermissions::CREATE, $projectId);
 
@@ -608,7 +608,7 @@ class Comments extends BaseService
                     commentId: (int) $comment,
                     module: $module,
                     moduleId: $entityId,
-                    projectId: $projectId !== null && $projectId > 0 ? (int) $projectId : null,
+                    projectId: $projectId !== null && $projectId > 0 ? $projectId : null,
                     isReply: (int) $values['father'] > 0,
                     hasMention: str_contains($text, 'data-tagged-user-id'),
                 );

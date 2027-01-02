@@ -237,7 +237,7 @@ class ShowCanvas
 
             if ($importCanvasId !== false) {
                 session([$sessionKey => $importCanvasId]);
-                $canvas = $this->blueprintsService->getBoard((int) $importCanvasId, $canvasType);
+                $canvas = $this->blueprintsService->getBoard($importCanvasId, $canvasType);
 
                 $this->notifyBoardChange(
                     'email_notifications.canvas_imported_message',

@@ -199,7 +199,7 @@ class Integrations
     {
         if (isset($currentIntegration->fields) && $currentIntegration->fields != '') {
             // Stored as a JSON list (headings may contain commas), or comma-separated by older uploads.
-            $decoded = json_decode((string) $currentIntegration->fields, true);
+            $decoded = json_decode($currentIntegration->fields, true);
             if (is_array($decoded)) {
                 return array_values(array_map(strval(...), $decoded));
             }

@@ -12,6 +12,6 @@ class MarketplaceUnreachableException extends \RuntimeException
 {
     public function __construct(?\Throwable $previous = null)
     {
-        parent::__construct((string) __('notification.marketplace_unreachable'), 0, $previous);
+        parent::__construct(__('notification.marketplace_unreachable'), 0, $previous);
     }
 }

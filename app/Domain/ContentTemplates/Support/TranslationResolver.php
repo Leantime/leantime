@@ -38,12 +38,12 @@ final class TranslationResolver
         }
 
         if (str_starts_with($input, 't:')) {
-            return (string) __(substr($input, 2));
+            return __(substr($input, 2));
         }
 
         return (string) preg_replace_callback(
             '/\{\{\s*t:([\w.-]+)\s*\}\}/',
-            static fn (array $m): string => (string) __($m[1]),
+            static fn (array $m): string => __($m[1]),
             $input
         );
     }

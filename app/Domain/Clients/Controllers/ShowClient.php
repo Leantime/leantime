@@ -127,7 +127,7 @@ class ShowClient extends Controller
 
         // Handle comment
         if (! $this->saveCommentEdit($_POST) && isset($_POST['comment'])) {
-            if ($this->commentService->addCommentToLoadedEntity($_POST, 'client', (int) $id, $client)) {
+            if ($this->commentService->addCommentToLoadedEntity($_POST, 'client', $id, $client)) {
                 $this->tpl->setNotification($this->language->__('notifications.comment_create_success'), 'success');
             } else {
                 $this->tpl->setNotification($this->language->__('notifications.comment_create_error'), 'error');

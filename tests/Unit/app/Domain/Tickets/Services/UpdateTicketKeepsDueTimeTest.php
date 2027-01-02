@@ -148,7 +148,7 @@ final class UpdateTicketKeepsDueTimeTest extends TestCase
         $this->service()->updateTicket($this->windowPost());
 
         $this->assertInstanceOf(NotificationModel::class, $this->notification);
-        $this->assertStringNotContainsString('due_date', (string) $this->notification->message);
+        $this->assertStringNotContainsString('due_date', $this->notification->message);
     }
 
     public function test_a_changed_due_time_is_saved_and_announced(): void
@@ -156,7 +156,7 @@ final class UpdateTicketKeepsDueTimeTest extends TestCase
         $this->service()->updateTicket($this->windowPost(['timeToFinish' => '18:00']));
 
         $this->assertSame('2026-12-22 18:00:00', $this->written['dateToFinish']);
-        $this->assertStringContainsString('due_date', (string) $this->notification->message);
+        $this->assertStringContainsString('due_date', $this->notification->message);
     }
 
     public function test_a_cleared_due_date_is_cleared(): void

@@ -1670,7 +1670,7 @@ class Tickets extends BaseService
                             $sortId = 'a_'.preg_replace('/[^a-zA-Z0-9_-]/', '_', strtolower((string) ($ticket['projectName'] ?? $groupedFieldValue)));
                             break;
                         default:
-                            $label = htmlspecialchars((string) $groupedFieldValue, ENT_QUOTES, 'UTF-8');
+                            $label = htmlspecialchars($groupedFieldValue, ENT_QUOTES, 'UTF-8');
                             break;
                     }
 
@@ -5324,7 +5324,7 @@ class Tickets extends BaseService
      */
     private static function withMilestoneFieldName(array $values): array
     {
-        $keys = array_map(fn (string $key): string => strtolower((string) $key), array_keys($values));
+        $keys = array_map(fn (string $key): string => strtolower($key), array_keys($values));
         if (in_array('milestoneid', $keys, true)) {
             return $values;
         }
@@ -6439,15 +6439,15 @@ class Tickets extends BaseService
             return false;
         }
 
-        TicketUpdated::dispatch(ticketId: (int) $subtaskId, legacyHook: __FUNCTION__);
+        TicketUpdated::dispatch(ticketId: $subtaskId, legacyHook: __FUNCTION__);
 
         if ($existingSubtask instanceof TicketModel) {
-            $this->dispatchTicketChangeEvents((int) $subtaskId, $existingSubtask, $values);
+            $this->dispatchTicketChangeEvents($subtaskId, $existingSubtask, $values);
         }
 
         if (array_key_exists('status', $submittedValues) && $existingSubtask instanceof TicketModel) {
             $this->dispatchTicketCompletedOnTransition(
-                (int) $subtaskId,
+                $subtaskId,
                 $existingSubtask->status,
                 $parentProjectId,
                 $values['status'],
@@ -8023,7 +8023,7 @@ class Tickets extends BaseService
 
         // Every open to-do is read, so groups, the saved order and subtask nesting are built from
         // the whole list; only the page is cut from it below (rendering is the expensive part).
-        $allTickets = $this->widgetOpenTodos((string) $projectFilter, (string) $groupBy);
+        $allTickets = $this->widgetOpenTodos($projectFilter, (string) $groupBy);
 
         // Then apply grouping based on groupBy parameter
         $tickets = $this->applyGroupingToTickets($allTickets, $groupBy, session('userdata.id'));

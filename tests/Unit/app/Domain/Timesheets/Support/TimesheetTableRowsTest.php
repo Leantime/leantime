@@ -31,7 +31,7 @@ class TimesheetTableRowsTest extends TestCase
             $this->assertSame([
                 (string) $entry['id'],
                 $entry['workDate'],
-                (string) format($entry['workDate'])->date(),
+                format($entry['workDate'])->date(),
                 (string) $entry['hours'],
                 Format::hoursMinutes($entry['hours'], __('text.hours_minutes_short')),
                 (string) $entry['planHours'],
@@ -47,9 +47,9 @@ class TimesheetTableRowsTest extends TestCase
                 (string) $entry['milestone'],
                 (string) $entry['tags'],
                 (string) $entry['description'],
-                $entry['invoicedEmpl'] == '1' ? (string) format($entry['invoicedEmplDate'])->date() : null,
-                $entry['invoicedComp'] == '1' ? (string) format($entry['invoicedCompDate'])->date() : null,
-                $entry['paid'] == '1' ? (string) format($entry['paidDate'])->date() : null,
+                $entry['invoicedEmpl'] == '1' ? format($entry['invoicedEmplDate'])->date() : null,
+                $entry['invoicedComp'] == '1' ? format($entry['invoicedCompDate'])->date() : null,
+                $entry['paid'] == '1' ? format($entry['paidDate'])->date() : null,
             ], $rows[$index], 'Entry '.$entry['id']);
         }
     }

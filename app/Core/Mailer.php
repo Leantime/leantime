@@ -454,13 +454,13 @@ class Mailer
         // Emails leave the request, so the profile link uses the trusted app URL when one is known.
         $profileUrl = self::notificationEmailUrl(
             app()->make(TrustedAppUrl::class)->forLinks().'/users/editOwn/',
-            (string) ($this->context ?? 'email')
+            $this->context ?? 'email'
         );
 
         $headline = $this->headline ?? $this->language->__('email_notifications.hi');
         $footer = $this->footer ?? sprintf($this->language->__('email_notifications.unsubscribe'), $profileUrl);
 
-        $mailBody = $this->hideWrapper ? str_replace(self::LOGO_SRC, htmlspecialchars((string) $inlineLogoContent, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $this->html) : app('blade.compiler')::render(
+        $mailBody = $this->hideWrapper ? str_replace(self::LOGO_SRC, htmlspecialchars($inlineLogoContent, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $this->html) : app('blade.compiler')::render(
             $this->dispatchMailerFilter('bodyTemplate', '<table role="presentation" width="100%" style="width:100%; background:#fefefe; padding:15px 8px; ">
                 <tr>
                     <td align="center" valign="top">
@@ -514,7 +514,7 @@ class Mailer
             ]
         );
 
-        $this->mailAgent->Body = self::withLanguage($mailBody, (string) $this->language->__('language.code'));
+        $this->mailAgent->Body = self::withLanguage($mailBody, $this->language->__('language.code'));
 
         // A plain-text part next to the HTML one. Strict mail filters score HTML-only mail as
         // spam, so when the caller set no text, it is built from the HTML actually sent (with or

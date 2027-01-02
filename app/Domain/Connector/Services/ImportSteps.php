@@ -172,7 +172,7 @@ class ImportSteps
 
         // The sheet or heading row was changed since the matching page opened: its columns are gone.
         if (! $this->tableIsCurrent($params, $provider, $table)) {
-            throw new ImportStepException('notification.import_table_changed', 'fields', (int) ($integration->id ?? 0));
+            throw new ImportStepException('notification.import_table_changed', 'fields', $integration->id ?? 0);
         }
 
         $values = $table !== null ? $table->rows : $provider->geValues();
@@ -458,7 +458,7 @@ class ImportSteps
      */
     private function ensureCurrentUpload(object $provider, IntegrationModel $integration): void
     {
-        if (method_exists($provider, 'isCurrentUpload') && ! $provider->isCurrentUpload((int) ($integration->id ?? 0))) {
+        if (method_exists($provider, 'isCurrentUpload') && ! $provider->isCurrentUpload($integration->id ?? 0)) {
             throw new ImportStepException('notification.import_file_replaced');
         }
     }

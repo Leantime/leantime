@@ -92,7 +92,7 @@ class InstalledPlugin implements PluginDisplayStrategy
      */
     public function licenseKeyEnding(): ?string
     {
-        $license = trim((string) ($this->license ?? ''));
+        $license = trim($this->license ?? '');
 
         return strlen($license) >= 12 ? substr($license, -4) : null;
     }

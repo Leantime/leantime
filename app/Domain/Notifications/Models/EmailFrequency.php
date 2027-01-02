@@ -60,7 +60,7 @@ final class EmailFrequency
     public static function label(int $seconds): string
     {
         return isset(self::CHOICES[$seconds])
-            ? (string) __(self::CHOICES[$seconds])
+            ? __(self::CHOICES[$seconds])
             : CarbonInterval::seconds($seconds)->cascade()->forHumans();
     }
 }
