@@ -68,7 +68,7 @@ final class TimerToolsTest extends TestCase
 
         $this->assertSame('The timer on to-do #12 is stopped. It ran for less than a minute, so no time was logged.', $this->stop([], $running, 0));
         $this->assertSame('No time was logged: you have no timer running on to-do #9.', $this->stop(['ticketId' => 9], $running, false, error: true));
-        $this->assertSame('The timer on to-do #12 is stopped, but its time was not logged: you can\'t log time there any more.', $this->stop([], $running, false, error: true));
+        $this->assertSame('The timer on to-do #12 is stopped, but its time was not logged: you can\'t log time there any more.', $this->stop([], ['id' => 12, 'headline' => 'Confirm the rooms'], false, error: true), 'a to-do they may not see any more is not named');
 
         $this->calls = [];
         $this->assertSame('No timer is running.', $this->stop([], false, 1.5));

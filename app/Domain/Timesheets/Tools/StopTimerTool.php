@@ -81,7 +81,7 @@ class StopTimerTool extends Tool
 
         if ($hours === false) {
             return Response::error($runsHere
-                ? "The timer on {$todo} is stopped, but its time was not logged: you can't log time there any more."
+                ? "The timer on to-do #{$ticketId} is stopped, but its time was not logged: you can't log time there any more."
                 : "No time was logged: you have no timer running on {$todo}.");
         }
 

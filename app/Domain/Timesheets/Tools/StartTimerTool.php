@@ -89,7 +89,7 @@ class StartTimerTool extends Tool
             // Their own timer already runs there: nothing to start, and a new countdown can go with it.
             $running = $this->timesheetsService->isClocked((int) session('userdata.id'));
             if ($running === false || (int) $running['id'] !== $taskId) {
-                return Response::error("The timer on to-do #{$taskId} didn't start. Someone else may have one running on it.");
+                return Response::error("The timer on to-do #{$taskId} didn't start. One may already be running on it, yours or someone else's.");
             }
         }
 
