@@ -757,6 +757,7 @@ class Timesheets extends BaseService
         $problems = [];
         $notSaved = [];
         $emptiedHours = false;
+        $newEntryHasHours = false;
 
         foreach ($postData as $key => $dateEntry) {
             $tempData = explode('|', $key);
@@ -793,11 +794,14 @@ class Timesheets extends BaseService
             // day cells are submitted empty. There's nothing to log for that row
             // when no hours were entered, so skip it instead of pushing empty
             // values through upsertTime. (#3210)
-            if ($isNewEntryRow && ! is_numeric($hours)) {
+            // The same goes for its 0s: every day starts as 0, and saving them would say
+            // "saved" although nobody entered hours.
+            if ($isNewEntryRow && (! is_numeric($hours) || (float) $hours === 0.0)) {
                 continue;
             }
 
             if ($isNewEntryRow) {
+                $newEntryHasHours = true;
                 $ticketId = self::newEntryTicketId($postData);
                 $kind = $postData['kindId'];
 
@@ -846,6 +850,11 @@ class Timesheets extends BaseService
                 $problems[] = e(sprintf(__('notifications.error_logging_time'), $e->getMessage()));
                 report($e);
             }
+        }
+
+        // A to-do picked in the new row, with every day left at 0. Hours that couldn't be read have their own message.
+        if (self::newEntryTicketId($postData) !== 0 && ! $newEntryHasHours && $notSaved === []) {
+            $problems[] = __('notifications.time_logged_error_no_hours');
         }
 
         if ($notSaved !== []) {

@@ -690,6 +690,37 @@ final class TimesheetsServiceTest extends TestCase
     }
 
     /**
+     * Every day of the new row starts as 0. Picking a to-do and saving without hours stores nothing
+     * and says so; with hours on one day only that day is stored.
+     */
+    public function test_weekly_save_asks_for_hours_when_the_new_row_has_none(): void
+    {
+        app()->instance(LanguageCore::class, $this->make(LanguageCore::class, ['__' => fn (string $key): string => $key]));
+        $written = [];
+        $service = $this->makeService(
+            timesheetsRepo: $this->make(TimesheetRepository::class, ['upsertTimesheetEntry' => function (array $values) use (&$written): bool {
+                $written[] = [$values['ticket'], $values['hours']];
+
+                return true;
+            }]),
+            userRepo: $this->make(UserRepository::class, ['getUser' => fn () => ['wage' => 0]]),
+            ticketRepo: $this->make(TicketRepository::class, ['getTicket' => fn ($id) => new TicketModel(['id' => (int) $id, 'projectId' => 1])]),
+        );
+        $save = fn (string $monday, string $ticketId): array => $service->saveWeeklyTimesheetEntries([
+            'new|GENERAL_BILLABLE|x|1767571200' => $monday,
+            'new|GENERAL_BILLABLE|x|1767657600' => '0',
+            'ticketId' => $ticketId, 'kindId' => 'TESTING',
+        ]);
+
+        $this->assertSame([['type' => 'error', 'message' => 'notifications.time_logged_error_no_hours']], $save('0', '13'));
+        $this->assertSame([], $save('0', ''), 'nothing picked and nothing typed');
+        $this->assertSame([], $written);
+
+        $this->assertSame(['success'], array_column($save('2', '13'), 'type'));
+        $this->assertSame([[13, 2.0]], $written);
+    }
+
+    /**
      * The weekly timesheet reads "1,5" as 1.5 in existing and new rows. Cells it can't read aren't
      * saved and are listed in the last message, the one the page shows; the other cells are saved.
      */
