@@ -350,15 +350,16 @@
 /* --- Desktop: docked to the left of the right-hand icon list ------------ */
 
 @media (min-width: 1201px) {
-    .headerinner {
+    /* The search bar hangs on the left edge of the icon list, so it is in its place from the first
+       paint and moves along when the list grows (a running timer). */
+    .headmenu:has(> li.globalSearch) {
         position: relative;
     }
 
     .headmenu > li.globalSearch {
         position: absolute;
         top: 0;
-        /* Fallback until searchController.js measures the icon list; it then sets `right`. */
-        right: 320px;
+        right: calc(100% + 16px);
         width: 300px;
         float: none;
         display: block;
