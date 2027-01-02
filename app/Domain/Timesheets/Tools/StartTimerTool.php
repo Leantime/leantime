@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 use Leantime\Domain\Timesheets\Services\Timesheets;
 
 /**
- * Start a timer for a specific duration.
+ * Start a timer on a to-do, a countdown for a set time, or both.
  */
 #[IsReadOnly(false)]
 #[IsDestructive(false)]
@@ -30,10 +30,9 @@ class StartTimerTool extends Tool
     {
         return [
             'duration' => $schema->string()
-                ->description('Duration in format like "25m" or "1h30m".')
-                ->required(),
+                ->description('For a countdown: how long, like "25m" or "1h30m". Leave out to keep the timer on a to-do running until it is stopped.'),
             'taskId' => $schema->integer()
-                ->description('Task ID to associate timer with.'),
+                ->description('ID of the to-do to track time on.'),
             'type' => $schema->string()
                 ->description('Timer type (work/break).'),
         ];
@@ -51,7 +50,7 @@ class StartTimerTool extends Tool
 
     public function description(): string
     {
-        return 'Start a timer for a specific duration.';
+        return 'Starts a timer on a to-do. It runs until stopTimer, which logs the time. With a duration it also returns a countdown; the to-do\'s timer keeps running after the countdown ends. A duration without a to-do is only a countdown, and no time is logged.';
     }
 
     /**
@@ -61,9 +60,17 @@ class StartTimerTool extends Tool
     {
         $arguments = $request->all();
 
-        $duration = $arguments['duration'];
-        $taskId = ($arguments['taskId'] ?? null);
+        $duration = trim((string) ($arguments['duration'] ?? ''));
+        $taskId = filter_var($arguments['taskId'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
         $type = ($arguments['type'] ?? 'work');
+
+        if ($taskId === false || is_bool($arguments['taskId'] ?? null)) {
+            return Response::error('taskId must be the ID of a to-do, a whole number.');
+        }
+
+        if ($duration === '' && $taskId === 0) {
+            return Response::error('Give the to-do to track time on (taskId), a duration for a countdown, or both.');
+        }
 
         preg_match('/^(?:(\d+)h)?(?:(\d+)m)?$/', $duration, $matches);
         $minutes = 0;
@@ -74,14 +81,23 @@ class StartTimerTool extends Tool
             $minutes += intval($matches[2]);
         }
 
-        if ($minutes <= 0) {
+        if ($duration !== '' && $minutes <= 0) {
             return Response::error('Invalid duration format. Use format like "25m" or "1h30m".');
         }
 
-        if ($taskId !== null && (int) $taskId > 0) {
-            $this->timesheetsService->punchIn((int) $taskId);
+        if ($taskId > 0 && ! $this->timesheetsService->punchIn($taskId)) {
+            // Their own timer already runs there: nothing to start, and a new countdown can go with it.
+            $running = $this->timesheetsService->isClocked((int) session('userdata.id'));
+            if ($running === false || (int) $running['id'] !== $taskId) {
+                return Response::error("The timer on to-do #{$taskId} didn't start. One may already be running on it, yours or someone else's.");
+            }
         }
 
+        if ($duration === '') {
+            return Response::text("The timer on to-do #{$taskId} is running.");
+        }
+
+        // The Copilot chat draws this as a countdown.
         return Response::text("[timer startTime='".(time() + 10)."' duration='".($minutes * 60)."' type='".$type."']");
     }
 }

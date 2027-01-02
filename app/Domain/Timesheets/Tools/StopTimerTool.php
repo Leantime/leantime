@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Timesheets\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -30,7 +31,7 @@ class StopTimerTool extends Tool
     {
         return [
             'ticketId' => $schema->integer()
-                ->description('Ticket ID to stop the timer for. Omit to stop the active timer.'),
+                ->description('ID of the to-do to stop the timer on. Leave out to stop the timer that is running.'),
         ];
     }
 
@@ -46,7 +47,7 @@ class StopTimerTool extends Tool
 
     public function description(): string
     {
-        return 'Stop a running timer.';
+        return 'Stops a running timer and logs its time on the to-do. Returns the hours logged. Less than a minute isn\'t logged.';
     }
 
     /**
@@ -54,16 +55,40 @@ class StopTimerTool extends Tool
      */
     public function handle(Request $request): Response
     {
-        $arguments = $request->all();
-
-        $ticketId = ($arguments['ticketId'] ?? null);
-
-        if ($ticketId !== null && (int) $ticketId > 0) {
-            $this->timesheetsService->punchOut((int) $ticketId);
-        } else {
-            $this->timesheetsService->stopActiveTimer();
+        // Only a missing ID (or 0) means the running timer. Anything unreadable must not stop that one.
+        $given = $request->all()['ticketId'] ?? null;
+        $ticketId = filter_var($given ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if ($ticketId === false || is_bool($given)) {
+            return Response::error('ticketId must be the ID of a to-do, a whole number.');
         }
 
-        return Response::text('Timer stopped successfully.');
+        $running = $this->timesheetsService->isClocked((int) session('userdata.id'));
+
+        if ($ticketId === 0) {
+            if ($running === false) {
+                return Response::text('No timer is running.');
+            }
+            $ticketId = (int) $running['id'];
+        }
+
+        $todo = "to-do #{$ticketId}";
+        $runsHere = $running !== false && (int) $running['id'] === $ticketId;
+        if ($runsHere && (string) $running['headline'] !== '') {
+            $todo .= ' ('.Str::sanitizeForLLM($running['headline'], true).')';
+        }
+
+        $hours = $this->timesheetsService->punchOut($ticketId);
+
+        if ($hours === false) {
+            return Response::error($runsHere
+                ? "The timer on to-do #{$ticketId} is stopped, but its time was not logged: you can't log time there any more."
+                : "No time was logged: you have no timer running on {$todo}.");
+        }
+
+        if ((float) $hours <= 0.0) {
+            return Response::text("The timer on {$todo} is stopped. It ran for less than a minute, so no time was logged.");
+        }
+
+        return Response::text("The timer on {$todo} is stopped. Hours logged: {$hours}.");
     }
 }

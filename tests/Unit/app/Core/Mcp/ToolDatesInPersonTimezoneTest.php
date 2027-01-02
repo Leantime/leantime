@@ -75,6 +75,7 @@ final class ToolDatesInPersonTimezoneTest extends TestCase
         ]);
 
         $this->assertNamesThePersonsDay(new PollCommentsTool($comments), []);
+        $this->assertStringContainsString('Ana B', (string) (new PollCommentsTool($comments))->handle(new Request([]))->content());
     }
 
     public function test_search(): void

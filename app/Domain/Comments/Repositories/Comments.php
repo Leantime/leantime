@@ -323,7 +323,7 @@ class Comments
      *
      * @param  int|null  $projectId  Only this project (null or 0 for all accessible projects)
      * @param  int|null  $moduleId  Only comments on this entity id (null or 0 for all)
-     * @return array|false Comment rows as arrays
+     * @return array|false Comment rows as arrays, with the author's firstname and lastname (null for a deleted account)
      */
     public function getAllAccountComments(?int $projectId, ?int $moduleId): array|false
     {
@@ -341,8 +341,11 @@ class Comments
                 'comment.userId',
                 'comment.commentParent',
                 'comment.status',
+                'author.firstname',
+                'author.lastname',
                 'zp_projects.id AS projectId'
             )
+            ->leftJoin('zp_user as author', 'comment.userId', '=', 'author.id')
             // moduleId means a different table per module, so each join only applies to its own
             // module. Joining on the id alone tied a to-do comment to whatever canvas item shared
             // its id, and through it to that item's project.
@@ -411,6 +414,8 @@ class Comments
             'comment.userId',
             'comment.commentParent',
             'comment.status',
+            'author.firstname',
+            'author.lastname',
             'zp_projects.id'
         )->get();
 
