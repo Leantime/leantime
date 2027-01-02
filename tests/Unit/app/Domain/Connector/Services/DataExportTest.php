@@ -7,6 +7,7 @@ namespace Unit\app\Domain\Connector\Services;
 use Codeception\Test\Feature\Stub;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Exceptions\AuthorizationException;
+use Leantime\Domain\Audit\Repositories\Audit as AuditRepository;
 use Leantime\Domain\Connector\Services\DataExport;
 use Leantime\Domain\Tickets\Services\TodoExport;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -21,10 +22,14 @@ final class DataExportTest extends TestCase
 
     private TodoExport&MockObject $todoExport;
 
+    private AuditRepository&MockObject $audit;
+
     protected function setUp(): void
     {
         parent::setUp();
 
+        session(['userdata.id' => 7]);
+        $this->audit = $this->createMock(AuditRepository::class);
         $this->todoExport = $this->createMock(TodoExport::class);
         $this->todoExport->method('todos')->willReturnCallback(fn () => self::file("ID\n11\n"));
     }
@@ -32,6 +37,7 @@ final class DataExportTest extends TestCase
     public function test_one_thing_is_a_csv_file(): void
     {
         $this->todoExport->expects($this->never())->method('comments');
+        $this->audit->expects($this->once())->method('storeEvent')->with('connector.export', 'todos', 'export', 0, 7);
 
         $export = $this->service()->create(['todos']);
 
@@ -63,6 +69,7 @@ final class DataExportTest extends TestCase
 
     public function test_when_the_second_file_fails_there_is_no_file(): void
     {
+        $this->audit->expects($this->never())->method('storeEvent');
         $this->todoExport->method('comments')->willThrowException(new \RuntimeException('Could not write the export file.'));
 
         $this->expectException(\RuntimeException::class);
@@ -110,7 +117,7 @@ final class DataExportTest extends TestCase
 
     private function service(bool $allowed = true): DataExport
     {
-        $service = new DataExport($this->todoExport);
+        $service = new DataExport($this->todoExport, $this->audit);
         $service->setPermissionService($this->make(PermissionService::class, [
             'authorize' => function (string $permission) use ($allowed): void {
                 if (! $allowed && $permission === 'connector.manage') {

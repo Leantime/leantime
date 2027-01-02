@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Leantime\Domain\Connector\Services;
 
 use Leantime\Core\Domains\BaseService;
+use Leantime\Domain\Audit\Repositories\Audit as AuditRepository;
 use Leantime\Domain\Connector\Permissions\ConnectorPermissions;
 use Leantime\Domain\Tickets\Services\TodoExport;
 
@@ -17,8 +18,11 @@ class DataExport extends BaseService
     /** What can be exported => its part of the file name. */
     public const CONTENTS = ['todos' => 'to-dos', 'comments' => 'comments'];
 
-    /** @param  TodoExport  $todoExport  Writes the CSV files and checks what the person may see. */
-    public function __construct(private readonly TodoExport $todoExport) {}
+    /**
+     * @param  TodoExport  $todoExport  Writes the CSV files and checks what the person may see.
+     * @param  AuditRepository  $audit  Keeps who exported, and when.
+     */
+    public function __construct(private readonly TodoExport $todoExport, private readonly AuditRepository $audit) {}
 
     /**
      * Makes the file to download. Needs connector.manage and users.view.
@@ -41,9 +45,12 @@ class DataExport extends BaseService
             $files['leantime-'.self::CONTENTS[$content].'-'.$date.'.csv'] = $content === 'comments' ? $this->todoExport->comments() : $this->todoExport->todos();
         }
 
-        return count($files) === 1
+        $export = count($files) === 1
             ? ['name' => array_key_first($files), 'type' => 'text/csv; charset=utf-8', 'file' => reset($files)]
             : ['name' => 'leantime-export-'.$date.'.zip', 'type' => 'application/zip', 'file' => self::zip($files)];
+        $this->audit->storeEvent('connector.export', implode(',', $contents), 'export', 0, (int) $this->currentUserId());
+
+        return $export;
     }
 
     /**

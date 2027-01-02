@@ -53,7 +53,7 @@ final class TodoExportTest extends TestCase
 
         $this->connection = new SQLiteConnection(new \PDO('sqlite::memory:'));
         $this->createTable('zp_projects', ['name']);
-        $this->createTable('zp_user', ['firstname', 'lastname', 'username']);
+        $this->createTable('zp_user', ['firstname', 'lastname', 'username', 'source']);
         $this->createTable('zp_timesheets', ['ticketId', 'hours', 'workDate']);
         // MySQL compares text without regard to case.
         $this->createTable('zp_comment', ['module COLLATE NOCASE', 'moduleId', 'userId', 'commentParent', 'date', 'text']);
@@ -212,6 +212,16 @@ final class TodoExportTest extends TestCase
     public function test_everyone_s_email_is_in_the_file(): void
     {
         $this->assertSame(['Former Member', 'former@example.test'], [$this->todos()[12]['Assigned to'], $this->todos()[12]['Assigned to email']]);
+    }
+
+    public function test_the_login_of_an_api_key_isnt_in_the_file(): void
+    {
+        $this->connection->table('zp_user')->insert(['id' => 3, 'firstname' => 'Sync', 'lastname' => '', 'username' => 'part-of-the-key', 'source' => 'api']);
+        $this->todo(14, ['headline' => 'Synced', 'editorId' => '3', 'status' => 3]);
+        $this->comment(1, 11, 3, 'Synced too');
+
+        $this->assertSame(['Sync', ''], [$this->todos()[14]['Assigned to'], $this->todos()[14]['Assigned to email']]);
+        $this->assertSame(['Sync', ''], [$this->comments()[1]['Author'], $this->comments()[1]['Author email']]);
     }
 
     /** @dataProvider files */
