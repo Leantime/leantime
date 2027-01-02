@@ -127,9 +127,7 @@ class ReportEngine extends BaseService
         $milestones = $this->reportEngineRepository->getMilestonesForProjects($projectIds, $userId, $clientId);
         $doneStatusesByProject = $this->getDoneStatusesByProject($projectIds);
 
-        $tasksByMilestone = $this->groupTasksByMilestone($this->withoutNotCounted(
-            $this->reportEngineRepository->getTasksForMilestones(array_map(fn ($m): int => (int) $m->id, $milestones))
-        ));
+        $tasksByMilestone = $this->getTasksByMilestone($milestones);
 
         $now = CarbonImmutable::now('UTC');
         $horizon = $period->upcomingHorizon();
@@ -214,6 +212,62 @@ class ReportEngine extends BaseService
             'allDone' => $allDone,
             'slippage' => $slippage,
         ];
+    }
+
+    /**
+     * Where the given milestones stand, whatever project they are in: done (with the date), started
+     * or open (not started). Same meaning of done, completion date and progress as
+     * {@see getMilestoneReportForProjects()}. Milestones that were deleted, are in a project the user
+     * may not view reports for, or have a "Not counted" status (canceled) are missing from the result.
+     *
+     * @param  int[]  $milestoneIds
+     * @return array<int, array{state: string, percentDone: float, completedOn: ?CarbonImmutable}> Keyed by milestone id
+     */
+    public function getMilestoneStates(array $milestoneIds): array
+    {
+        $milestoneIds = array_values(array_unique(array_map(intval(...), $milestoneIds)));
+        [$userId, $clientId] = $this->requestContext();
+
+        $milestones = $this->reportEngineRepository->getMilestonesByIds($milestoneIds, $userId, $clientId);
+        $projectIds = $this->filterAuthorizedProjects(array_map(fn (object $m) => (int) $m->projectId, $milestones));
+        $milestones = $this->withoutNotCounted(array_filter(
+            $milestones,
+            fn (object $m): bool => in_array((int) $m->projectId, $projectIds, true)
+        ));
+        if ($milestones === []) {
+            return [];
+        }
+
+        $doneStatuses = $this->getDoneStatusesByProject($projectIds);
+        $tasksByMilestone = $this->getTasksByMilestone($milestones);
+        $doneIds = array_map(
+            fn (object $m) => (int) $m->id,
+            array_values(array_filter($milestones, fn (object $m) => $this->hasDoneStatus($m, $doneStatuses)))
+        );
+        $completionDates = $this->deriveCompletionDates($doneIds, $milestones, $doneStatuses);
+
+        $states = [];
+        foreach ($milestones as $milestone) {
+            $milestoneId = (int) $milestone->id;
+            $projectId = (int) $milestone->projectId;
+
+            if (in_array($milestoneId, $doneIds, true)) {
+                $states[$milestoneId] = ['state' => 'done', 'percentDone' => 100.0, 'completedOn' => $completionDates[$milestoneId] ?? null];
+
+                continue;
+            }
+
+            $percentDone = $this->calculateMilestoneProgress($tasksByMilestone[$milestoneId] ?? [], $doneStatuses[$projectId] ?? []);
+            $statusType = $this->ticketRepository->getStateLabels($projectId)[(int) $milestone->status]['statusType'] ?? 'NEW';
+
+            $states[$milestoneId] = [
+                'state' => $statusType === 'INPROGRESS' || $percentDone > 0 ? 'started' : 'open',
+                'percentDone' => $percentDone,
+                'completedOn' => null,
+            ];
+        }
+
+        return $states;
     }
 
     /**
@@ -758,6 +812,19 @@ class ReportEngine extends BaseService
         }
 
         return array_slice($tasks, 0, $limit);
+    }
+
+    /**
+     * The tasks of the given milestones that count, in one query.
+     *
+     * @param  array<int, object>  $milestones
+     * @return array<int, array<int, object>> milestoneId => tasks
+     */
+    private function getTasksByMilestone(array $milestones): array
+    {
+        return $this->groupTasksByMilestone($this->withoutNotCounted(
+            $this->reportEngineRepository->getTasksForMilestones(array_map(fn (object $m): int => (int) $m->id, $milestones))
+        ));
     }
 
     /**

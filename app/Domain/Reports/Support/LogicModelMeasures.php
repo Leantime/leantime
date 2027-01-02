@@ -204,6 +204,18 @@ final class LogicModelMeasures
         ];
     }
 
+    /**
+     * What an item's goals say together: pending while none of them has a value.
+     *
+     * @param  non-empty-array<int, array<string, mixed>>  $goals
+     */
+    public static function itemVerdict(array $goals): string
+    {
+        $withValue = array_filter($goals, fn (array $goal): bool => self::number($goal, 'currentValue') !== null);
+
+        return $withValue === [] ? 'pending' : self::verdict($goals);
+    }
+
     /** risk when one goal is at risk or missed, ok when all are on track, wip otherwise. */
     public static function verdict(array $goals): string
     {
