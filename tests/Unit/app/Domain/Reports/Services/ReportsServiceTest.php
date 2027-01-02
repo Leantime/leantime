@@ -52,7 +52,7 @@ final class ReportsServiceTest extends TestCase
             'settings' => $this->makeEmpty(SettingsService::class, [
                 'getCompanyId' => null,
                 'getSetting' => false,
-                'saveSetting' => function (string $key, string $value) use (&$saved) {
+                'saveSetting' => function (string $key, string $value) use (&$saved): bool {
                     $saved[$key] = $value;
 
                     return true;
@@ -204,7 +204,7 @@ final class ReportsServiceTest extends TestCase
     public function test_returns_false_when_project_has_no_sprints(): void
     {
         $sprintService = $this->make(SprintService::class, [
-            'getAllSprints' => fn () => [],
+            'getAllSprints' => fn (): array => [],
         ]);
 
         $result = $this->makeService($sprintService)->getSprintBurndownForReport(7, null);
@@ -216,9 +216,9 @@ final class ReportsServiceTest extends TestCase
     public function test_uses_requested_sprint_id_and_echoes_it_back(): void
     {
         $sprintService = $this->make(SprintService::class, [
-            'getAllSprints' => fn () => [$this->sprint(1), $this->sprint(2)],
-            'getSprint' => fn ($id) => $this->sprint($id),
-            'getSprintBurndown' => fn () => [['date' => '2024-01-01']],
+            'getAllSprints' => fn (): array => [$this->sprint(1), $this->sprint(2)],
+            'getSprint' => fn ($id): SprintModel => $this->sprint($id),
+            'getSprintBurndown' => fn (): array => [['date' => '2024-01-01']],
         ]);
 
         $result = $this->makeService($sprintService)->getSprintBurndownForReport(7, 2);
@@ -230,8 +230,8 @@ final class ReportsServiceTest extends TestCase
     public function test_requested_sprint_id_is_echoed_even_when_sprint_missing(): void
     {
         $sprintService = $this->make(SprintService::class, [
-            'getAllSprints' => fn () => [$this->sprint(1)],
-            'getSprint' => fn () => false,
+            'getAllSprints' => fn (): array => [$this->sprint(1)],
+            'getSprint' => fn (): bool => false,
         ]);
 
         $result = $this->makeService($sprintService)->getSprintBurndownForReport(7, 99);
@@ -243,10 +243,10 @@ final class ReportsServiceTest extends TestCase
     public function test_falls_back_to_current_sprint_when_none_requested(): void
     {
         $sprintService = $this->make(SprintService::class, [
-            'getAllSprints' => fn () => [$this->sprint(1), $this->sprint(5)],
-            'getCurrentSprintId' => fn () => 5,
-            'getSprint' => fn ($id) => $this->sprint($id),
-            'getSprintBurndown' => fn () => [['date' => '2024-02-02']],
+            'getAllSprints' => fn (): array => [$this->sprint(1), $this->sprint(5)],
+            'getCurrentSprintId' => fn (): int => 5,
+            'getSprint' => fn ($id): SprintModel => $this->sprint($id),
+            'getSprintBurndown' => fn (): array => [['date' => '2024-02-02']],
         ]);
 
         $result = $this->makeService($sprintService)->getSprintBurndownForReport(7, null);
@@ -258,9 +258,9 @@ final class ReportsServiceTest extends TestCase
     public function test_falls_back_to_first_sprint_when_no_current_sprint(): void
     {
         $sprintService = $this->make(SprintService::class, [
-            'getAllSprints' => fn () => [$this->sprint(11), $this->sprint(12)],
-            'getCurrentSprintId' => fn () => false,
-            'getSprintBurndown' => fn () => [['date' => '2024-03-03']],
+            'getAllSprints' => fn (): array => [$this->sprint(11), $this->sprint(12)],
+            'getCurrentSprintId' => fn (): bool => false,
+            'getSprintBurndown' => fn (): array => [['date' => '2024-03-03']],
         ]);
 
         $result = $this->makeService($sprintService)->getSprintBurndownForReport(7, null);

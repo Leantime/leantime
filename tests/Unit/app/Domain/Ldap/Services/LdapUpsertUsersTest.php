@@ -23,12 +23,12 @@ final class LdapUpsertUsersTest extends TestCase
 
         app()->instance(UserRepository::class, $this->make(UserRepository::class, [
             'getUserByEmail' => fn (string $email, string $status = 'a') => $status === 'a' ? false : $deactivatedRow,
-            'patchUser' => function (int $id, array $params) use (&$writes) {
+            'patchUser' => function (int $id, array $params) use (&$writes): bool {
                 $writes[] = ['patchUser', $id, $params];
 
                 return true;
             },
-            'addUser' => function () use (&$writes) {
+            'addUser' => function () use (&$writes): string {
                 $writes[] = ['addUser'];
 
                 return '99';
@@ -37,7 +37,7 @@ final class LdapUpsertUsersTest extends TestCase
 
         $ldap = (new \ReflectionClass(Ldap::class))->newInstanceWithoutConstructor();
 
-        $this->assertTrue($ldap->upsertUsers([[
+        $this->assertSame([], $ldap->upsertUsers([[
             'firstname' => 'Ada',
             'lastname' => 'Lovelace',
             'phone' => '',
@@ -50,5 +50,26 @@ final class LdapUpsertUsersTest extends TestCase
 
         // patchUser only carries the name and role: the account stays deactivated.
         $this->assertSame([['patchUser', 7, ['firstname' => 'Ada', 'lastname' => 'Lovelace', 'role' => 20]]], $writes);
+    }
+
+    public function test_a_person_who_cannot_be_added_is_named_and_the_rest_are_imported(): void
+    {
+        $tried = [];
+        app()->instance(UserRepository::class, $this->make(UserRepository::class, [
+            'getUserByEmail' => fn () => false,
+            'addUser' => function (array $values) use (&$tried) {
+                $tried[] = $values['user'];
+
+                return $values['user'] === 'andre@example.com' ? false : '99';
+            },
+        ]));
+        $ldap = (new \ReflectionClass(Ldap::class))->newInstanceWithoutConstructor();
+        $person = ['firstname' => 'A', 'lastname' => 'B', 'phone' => '', 'role' => 20, 'jobTitle' => '', 'jobLevel' => '', 'department' => ''];
+
+        $this->assertSame(['andre@example.com'], $ldap->upsertUsers([
+            ['user' => 'andre@example.com'] + $person,
+            ['user' => 'jane@example.com'] + $person,
+        ]));
+        $this->assertSame(['andre@example.com', 'jane@example.com'], $tried);
     }
 }

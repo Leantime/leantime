@@ -59,10 +59,10 @@ class Comments
         }
 
         $results = $query->orderBy('comment.date', $orderBy)->get()
-            ->filter(fn ($item) => $item->module === $module)
+            ->filter(fn ($item): bool => $item->module === $module)
             ->values();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -83,8 +83,27 @@ class Comments
         return $query->count();
     }
 
+    /**
+     * @return array<int, array<string, mixed>> The direct replies to one comment, oldest first.
+     */
     public function getReplies(int $id): false|array
     {
+        return $this->getRepliesOf([$id])[$id] ?? [];
+    }
+
+    /**
+     * The direct replies to several comments, read in one query.
+     *
+     * @param  array<int, int>  $ids  Comment ids.
+     * @return array<int, array<int, array<string, mixed>>> Replies by comment id, oldest first. A
+     *                                                      comment without replies has no entry.
+     */
+    public function getRepliesOf(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
         $results = $this->db->table('zp_comment as comment')
             ->select(
                 'comment.id',
@@ -99,10 +118,16 @@ class Comments
                 'user.modified AS userModified'
             )
             ->join('zp_user as user', 'comment.userId', '=', 'user.id')
-            ->where('comment.commentParent', $id)
+            ->whereIn('comment.commentParent', $ids)
+            ->orderBy('comment.id')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        $replies = [];
+        foreach ($results as $reply) {
+            $replies[(int) $reply->commentParent][] = (array) $reply;
+        }
+
+        return $replies;
     }
 
     public function getComment(int $id): array|false
@@ -256,7 +281,7 @@ class Comments
                     ->whereIn('commentParent', $parentIds)
                     ->lockForUpdate()
                     ->pluck('id')
-                    ->map(fn ($childId) => (int) $childId)
+                    ->map(fn ($childId): int => (int) $childId)
                     ->all();
 
                 $childIds = array_values(array_diff(array_unique($childIds), $commentIds));
@@ -277,6 +302,19 @@ class Comments
             ->update(['text' => $text]);
 
         return true;
+    }
+
+    /**
+     * Turn an open question into an answered one. Any other comment stays as it is.
+     *
+     * @param  int  $id  The question's comment id.
+     */
+    public function markQuestionAnswered(int $id): void
+    {
+        $this->db->table('zp_comment')
+            ->where('id', $id)
+            ->where('status', CommentKind::Question->value)
+            ->update(['status' => CommentKind::Answered->value]);
     }
 
     /**
@@ -376,7 +414,7 @@ class Comments
             'zp_projects.id'
         )->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -427,10 +465,10 @@ class Comments
             ->limit($limit)
             ->get()
             // Exact module match, as in getComments(): the collation may compare loosely.
-            ->filter(fn ($row) => in_array($row->module, ['ticket', 'project'], true))
+            ->filter(fn ($row): bool => in_array($row->module, ['ticket', 'project'], true))
             ->values();
 
-        return array_map(fn ($row) => (array) $row, $results->toArray());
+        return array_map(fn ($row): array => (array) $row, $results->toArray());
     }
 
     /**
@@ -467,10 +505,10 @@ class Comments
             ->orderBy('comment.id', 'desc')
             ->get()
             // Exact module match, as in getComments(): the collation may compare loosely.
-            ->filter(fn ($row) => $row->module === $module)
+            ->filter(fn ($row): bool => $row->module === $module)
             ->values();
 
-        return array_map(fn ($row) => (array) $row, $results->toArray());
+        return array_map(fn ($row): array => (array) $row, $results->toArray());
     }
 
     /**
@@ -508,7 +546,7 @@ class Comments
                 ->when($excluded !== [], fn ($query) => $query->whereNotIn('id', $excluded))
                 ->groupBy('moduleId')
                 ->pluck('id')
-                ->map(fn ($id) => (int) $id)
+                ->map(fn ($id): int => (int) $id)
                 ->all();
 
             if ($winners === []) {

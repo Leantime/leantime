@@ -79,8 +79,8 @@ final class UpdateTicketKeepsDueTimeTest extends TestCase
         $service = new TicketsService(
             language: $this->make(LanguageCore::class, ['__' => fn ($key) => $key]),
             ticketRepository: $this->make(TicketRepository::class, [
-                'getTicket' => fn () => $this->storedTicket(),
-                'getStateLabels' => fn () => [3 => ['name' => 'In progress', 'statusType' => 'INPROGRESS']],
+                'getTicket' => fn (): TicketModel => $this->storedTicket(),
+                'getStateLabels' => fn (): array => [3 => ['name' => 'In progress', 'statusType' => 'INPROGRESS']],
                 'updateTicket' => function (array $values, $id): bool {
                     $this->written = $values;
 
@@ -90,7 +90,7 @@ final class UpdateTicketKeepsDueTimeTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
-                'isUserAssignedToProject' => fn () => true,
+                'isUserAssignedToProject' => fn (): bool => true,
                 'notifyProjectUsers' => function (NotificationModel $notification): void {
                     $this->notification = $notification;
                 },
@@ -105,8 +105,8 @@ final class UpdateTicketKeepsDueTimeTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;
@@ -184,5 +184,18 @@ final class UpdateTicketKeepsDueTimeTest extends TestCase
         $this->service()->updateTicket($this->windowPost(['dateToFinish' => '20261222T225930Z', 'timeToFinish' => '']));
 
         $this->assertSame('2026-12-22 22:59:30', $this->written['dateToFinish']);
+    }
+
+    /**
+     * A date the server couldn't read used to come back empty, and saving any other field of the
+     * to-do then erased the due date.
+     */
+    public function test_a_date_that_cannot_be_read_keeps_the_stored_one(): void
+    {
+        $this->service()->updateTicket($this->windowPost(['dateToFinish' => 'someday', 'editFrom' => '?, 20-?-26']));
+
+        $this->assertSame('Finalize dishes (renamed)', $this->written['headline']);
+        $this->assertSame('2026-12-22 22:59:59', $this->written['dateToFinish']);
+        $this->assertSame('2026-12-20 08:00:00', $this->written['editFrom']);
     }
 }

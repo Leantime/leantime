@@ -114,3 +114,8 @@ body .gantt #details .details-container {
 .gantt .grid-row {
     fill: transparent;
 }
+
+/* Lines between items switched off in the Timeline's settings. */
+.gantt-no-lines .arrow {
+    display: none;
+}

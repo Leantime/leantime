@@ -49,21 +49,7 @@
                 </ul>
             </nav>
 
-            <div class="lt-tabs-actions">
-                {{-- Same control as the strategy/program report decks — one pill
-                     with the resolved range, not the old row of four separate
-                     btn-secondary pills plus a loose text label. --}}
-                <x-global::periodpicker
-                    :period="$period"
-                    :url="BASE_URL.'/reports/project'"
-                    :hxUrl="BASE_URL.'/hx/reports/projectReport/get'"
-                    target="#reportBody"
-                    :hints="[
-                        \Leantime\Domain\Reports\Models\ReportPeriod::PRESET_LAST_QUARTER => __('stakeholder.period.default_hint'),
-                        \Leantime\Domain\Reports\Models\ReportPeriod::PRESET_THIS_QUARTER => __('stakeholder.period.in_progress_hint'),
-                        \Leantime\Domain\Reports\Models\ReportPeriod::PRESET_NEXT_QUARTER => __('stakeholder.period.upcoming_hint'),
-                    ]" />
-            </div>
+            @include('reports::partials.projectReportPeriod', ['period' => $period])
         </div>
 
         <x-global::layout.content-box>

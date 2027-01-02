@@ -851,7 +851,7 @@ class Users extends BaseService
         }
 
         return array_values(
-            array_filter($users, static fn (array $user) => stripos(implode(' ', $user), $query) !== false)
+            array_filter($users, static fn (array $user): bool => stripos(implode(' ', $user), $query) !== false)
         );
     }
 
@@ -873,7 +873,8 @@ class Users extends BaseService
         // 2FA verification breaks for the user after a profile edit (#3556).
         $user = $this->userRepo->getUser($id);
 
-        $this->authService->setUserSession($user);
+        // Same session, new profile data: whoever got past the second factor stays past it.
+        $this->authService->setUserSession($user, secondFactorSatisfied: (bool) session('userdata.twoFAVerified'));
 
         self::dispatch_event('editUser', ['id' => $id, 'values' => $values]);
     }
@@ -990,13 +991,7 @@ class Users extends BaseService
         $ownFrequency = EmailFrequency::seconds($this->settingsService->getSetting('usersettings.'.$row['id'].'.messageFrequency'));
         $companyFrequency = EmailFrequency::seconds($this->settingsService->getSetting('companysettings.messageFrequency'));
 
-        $daySchedule = $this->getStoredDaySchedule($userId);
-        try {
-            $workHours = $this->validateWorkHours($daySchedule['workStart'] ?? null, $daySchedule['workEnd'] ?? null);
-        } catch (ValidationException) {
-            // Not set, or 0 to 0, which the old sign-up stored when nothing was picked.
-            $workHours = self::DEFAULT_DAY_SCHEDULE;
-        }
+        $workHours = $this->getWorkHours($userId);
 
         $values = [
             'firstname' => $row['firstname'],
@@ -1035,9 +1030,27 @@ class Users extends BaseService
             'availableFonts' => $this->themeCore->getAvailableFonts(),
             'availableThemes' => $this->themeCore->getAll(),
             'timezoneOptions' => timezone_identifiers_list(),
-            'workStart' => (int) $workHours['workStart'],
-            'workEnd' => (int) $workHours['workEnd'],
+            'workStart' => $workHours['workStart'],
+            'workEnd' => $workHours['workEnd'],
         ];
+    }
+
+    /**
+     * The hours (0-23, in their own timezone) a user's work day starts and ends, or the default ones.
+     *
+     * @return array{workStart: int, workEnd: int}
+     */
+    public function getWorkHours(int $userId): array
+    {
+        $daySchedule = $this->getStoredDaySchedule($userId);
+        try {
+            $workHours = $this->validateWorkHours($daySchedule['workStart'] ?? null, $daySchedule['workEnd'] ?? null);
+        } catch (ValidationException) {
+            // Not set, or 0 to 0, which the old sign-up stored when nothing was picked.
+            $workHours = self::DEFAULT_DAY_SCHEDULE;
+        }
+
+        return ['workStart' => (int) $workHours['workStart'], 'workEnd' => (int) $workHours['workEnd']];
     }
 
     /**
@@ -1073,6 +1086,33 @@ class Users extends BaseService
         }
 
         return ['workStart' => (string) $startHour, 'workEnd' => (string) $endHour];
+    }
+
+    /**
+     * The authenticated user's work hours from their profile, checked: whole hours 0-23 that
+     * differ. The end may be before the start (night shifts). Null when none are set or they
+     * can't be read, which includes 0 to 0, what the old sign-up stored when nothing was picked.
+     * The calendar planner reads it; the hours are in the user's timezone.
+     *
+     * Self-scoped: always the session user.
+     *
+     * @return array{workStart: int, workEnd: int}|null
+     */
+    public function getMyWorkHours(): ?array
+    {
+        $userId = (int) session('userdata.id');
+        if ($userId === 0) {
+            return null;
+        }
+
+        $daySchedule = $this->getStoredDaySchedule($userId);
+        try {
+            $workHours = $this->validateWorkHours($daySchedule['workStart'] ?? null, $daySchedule['workEnd'] ?? null);
+        } catch (ValidationException) {
+            return null;
+        }
+
+        return ['workStart' => (int) $workHours['workStart'], 'workEnd' => (int) $workHours['workEnd']];
     }
 
     /**
@@ -1920,6 +1960,8 @@ class Users extends BaseService
      *
      * @param  array<int, array<string, mixed>>  $stagedUsers  The full staged member list.
      * @param  array<int, string>  $selectedUsernames  The `user` values (emails) the admin selected for import.
+     * @return list<string> The email addresses that weren't imported, because the database already has them,
+     *                      for example spelled with other accents.
      *
      * @throws AuthorizationException When a selected user's role, or the role of the existing
      *                                account it would update, is above the caller's role.
@@ -1927,7 +1969,7 @@ class Users extends BaseService
      * @api
      */
     #[RequiresPermission(UsersPermissions::IMPORT, global: true)]
-    public function importSelectedLdapUsers(array $stagedUsers, array $selectedUsernames): void
+    public function importSelectedLdapUsers(array $stagedUsers, array $selectedUsernames): array
     {
         $users = [];
         foreach ($stagedUsers as $user) {
@@ -1951,7 +1993,7 @@ class Users extends BaseService
             }
         }
 
-        app()->make(LdapService::class)->upsertUsers($users);
+        return app()->make(LdapService::class)->upsertUsers($users);
     }
 
     /**

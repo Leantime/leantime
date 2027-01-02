@@ -14,9 +14,13 @@
       description string  One muted line under the title.
       titleId     string  Id of the title heading (generated when left out); the dialog is
                           labelled by it.
+      band        bool    Opt-in: the header is a title area (layout.title-area) across the top of the window.
+      tone        string  With `band`: the title area's look, 'quiet' (default, light gray) | 'gradient'.
 
     Slots:
       title    Title with markup.
+      eyebrow  With `band`: the small line above the title, with markup (a breadcrumb).
+      below    With `band`: a row under the title (status, a main action).
       meta     Optional quiet line on the right ("Created by … | Last updated …").
       actions  Optional menu items (<li>…</li>) for the ⋮ menu. Destructive actions (Delete)
                belong here, never in the dialog body.
@@ -29,6 +33,8 @@
     'eyebrow' => null,
     'description' => null,
     'titleId' => null,
+    'band' => false,
+    'tone' => 'quiet',
 ])
 
 @php
@@ -36,7 +42,7 @@
     $titleId = $titleId ?: 'lt-modal-title-'.bin2hex(random_bytes(4));
 @endphp
 
-<div {{ $attributes->class(['lt-modal-header']) }}>
+<div {{ $attributes->class(['lt-modal-header', 'lt-modal-header--band lt-title-area lt-title-area--'.($tone === 'gradient' ? 'gradient' : 'quiet') => $band]) }}>
     @if ($eyebrow || $description)
         <div class="lt-modal-heading">
             @if ($eyebrow)
@@ -73,4 +79,7 @@
             onclick="jQuery.nmTop() && jQuery.nmTop().close();">
         <i class="fa-solid fa-xmark" aria-hidden="true"></i>
     </button>
+@if ($band && isset($below))
+    <div class="lt-modal-below">{{ $below }}</div>
+@endif
 </div>

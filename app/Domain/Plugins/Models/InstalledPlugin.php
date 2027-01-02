@@ -77,6 +77,12 @@ class InstalledPlugin implements PluginDisplayStrategy
      */
     public ?array $place = null;
 
+    /** What turning it on changes for other people; null when there is nothing to say, or it is on. */
+    public ?string $turnOnNote = null;
+
+    /** Installed and never turned on since: "Turn on all" is about these. */
+    public bool $neverTurnedOn = false;
+
     /** Whether its files are gone from this server, so it isn't running; null until it has been checked. */
     public ?bool $filesMissing = null;
 

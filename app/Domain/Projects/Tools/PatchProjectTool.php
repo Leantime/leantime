@@ -3,6 +3,7 @@
 namespace Leantime\Domain\Projects\Tools;
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -10,6 +11,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
+use Leantime\Core\Exceptions\Contracts\LeantimeExceptionInterface;
 use Leantime\Domain\Modulemanager\Services\Modulemanager;
 use Leantime\Domain\Projects\Services\Projects;
 
@@ -22,6 +24,9 @@ use Leantime\Domain\Projects\Services\Projects;
 #[IsOpenWorld(false)]
 class PatchProjectTool extends Tool
 {
+    /** The fields this tool changes, the same ones editProject takes. */
+    private const FIELDS = ['name', 'details', 'clientId', 'start', 'end', 'hourBudget', 'dollarBudget', 'state', 'parent'];
+
     public function __construct(
         private Projects $projectService,
         private readonly Modulemanager $moduleManager,
@@ -37,7 +42,7 @@ class PatchProjectTool extends Tool
                 ->description('ID of the project to update.')
                 ->required(),
             'params' => $schema->object()
-                ->description('Key-value pairs of fields to update. Example: {"name": "New name", "state": 0}')
+                ->description('Key-value pairs of fields to update. Example: {"name": "New name", "state": 0}. Fields: '.implode(', ', self::FIELDS).'.')
                 ->required(),
         ];
     }
@@ -73,8 +78,8 @@ class PatchProjectTool extends Tool
             return Response::error('Project not found.');
         }
 
-        // Check if $params is array of arrays (AI sometimes does this)
-        if (is_array($params) && $params !== [] && isset($params[0]) && is_array($params[0])) {
+        // One object wrapped in a list is read as that object (AI sometimes does this).
+        if (is_array($params) && count($params) === 1 && is_array($params[0] ?? null)) {
             $params = $params[0];
         }
 
@@ -82,12 +87,30 @@ class PatchProjectTool extends Tool
             return Response::error('The params parameter is not a valid object. Please provide an object of key-value pairs.');
         }
 
+        // A field this tool doesn't change is refused by name, and nothing is saved.
+        $unknown = array_diff(array_map(strval(...), array_keys($params)), self::FIELDS);
+        if ($unknown !== []) {
+            return Response::error(
+                'Nothing was changed. patchProject can\'t change: '.Str::sanitizeForLLM(implode(', ', $unknown), true)
+                .'. It takes: '.implode(', ', self::FIELDS).'. Other project settings are changed in Leantime itself.'
+            );
+        }
+
         // Handle parent field if PgmPro plugin is active
         if (isset($params['parent']) && ! $this->moduleManager->isModuleAvailable('pgmPro')) {
             unset($params['parent']);
         }
 
-        $result = $this->projectService->patch($id, $params);
+        if ($params === []) {
+            return Response::text('No changes provided for the project.');
+        }
+
+        // A date that can't be read is refused with a message the assistant can act on.
+        try {
+            $result = $this->projectService->patch($id, $params);
+        } catch (LeantimeExceptionInterface $e) {
+            return Response::error($e->getClientMessage());
+        }
 
         if ($result) {
             return Response::text('Project updated successfully.');

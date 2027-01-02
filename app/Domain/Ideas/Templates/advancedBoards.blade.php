@@ -31,7 +31,7 @@
                 @endcan
                 <li class="border"></li>
                 @foreach ($allCanvas as $canvasRow)
-                    <li><a href='{{ BASE_URL }}/ideas/showBoards/{{ $canvasRow['id'] }}'>{{ $tpl->escape($canvasRow['title']) }}</a></li>
+                    <li><a href='{{ BASE_URL }}/ideas/showBoards/{{ $canvasRow['id'] }}'>{{ $canvasRow['title'] }}</a></li>
                 @endforeach
             </x-global::subjectSwitcher>
         </x-slot:switcher>
@@ -76,7 +76,8 @@
         @if (count($allCanvas) > 0)
             <div id="sortableIdeaKanban" class="sortableTicketList" data-lt-board="ideas-{{ (int) ($currentCanvas ?? 0) }}">
 
-                <div class="row-fluid">
+                {{-- --board-columns: the columns have their final width before the last one has arrived (kanban.css). --}}
+                <div class="row-fluid" style="--board-columns: {{ max(1, count($canvasLabels)) }}">
 
                     @foreach ($canvasLabels as $key => $statusRow)
                     <div class="column" style="width:{{ $size }}%;">
@@ -113,13 +114,13 @@
                                                 @endcanany
 
                                                 <h4><a href="{{ BASE_URL }}/ideas/advancedBoards/#/ideas/ideaDialog/{{ $row['id'] }}" class=""
-                                                       data="item_{{ $row['id'] }}">{{ $tpl->escape($row['description']) }}</a></h4>
+                                                       data="item_{{ $row['id'] }}">{{ $row['description'] }}</a></h4>
 
                                                 <div class="mainIdeaContent">
 
                                                     <div class="kanbanCardContent">
 
-                                                        <div class="kanbanContent" style="margin-bottom: 20px">
+                                                        <div class="kanbanContent tw-line-clamp-3" style="margin-bottom: 20px">
                                                             {!! $tpl->escapeMinimal($row['data']) !!}
                                                         </div>
 
@@ -154,13 +155,7 @@
 
                                         @if ($row['milestoneHeadline'] != '')
                                             <br/>
-                                            <div hx-trigger="load"
-                                                 hx-indicator=".htmx-indicator"
-                                                 hx-get="{{ BASE_URL }}/hx/tickets/milestones/showCard?milestoneId={{ $row['milestoneId'] }}">
-                                                <div class="htmx-indicator">
-                                                    {!! __('label.loading_milestone') !!}
-                                                </div>
-                                            </div>
+                                            <x-tickets::milestone-card-loader :milestone-id="$row['milestoneId']" />
                                         @endif
 
                                     </x-global::elements.card>

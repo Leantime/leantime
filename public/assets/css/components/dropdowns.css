@@ -106,6 +106,18 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
 }
 
 
+/* Bootstrap's .nav-header sets a display, which would show a hidden heading. */
+.dropdown-menu > li[hidden] {
+    display: none;
+}
+
+/* A second line under a menu link that says what it does. */
+.dropdown-menu > li > a > .lt-menu-hint {
+    display: block;
+    color: var(--color-text-secondary, var(--primary-font-color));
+    font-size: var(--font-size-s);
+}
+
 .dropdown-menu .nav-header {
     padding-left: 10px;
     padding-right: 10px;
@@ -592,6 +604,12 @@ body .maincontentinner .viewDropDown .dropdown-menu li a.active,
     color:var(--accent1-text, var(--accent1));
     background:rgba(0, 0, 0, 0.05);
     border-radius:6px;
+}
+
+/* Right-to-left, the page header's menus sit at its left end: open them into the page, not under the left menu. */
+[dir="rtl"] .headerEditDropdown .dropdown-menu.pull-right {
+    right: auto;
+    left: 0;
 }
 
 .headerEditDropdown .dropdown-toggle {

@@ -89,7 +89,7 @@ final class ManageRowsRenderTest extends TestCase
     /** @return array<int, string> */
     private function buttons(\DOMXPath $row): array
     {
-        return array_map(fn (\DOMNode $button) => trim($button->textContent), iterator_to_array($row->query('//*[contains(@class, "plugin-action")]/*')));
+        return array_map(fn (\DOMNode $button): string => trim($button->textContent), iterator_to_array($row->query('//*[contains(@class, "plugin-action")]/*')));
     }
 
     private function problem(array $values = []): array
@@ -156,8 +156,8 @@ final class ManageRowsRenderTest extends TestCase
 
     public function test_where_plugins_are_read_only_a_row_only_turns_on_and_off(): void
     {
-        $fields = fn (array $values) => array_map(
-            fn (\DOMElement $link) => $link->getAttribute('data-post-field'),
+        $fields = fn (array $values): array => array_map(
+            fn (\DOMElement $link): string => $link->getAttribute('data-post-field'),
             iterator_to_array($this->row('installedRow', ['pluginsReadOnly' => true, 'plugin' => $this->installed($values)])->query('//*[@data-post-field]'))
         );
 
@@ -183,7 +183,7 @@ final class ManageRowsRenderTest extends TestCase
     public function test_why_it_was_not_turned_on_is_text_with_one_help_link(): void
     {
         $off = $this->installed(['enabled' => false]);
-        $links = fn (\DOMXPath $row) => array_map(fn (\DOMElement $link) => $link->getAttribute('href'), iterator_to_array($row->query('//dd//a')));
+        $links = fn (\DOMXPath $row): array => array_map(fn (\DOMElement $link): string => $link->getAttribute('href'), iterator_to_array($row->query('//dd//a')));
 
         $row = $this->row('installedRow', ['plugin' => $off, 'problem' => $this->problem()]);
         $this->assertStringContainsString('Reason <b>here</b>', $this->text($row));
@@ -239,13 +239,55 @@ final class ManageRowsRenderTest extends TestCase
         $this->assertSame(0, $row->query('//form')->length);
     }
 
-    public function test_the_bundle_offer_shows_only_when_asked_for_and_not_with_a_problem(): void
+    public function test_the_bundles_box_never_sends_its_key_and_hides_without_a_use(): void
     {
-        $offers = fn (array $data) => $this->row('installedRow', $data + ['plugin' => $this->installed()])->query('//*[@data-plugin-use-key]')->length;
+        $box = $this->row('bundle', ['canUseBundleKey' => true]);
+        $this->assertSame('Bought a bundle?', $this->text($box, '//h2'));
+        // Without a name the browser never sends the bundle's key, with or without the script.
+        $this->assertSame(0, $box->query('//input[@name]')->length);
+        $this->assertSame('Install all', $this->text($box, '//*[@data-plugin-bundle-install]'));
+        $this->assertSame(0, $box->query('//*[@data-plugin-bundle][@hidden]')->length);
 
-        $this->assertSame(0, $offers([]));
-        $this->assertSame(1, $offers(['offerKey' => true]));
-        $this->assertSame(0, $offers(['offerKey' => true, 'problem' => $this->problem()]));
+        $this->assertSame(1, $this->row('bundle', ['canUseBundleKey' => false])->query('//*[@data-plugin-bundle][@hidden]')->length);
+    }
+
+    public function test_the_list_is_called_more_plugins_once_something_is_installed(): void
+    {
+        $listing = new MarketplacePlugin;
+        $listing->identifier = 'acme_notes';
+        $listing->name = 'Notes';
+
+        foreach (['Install plugins' => false, 'More plugins' => true] as $title => $hasInstalled) {
+            $this->assertSame($title, $this->text($this->row('available', [
+                'available' => ['byHand' => [], 'store' => [$listing], 'unreadable' => [], 'storeReachable' => true],
+                'hasInstalled' => $hasInstalled,
+            ]), '//h2'));
+        }
+    }
+
+    public function test_a_plugin_that_was_just_installed_looks_like_any_other_that_is_off(): void
+    {
+        $row = fn (array $plugin = [], array $data = []) => $this->row('installedRow', ['plugin' => $this->installed($plugin + ['enabled' => false])] + $data);
+        $isNew = ['neverTurnedOn' => true];
+
+        foreach ([[], $isNew] as $plugin) {
+            $this->assertSame(['Turn on'], $this->buttons($row($plugin)));
+            // The button says it; the words are for screen readers.
+            $this->assertStringContainsString('sr-only', $row($plugin)->query('//*[contains(@class, "plugin-state")]')->item(0)->getAttribute('class'));
+        }
+        $this->assertStringNotContainsString('sr-only', $row(['availableUpdate' => '1.6.0'])->query('//*[contains(@class, "plugin-state")]')->item(0)->getAttribute('class'));
+
+        // "Turn on all" goes by these: installed and never on, and without a note about other people.
+        $this->assertSame(1, $row($isNew)->query('//li[@data-plugin-installed][not(@data-plugin-note)]//button[@data-plugin-turn-on]')->length);
+        $this->assertSame(0, $row()->query('//li[@data-plugin-installed]|//button[@data-plugin-turn-on]')->length);
+        $note = $row($isNew + ['turnOnNote' => 'Others can do more.']);
+        $this->assertSame(1, $note->query('//li[@data-plugin-note]')->length);
+        $this->assertSame('Others can do more.', $this->text($note, '//*[contains(@class, "lt-accordion-subtitle")]'));
+
+        // A reason doesn't hide the note, and trying again stays in place.
+        $refused = $row($isNew + ['turnOnNote' => 'Others can do more.'], ['problem' => $this->problem()]);
+        $this->assertSame(2, $refused->query('//*[contains(@class, "lt-accordion-subtitle")]')->length);
+        $this->assertSame(1, $refused->query('//button[@data-plugin-turn-on][@hx-post]')->length);
     }
 
     public function test_a_plugin_that_can_be_installed_has_a_key_box_and_shows_what_went_wrong(): void
@@ -261,6 +303,9 @@ final class ManageRowsRenderTest extends TestCase
         $form = $row->query('//form')->item(0);
         $this->assertSame(BASE_URL.'/hx/plugins/manage/install', $form->getAttribute('hx-post'));
         $this->assertSame('post', $form->getAttribute('method'), 'without htmx the key does not go in an address either');
+        // Where the page asks how an install without an answer ended: by name, without the key.
+        $this->assertSame(BASE_URL.'/hx/plugins/manage/installed?identifier=acme_week', $row->query('//li')->item(0)->getAttribute('data-plugin-ask'));
+        $this->assertStringNotContainsString('Reload', $form->getAttribute('data-failed'));
         $this->assertSame('License key for <i>Week</i>', $row->query('//input[@name="license"]')->item(0)->getAttribute('aria-label'));
         $this->assertStringContainsString('Free. Get your key in the store.', $this->text($row));
         $this->assertSame(0, $row->query('//script|//i[text()="Week"]')->length);
@@ -270,6 +315,19 @@ final class ManageRowsRenderTest extends TestCase
         $this->assertSame(0, $row->query('//img')->length);
         $this->assertStringContainsString(__('text.plugin_install_key_unknown'), $this->text($row, '//*[@role="alert"]'));
         $this->assertStringContainsString('Try again', $this->text($row, '//form'));
+    }
+
+    public function test_install_all_can_tell_which_plugin_no_bundle_includes(): void
+    {
+        $marked = function (string $identifier): int {
+            $listing = new MarketplacePlugin;
+            $listing->identifier = $identifier;
+            $listing->name = 'Week';
+
+            return $this->row('availableRow', ['plugin' => $listing, 'showPictures' => false])->query('//*[@data-plugin-never-in-bundles]')->length;
+        };
+
+        $this->assertSame([1, 0], [$marked('leantime_sponsorLeantime'), $marked('acme_week')]);
     }
 
     public function test_the_words_about_the_key_open_the_same_tip_as_the_question_mark(): void
@@ -299,9 +357,9 @@ final class ManageRowsRenderTest extends TestCase
     {
         $actions = array_filter(
             (new \ReflectionClass(Manage::class))->getMethods(\ReflectionMethod::IS_PUBLIC),
-            fn (\ReflectionMethod $method) => $method->getDeclaringClass()->getName() === Manage::class && ! in_array($method->getName(), ['init', '__construct'], true)
+            fn (\ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === Manage::class && ! in_array($method->getName(), ['init', '__construct'], true)
         );
-        $this->assertCount(6, $actions);
+        $this->assertCount(7, $actions);
 
         foreach ($actions as $action) {
             $permission = ($action->getAttributes(RequiresPermission::class)[0] ?? null)?->newInstance();

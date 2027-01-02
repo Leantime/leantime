@@ -287,7 +287,7 @@ class ReminderNotifier
         }
 
         $ahead = $week['ahead'];
-        $rows = array_values(array_filter($ahead['items'], fn (array $item) => ! isset($shown[$this->itemKey($item)])));
+        $rows = array_values(array_filter($ahead['items'], fn (array $item): bool => ! isset($shown[$this->itemKey($item)])));
         // The morning summary also warns a week ahead (a milestone or project ending in
         // 7 days), past the week's 7 days: keep what it has that the week doesn't.
         if ($today !== null) {
@@ -302,7 +302,7 @@ class ReminderNotifier
                     $inWeek[$key] = true;
                 }
             }
-            usort($rows, static fn (array $a, array $b) => $a['daysUntil'] <=> $b['daysUntil']);
+            usort($rows, static fn (array $a, array $b): int => $a['daysUntil'] <=> $b['daysUntil']);
         }
         // The limit is applied here, after merging and dropping repeats, so "And N more" counts
         // exactly what isn't listed. (Folding Today in, the dispatcher builds both lists whole.)
@@ -379,11 +379,11 @@ class ReminderNotifier
      */
     private function todayBlocks(SummaryEmailBlocks $blocks, array $today): array
     {
-        $items = array_values(array_filter($today['items'], fn (array $item) => $item['daysUntil'] <= 0));
+        $items = array_values(array_filter($today['items'], fn (array $item): bool => $item['daysUntil'] <= 0));
         $shown = [];
 
         $first = $this->firstUp($items);
-        $rest = array_values(array_filter($items, fn (array $item) => $first === null || $this->itemKey($item) !== $this->itemKey($first)));
+        $rest = array_values(array_filter($items, fn (array $item): bool => $first === null || $this->itemKey($item) !== $this->itemKey($first)));
         if ($first !== null || $rest !== [] || $today['routine']['count'] > 0) {
             $blocks->openPanel($this->language->__('reminders.email_today'), SummaryEmailBlocks::BADGE_TODAY, $this->weekdayOf($today['date'], 0));
             if ($first !== null) {

@@ -46,7 +46,7 @@ final class ReportEngineTest extends TestCase
         app()->instance(Environment::class, $environmentMock);
 
         $languageMock = $this->createMock(Language::class);
-        $languageMock->method('__')->willReturnCallback(function ($index) {
+        $languageMock->method('__')->willReturnCallback(function (string $index): string {
             $map = [
                 'language.dateformat' => 'm/d/Y',
                 'language.timeformat' => 'h:i A',
@@ -83,6 +83,7 @@ final class ReportEngineTest extends TestCase
             1 => ['statusType' => 'NEW', 'name' => 'New'],
             2 => ['statusType' => 'INPROGRESS', 'name' => 'In Progress'],
             3 => ['statusType' => 'DONE', 'name' => 'Done'],
+            7 => ['statusType' => 'NONE', 'name' => 'Canceled'],
         ]);
     }
 
@@ -196,6 +197,8 @@ final class ReportEngineTest extends TestCase
             // Done: 5 points × priority-1 factor 2 = 10. Open: 5 × factor 1 (priority 5) = 5.
             (object) ['id' => 100, 'headline' => 'Done task', 'status' => 3, 'projectId' => 10, 'milestoneid' => 1, 'storypoints' => 5, 'priority' => 1, 'editTo' => null, 'dateToFinish' => null],
             (object) ['id' => 101, 'headline' => 'Open task', 'status' => 1, 'projectId' => 10, 'milestoneid' => 1, 'storypoints' => 5, 'priority' => 5, 'editTo' => null, 'dateToFinish' => null],
+            // "Not counted": in neither the total nor the done count.
+            (object) ['id' => 102, 'headline' => 'Canceled task', 'status' => 7, 'projectId' => 10, 'milestoneid' => 1, 'storypoints' => 13, 'priority' => 1, 'editTo' => null, 'dateToFinish' => null],
         ]);
 
         $report = $this->service->getMilestoneReportForProjects([10], $this->lastQuarter());
@@ -237,7 +240,9 @@ final class ReportEngineTest extends TestCase
             (object) ['id' => 1, 'title' => 'Graduates', 'description' => '', 'status' => 'status_ontrack', 'metricType' => 'count', 'startValue' => 0.0, 'currentValue' => 42.0, 'endValue' => 60.0, 'setting' => '', 'milestoneId' => '', 'kpi' => '', 'startDate' => null, 'endDate' => null, 'canvasId' => 5, 'projectId' => 10, 'boardTitle' => 'Goals', 'milestoneHeadline' => null],
             (object) ['id' => 2, 'title' => 'Rollup KPI', 'description' => '', 'status' => 'status_atrisk', 'metricType' => 'count', 'startValue' => 0.0, 'currentValue' => 0.0, 'endValue' => 100.0, 'setting' => 'linkAndReport', 'milestoneId' => '', 'kpi' => '', 'startDate' => null, 'endDate' => null, 'canvasId' => 5, 'projectId' => 10, 'boardTitle' => 'Goals', 'milestoneHeadline' => null],
         ]);
-        $this->goalService->method('getChildGoalsForReporting')->with(2)->willReturn(25.0);
+        // Once for all goals that sum up others, however many there are.
+        $this->goalService->expects($this->once())->method('getLinkedGoalSums')->with([2 => 10])->willReturn([2 => 25.0]);
+        $this->goalService->expects($this->never())->method('getChildGoalsForReporting');
         // The engine batches milestone-chip hydration up front; stub it so the
         // test exercises the rollup/progress path without relying on a mock's
         // default null return.
@@ -285,6 +290,80 @@ final class ReportEngineTest extends TestCase
         $this->assertSame('Some html description', $summaries[10]->descriptionExcerpt);
         $this->assertNull($summaries[11]->latestStatus);
         $this->assertTrue($summaries[11]->isStale);
+    }
+
+    public function test_attention_in_a_past_period_looks_at_its_last_day(): void
+    {
+        $meta = fn (int $id, ?string $start, ?string $created = null): object => (object) ['created' => $created, 'id' => $id, 'name' => 'Project '.$id, 'details' => '', 'clientId' => 1, 'state' => 0, 'start' => $start, 'end' => null, 'type' => 'project', 'parent' => null, 'clientName' => 'Client'];
+        $this->repository->method('getProjectsMeta')->willReturn([
+            10 => $meta(10, null),
+            11 => $meta(11, null),
+            // Created after the period, but it started before.
+            12 => $meta(12, '2026-03-01 00:00:00', '2026-07-02 00:00:00'),
+            13 => $meta(13, '2026-07-02 00:00:00'),
+            // No start date, created after the period.
+            14 => $meta(14, null, '2026-07-02 00:00:00'),
+        ]);
+        $update = fn (string $date, string $status): object => (object) ['text' => '', 'date' => $date, 'status' => $status];
+        $this->repository->method('getLatestStatusUpdateForProjects')->willReturnCallback(fn (array $ids, ?string $until = null): array => $until === null
+            ? [10 => $update('2026-07-05 10:00:00', 'red'), 11 => $update('2026-07-05 10:00:00', 'green'), 12 => $update('2026-07-05 10:00:00', 'green')]
+            // By June 30: 10 was fine, 11 had been silent since April, 12 had never said anything.
+            : [10 => $update('2026-06-20 10:00:00', 'green'), 11 => $update('2026-04-02 10:00:00', 'yellow')]);
+        $this->repository->method('getMilestonesForProjects')->willReturn([]);
+        $this->repository->method('getGoalsForProjects')->willReturn([]);
+        $this->repository->method('getStatusUpdatesForProjects')->willReturn([]);
+        $this->repository->method('getHoursLoggedForProjects')->willReturn([]);
+        $this->projectService->method('getProjectProgress')->willReturn(['percent' => 10.0]);
+
+        $report = $this->service->buildReport([10, 11, 12, 13, 14], $this->lastQuarter());
+
+        $attention = $report['needsAttention'];
+        $this->assertSame([11, 12], array_column($attention['staleProjects'], 'id'));
+        $this->assertSame([false, true], array_column($attention['staleProjects'], 'hasLaterUpdate'));
+        $this->assertSame([11], array_column($attention['statusAlerts'], 'id'));
+        // The status pill of the project itself stays today's.
+        $this->assertSame('red', $report['summaries'][10]->latestStatus);
+
+        $now = $this->service->buildReport([10, 11, 12, 13, 14], ReportPeriod::thisQuarter())['needsAttention'];
+        // Both are a few days old: too new to be silent.
+        $this->assertSame([[], [10]], [array_column($now['staleProjects'], 'id'), array_column($now['statusAlerts'], 'id')]);
+    }
+
+    /**
+     * @dataProvider projectsWithoutAnUpdate
+     */
+    public function test_a_project_without_an_update_is_silent_once_it_is_30_days_old(?string $start, ?string $created, bool $isSilentThen, bool $isSilentNow): void
+    {
+        $this->repository->method('getProjectsMeta')->willReturn([10 => (object) ['id' => 10, 'name' => 'Project', 'details' => '', 'state' => 0, 'start' => $start, 'created' => $created]]);
+        $this->repository->method('getLatestStatusUpdateForProjects')->willReturn([]);
+        $this->projectService->method('getProjectProgress')->willReturn(['percent' => 10.0]);
+        $isSilent = fn (ReportPeriod $period): bool => $this->service->buildReport([10], $period)['needsAttention']['staleProjects'] !== [];
+
+        $this->assertSame([$isSilentThen, $isSilentNow], [$isSilent($this->lastQuarter()), $isSilent(ReportPeriod::thisQuarter())]);
+    }
+
+    /** Today is July 8, 2026; the last quarter ended on June 30. */
+    public static function projectsWithoutAnUpdate(): array
+    {
+        return [
+            'started long before' => ['2026-03-01 00:00:00', null, true, true],
+            'started 10 days before the end of the period' => ['2026-06-20 00:00:00', '2026-01-01 00:00:00', false, false],
+            'started 26 days before the end, 34 days before today' => ['2026-06-04 00:00:00', null, false, true],
+            'created yesterday' => [null, '2026-07-07 09:00:00', false, false],
+            'no dates at all' => [null, null, true, true],
+        ];
+    }
+
+    public function test_updates_of_a_project_the_reader_cannot_open_are_never_asked_for(): void
+    {
+        $permissions = $this->createMock(PermissionService::class);
+        $permissions->method('currentUserCan')->willReturnCallback(fn (string $permission, ?int $projectId = null): bool => $projectId === 10);
+        $this->service->setPermissionService($permissions);
+        $this->repository->expects($this->once())->method('getStatusUpdatesForProjects')
+            ->with([10])
+            ->willReturn([(object) ['projectId' => 10, 'date' => '2026-05-01 10:00:00', 'text' => 'Fine', 'status' => 'green']]);
+
+        $this->assertSame([10], array_keys($this->service->getStatusUpdatesForProjects([10, 11], $this->lastQuarter())));
     }
 
     public function test_effort_totals_by_project_and_milestone(): void

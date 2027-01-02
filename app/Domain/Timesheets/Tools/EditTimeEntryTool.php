@@ -72,7 +72,7 @@ class EditTimeEntryTool extends Tool
 
         $params = array_filter(
             array_intersect_key($request->all(), array_flip(Timesheets::PATCHABLE_TIME_FIELDS)),
-            fn ($value) => $value !== null,
+            fn ($value): bool => $value !== null,
         );
         if ($params === []) {
             return Response::error('Give at least one of hours, date, kind or description.');

@@ -29,6 +29,9 @@ class PluginList
         'leantime_mcpserver' => 'text.plugin_turn_on_allows_assistants',
     ];
 
+    /** Never part of a bundle, so "Install all" skips it and it comes last: marketplace identifiers (lower case). */
+    private const NEVER_IN_BUNDLES = ['leantime_sponsorleantime'];
+
     public function __construct(
         private Plugins $plugins,
         private Menu $menu,
@@ -45,8 +48,12 @@ class PluginList
     {
         $plugins = $this->withPlainText($this->plugins->withDisplayNames($this->plugins->getAllPlugins() ?: []));
 
+        $new = $this->plugins->neverTurnedOn(array_values(array_filter(array_map(fn (InstalledPlugin $plugin) => (int) ($plugin->id ?? 0), $plugins))));
+
         foreach ($plugins as $plugin) {
             $plugin->filesMissing = $this->plugins->areFilesMissing($plugin);
+            $plugin->neverTurnedOn = ! $plugin->enabled && in_array((int) ($plugin->id ?? 0), $new, true);
+            $plugin->turnOnNote = $plugin->enabled ? null : $this->turnOnNote($plugin);
             $plugin->place = $plugin->enabled && $plugin->compatible !== false && ! $plugin->filesMissing ? $this->placeOf((string) $plugin->foldername) : null;
         }
 
@@ -59,7 +66,7 @@ class PluginList
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function find(int $id): ?InstalledPlugin
     {
-        return collect($this->installed())->first(fn (InstalledPlugin $plugin) => (int) ($plugin->id ?? 0) === $id);
+        return collect($this->installed())->first(fn (InstalledPlugin $plugin): bool => (int) ($plugin->id ?? 0) === $id);
     }
 
     /**
@@ -80,7 +87,7 @@ class PluginList
         try {
             $listings = collect($this->plugins->getMarketplacePlugins(1))
                 ->flatMap(fn (array $category) => $category['plugins'])
-                ->reject(fn (MarketplacePlugin $plugin) => (string) $plugin->identifier === '' || $this->plugins->isBundle($plugin));
+                ->reject(fn (MarketplacePlugin $plugin): bool => (string) $plugin->identifier === '' || $this->plugins->isBundle($plugin));
         } catch (MarketplaceUnreachableException) {
             $listings = null;
         }
@@ -96,15 +103,40 @@ class PluginList
         // by hand) needs its key, so it is listed with a key box while the marketplace can be asked.
         $byHand = array_filter(
             $this->plugins->withDisplayNames($byHand),
-            fn (InstalledPlugin $plugin) => $plugin->format !== 'phar' || $listings === null || ! $listings->has($identifier($plugin))
+            fn (InstalledPlugin $plugin): bool => $plugin->format !== 'phar' || $listings === null || ! $listings->has($identifier($plugin))
         );
 
         return [
             'byHand' => $this->withPlainText($byHand),
-            'store' => $this->withPlainText($listings === null ? [] : $listings->except([...$installedIdentifiers, ...array_map($identifier, $byHand)])->all()),
+            // By name, and what no bundle includes comes last.
+            'store' => collect($this->withPlainText($listings === null ? [] : $listings->except([...$installedIdentifiers, ...array_map($identifier, $byHand)])->all()))
+                ->sortBy(fn (MarketplacePlugin $plugin) => self::isNeverInBundles((string) $plugin->identifier))
+                ->values()
+                ->all(),
             'unreadable' => $unreadable,
             'storeReachable' => $listings !== null,
         ];
+    }
+
+    /**
+     * Whether no bundle includes this plugin of the marketplace: it needs its own key.
+     */
+    public static function isNeverInBundles(string $identifier): bool
+    {
+        return in_array(Str::lower($identifier), self::NEVER_IN_BUNDLES, true);
+    }
+
+    /**
+     * Whether a bundle's key has a use: two or more plugins can be installed. It goes by what the marketplace
+     * listed last, so the page doesn't wait for it. Not known yet counts as yes: {@see available()} tells.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function canUseBundleKey(): bool
+    {
+        $listings = collect($this->plugins->knownListings())->reject(fn (MarketplacePlugin $plugin) => $this->plugins->isBundle($plugin));
+        $installed = array_map(fn (InstalledPlugin $plugin): string => Str::lower($this->plugins->marketplaceIdentifier($plugin)), $this->plugins->getAllPlugins() ?: []);
+
+        return ! $this->plugins->isPluginFolderReadOnly() && ($listings->isEmpty() || $listings->except($installed)->count() > 1);
     }
 
     /**
@@ -131,7 +163,7 @@ class PluginList
     /**
      * What turning on this plugin changes for other people; null when there is nothing to say.
      */
-    public function turnOnNote(InstalledPlugin $plugin): ?string
+    private function turnOnNote(InstalledPlugin $plugin): ?string
     {
         $key = self::TURN_ON_NOTES[Str::lower($this->plugins->marketplaceIdentifier($plugin))] ?? null;
 

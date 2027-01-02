@@ -5,6 +5,7 @@ namespace Leantime\Domain\Notifications\Services;
 use Carbon\CarbonImmutable;
 use DOMDocument;
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Illuminate\Support\Str;
 use Leantime\Core\Http\TrustedAppUrl;
 use Leantime\Core\Language as LanguageCore;
 use Leantime\Core\Mailer as MailerCore;
@@ -72,13 +73,13 @@ class Notifications
         $today = $this->notificationsRepo->newestOfTypesSince($userId, [ReminderNotifier::TYPE_SUMMARY, ReminderNotifier::TYPE_WEEKLY], $sinceUtc);
         $pinnedId = $today === null ? null : (int) $today['id'];
 
-        $rows = array_map(fn (array $row) => ['pinned' => $pinnedId !== null && (int) ($row['id'] ?? 0) === $pinnedId] + $row, $rows);
+        $rows = array_map(fn (array $row): array => ['pinned' => $pinnedId !== null && (int) ($row['id'] ?? 0) === $pinnedId] + $row, $rows);
 
         if (! $moveToTop || $today === null) {
             return $rows;
         }
 
-        $rest = array_values(array_filter($rows, fn (array $row) => ! $row['pinned']));
+        $rest = array_values(array_filter($rows, fn (array $row): bool => ! $row['pinned']));
 
         return [['pinned' => true] + $today, ...$rest];
     }
@@ -432,7 +433,7 @@ class Notifications
         ]];
 
         // One record per to-do, read and out of the inbox: what the ordinary mention check finds.
-        foreach (array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id) => $id > 0)) as $itemId) {
+        foreach (array_unique(array_filter(array_map(intval(...), $itemIds), fn (int $id): bool => $id > 0)) as $itemId) {
             $rows[] = [
                 'userId' => $userId,
                 'read' => '1',
@@ -544,43 +545,85 @@ class Notifications
                 }
 
                 if (! $alreadyNotified) {
-                    $notification = [
-                        'userId' => $taggedUser,
-                        'read' => '0',
-                        'type' => 'mention',
-                        'module' => $module,
-                        'moduleId' => $moduleId,
-                        'message' => sprintf($this->language->__('text.x_mentioned_you'), $authorName),
-                        'datetime' => dtHelper()->dbNow()->formatDateTimeForDb(), // UTC; date() is the user's tz here (#3201)
-                        'url' => $url,
-                        'authorId' => $authorId,
-                    ];
-
-                    $this->addNotifications([$notification]);
-
-                    // send email
-                    $mailer = app()->make(MailerCore::class);
-                    $mailer->setContext('notify_project_users');
-
-                    $subject = sprintf($this->language->__('text.x_mentioned_you'), $authorName);
-                    $mailer->setSubject($subject);
-
-                    $emailMessage = $subject.' <a href="'.MailerCore::notificationEmailUrl($url, 'mention').'">'.$this->language->__('text.click_here').'</a>';
-                    $mailer->setHtml($emailMessage);
-
-                    $taggedUserObject = $this->userRepository->getUser($taggedUser);
-                    if (isset($taggedUserObject['username'])) {
-                        $mailer->sendMail([$taggedUserObject['username']], 'Leantime');
-                    }
-
-                    UserMentioned::dispatch(
-                        mentionedUserId: (int) $taggedUser,
-                        module: $module,
-                        moduleId: $moduleId > 0 ? $moduleId : null,
-                        projectId: $projectId !== null && $projectId > 0 ? $projectId : null,
-                    );
+                    $this->sendMention((int) $taggedUser, sprintf($this->language->__('text.x_mentioned_you'), $authorName), $module, $moduleId, $authorId, $url, $projectId);
                 }
             }
         }
+    }
+
+    /**
+     * Tells someone they were asked a question in a comment: inbox and email, like a mention. The
+     * notice is stored as a mention of that comment, so apps open it like one and
+     * {@see processMentions()} doesn't tell the person a second time.
+     *
+     * Not exposed over JSON-RPC, for the same reason as processMentions().
+     *
+     * @param  int  $userId  The person asked.
+     * @param  int  $authorId  Who asks.
+     * @param  string  $question  The question as plain text, shortened.
+     * @param  string  $itemName  The name of the to-do or milestone the question is on.
+     * @param  int  $commentId  The question's comment id.
+     * @param  string  $url  The app URL of the item (emailed).
+     * @param  int  $projectId  The item's project.
+     *
+     * @throws BindingResolutionException
+     */
+    public function notifyQuestion(int $userId, int $authorId, string $question, string $itemName, int $commentId, string $url, int $projectId): void
+    {
+        $author = $this->userRepository->getUser($authorId);
+        if ($author === false) {
+            return;
+        }
+
+        $message = sprintf(
+            $this->language->__('text.x_asked_you_a_question'),
+            e(NameSanitizer::clean($author['firstname'] ?? '')),
+            e(Str::squish(strip_tags($itemName))),
+            e($question)
+        );
+
+        // The url is emailed: point it at the trusted app URL, not the request host.
+        $this->sendMention($userId, $message, 'comments', $commentId, $authorId, app()->make(TrustedAppUrl::class)->rebase($url), $projectId);
+    }
+
+    /**
+     * Puts one notice of type mention in someone's inbox and emails it.
+     *
+     * @param  string  $message  What the notice says, as escaped HTML.
+     * @param  string  $url  The app URL of the item, already on the trusted app URL.
+     *
+     * @throws BindingResolutionException
+     */
+    private function sendMention(int $userId, string $message, string $module, int $moduleId, int $authorId, string $url, ?int $projectId): void
+    {
+        $this->addNotifications([[
+            'userId' => $userId,
+            'read' => '0',
+            'type' => 'mention',
+            'module' => $module,
+            'moduleId' => $moduleId,
+            'message' => $message,
+            'datetime' => dtHelper()->dbNow()->formatDateTimeForDb(), // UTC; date() is the user's tz here (#3201)
+            'url' => $url,
+            'authorId' => $authorId,
+        ]]);
+
+        $mailer = app()->make(MailerCore::class);
+        $mailer->setContext('notify_project_users');
+        // The subject is plain text.
+        $mailer->setSubject(html_entity_decode($message, ENT_QUOTES | ENT_HTML5));
+        $mailer->setHtml($message.' <a href="'.MailerCore::notificationEmailUrl($url, 'mention').'">'.$this->language->__('text.click_here').'</a>');
+
+        $user = $this->userRepository->getUser($userId);
+        if (isset($user['username'])) {
+            $mailer->sendMail([$user['username']], 'Leantime');
+        }
+
+        UserMentioned::dispatch(
+            mentionedUserId: $userId,
+            module: $module,
+            moduleId: $moduleId > 0 ? $moduleId : null,
+            projectId: $projectId !== null && $projectId > 0 ? $projectId : null,
+        );
     }
 }

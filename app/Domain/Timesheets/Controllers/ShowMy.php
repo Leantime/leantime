@@ -66,6 +66,7 @@ class ShowMy extends Controller
             foreach ($notifications as $notification) {
                 $this->tpl->setNotification($notification['message'], $notification['type'], 'save_timesheet');
             }
+            $this->tpl->assign('unsavedRow', $this->timesheetService->getUnsavedNewEntryRow($_POST));
         }
 
         $this->assignTemplateVars($fromDate);
@@ -88,10 +89,7 @@ class ShowMy extends Controller
             userId: session('userdata.id'),
             projectTypes: 'project'
         ));
-        $this->tpl->assign('allTickets', $this->timesheetService->getUsersTickets(
-            userId: session('userdata.id'),
-            limit: -1
-        ));
+        $this->tpl->assign('ticketChoices', $this->timesheetService->getWeekTicketChoices(without: array_map(intval(...), $weekly['existingTicketIds'])));
         $this->tpl->assign('allTimesheets', $weekly['timesheets']);
     }
 }

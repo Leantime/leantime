@@ -8,6 +8,7 @@ use Leantime\Core\Language;
 use Leantime\Domain\Auth\Services\Auth as AuthService;
 use Leantime\Domain\Oidc\Events\OidcSignInFilter;
 use Leantime\Domain\Oidc\Services\Oidc;
+use Leantime\Domain\Oidc\Services\OidcMobileCode;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
 
 /**
@@ -21,7 +22,10 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
-    private function oidc(array $row, array &$writes, int &$sessionsStarted): Oidc
+    /** @var array<int, mixed> arguments of the last setUserSession() call */
+    private array $sessionArguments = [];
+
+    private function oidc(array $row, array &$writes, int &$sessionsStarted, bool $known = true): Oidc
     {
         $settings = [
             'oidcProviderUrl' => 'https://idp.example.com',
@@ -35,13 +39,13 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
         ]);
 
         $userRepo = $this->make(UserRepository::class, [
-            'getUserByEmail' => fn (string $email, string $status = 'a') => $status === 'a' && strtolower($row['status']) !== 'a' ? false : $row,
-            'addUser' => function () use (&$writes) {
+            'getUserByEmail' => fn (string $email, string $status = 'a'): bool|array => ! $known || $status === 'a' && strtolower($row['status']) !== 'a' ? false : $row,
+            'addUser' => function () use (&$writes, $known): string|false {
                 $writes[] = 'addUser';
 
-                return '99';
+                return $known ? '99' : false;
             },
-            'editUser' => function () use (&$writes) {
+            'editUser' => function () use (&$writes): bool {
                 $writes[] = 'editUser';
 
                 return true;
@@ -49,16 +53,17 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
         ]);
 
         $authService = $this->make(AuthService::class, [
-            'setUserSession' => function () use (&$sessionsStarted): void {
+            'setUserSession' => function (...$arguments) use (&$sessionsStarted): void {
+                $this->sessionArguments = $arguments;
                 $sessionsStarted++;
             },
-            'learnTrustedAppUrl' => fn () => null,
-            'dispatchLoginSucceeded' => fn () => null,
+            'learnTrustedAppUrl' => fn (): null => null,
+            'dispatchLoginSucceeded' => fn (): null => null,
         ]);
 
         return new Oidc(
             $config,
-            $this->make(Language::class, ['__' => fn (string $index) => $index]),
+            $this->make(Language::class, ['__' => fn (string $index): string => $index]),
             $authService,
             $userRepo,
         );
@@ -116,6 +121,23 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
         $this->assertSame(0, $sessionsStarted);
     }
 
+    public function test_oidc_login_says_so_when_no_account_can_be_added(): void
+    {
+        $writes = [];
+        $sessionsStarted = 0;
+        $oidc = $this->oidc($this->row('a'), $writes, $sessionsStarted, known: false);
+
+        try {
+            $this->login($oidc, ['email' => 'ada@example.com', 'email_verified' => true]);
+            $this->fail('There is no account to sign in to');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('oidc.error.accountNotFound', $e->getMessage());
+        }
+
+        $this->assertSame(['addUser'], $writes);
+        $this->assertSame(0, $sessionsStarted);
+    }
+
     public function test_oidc_login_still_signs_in_an_active_account(): void
     {
         $writes = [];
@@ -126,6 +148,22 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
 
         $this->assertSame(['editUser'], $writes);
         $this->assertSame(1, $sessionsStarted);
+        $this->assertTrue($this->sessionArguments[2] ?? false, 'single sign-on does not owe the two-factor code');
+    }
+
+    public function test_the_app_gets_a_code_that_does_not_owe_the_second_factor(): void
+    {
+        $writes = [];
+        $sessionsStarted = 0;
+        $oidc = $this->oidc($this->row('a'), $writes, $sessionsStarted);
+        session(['oidc.mobile' => true, 'oidc.mobileRedirect' => 'leantime://oidc-callback', 'oidc.mobileChallenge' => 'challenge']);
+
+        $location = $this->login($oidc, ['email' => 'ada@example.com', 'email_verified' => true])->headers->get('Location');
+
+        parse_str((string) parse_url((string) $location, PHP_URL_QUERY), $query);
+        $data = app(OidcMobileCode::class)->peekCode($query['code'] ?? '');
+        $this->assertSame(7, $data['userId'] ?? null);
+        $this->assertTrue($data['secondFactorSatisfied']);
     }
 
     public function test_a_sign_in_rule_can_refuse_before_the_account_is_touched(): void
@@ -142,7 +180,7 @@ final class OidcLoginAccountStatusTest extends \Unit\TestCase
         // e.g. AdvancedAuth's "Restrict to specific domain"
         EventDispatcher::add_filter_listener(
             OidcSignInFilter::class,
-            fn (?string $refusal, OidcSignInFilter $filter) => $filter->email === 'ada@example.com' ? 'Not an allowed domain' : $refusal
+            fn (?string $refusal, OidcSignInFilter $filter): ?string => $filter->email === 'ada@example.com' ? 'Not an allowed domain' : $refusal
         );
 
         try {

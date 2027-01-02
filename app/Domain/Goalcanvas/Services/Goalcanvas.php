@@ -2,13 +2,12 @@
 
 namespace Leantime\Domain\Goalcanvas\Services;
 
-use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Modules\ProjectModules;
+use Leantime\Core\Support\DateFields;
 use Leantime\Domain\Blueprints\Events\CanvasCreated;
 use Leantime\Domain\Blueprints\Events\CanvasItemCreated;
 use Leantime\Domain\Goalcanvas\Events\GoalProgressUpdated;
@@ -34,6 +33,9 @@ class Goalcanvas extends BaseService
 {
     /** Database canvas type for goal boards (CANVAS_NAME "goal" + "canvas"). */
     private const CANVAS_TYPE = 'goalcanvas';
+
+    /** The edge of the day a plain day means, per date field. */
+    private const DATE_EDGES = ['startDate' => 'start', 'endDate' => 'end'];
 
     private readonly GoalcanvaRepository $goalRepository;
 
@@ -116,7 +118,7 @@ class Goalcanvas extends BaseService
             // Attach each goal's tracked_by milestone chips (one batched read),
             // so the board/dashboard render the edge model, not the legacy column.
             $milestonesByGoal = $this->goalRepository->getMilestonesForGoals(
-                array_map(static fn ($g) => (int) $g['id'], $goals)
+                array_map(static fn (array $g): int => (int) $g['id'], $goals)
             );
             foreach ($goals as &$goal) {
                 $goal['milestones'] = $this->filterAccessibleMilestones($milestonesByGoal[(int) $goal['id']] ?? []);
@@ -194,6 +196,18 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * Whether a linked goal counts for its parent: not from a project with the Goals module off,
+     * and when it sums goals itself, not the ones from such a project either.
+     *
+     * @param  array<string, mixed>  $row  A row from getCanvasItemsByKPI().
+     */
+    private function linkedGoalCounts(array $row): bool
+    {
+        return $this->goalsEnabledIn((int) ($row['projectId'] ?? 0))
+            && (($row['setting'] ?? '') !== 'linkAndReport' || $this->goalsEnabledIn((int) ($row['childProjectId'] ?? 0)));
+    }
+
+    /**
      * Sum the current values of the goals linked to one parent, from getCanvasItemsByKPI() rows.
      * A linked goal that itself links and reports contributes its own linked goals' values.
      * Goals in projects with the Goals module off are left out; the caller preloads the switches.
@@ -205,15 +219,11 @@ class Goalcanvas extends BaseService
         $currentValueSum = 0;
         $countedChildIds = [];
         foreach ($rows as $child) {
-            if (! $this->goalsEnabledIn((int) ($child['projectId'] ?? 0))) {
+            if (! $this->linkedGoalCounts($child)) {
                 continue;
             }
 
             if ($child['setting'] == 'linkAndReport') {
-                if (! $this->goalsEnabledIn((int) ($child['childProjectId'] ?? 0))) {
-                    continue;
-                }
-
                 $currentValueSum = $currentValueSum + $child['childCurrentValue'];
 
                 continue;
@@ -229,6 +239,85 @@ class Goalcanvas extends BaseService
         }
 
         return $currentValueSum;
+    }
+
+    /**
+     * The last value recorded for goals by the end of a day in the past. Goals nothing was recorded
+     * for by then are left out: the history only starts when a workspace updated to 3.10, so their
+     * value on that day is unknown. A goal set to "link and report" is the sum of its linked goals,
+     * with today's value for those without a record; without any record it is left out too.
+     * Such a sum needs the right to see goals in the goal's project, as in getChildGoalsForReporting();
+     * for the other goals, callers must have checked access to their projects first.
+     *
+     * @param  array<int, array<string, mixed>>  $goals  Rows with id, setting and projectId
+     * @return array<int, float> By goal id
+     */
+    public function getGoalValuesAsOf(array $goals, \DateTimeInterface $asOf): array
+    {
+        $goals = array_filter($goals, fn (array $goal): bool => ($goal['setting'] ?? '') !== 'linkAndReport'
+            || $this->can(GoalcanvasPermissions::VIEW, (int) ($goal['projectId'] ?? 0)));
+        $reporting = array_filter($goals, fn (array $goal): bool => ($goal['setting'] ?? '') === 'linkAndReport');
+        $linkedRows = $reporting !== [] ? $this->goalRepository->getCanvasItemsByKPIs(array_map(intval(...), array_column($reporting, 'id'))) : [];
+        $this->projectModules->preload(array_merge(array_column($linkedRows, 'projectId'), array_column($linkedRows, 'childProjectId')));
+
+        $recorded = $this->goalRepository->getLastGoalValues(
+            array_map(intval(...), array_filter(array_merge(
+                array_column($goals, 'id'),
+                array_column($linkedRows, 'id'),
+                array_column($linkedRows, 'childId')
+            ))),
+            $asOf
+        );
+
+        $linkedByParent = [];
+        $hasRecord = [];
+        foreach (array_filter($linkedRows, $this->linkedGoalCounts(...)) as $row) {
+            $parentId = (int) $row['kpi'];
+            $sumsOthers = ($row['setting'] ?? '') === 'linkAndReport';
+            $hasRecord[$parentId] = ($hasRecord[$parentId] ?? false) || isset($recorded[(int) $row[$sumsOthers ? 'childId' : 'id']]);
+            $row['currentValue'] = $recorded[(int) $row['id']] ?? $row['currentValue'] ?? $row['startValue'] ?? 0;
+            $row['childCurrentValue'] = $recorded[(int) $row['childId']] ?? $row['childCurrentValue'] ?? $row['childStartValue'] ?? 0;
+            $linkedByParent[$parentId][] = $row;
+        }
+
+        // What was recorded on a summing goal itself is not its value.
+        $values = array_diff_key($recorded, array_flip(array_column($reporting, 'id')));
+        foreach (array_keys(array_filter($hasRecord)) as $parentId) {
+            $values[$parentId] = (float) $this->sumLinkedGoalValues($linkedByParent[$parentId]);
+        }
+
+        return array_intersect_key($values, array_flip(array_column($goals, 'id')));
+    }
+
+    /**
+     * The sums getChildGoalsForReporting() gives, for many goals in one query. A goal in a project
+     * where the person may not see goals gets 0, as there.
+     *
+     * @param  array<int, int>  $projectIdByGoal  Goal id => id of the project its board belongs to
+     * @return array<int, int|float> By goal id, one for each goal asked for
+     */
+    public function getLinkedGoalSums(array $projectIdByGoal): array
+    {
+        $canView = [];
+        foreach (array_unique($projectIdByGoal) as $projectId) {
+            $canView[$projectId] = $this->can(GoalcanvasPermissions::VIEW, $projectId);
+        }
+        $goalIds = array_keys(array_filter($projectIdByGoal, fn (int $projectId): bool => $canView[$projectId]));
+
+        $rows = $this->goalRepository->getCanvasItemsByKPIs($goalIds);
+        $this->projectModules->preload(array_merge(array_column($rows, 'projectId'), array_column($rows, 'childProjectId')));
+
+        $linkedByParent = [];
+        foreach ($rows as $row) {
+            $linkedByParent[(int) $row['kpi']][] = $row;
+        }
+
+        $sums = array_fill_keys(array_keys($projectIdByGoal), 0);
+        foreach ($linkedByParent as $goalId => $linked) {
+            $sums[$goalId] = $this->sumLinkedGoalValues($linked);
+        }
+
+        return $sums;
     }
 
     /**
@@ -434,9 +523,14 @@ class Goalcanvas extends BaseService
             $this->goalRepository->getMilestonesForGoals([$goalId])[$goalId] ?? []
         );
 
-        $summary = ['total' => count($milestones)] + $empty;
+        $summary = $empty;
         foreach ($milestones as $m) {
             $type = $m['statusType'];
+            if ($type === 'NONE') {
+                continue; // "Not counted": listed with the goal, left out of its numbers.
+            }
+
+            $summary['total']++;
             if ($type === 'DONE') {
                 $summary['done']++;
             } elseif ($type === 'INPROGRESS') {
@@ -498,7 +592,7 @@ class Goalcanvas extends BaseService
         return array_replace(
             array_fill_keys($authorized, []),
             array_map(
-                fn (array $milestones) => $this->filterAccessibleMilestones($milestones),
+                fn (array $milestones): array => $this->filterAccessibleMilestones($milestones),
                 $this->goalRepository->getMilestonesForGoals($authorized)
             )
         );
@@ -601,9 +695,11 @@ class Goalcanvas extends BaseService
             return $empty;
         }
 
-        $milestones = $this->filterAccessibleMilestones(
-            $this->goalRepository->getMilestonesForGoals([$goalId])[$goalId] ?? []
-        );
+        // A milestone in a "Not counted" status is still listed with the goal, but not in its numbers.
+        $milestones = array_values(array_filter(
+            $this->filterAccessibleMilestones($this->goalRepository->getMilestonesForGoals([$goalId])[$goalId] ?? []),
+            fn (array $milestone) => ($milestone['statusType'] ?? 'NEW') !== 'NONE'
+        ));
         if ($milestones === []) {
             return $empty;
         }
@@ -672,7 +768,7 @@ class Goalcanvas extends BaseService
 
         return array_values(array_filter(
             $milestones,
-            static fn ($m) => isset($accessible[(int) ($m['projectId'] ?? 0)])
+            static fn (array $m): bool => isset($accessible[(int) ($m['projectId'] ?? 0)])
         ));
     }
 
@@ -696,8 +792,8 @@ class Goalcanvas extends BaseService
         }
 
         return $this->accessibleProjectIdsCache = array_values(array_filter(
-            array_map(static fn ($p) => (int) ($p['id'] ?? 0), $projects),
-            static fn ($id) => $id > 0
+            array_map(static fn ($p): int => (int) ($p['id'] ?? 0), $projects),
+            static fn (int $id): bool => $id > 0
         ));
     }
 
@@ -740,6 +836,27 @@ class Goalcanvas extends BaseService
         }
 
         return $item;
+    }
+
+    /**
+     * A project's goal boards, empty ones too, each with its number of goals (`boxItems`), ordered
+     * by title. Empty for a project the caller can't view or with Goals switched off.
+     *
+     * @return array<int, array<string, mixed>> Boards with id, title, description, author and boxItems.
+     *
+     * @api
+     */
+    // Checked in the body, so a guarded call (JSON-RPC, MCP) gets the empty list too.
+    #[RequiresPermission(GoalcanvasPermissions::VIEW, entityScoped: true)]
+    public function getGoalBoards(int $projectId): array
+    {
+        if ($projectId <= 0 || ! $this->goalsEnabledIn($projectId) || ! $this->can(GoalcanvasPermissions::VIEW, $projectId)) {
+            return [];
+        }
+
+        $boards = $this->goalRepository->getAllCanvas($projectId, self::CANVAS_TYPE);
+
+        return is_array($boards) ? $boards : [];
     }
 
     /**
@@ -805,6 +922,18 @@ class Goalcanvas extends BaseService
     }
 
     /**
+     * Whether a project already has a goal board with this title. Requires VIEW in the project.
+     *
+     * @throws AuthorizationException When VIEW is denied.
+     */
+    public function hasGoalBoardNamed(int $projectId, string $title): bool
+    {
+        $this->authorize(GoalcanvasPermissions::VIEW, $projectId);
+
+        return $this->goalRepository->existCanvas($projectId, $title);
+    }
+
+    /**
      * Copy a goal board into a target project. Requires VIEW on the source board's project and
      * CREATE in the target project.
      *
@@ -832,6 +961,8 @@ class Goalcanvas extends BaseService
      * Merge a source goal board's items into a target board. Requires EDIT on the target board's
      * project and VIEW on the source board's project — both resolved by id.
      *
+     * @return bool False when both are the same board: merging it into itself would double its goals.
+     *
      * @throws AuthorizationException When either board is unknown/foreign, or EDIT/VIEW is denied.
      */
     public function mergeGoalBoard(int $targetCanvasId, int $sourceCanvasId): bool
@@ -843,6 +974,10 @@ class Goalcanvas extends BaseService
         }
         $this->authorize(GoalcanvasPermissions::EDIT, $targetProjectId);
         $this->authorize(GoalcanvasPermissions::VIEW, $sourceProjectId);
+
+        if ($targetCanvasId === $sourceCanvasId) {
+            return false;
+        }
 
         return $this->goalRepository->mergeCanvas($targetCanvasId, $sourceCanvasId);
     }
@@ -866,7 +1001,7 @@ class Goalcanvas extends BaseService
     /**
      * Create a goal item, authorized for CREATE against the target board's real project.
      * startDate and endDate are in the caller's timezone and stored in UTC
-     * (see {@see goalDatesForDb()}).
+     * (see {@see DateFields::forDb()}).
      *
      * @param  array<string, mixed>  $values  Item values (must include `canvasId`)
      * @return false|string New item id, or false on insert failure
@@ -885,9 +1020,9 @@ class Goalcanvas extends BaseService
         }
         $this->authorize(GoalcanvasPermissions::CREATE, $projectId);
 
-        $values = self::goalDatesForDb($values);
+        $values = DateFields::forDb($values, self::DATE_EDGES);
 
-        $newId = $this->goalRepository->createGoal($values);
+        $newId = $this->goalRepository->createGoal($this->withStartingValue($values));
 
         if ($newId !== false && (int) $newId > 0) {
             CanvasItemCreated::dispatch(canvasItemId: (int) $newId, type: self::CANVAS_TYPE, projectId: $projectId);
@@ -898,6 +1033,21 @@ class Goalcanvas extends BaseService
         }
 
         return $newId;
+    }
+
+    /**
+     * A new goal without a current value starts at its start value, not at 0.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function withStartingValue(array $values): array
+    {
+        if (($values['currentValue'] ?? '') === '') {
+            $values['currentValue'] = $values['startValue'] ?? '';
+        }
+
+        return $values;
     }
 
     /**
@@ -917,7 +1067,7 @@ class Goalcanvas extends BaseService
         }
         $this->authorize(GoalcanvasPermissions::CREATE, $projectId);
 
-        $newId = $this->goalRepository->addCanvasItem($values);
+        $newId = $this->goalRepository->addCanvasItem($this->withStartingValue($values));
 
         if ($newId !== false && (int) $newId > 0) {
             CanvasItemCreated::dispatch(canvasItemId: (int) $newId, type: self::CANVAS_TYPE, projectId: $projectId);
@@ -1021,7 +1171,7 @@ class Goalcanvas extends BaseService
     /**
      * Patch allowlisted columns of a goal item, authorized for EDIT against the item's real
      * project. startDate and endDate are in the caller's timezone and stored in UTC
-     * (see {@see goalDatesForDb()}).
+     * (see {@see DateFields::forDb()}).
      *
      * @param  int  $id  Goal item id
      * @param  array<string, mixed>  $params  Fields to patch (allowlisted in the repository)
@@ -1041,7 +1191,7 @@ class Goalcanvas extends BaseService
         }
         $this->authorize(GoalcanvasPermissions::EDIT, $projectId);
 
-        $params = self::goalDatesForDb($params);
+        $params = DateFields::forDb($params, self::DATE_EDGES);
 
         $goalBefore = array_key_exists('currentValue', $params) ? $this->goalRepository->getSingleCanvasItem($id) : null;
 
@@ -1059,54 +1209,6 @@ class Goalcanvas extends BaseService
         }
 
         return $result;
-    }
-
-    /**
-     * Goal start and end dates as stored: in UTC. They arrive in the caller's timezone, as a
-     * plain day (that day in the caller's timezone; read as the start of the day for startDate
-     * and the end for endDate) or as a date and time, with or without an offset. An empty value
-     * clears the date and is passed on as it is.
-     *
-     * @param  array<string, mixed>  $values  Goal values that may hold startDate and endDate.
-     * @return array<string, mixed> The values with those dates in the database format.
-     *
-     * @throws ValidationException When a date can't be read.
-     */
-    private static function goalDatesForDb(array $values): array
-    {
-        foreach (['startDate' => 'start', 'endDate' => 'end'] as $field => $edge) {
-            $value = $values[$field] ?? null;
-            if ($value === null || $value === '') {
-                continue;
-            }
-
-            if ($value instanceof CarbonInterface) {
-                $values[$field] = $value->toImmutable()->formatDateTimeForDb();
-
-                continue;
-            }
-
-            try {
-                if (! is_string($value)) {
-                    throw new \InvalidArgumentException('Not a string.');
-                }
-                $parsed = dtHelper()->parseUserDateTime(trim($value), $edge);
-            } catch (\Throwable) {
-                $message = "{$field} is not a date. Use YYYY-MM-DD or ISO 8601.";
-                throw new ValidationException([$field => [$message]], $message);
-            }
-
-            // The parser rolls a day that doesn't exist (Feb 31) over to another day and only
-            // warns about it; refuse it rather than save a day nobody asked for.
-            if ((CarbonImmutable::getLastErrors()['warning_count'] ?? 0) > 0) {
-                $message = "{$field} is not a real day: {$value}.";
-                throw new ValidationException([$field => [$message]], $message);
-            }
-
-            $values[$field] = $parsed->formatDateTimeForDb();
-        }
-
-        return $values;
     }
 
     /**

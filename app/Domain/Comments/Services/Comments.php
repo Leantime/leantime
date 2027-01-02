@@ -5,16 +5,20 @@ namespace Leantime\Domain\Comments\Services;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\Str;
+use Leantime\Core\Auth\AccountStatus;
 use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Domains\BaseService;
 use Leantime\Core\Exceptions\NotFoundException;
 use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language as LanguageCore;
+use Leantime\Core\Support\Format;
 use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Comments\Events\CommentAdded;
 use Leantime\Domain\Comments\Permissions\CommentsPermissions;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Notifications\Models\Notification;
+use Leantime\Domain\Notifications\Services\Notifications as NotificationService;
+use Leantime\Domain\Notifications\Services\RecipientAccess;
 use Leantime\Domain\Projects\Events\ProjectStatusUpdatePosted;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Reactions\Services\Reactions as ReactionsService;
@@ -27,6 +31,9 @@ class Comments extends BaseService
 {
     /** Most options a decision can list. */
     private const MAX_DECISION_OPTIONS = 10;
+
+    /** How much of a question its notice quotes, in characters. */
+    private const QUESTION_NOTICE_LENGTH = 140;
 
     private readonly CommentRepository $commentRepository;
 
@@ -109,9 +116,9 @@ class Comments extends BaseService
             $ids[] = $collaborator;
         }
 
-        $ids = array_map(intval(...), array_filter($ids, fn ($id) => is_scalar($id) && is_numeric($id)));
+        $ids = array_map(intval(...), array_filter($ids, fn ($id): bool => is_scalar($id) && is_numeric($id)));
 
-        return array_values(array_unique(array_filter($ids, fn ($id) => $id > 0)));
+        return array_values(array_unique(array_filter($ids, fn ($id): bool => $id > 0)));
     }
 
     /**
@@ -260,7 +267,9 @@ class Comments extends BaseService
      * missing/inaccessible entity raises a ValidationException / NotFoundException (JSON-RPC
      * -32602 / -32002) instead of returning a silent false (#3704).
      *
-     * @param  array  $values  Comment values: text (required), father/parentId, status.
+     * @param  array  $values  Comment values: text (required), father/parentId, status, questionFor (the id of the
+     *                         person on the project's team a new comment on a to-do or milestone asks; not for
+     *                         replies).
      * @param  string  $module  ticket, project, article, idea, {type}canvasitem (aliases such as "tickets" are accepted).
      * @param  int  $entityId  The id of the entity being commented on.
      * @param  mixed  $entity  Ignored; kept for backwards compatibility of the RPC signature.
@@ -268,7 +277,8 @@ class Comments extends BaseService
      *
      * @throws BindingResolutionException
      * @throws ValidationException When the module is unknown, the entity id is invalid, or the comment
-     *                             being answered (father/parentId) isn't a comment on the same entity.
+     *                             being answered (father/parentId) isn't a comment on the same entity,
+     *                             or questionFor isn't someone who can be asked here.
      * @throws NotFoundException When the entity does not exist or is not accessible.
      *
      * @api
@@ -322,7 +332,7 @@ class Comments extends BaseService
         $module = $this->recordModule($module);
         $question = trim($question);
         $chosen = trim($chosen);
-        $options = array_values(array_filter(array_map(fn ($option) => is_string($option) ? trim($option) : '', $options), fn (string $option) => $option !== ''));
+        $options = array_values(array_filter(array_map(fn ($option): string => is_string($option) ? trim($option) : '', $options), fn (string $option): bool => $option !== ''));
 
         $missing = match (true) {
             $question === '' => ['question', 'Give the question that was decided.'],
@@ -334,7 +344,7 @@ class Comments extends BaseService
             throw new ValidationException([$missing[0] => [$missing[1]]], $missing[1]);
         }
 
-        $items = implode('', array_map(fn (string $option) => '<li>'.e($option).'</li>', $options));
+        $items = implode('', array_map(fn (string $option): string => '<li>'.e($option).'</li>', $options));
         $text = '<p><strong>'.e($this->language->__('label.decision_question')).'</strong> '.e($question).'</p>'
             .'<p><strong>'.e($this->language->__('label.decision_options')).'</strong></p><ul>'.$items.'</ul>'
             .'<p><strong>'.e($this->language->__('label.decision_chosen')).'</strong> '.e($chosen).'</p>'
@@ -412,7 +422,7 @@ class Comments extends BaseService
 
         return array_map(fn (array $row): array => [
             'id' => (int) $row['id'],
-            'date' => self::userDate((string) $row['date']),
+            'date' => format($row['date'])->isoDateTimeWithOffset(),
             'author' => trim(($row['firstname'] ?? '').' '.($row['lastname'] ?? '')),
             'module' => (string) $row['module'],
             'entityId' => (int) $row['moduleId'],
@@ -471,23 +481,10 @@ class Comments extends BaseService
             // In the person's date format (12/01/2026) a plain date covers the whole day too; a value
             // with a time falls through to the standard formats and keeps its time.
             return dtHelper()->parseUserDateTime($value, $field === 'until' ? 'end' : 'start')->formatDateTimeForDb();
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
             $message = "{$field} must be a date, for example 2026-12-01.";
 
-            throw new ValidationException([$field => [$message]], $message);
-        }
-    }
-
-    /**
-     * A stored comment date (UTC) as ISO 8601 in the person's timezone, as the other API readers
-     * return dates.
-     */
-    private static function userDate(string $dbDate): string
-    {
-        try {
-            return dtHelper()->parseDbDateTime($dbDate)->setToUserTimezone()->toIso8601String();
-        } catch (\Throwable) {
-            return $dbDate;
+            throw new ValidationException([$field => [$message]], $message, $e);
         }
     }
 
@@ -543,7 +540,8 @@ class Comments extends BaseService
      * @return int|false The new comment's id, or false when nothing was stored.
      *
      * @throws BindingResolutionException
-     * @throws ValidationException When the comment being answered isn't a comment on the same entity.
+     * @throws ValidationException When the comment being answered isn't a comment on the same entity, or the
+     *                             person asked can't be asked here.
      */
     private function storeComment(array $values, string $module, int $entityId, mixed $entity): int|false
     {
@@ -568,9 +566,25 @@ class Comments extends BaseService
         $values['father'] = $this->replyParent($values['father'], $module, $entityId);
 
         if (isset($values['text']) && $values['text'] != '' && isset($entity)) {
+            // Plain text from JSON-RPC, MCP or the mobile app keeps its line breaks; editor HTML passes through.
+            $text = Str::textToHtml((string) $values['text']);
+
+            // The pill and the notice go together: only questionFor makes a comment a question.
+            if (in_array($values['status'] ?? '', [CommentKind::Question->value, CommentKind::Answered->value], true)) {
+                $message = 'Use questionFor to ask someone a question; its status is set for you.';
+
+                throw new ValidationException(['status' => [$message]], $message);
+            }
+
+            $asked = $this->personAsked($values['questionFor'] ?? null, $module, $values['father'], (int) $projectId);
+            if ($asked !== null) {
+                $question = Str::limit(Format::plainText($text), self::QUESTION_NOTICE_LENGTH);
+                $text = $this->questionText($text, $asked);
+                $values['status'] = CommentKind::Question->value;
+            }
+
             $mapper = [
-                // Plain text from JSON-RPC, MCP or the mobile app keeps its line breaks; editor HTML passes through.
-                'text' => Str::textToHtml((string) $values['text']),
+                'text' => $text,
                 'date' => dtHelper()->dbNow()->formatDateTimeForDb(),
                 'userId' => (session('userdata.id')),
                 'moduleId' => $entityId,
@@ -596,11 +610,13 @@ class Comments extends BaseService
                     moduleId: $entityId,
                     projectId: $projectId !== null && $projectId > 0 ? (int) $projectId : null,
                     isReply: (int) $values['father'] > 0,
-                    hasMention: str_contains((string) $values['text'], 'data-tagged-user-id'),
+                    hasMention: str_contains($text, 'data-tagged-user-id'),
                 );
 
-                // A project comment with a status is a project status update, unless it records
-                // a decision or a summary (CommentKind).
+                $this->answerQuestion($values['father']);
+
+                // A project comment with a status is a project status update, unless it is one of
+                // the recorded kinds (CommentKind).
                 $postedStatus = (string) ($values['status'] ?? '');
                 if ($module === 'project' && $postedStatus !== '' && CommentKind::tryFrom($postedStatus) === null) {
                     ProjectStatusUpdatePosted::dispatch(projectId: $entityId, commentId: (int) $comment, status: $postedStatus);
@@ -653,6 +669,23 @@ class Comments extends BaseService
                 $notification->authorId = session('userdata.id');
                 $notification->message = $message;
 
+                // Before the general notice: that one then sees the person was already told about
+                // this comment, and doesn't add a second "mentioned you".
+                if ($asked !== null) {
+                    app()->make(NotificationService::class)->notifyQuestion(
+                        userId: (int) $asked['id'],
+                        authorId: (int) session('userdata.id'),
+                        question: $question,
+                        itemName: (string) $entity->headline,
+                        commentId: (int) $comment,
+                        // Milestones have their own window.
+                        url: $isMilestone
+                            ? BASE_URL.'/#/tickets/editMilestone/'.$entityId.'?projectId='.$notificationProjectId
+                            : $notification->url['url'],
+                        projectId: $notificationProjectId,
+                    );
+                }
+
                 $this->projectService->notifyProjectUsers($notification);
 
                 return (int) $comment;
@@ -660,6 +693,96 @@ class Comments extends BaseService
         }
 
         return false;
+    }
+
+    /**
+     * The person a new comment asks, checked against the project the comment is in.
+     *
+     * @param  mixed  $questionFor  The requested person's id; null or empty when the comment is no question.
+     * @param  string  $module  The (normalized) comment module.
+     * @param  int  $father  The comment being answered, 0 for a new thread.
+     * @param  int  $projectId  The project the comment was authorized against.
+     * @return array<string, mixed>|null The person, or null when the comment is no question.
+     *
+     * @throws ValidationException When a question can't be asked here or of this person.
+     */
+    private function personAsked(mixed $questionFor, string $module, int $father, int $projectId): ?array
+    {
+        if ($questionFor === null || $questionFor === '') {
+            return null;
+        }
+
+        $message = 'A question starts its own comment on a to-do or a milestone; it can\'t be a reply.';
+        if ($module === 'ticket' && $father === 0) {
+            $userId = is_bool($questionFor) ? false : filter_var($questionFor, FILTER_VALIDATE_INT);
+            foreach ($userId ? $this->projectService->getUsersWithAccessToProject($projectId) : [] as $person) {
+                if ((int) $person['id'] === $userId
+                    && $userId !== (int) session('userdata.id')
+                    && in_array($person['status'] ?? '', AccountStatus::ACTIVE_VALUES, true)
+                    && app()->make(RecipientAccess::class)->can($userId, $projectId, CommentsPermissions::CREATE)) {
+                    return $person;
+                }
+            }
+            $message = 'questionFor must be the id of another active person on this project\'s team who can comment.';
+        }
+
+        throw new ValidationException(['questionFor' => [$message]], $message);
+    }
+
+    /**
+     * A question's stored text, laid out like a decision: the question, then who it is for. The
+     * person is stored as a mention, which is also how answerQuestion() knows who was asked.
+     *
+     * @param  string  $html  The comment as HTML.
+     * @param  array<string, mixed>  $person  The person asked.
+     */
+    private function questionText(string $html, array $person): string
+    {
+        $label = '<strong>'.e($this->language->__('label.decision_question')).'</strong>';
+        $html = str_starts_with($html, '<p>') ? '<p>'.$label.' '.substr($html, 3) : '<p>'.$label.'</p>'.$html;
+        $name = trim(($person['firstname'] ?? '').' '.($person['lastname'] ?? ''));
+
+        return $html.'<p><strong>'.e($this->language->__('label.question_for')).'</strong> '
+            .'<a class="userMention" data-tagged-user-id="'.(int) $person['id'].'">@'.e($name).'</a></p>';
+    }
+
+    /**
+     * Mark a question answered when the person it is for replies to it.
+     *
+     * @param  int  $parentId  The comment the new reply is on, 0 for none.
+     */
+    private function answerQuestion(int $parentId): void
+    {
+        $question = $parentId > 0 ? $this->commentRepository->getComment($parentId) : false;
+        if (! $question || ($question['status'] ?? '') !== CommentKind::Question->value) {
+            return;
+        }
+
+        if ((int) ($this->askedLine((string) $question['text'])['userId'] ?? 0) === (int) session('userdata.id')) {
+            $this->commentRepository->markQuestionAnswered($parentId);
+        }
+    }
+
+    /**
+     * The "For:" line of a question: a label and a mention, the last one in the text. A mention
+     * inside the question itself is not it.
+     *
+     * @param  string  $html  The question's stored text.
+     * @return array{userId: int, label: string, html: string, at: int}|null Who was asked, the line's
+     *                                                                       label, the line and its byte offset;
+     *                                                                       null without one.
+     */
+    private function askedLine(string $html): ?array
+    {
+        preg_match_all('~<p[^>]*>\s*<strong>([^<]*)</strong>\s*<a\s[^>]*data-tagged-user-id="(\d+)".*?</p>~s', $html, $lines, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        $last = end($lines);
+
+        return $last === false ? null : [
+            'userId' => (int) $last[2][0],
+            'label' => trim($last[1][0]),
+            'html' => $last[0][0],
+            'at' => $last[0][1],
+        ];
     }
 
     /**
@@ -708,6 +831,23 @@ class Comments extends BaseService
     }
 
     /**
+     * A comment ID as a positive whole number (7 or "7"), or null for anything else ("7abc", 0,
+     * true, 4.5), so a malformed ID never reaches a comment.
+     *
+     * @param  mixed  $id  The ID as the caller sent it.
+     */
+    private static function commentId(mixed $id): ?int
+    {
+        if (! is_int($id) && ! is_string($id)) {
+            return null;
+        }
+
+        $valid = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $valid === false ? null : $valid;
+    }
+
+    /**
      * Checks whether the current user is authorized to modify a comment: they must be able to
      * post comments where it lives (`comments.create`, which editComment/deleteComment declare)
      * and be its author or hold `comments.moderate` there. Comments on another user's draft
@@ -745,7 +885,15 @@ class Comments extends BaseService
     }
 
     /**
-     * Edit a comment. The caller must be the comment author or a manager+.
+     * Edit a comment's text. The caller must be the comment's author, or hold comments.moderate in
+     * its project (see canModifyComment()). Plain text (from JSON-RPC, MCP or the mobile app)
+     * keeps its line breaks, as when the comment is added; editor HTML is stored as sent.
+     * A question keeps the person it was put to: that person was told, and their reply is the answer.
+     *
+     * @param  array  $values  text: the new comment text. Missing, not a string or only spaces
+     *                         changes nothing: an edit can't empty a comment (delete it instead).
+     * @param  int|string  $id  The comment's ID.
+     * @return bool False when the text is empty, there is no such comment or the caller can't change it.
      *
      * @throws BindingResolutionException
      *
@@ -754,26 +902,51 @@ class Comments extends BaseService
     #[RequiresPermission(CommentsPermissions::CREATE, entityScoped: true)]
     public function editComment($values, $id): bool
     {
-        if (! $this->canModifyComment((int) $id)) {
+        $text = $values['text'] ?? null;
+        if (! is_string($text) || trim($text) === '') {
             return false;
         }
 
-        return $this->commentRepository->editComment($values['text'], $id);
+        $commentId = self::commentId($id);
+        if ($commentId === null || ! $this->canModifyComment($commentId)) {
+            return false;
+        }
+
+        $text = Str::textToHtml($text);
+        $stored = $this->commentRepository->getComment($commentId);
+        if ($stored && in_array($stored['status'] ?? '', [CommentKind::Question->value, CommentKind::Answered->value], true)) {
+            $asked = $this->askedLine((string) $stored['text']);
+            $edited = $this->askedLine($text);
+            if ($asked !== null && ($edited['userId'] ?? 0) !== $asked['userId']) {
+                // The same label with someone else's name is the line itself, changed: it goes, so only one is left.
+                if ($edited !== null && $edited['label'] === $asked['label']) {
+                    $text = substr_replace($text, '', $edited['at'], strlen($edited['html']));
+                }
+                $text .= $asked['html'];
+            }
+        }
+
+        return $this->commentRepository->editComment($text, $commentId);
     }
 
     /**
-     * Delete a comment. The caller must be the comment author or a manager+.
+     * Delete a comment and every reply in its thread. The caller must be the comment's author, or
+     * hold comments.moderate in its project (see canModifyComment()). There is no undo.
+     *
+     * @param  int|string  $commentId  The comment's ID.
+     * @return bool False when there is no such comment or the caller can't delete it.
      *
      * @api
      */
     #[RequiresPermission(CommentsPermissions::CREATE, entityScoped: true)]
     public function deleteComment($commentId): bool
     {
-        if (! $this->canModifyComment((int) $commentId)) {
+        $id = self::commentId($commentId);
+        if ($id === null || ! $this->canModifyComment($id)) {
             return false;
         }
 
-        return $this->commentRepository->deleteComment($commentId);
+        return $this->commentRepository->deleteComment($id);
     }
 
     /**

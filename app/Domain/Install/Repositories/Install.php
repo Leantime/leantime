@@ -2636,7 +2636,7 @@ class Install
                         return;
                     }
 
-                    $goalIds = array_values(array_unique(array_map(static fn ($p) => $p['goalId'], $pairs)));
+                    $goalIds = array_values(array_unique(array_map(static fn (array $p) => $p['goalId'], $pairs)));
 
                     // Drop edges to deleted milestones + dedup existing edges,
                     // both scoped to this chunk's ids — O(1) lookups, no N+1.
@@ -3006,15 +3006,15 @@ class Install
             foreach ($duplicateFolders as $folder) {
                 $rows = $connection->table('zp_plugins')->where('foldername', $folder)->orderBy('id')->get();
 
-                $keep = $rows->filter(fn ($row) => (bool) $row->enabled)->last() ?? $rows->last();
+                $keep = $rows->filter(fn ($row): bool => (bool) $row->enabled)->last() ?? $rows->last();
                 // A leading "v" (v1.4.2) would sort below plain numbers, so compare without it.
-                $highestVersion = $rows->pluck('version')->filter()->sort(fn ($a, $b) => version_compare(ltrim((string) $a, 'v'), ltrim((string) $b, 'v')))->last();
-                $license = $rows->reverse()->pluck('license')->first(fn ($key) => ! empty($key));
+                $highestVersion = $rows->pluck('version')->filter()->sort(fn ($a, $b): int => version_compare(ltrim((string) $a, 'v'), ltrim((string) $b, 'v')))->last();
+                $license = $rows->reverse()->pluck('license')->first(fn ($key): bool => ! empty($key));
 
                 $connection->table('zp_plugins')->where('id', $keep->id)->update(array_filter([
                     'version' => $highestVersion,
                     'license' => $license,
-                ], fn ($value) => $value !== null));
+                ], fn ($value): bool => $value !== null));
 
                 $connection->table('zp_plugins')
                     ->where('foldername', $folder)
@@ -3467,7 +3467,7 @@ class Install
                     ->whereNull('parent_comment.id')
                     ->limit(500)
                     ->pluck('child.id')
-                    ->map(fn ($id) => (int) $id)
+                    ->map(fn ($id): int => (int) $id)
                     ->all();
 
                 if ($orphanIds === []) {

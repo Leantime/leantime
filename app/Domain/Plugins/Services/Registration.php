@@ -29,13 +29,13 @@ class Registration
     {
 
         EventDispatcher::add_filter_listener('leantime.core.middleware.loadplugins.handle.pluginsEvents',
-            function (array $existing) use ($middleware) {
+            function (array $existing) use ($middleware): array {
                 return array_merge($existing, $middleware);
             }
         );
 
         EventDispatcher::add_filter_listener('leantime.core.http.httpkernel.*.plugins_middleware',
-            function (array $existing) use ($middleware) {
+            function (array $existing) use ($middleware): array {
                 return array_merge($existing, $middleware);
             }
         );
@@ -214,7 +214,7 @@ class Registration
     }
 
     /**
-     * Add an app to the rail on the right edge of the screen. Its body is the htmx fragment at
+     * Add an app to the rail on the right edge of the screen, which only shows with LEAN_SIDE_APPS on. Its body is the htmx fragment at
      * `endpoint` and opens in the panel next to the page content.
      *
      * `id` defaults to the plugin id; `title` may be a language key. See {@see SideApp} for what
@@ -273,7 +273,7 @@ class Registration
         );
 
         EventDispatcher::add_filter_listener('leantime.domain.menu.repositories.menu.getSectionMenuType.menuSections',
-            function ($routes) use ($section, $item) {
+            function ($routes) use ($section, $item): array {
 
                 $route = str_replace('/', '.', $item['href']);
 
@@ -324,7 +324,7 @@ class Registration
             if ($distPath !== '') {
                 EventDispatcher::add_filter_listener(
                     'leantime.core.support.mix.__construct.mix_manifest_directories',
-                    function (array $directories) use ($distPath) {
+                    function (array $directories) use ($distPath): array {
                         return array_merge($directories, [$distPath]);
                     }
                 );

@@ -5,7 +5,6 @@ namespace Leantime\Domain\Plugins\Services;
 use Exception;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
-use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -33,6 +32,7 @@ use Leantime\Domain\Plugins\Models\MarketplacePlugin;
 use Leantime\Domain\Plugins\Models\PluginProblem;
 use Leantime\Domain\Plugins\Permissions\PluginsPermissions;
 use Leantime\Domain\Plugins\Repositories\Plugins as PluginRepository;
+use Leantime\Domain\Plugins\Support\PluginLock;
 use Leantime\Domain\Setting\Services\Setting as SettingsService;
 use Leantime\Domain\Users\Services\Users as UsersService;
 use Symfony\Component\Process\PhpExecutableFinder;
@@ -131,6 +131,12 @@ class Plugins
      * scheduled automatic update). Reported to the marketplace with the install result.
      */
     private string $installTrigger = 'manual';
+
+    /** The setting that says a plugin was never turned on, followed by the plugin's id. */
+    private const NEVER_TURNED_ON = 'plugins.neverTurnedOn.';
+
+    /** Seconds an install may take. */
+    private const INSTALL_SECONDS = 300;
 
     /** Seconds to wait for a list or details that someone is looking at a loading page for. */
     private const BROWSE_TIMEOUT = 20;
@@ -255,7 +261,7 @@ class Plugins
         if (isset($this->config->plugins)) {
             $configplugins = explode(',', $this->config->plugins);
             collect($configplugins)
-                ->filter(fn ($plugin) => ! empty($plugin))
+                ->filter(fn ($plugin): bool => ! empty($plugin))
                 ->each(function ($plugin) use (&$installedPluginsById): void {
 
                     try {
@@ -337,9 +343,22 @@ class Plugins
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function knownListing(string $identifier): ?MarketplacePlugin
     {
-        $listing = (Cache::store('installation')->get('plugins.marketplacePluginsFlat', []) ?: [])[Str::lower($identifier)] ?? null;
+        $listing = $this->knownListings()[Str::lower($identifier)] ?? null;
 
         return $listing instanceof MarketplacePlugin ? clone $listing : null;
+    }
+
+    /**
+     * What the marketplace listed last, without asking it again. Empty when that isn't known.
+     *
+     * Not @api: only the plugin page needs it.
+     *
+     * @return array<string, MarketplacePlugin> By identifier in lower case.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function knownListings(): array
+    {
+        return Cache::store('installation')->get('plugins.marketplacePluginsFlat', []) ?: [];
     }
 
     /**
@@ -368,8 +387,8 @@ class Plugins
 
         return collect(scandir($this->pluginDirectory) ?: [])
             // Dot folders (.git) and the folder macOS adds to a zip are never meant as plugins.
-            ->reject(fn (string $entry) => str_starts_with($entry, '.') || $entry === '__MACOSX')
-            ->filter(fn (string $entry) => is_dir($this->pluginDirectory.$entry)
+            ->reject(fn (string $entry): bool => str_starts_with($entry, '.') || $entry === '__MACOSX')
+            ->filter(fn (string $entry): bool => is_dir($this->pluginDirectory.$entry)
                 ? ! in_array(Str::lower($entry), $readable, true)
                 // A package left next to the folder it was unzipped to is fine.
                 : preg_match('/^(.+)\.(zip|phar)$/', Str::lower($entry), $package) === 1 && ! in_array($package[1], $readable, true))
@@ -471,8 +490,8 @@ class Plugins
         $scanned_directory = array_diff(scandir($this->pluginDirectory), ['..', '.']);
 
         $newPlugins = collect($scanned_directory)
-            ->filter(fn ($directory) => is_dir("{$this->pluginDirectory}/{$directory}") && ! array_search($directory, $installedPluginNames))
-            ->map(function ($directory) {
+            ->filter(fn ($directory): bool => is_dir("{$this->pluginDirectory}/{$directory}") && ! array_search($directory, $installedPluginNames))
+            ->map(function ($directory): ?InstalledPlugin {
                 try {
                     return $this->createPluginFromComposer($directory);
                 } catch (\Exception $e) {
@@ -610,6 +629,7 @@ class Plugins
         $added = $this->pluginRepository->addPlugin($plugin);
 
         if ($added !== false) {
+            $this->markNeverTurnedOn((int) $added);
             PluginInstalled::dispatch(plugin: (string) $plugin->foldername, format: (string) $plugin->format);
         }
 
@@ -625,7 +645,7 @@ class Plugins
         $plugin = $this->pluginRepository->getPlugin($id);
 
         // Its license is checked with the key it has once it is its turn.
-        return $plugin !== false && ($this->oneAtATime($plugin, fn () => $this->enable($id, null)) ?? false);
+        return $plugin !== false && ($this->oneAtATime($plugin, fn (): bool => $this->enable($id, null)) ?? false);
     }
 
     /**
@@ -744,6 +764,7 @@ class Plugins
         $enabled = $this->pluginRepository->enablePlugin($id);
 
         if ($enabled) {
+            $this->forgetNeverTurnedOn($id);
             PluginEnabled::dispatch(plugin: (string) $pluginModel->foldername);
         }
 
@@ -762,6 +783,7 @@ class Plugins
         $pluginModel = $this->pluginRepository->getPlugin($id);
 
         $result = $this->pluginRepository->disablePlugin($id);
+        $this->forgetNeverTurnedOn($id);
 
         // Installed twice, a folder has two rows: the plugin only stops when all of them are off.
         foreach ($this->pluginRepository->getEnabledPluginIdsByFolder((string) $pluginModel->foldername) as $duplicateId) {
@@ -779,6 +801,38 @@ class Plugins
         }
 
         return $result;
+    }
+
+    /**
+     * Notes that a plugin is new, so "Turn on all" is about it, whoever is signed in. A row per plugin: two
+     * installs at the same time can't lose each other's. Without it only that button misses the plugin.
+     */
+    private function markNeverTurnedOn(int $id): void
+    {
+        rescue(fn () => $this->settingsService->saveSetting(self::NEVER_TURNED_ON.$id, '1'));
+    }
+
+    /** From now on it is off because someone wanted that, or it is gone. */
+    private function forgetNeverTurnedOn(int $id): void
+    {
+        rescue(fn () => $this->settingsService->deleteSetting(self::NEVER_TURNED_ON.$id));
+    }
+
+    /**
+     * Which of these plugins were installed and never turned on. Not known for plugins from before this was noted.
+     *
+     * Not @api: only the plugin page needs it.
+     *
+     * @param  array<int>  $ids
+     * @return array<int>
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function neverTurnedOn(array $ids): array
+    {
+        // Not from the cache: someone else may have just turned one on.
+        $marked = $this->settingsService->getSettingsRepo()->getSettingsForKeys(array_map(fn (int $id) => self::NEVER_TURNED_ON.$id, $ids), useCache: false);
+
+        return array_values(array_filter($ids, fn (int $id) => isset($marked[self::NEVER_TURNED_ON.$id])));
     }
 
     /**
@@ -810,7 +864,7 @@ class Plugins
 
         return $this->oneAtATime($plugin, fn (InstalledPlugin $plugin) => $this->whileNotUpdating(
             $plugin,
-            fn (InstalledPlugin $plugin) => $this->removeInstalledPlugin($id, $plugin)
+            fn (InstalledPlugin $plugin): bool => $this->removeInstalledPlugin($id, $plugin)
         )) ?? false;
     }
 
@@ -855,7 +909,7 @@ class Plugins
      *
      * @throws \RuntimeException When the lock is taken.
      */
-    private function withFreshPlugin(InstalledPlugin $plugin, Lock $lock, \Closure $work): mixed
+    private function withFreshPlugin(InstalledPlugin $plugin, PluginLock $lock, \Closure $work): mixed
     {
         if (! $lock->get()) {
             throw new \RuntimeException(__('notification.plugin_update_busy'));
@@ -871,15 +925,50 @@ class Plugins
     }
 
     /** One change to an installed plugin at a time. */
-    private function changeLock(int $id): Lock
+    private function changeLock(int $id): PluginLock
     {
-        return Cache::lock('plugins.change.'.$id, 900);
+        return new PluginLock('plugins.change.'.$id);
     }
 
     /** One install or update of a plugin at a time, however its identifier is spelled. */
-    private function installLock(string $identifier): Lock
+    private function installLock(string $identifier): PluginLock
     {
-        return Cache::lock('plugins.install.'.self::plainIdentifier($identifier), 900);
+        return new PluginLock('plugins.install.'.self::plainIdentifier($identifier));
+    }
+
+    /** One new install of a plugin at a time. */
+    private function addLock(string $identifier): PluginLock
+    {
+        return new PluginLock('plugins.add.'.self::plainIdentifier($identifier));
+    }
+
+    /**
+     * Gives this request the time a slow download needs, where the server allows that. Never less than it has.
+     */
+    private static function takeTime(): void
+    {
+        $limit = (int) ini_get('max_execution_time');
+        if ($limit > 0 && $limit < self::INSTALL_SECONDS && function_exists('set_time_limit')) {
+            set_time_limit(self::INSTALL_SECONDS);
+        }
+    }
+
+    /**
+     * Whether someone's request is installing this plugin right now.
+     *
+     * Not @api: only the plugin page needs it.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function isBeingInstalled(string $identifier): bool
+    {
+        foreach ([$this->addLock($identifier), $this->installLock($identifier)] as $lock) {
+            if (! $lock->get()) {
+                return true;
+            }
+            $lock->release();
+        }
+
+        return false;
     }
 
     /**
@@ -899,7 +988,7 @@ class Plugins
 
         $identifier = $plugin->getIdentifier();
         $listing = collect(Cache::store('installation')->get('plugins.marketplacePluginsFlat', []) ?: [])
-            ->first(fn (MarketplacePlugin $listing) => self::plainIdentifier((string) $listing->identifier) === self::plainIdentifier($identifier));
+            ->first(fn (MarketplacePlugin $listing): bool => self::plainIdentifier((string) $listing->identifier) === self::plainIdentifier($identifier));
 
         return $listing !== null ? (string) $listing->identifier : $identifier;
     }
@@ -942,6 +1031,7 @@ class Plugins
 
         // Updates used to add a row each time: with the files gone, no other row may stay.
         $removed = $this->pluginRepository->removePlugin($id);
+        $this->forgetNeverTurnedOn($id);
         foreach ($this->pluginRepository->getPluginIdsByFolder($folder) as $duplicateId) {
             $this->pluginRepository->removePlugin($duplicateId);
         }
@@ -1347,7 +1437,7 @@ class Plugins
     public function isBundle(MarketplacePlugin $plugin): bool
     {
         // The details carry a category's name and slug, the plugin list only its slug.
-        return collect($plugin->categories)->contains(fn (mixed $category) => (is_array($category) ? $category['slug'] ?? '' : $category) === 'bundles');
+        return collect($plugin->categories)->contains(fn (mixed $category): bool => (is_array($category) ? $category['slug'] ?? '' : $category) === 'bundles');
     }
 
     /**
@@ -1437,7 +1527,7 @@ class Plugins
     {
         return collect(is_array($tags) ? $tags : [])
             ->map(fn (mixed $tag) => is_string($tag) ? ['name' => Str::ucfirst($tag), 'slug' => $tag] : $tag)
-            ->filter(fn (mixed $tag) => is_array($tag) && is_string($tag['name'] ?? null) && is_string($tag['slug'] ?? null))
+            ->filter(fn (mixed $tag): bool => is_array($tag) && is_string($tag['name'] ?? null) && is_string($tag['slug'] ?? null))
             ->values()
             ->all();
     }
@@ -1461,6 +1551,7 @@ class Plugins
     public function installMarketplacePlugin(MarketplacePlugin $plugin, string $version, ?string $expectedFolder = null): void
     {
         $this->refuseWhenReadOnly();
+        self::takeTime();
 
         // Two installs of the same plugin at once would share the kept previous version (and the
         // second could restore the first one's files): one at a time per plugin.
@@ -1699,7 +1790,7 @@ class Plugins
         $licenseKey = self::cleanLicenseKey($licenseKey);
 
         // From two windows at once, the second one has to see what the first one installed.
-        $lock = Cache::lock('plugins.add.'.self::plainIdentifier($identifier), 900);
+        $lock = $this->addLock($identifier);
         if (! $lock->get()) {
             throw new \RuntimeException(__('notification.plugin_update_busy'));
         }
@@ -1729,6 +1820,7 @@ class Plugins
     {
         // Before the key is sent anywhere.
         $this->refuseWhenReadOnly();
+        self::takeTime();
 
         if (! $this->marketplaceIsHttps()) {
             throw new \RuntimeException(__('notification.plugin_cant_download'));
@@ -1863,7 +1955,7 @@ class Plugins
                 return $this->keyChangeProblem;
             }
 
-            return $this->whileNotUpdating($installed, fn (InstalledPlugin $installed) => $this->replaceLicenseKey($installed, $licenseKey));
+            return $this->whileNotUpdating($installed, fn (InstalledPlugin $installed): ?PluginProblem => $this->replaceLicenseKey($installed, $licenseKey));
         });
     }
 
@@ -2119,6 +2211,7 @@ class Plugins
                 throw new \Exception(__('notification_cant_add_to_db'));
             }
 
+            $this->markNeverTurnedOn((int) $id);
             PluginInstalled::dispatch(plugin: (string) $pluginModel->foldername, format: (string) $pluginModel->format);
 
             return (int) $id;
@@ -2216,7 +2309,7 @@ class Plugins
         $previousRenewals = $this->getRenewalUpdates();
 
         $marketplacePlugins = collect($this->pluginRepository->getAllPlugins(false) ?: [])
-            ->filter(fn (InstalledPlugin $plugin) => $plugin->format === $this->pluginFormat['phar']);
+            ->filter(fn (InstalledPlugin $plugin): bool => $plugin->format === $this->pluginFormat['phar']);
 
         // One request for all plugins when the marketplace offers it; otherwise one per plugin.
         // The license keys go along, so the marketplace only lists the releases each key gets:
@@ -2224,10 +2317,10 @@ class Plugins
         $batch = $marketplacePlugins->isEmpty()
             ? null
             : $this->fetchLatestReleases(
-                $marketplacePlugins->map(fn (InstalledPlugin $plugin) => $this->marketplaceIdentifier($plugin))->values()->all(),
+                $marketplacePlugins->map(fn (InstalledPlugin $plugin): string => $this->marketplaceIdentifier($plugin))->values()->all(),
                 $marketplacePlugins
-                    ->filter(fn (InstalledPlugin $plugin) => $this->marketplaceIsHttps() && ! empty($plugin->license))
-                    ->mapWithKeys(fn (InstalledPlugin $plugin) => [$this->marketplaceIdentifier($plugin) => (string) $plugin->license])
+                    ->filter(fn (InstalledPlugin $plugin): bool => $this->marketplaceIsHttps() && ! empty($plugin->license))
+                    ->mapWithKeys(fn (InstalledPlugin $plugin): array => [$this->marketplaceIdentifier($plugin) => (string) $plugin->license])
                     ->all()
             );
 
@@ -2311,11 +2404,11 @@ class Plugins
 
         return [
             'plugins' => collect($releases)
-                ->filter(fn ($pluginReleases) => is_array($pluginReleases))
-                ->mapWithKeys(fn ($pluginReleases, $identifier) => [strtolower((string) $identifier) => array_values($pluginReleases)])
+                ->filter(fn ($pluginReleases): bool => is_array($pluginReleases))
+                ->mapWithKeys(fn ($pluginReleases, $identifier): array => [strtolower((string) $identifier) => array_values($pluginReleases)])
                 ->all(),
             'withheld' => collect((array) $response->json('withheld'))
-                ->mapWithKeys(fn ($withheld, $identifier) => [strtolower((string) $identifier) => $withheld])
+                ->mapWithKeys(fn ($withheld, $identifier): array => [strtolower((string) $identifier) => $withheld])
                 ->all(),
         ];
     }
@@ -2588,7 +2681,7 @@ class Plugins
             return [];
         }
 
-        return array_filter(array_map(fn ($renewal) => self::withheldUpdate($renewal), is_array($stored) ? $stored : []));
+        return array_filter(array_map(fn ($renewal): ?array => self::withheldUpdate($renewal), is_array($stored) ? $stored : []));
     }
 
     /**
@@ -2607,14 +2700,14 @@ class Plugins
         $releases ??= $this->marketplaceReleases($plugin, null)['releases'];
 
         $latest = collect($releases)
-            ->filter(fn ($release) => is_array($release) && ! empty($release['version_number']))
-            ->filter(fn ($release) => $this->compatibility->isCompatible($this->compatibility->capBrokenRelease(
+            ->filter(fn ($release): bool => is_array($release) && ! empty($release['version_number']))
+            ->filter(fn ($release): bool => $this->compatibility->isCompatible($this->compatibility->capBrokenRelease(
                 $this->releaseRange($release),
                 (string) $plugin->name,
                 (string) $release['version_number'],
             )))
-            ->map(fn ($release) => ltrim((string) $release['version_number'], 'v'))
-            ->sort(fn ($a, $b) => version_compare($b, $a))
+            ->map(fn ($release): string => ltrim((string) $release['version_number'], 'v'))
+            ->sort(fn ($a, $b): int => version_compare($b, $a))
             ->first();
 
         return $latest !== null && version_compare($latest, ltrim((string) $plugin->version, 'v'), '>') ? $latest : null;
@@ -2739,7 +2832,7 @@ class Plugins
         $commands = [
             PHP_BINDIR.DIRECTORY_SEPARATOR.'php'.PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION,
             // open_basedir can make looking for it an error. The others are still tried.
-            rescue(fn () => (new PhpExecutableFinder)->find(false), false, false),
+            rescue(fn (): string|false => (new PhpExecutableFinder)->find(false), false, false),
             PHP_BINDIR.DIRECTORY_SEPARATOR.'php',
         ];
 
@@ -2785,7 +2878,7 @@ class Plugins
     private function installedPluginFor(string $folder): ?InstalledPlugin
     {
         return collect($this->pluginRepository->getAllPlugins(false) ?: [])
-            ->first(fn (InstalledPlugin $plugin) => strcasecmp((string) $plugin->foldername, $folder) === 0);
+            ->first(fn (InstalledPlugin $plugin): bool => strcasecmp((string) $plugin->foldername, $folder) === 0);
     }
 
     /**
@@ -2798,7 +2891,7 @@ class Plugins
         }
 
         return collect($this->pluginRepository->getAllPlugins(false) ?: [])
-            ->first(fn (InstalledPlugin $installed) => $installed->format === $this->pluginFormat['phar']
+            ->first(fn (InstalledPlugin $installed): bool => $installed->format === $this->pluginFormat['phar']
                 && self::plainIdentifier($this->marketplaceIdentifier($installed)) === self::plainIdentifier($identifier));
     }
 
@@ -2824,8 +2917,9 @@ class Plugins
         $isIt = fn (InstalledPlugin $plugin): bool => strcasecmp($plugin->getIdentifier(), $identifier) === 0;
         $installed = collect($this->getAllPlugins() ?: []);
 
-        // By its own name first: a display name replaces that. The marketplace may spell it differently.
-        return ($installed->first($isIt) ?? collect($this->withDisplayNames($installed->all()))->first($isIt))?->foldername;
+        // By its own name first. The marketplace may spell it differently.
+        return ($installed->first($isIt)
+            ?? $installed->first(fn (InstalledPlugin $plugin): bool => strcasecmp($this->marketplaceIdentifier($plugin), $identifier) === 0))?->foldername;
     }
 
     /**
@@ -3121,7 +3215,7 @@ class Plugins
     public function disableAfterFailures(string $pluginFolder, string $lastError): bool
     {
         $plugin = collect($this->pluginRepository->getAllPlugins(true))
-            ->first(fn (InstalledPlugin $installed) => strcasecmp($installed->foldername, $pluginFolder) === 0);
+            ->first(fn (InstalledPlugin $installed): bool => strcasecmp($installed->foldername, $pluginFolder) === 0);
 
         if ($plugin === null) {
             Log::error('Plugin '.$pluginFolder.' keeps failing requests but is not a disableable plugin (system plugin or not installed): '.$lastError);
@@ -3274,9 +3368,9 @@ class Plugins
         $userService = app()->make(UsersService::class);
         $notificationService = app()->make(Notifications::class);
 
-        $admins = collect($userService->getAll())->filter(fn ($user) => in_array((string) $user['role'], Roles::keysAtLeast(Roles::$admin), true));
+        $admins = collect($userService->getAll())->filter(fn ($user): bool => in_array((string) $user['role'], Roles::keysAtLeast(Roles::$admin), true));
 
-        $notifications = $admins->map(fn ($admin) => [
+        $notifications = $admins->map(fn ($admin): array => [
             'userId' => $admin['id'],
             'read' => '0',
             'type' => $type,
@@ -3405,7 +3499,7 @@ class Plugins
         if ($action === 'disable') {
             // The key it has once it is its turn is the one that is released.
             $plugin = $this->pluginRepository->getPlugin((int) $id);
-            $succeeded = $plugin !== false && ($this->oneAtATime($plugin, fn () => $this->disablePlugin((int) $id)) ?? false);
+            $succeeded = $plugin !== false && ($this->oneAtATime($plugin, fn (): bool => $this->disablePlugin((int) $id)) ?? false);
         } else {
             $succeeded = $this->{"{$action}Plugin"}($id);
         }
@@ -3447,8 +3541,8 @@ class Plugins
         $cssFiles = self::dispatch_filter('pluginCss', []);
 
         $cssStrs = collect($cssFiles)
-            ->filter(fn ($file) => file_exists(APP_ROOT."/plugins/$file"))
-            ->map(fn ($file) => file_get_contents(APP_ROOT."/plugins/$file"))
+            ->filter(fn ($file): bool => file_exists(APP_ROOT."/plugins/$file"))
+            ->map(fn ($file): string|false => file_get_contents(APP_ROOT."/plugins/$file"))
             ->all();
 
         return implode('', $cssStrs);

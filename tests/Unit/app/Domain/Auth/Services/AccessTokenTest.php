@@ -32,21 +32,21 @@ final class AccessTokenTest extends TestCase
 
         // User 2 is an editor; the caller's ceiling allows every role except owner.
         $this->app->instance(UserRepository::class, $this->make(UserRepository::class, [
-            'getUser' => fn (int $id) => match ($id) {
+            'getUser' => fn (int $id): array|false => match ($id) {
                 2 => ['id' => 2, 'role' => 'editor'],
                 3 => ['id' => 3, 'role' => 'owner'],
                 default => false,
             },
         ]));
         $this->app->instance(RoleCeiling::class, $this->make(RoleCeiling::class, [
-            'canAssign' => fn (mixed $role) => $role !== 'owner',
+            'canAssign' => fn (mixed $role): bool => $role !== 'owner',
         ]));
     }
 
     private function grantPermissions(array $grantedKeys): void
     {
         $this->app->instance(PermissionService::class, $this->make(PermissionService::class, [
-            'currentUserCan' => function (string $permission) use ($grantedKeys) {
+            'currentUserCan' => function (string $permission) use ($grantedKeys): bool {
                 $this->checkedPermissions[] = $permission;
 
                 return in_array($permission, $grantedKeys, true);
@@ -68,7 +68,7 @@ final class AccessTokenTest extends TestCase
     {
         $this->grantPermissions([UsersPermissions::EDIT]);
         $repo = $this->make(AccessTokenRepository::class, [
-            'createToken' => fn (int $userId, string $name) => ['tokenable_id' => $userId, 'name' => $name],
+            'createToken' => fn (int $userId, string $name): array => ['tokenable_id' => $userId, 'name' => $name],
         ]);
 
         $token = $this->makeAccessToken($repo)->createToken(2, 'ci');
@@ -91,7 +91,7 @@ final class AccessTokenTest extends TestCase
     {
         $this->grantPermissions([]);
         $repo = $this->make(AccessTokenRepository::class, [
-            'createToken' => fn (int $userId) => ['tokenable_id' => $userId],
+            'createToken' => fn (int $userId): array => ['tokenable_id' => $userId],
         ]);
 
         $this->assertSame(1, $this->makeAccessToken($repo)->createToken(1)->tokenable_id);
@@ -100,7 +100,7 @@ final class AccessTokenTest extends TestCase
     public function test_listing_another_users_tokens_follows_users_edit(): void
     {
         $repo = $this->make(AccessTokenRepository::class, [
-            'getAllTokensByUserId' => fn () => [['id' => 5]],
+            'getAllTokensByUserId' => fn (): array => [['id' => 5]],
         ]);
 
         $this->grantPermissions([UsersPermissions::EDIT]);
@@ -115,8 +115,8 @@ final class AccessTokenTest extends TestCase
     {
         $deleted = [];
         $repo = $this->make(AccessTokenRepository::class, [
-            'findTokenById' => fn () => ['id' => 5, 'tokenable_id' => 2],
-            'deleteToken' => function (int $id) use (&$deleted) {
+            'findTokenById' => fn (): array => ['id' => 5, 'tokenable_id' => 2],
+            'deleteToken' => function (int $id) use (&$deleted): bool {
                 $deleted[] = $id;
 
                 return true;
@@ -141,7 +141,7 @@ final class AccessTokenTest extends TestCase
         $this->grantPermissions([UsersPermissions::EDIT]);
         $repo = $this->make(AccessTokenRepository::class, [
             'createToken' => fn () => $this->fail('no token may be created for an owner account'),
-            'findTokenById' => fn () => ['id' => 9, 'tokenable_id' => 3],
+            'findTokenById' => fn (): array => ['id' => 9, 'tokenable_id' => 3],
             'deleteToken' => fn () => $this->fail('an owner token must not be revoked'),
         ]);
 
@@ -165,7 +165,7 @@ final class AccessTokenTest extends TestCase
     {
         $this->grantPermissions([]);
         $repo = $this->make(AccessTokenRepository::class, [
-            'findTokenById' => fn () => null,
+            'findTokenById' => fn (): null => null,
             'deleteToken' => fn () => $this->fail('nothing to delete'),
         ]);
 

@@ -54,6 +54,19 @@ final class LightThemeAccentTextTest extends TestCase
         }
     }
 
+    /** Words painted with a gradient use the readable text versions too, in light and dark. */
+    public function test_gradient_text_uses_the_text_versions_of_the_accents(): void
+    {
+        $css = (string) file_get_contents(APP_ROOT.'/public/assets/css/components/style.default.css');
+        $count = preg_match_all('/\{([^{}]*background-clip:\s*text[^{}]*)\}/', $css, $rules);
+
+        $this->assertGreaterThan(0, $count, 'style.default.css still has gradient text');
+        foreach ($rules[1] as $rule) {
+            $this->assertStringNotContainsString('--element-gradient', $rule);
+            $this->assertDoesNotMatchRegularExpression('/var\(--accent[12]\)/', $rule);
+        }
+    }
+
     /**
      * @dataProvider themes
      */
@@ -108,7 +121,7 @@ final class LightThemeAccentTextTest extends TestCase
         for ($hue = 0; $hue < 360; $hue += 2) {
             for ($step = 0; $step <= 30; $step++) {
                 $overWhite = array_map(
-                    fn ($value) => $this->channel($this->encode(min(max($value, 0.0), 1.0)) * $alpha + 1 - $alpha),
+                    fn ($value): float => $this->channel($this->encode(min(max($value, 0.0), 1.0)) * $alpha + 1 - $alpha),
                     $this->oklchToLinearSrgb($lightnessCap, 0.33 * $step / 30, $hue)
                 );
                 $this->assertGreaterThanOrEqual(4.5, 1.05 / ($this->luminance($overWhite) + 0.05), "hue $hue");
@@ -157,7 +170,7 @@ final class LightThemeAccentTextTest extends TestCase
 
     private function hexLuminance(string $hex): float
     {
-        $rgb = array_map(fn ($pair) => $this->channel(hexdec($pair) / 255), str_split(ltrim($hex, '#'), 2));
+        $rgb = array_map(fn (string $pair): float => $this->channel(hexdec($pair) / 255), str_split(ltrim($hex, '#'), 2));
 
         return $this->luminance($rgb);
     }

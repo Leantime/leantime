@@ -22,7 +22,8 @@ use Leantime\Domain\Search\Models\SearchQuery;
  *  - Full-text (MySQL/MariaDB): boolean-mode MATCH ... AGAINST on the indexed columns,
  *    ordered by relevance so InnoDB can stop at the LIMIT. Measured on 500k to-dos this is
  *    1–100 ms where a LIKE scan took ~600 ms. Used when the driver supports it and every
- *    token is long enough for the index; falls back to LIKE if the index is missing.
+ *    token is long enough for the index; falls back to LIKE if the index is missing or
+ *    finds nothing.
  *  - LIKE (other drivers, short tokens): every token must match one of the columns; title
  *    prefix hits first, then title hits, then newest first.
  *
@@ -527,6 +528,7 @@ class Search
                 'zp_tickets.description',
                 'zp_tickets.projectId',
                 'zp_tickets.type',
+                'zp_tickets.status',
                 'zp_tickets.modified',
                 'zp_projects.name as projectName',
             ])
@@ -541,7 +543,8 @@ class Search
 
     /**
      * Run a text search on the full-text path when possible, falling back to LIKE when the
-     * index turns out to be missing (database update not run yet).
+     * index turns out to be missing (database update not run yet) or finds nothing: InnoDB can stop
+     * adding new rows to it without an error, until OPTIMIZE TABLE rebuilds it (#4158).
      *
      * @param  callable(bool): Builder  $buildQuery  Builds the query for the given path.
      * @return array<int, array<string, mixed>>
@@ -550,7 +553,11 @@ class Search
     {
         if ($this->useFullText($query)) {
             try {
-                return $this->fetch($buildQuery(true), $query);
+                $rows = $this->fetch($buildQuery(true), $query);
+                // An empty later page is the end of the full-text results, unless page one came from LIKE too.
+                if ($rows !== [] || ($query->offset > 0 && $buildQuery(true)->exists())) {
+                    return $rows;
+                }
             } catch (QueryException $exception) {
                 if ((int) ($exception->errorInfo[1] ?? 0) !== self::ERROR_FULLTEXT_INDEX_MISSING) {
                     throw $exception;
@@ -620,7 +627,7 @@ class Search
      */
     private function matchExpression(array $columns): string
     {
-        $wrapped = implode(', ', array_map(fn (string $column) => $this->dbHelper->wrapColumn($column), $columns));
+        $wrapped = implode(', ', array_map(fn (string $column): string => $this->dbHelper->wrapColumn($column), $columns));
 
         return "MATCH({$wrapped}) AGAINST(? IN BOOLEAN MODE)";
     }
@@ -736,7 +743,7 @@ class Search
     {
         $rows = $builder->limit($query->limit)->offset($query->offset)->get()->all();
 
-        return array_map(fn ($row) => (array) $row, $rows);
+        return array_map(fn ($row): array => (array) $row, $rows);
     }
 
     /**

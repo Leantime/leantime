@@ -689,9 +689,19 @@
                     target: '#htmx-indicator',
                     swap: 'none',
                     values: requestData
+                }).then(function () {
+                    // There is an own order now: offer the way back to the due dates.
+                    document.querySelectorAll('#yourToDoContainer [data-own-order]').forEach(function (item) {
+                        item.hidden = false;
+                    });
                 });
             }
         }
+
+        // Every to-do has its own list. jQuery UI adds this class to a list and then measures it, so
+        // setting up one list after another made the browser lay out the whole page once per to-do.
+        // With the class on all of them first, it does so once.
+        this.addClass('ui-sortable');
 
         sortableInstance = this.sortable({
             zIndex: 99999,

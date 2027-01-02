@@ -95,6 +95,8 @@
     --header-action-hover-color: var(--neutral);
     --header-bg-color: var(--primary-color);
     --header-gradient: linear-gradient(135deg, var(--accent1) 20%, var(--accent2) 90%);
+    /* The colored band on top of a window (actions.modal-header band): one color, calmer in the dark. */
+    --modal-band-background: var(--header-bg-color);
     --element-gradient:linear-gradient(135deg, var(--accent1) 20%,var(--accent2) 100%);
 
     --primary-font-family: 'Roboto', 'Helvetica Neue', Helvetica, sans-serif;
@@ -671,7 +673,7 @@ body .ticketDropdown ul::after {
     color:var(--primary-font-color) !important;
 }
 
-.ss-content .ss-search input::placeholder, .ss-content .ss-search input {
+.ss-content .ss-search input {
     border: 1px solid var(--main-border-color) !important;
 }
 

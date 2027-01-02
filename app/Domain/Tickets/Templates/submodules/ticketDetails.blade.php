@@ -6,7 +6,7 @@
             <div class="col-md-12">
 
                 <div class="form-group">
-                    <x-global::forms.text-input value="{{ $ticket->headline }}" name="headline" variant="headline" autocomplete="off" style="width:99%; margin-bottom:10px;" placeholder="{{ __('input.placeholders.enter_title_of_todo') }}" />
+                    <x-global::forms.text-input value="{{ $ticket->headline }}" name="headline" variant="headline" autocomplete="off" style="width:99%; margin-bottom:10px;" placeholder="{{ __('input.placeholders.enter_title_of_todo') }}" :autofocus="! $ticket->id" />
                 </div>
                 {{-- Inline fields: 100px label column, indented 15px like the title above. --}}
                 <x-global::forms.field layout="inline" :labelWidth="100" for="status-select" :label="__('label.todo_status')" class="tw-w-3/5 tw-pl-m">
@@ -102,7 +102,9 @@
             </div>
         </div>
 
-        <div class="sticky-modal-footer">
+        {{-- On phones lt-save-bar keeps these buttons at the bottom of the window (mobile.css). Only for
+             people who can save: for everyone else the fields and buttons are read-only. --}}
+        <div @class(['sticky-modal-footer', 'lt-save-bar' => $ticket->id ? can('tickets.edit', $ticket->projectId) : can('tickets.create')])>
             <div class="row">
                 <div class="col-md-12" style="margin-top:15px;">
                     <input type="hidden" name="saveTicket" value="1" />
@@ -178,7 +180,7 @@
                                     @elseif (empty($ticket->projectId) && session('currentProject') == $project['id'])
                                         selected
                                     @endif
-                                >{{ $tpl->escape($project['name']) }}</option>
+                                >{{ $project['name'] }}</option>
                             @endforeach
                         </x-global::forms.select>
                     </x-global::forms.field>
@@ -189,7 +191,7 @@
                             @foreach ($milestones as $milestoneRow)
                                 <option value="{{ $milestoneRow->id }}"
                                     @if ($ticket->milestoneid == $milestoneRow->id) selected='selected' @endif
-                                >{{ $tpl->escape($milestoneRow->headline) }}</option>
+                                >{{ $milestoneRow->headline }}</option>
                             @endforeach
                         </x-global::forms.select>
                     </x-global::forms.field>
@@ -209,15 +211,10 @@
                     </x-global::forms.field>
 
                     <x-global::forms.field for="ticket-related" :label="__('label.related_to')">
-                        <x-global::forms.select width="full" enhanced name="dependingTicketId" id="ticket-related">
+                        <x-global::forms.select width="full" enhanced name="dependingTicketId" id="ticket-related"
+                                :data-lt-search-url="$moreTicketParents ? BASE_URL.'/hx/tickets/parentChoices/get?'.http_build_query(['ticketId' => (int) $ticket->id, 'projectId' => (int) $ticket->projectId]) : null">
                             <option value="">{!! __('label.not_related') !!}</option>
-                            @if (is_array($ticketParents))
-                                @foreach ($ticketParents as $ticketRow)
-                                    <option value="{{ $ticketRow->id }}"
-                                        @if ($ticket->dependingTicketId == $ticketRow->id) selected='selected' @endif
-                                    >{{ $tpl->escape($ticketRow->headline) }}</option>
-                                @endforeach
-                            @endif
+                            @include('tickets::partials.parentChoices', ['choices' => $ticketParents, 'more' => $moreTicketParents, 'picked' => $ticket->dependingTicketId])
                         </x-global::forms.select>
                     </x-global::forms.field>
 

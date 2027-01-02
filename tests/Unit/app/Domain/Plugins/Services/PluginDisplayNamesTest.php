@@ -91,7 +91,7 @@ final class PluginDisplayNamesTest extends TestCase
     {
         $folderOf = fn (string $identifier): ?string => $this->make(Plugins::class, [
             'pluginDirectory' => $this->pluginFolder,
-            'getAllPlugins' => fn () => [$this->plugin('acme/note-taker', 'NoteTaker')],
+            'getAllPlugins' => fn (): array => [$this->plugin('acme/note-taker', 'NoteTaker')],
         ])->installedFolder($identifier);
 
         $this->assertSame('NoteTaker', $folderOf('acme_note-taker'));
@@ -99,6 +99,7 @@ final class PluginDisplayNamesTest extends TestCase
         $this->assertNull($folderOf('leantime_noteTaker'));
 
         $this->composer('NoteTaker', ['extra' => ['marketplace' => ['softwareProductId' => 'acme_noteTaker']]]);
+        $this->assertSame('NoteTaker', $folderOf('acme_noteTaker'), 'also when the marketplace list is not there');
         $this->listing('acme_noteTaker', 'Note Taker Pro');
         $this->assertSame('NoteTaker', $folderOf('acme_noteTaker'));
     }

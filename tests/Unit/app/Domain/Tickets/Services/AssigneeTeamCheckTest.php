@@ -90,7 +90,7 @@ final class AssigneeTeamCheckTest extends TestCase
         ]));
         app()->instance(LanguageCore::class, $this->language());
         app()->instance(UserRepository::class, $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => match ((int) $id) {
+            'getUser' => fn ($id): array|false => match ((int) $id) {
                 1 => ['id' => 1, 'firstname' => 'Gloria', 'lastname' => 'F'],
                 2 => ['id' => 2, 'firstname' => 'Ana', 'lastname' => 'B'],
                 64 => ['id' => 64, 'firstname' => 'Marcel', 'lastname' => 'H'],
@@ -274,6 +274,59 @@ final class AssigneeTeamCheckTest extends TestCase
         $this->assertCount(4, $this->adds, 'nothing more was written');
     }
 
+    /** An edit reads the same names; the other two used to be left out while the answer said saved. */
+    public function test_an_edit_takes_the_milestone_under_each_of_its_names(): void
+    {
+        $service = $this->buildService();
+        $saved = function (array $sent) use ($service): mixed {
+            $this->updates = [];
+            $this->assertTrue($service->updateTicket(['id' => 5] + $sent));
+
+            return $this->updates[0]['milestoneid'];
+        };
+
+        $this->assertSame(12, $saved(['milestoneid' => 12]));
+        $this->assertSame(12, $saved(['milestoneId' => '12']));
+        $this->assertSame(12, $saved(['milestone' => 12]));
+        $this->assertSame(5, $saved(['milestoneid' => 5, 'milestone' => 12]), 'milestoneid wins');
+        $this->assertSame(0, $saved(['milestone' => 0]), '0 takes it out of its milestone');
+        $this->assertSame('', $saved(['milestoneId' => '']), 'so does an empty value');
+        $this->assertSame(4, $saved(['headline' => 'Renamed']), 'an edit without a milestone keeps the stored one');
+
+        $this->updates = [];
+        foreach (['12.9', 'not-a-milestone', -1, [4]] as $bad) {
+            try {
+                $service->updateTicket(['id' => 5, 'milestone' => $bad]);
+                $this->fail('refuses '.json_encode($bad));
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('milestone ID', $e->getMessage());
+            }
+        }
+        $this->assertSame([], $this->updates, 'nothing was written');
+    }
+
+    /** Changing single fields, like assistants do: the column is a number, so a name used to be saved as "no milestone". */
+    public function test_a_single_field_edit_refuses_a_milestone_that_is_not_an_id(): void
+    {
+        $service = $this->buildService();
+
+        foreach (['Release 1', '12.9', -1, [4]] as $bad) {
+            try {
+                $service->patchTicket(5, ['headline' => 'Renamed', 'milestone' => $bad]);
+                $this->fail('refuses '.json_encode($bad));
+            } catch (ValidationException $e) {
+                $this->assertStringContainsString('milestone ID', $e->getMessage());
+            }
+        }
+        $this->assertSame([], $this->patches, 'nothing was written');
+
+        foreach ([[12, 12], ['12', 12], [0, 0], ['0', 0], ['', '']] as [$sent, $saved]) {
+            $this->patches = [];
+            $this->assertTrue($service->patchTicket(5, ['milestoneid' => $sent]));
+            $this->assertSame($saved, $this->patches[0]['milestoneid']);
+        }
+    }
+
     /**
      * The list and board quick-add forms copy the milestone filter, which can hold several IDs.
      * They send the first, as quick add always saved it, so the to-do is still added.
@@ -289,6 +342,27 @@ final class AssigneeTeamCheckTest extends TestCase
         $service = $this->buildService();
         $service->quickAddTicket(['headline' => 'From the list', 'projectId' => 7, 'milestone' => TicketsService::milestoneFromQuickAddFilter('786,12')]);
         $this->assertSame(786, $this->adds[0]['milestoneid']);
+    }
+
+    /**
+     * The program boards (kanban, table, list) send the milestone filter as it is, so the to-do
+     * goes into the first milestone here too. In a milestone swimlane, the swimlane's counts.
+     */
+    public function test_quick_add_on_a_program_board_filtered_by_several_milestones_uses_the_first(): void
+    {
+        $service = $this->buildService();
+        $add = fn (array $fields, ?string $swimlane = null, ?string $groupBy = null): array => $service->quickAddProgramTicket(
+            $fields + ['headline' => 'From the program board', 'editorId' => 1], $swimlane, $groupBy, false, 7, 'new'
+        );
+
+        foreach (['786,12', '786', '0,12', '', null] as $filter) {
+            $result = $add(['milestone' => $filter]);
+            $this->assertTrue($result['success'], json_encode($filter).': '.$result['message']);
+        }
+        $this->assertTrue($add([])['success'], 'no milestone sent');
+        $this->assertTrue($add(['milestone' => '786,12'], '12', 'milestoneid')['success']);
+
+        $this->assertSame([786, 786, 0, '', '', '', 12], array_column($this->adds, 'milestoneid'));
     }
 
     public function test_a_comma_list_of_collaborators_is_saved_on_every_path(): void
@@ -315,7 +389,7 @@ final class AssigneeTeamCheckTest extends TestCase
      */
     public function test_delete_refuses_a_to_do_with_logged_time(): void
     {
-        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn (): bool => true]));
 
         $this->assertSame(['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'], $withTime->delete(5));
         $this->assertSame([], $this->deleted);
@@ -326,7 +400,7 @@ final class AssigneeTeamCheckTest extends TestCase
 
     public function test_delete_milestone_on_a_to_do_keeps_the_logged_time_check(): void
     {
-        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn (): bool => true]));
 
         $this->assertSame(['msg' => 'notifications.ticket_delete_has_time', 'type' => 'error'], $withTime->deleteMilestone(5));
         $this->assertSame([], $this->deleted);
@@ -338,7 +412,7 @@ final class AssigneeTeamCheckTest extends TestCase
      */
     public function test_the_delete_screen_uses_the_same_check_as_delete(): void
     {
-        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => true]));
+        $withTime = $this->buildService(timesheets: $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn (): bool => true]));
 
         try {
             $withTime->canDelete(5);
@@ -499,35 +573,36 @@ final class AssigneeTeamCheckTest extends TestCase
                 'editorId' => $storedAssignee,
                 'collaborators' => $storedCollaborators,
                 'dependingTicketId' => 0,
+                'milestoneid' => 4,
             ]),
-            'patchTicket' => function ($id, $values) {
+            'patchTicket' => function ($id, $values): bool {
                 $this->patches[] = $values;
 
                 return true;
             },
-            'addTicket' => function ($values) {
+            'addTicket' => function ($values): int {
                 $this->adds[] = $values;
 
                 return 77;
             },
-            'updateTicket' => function ($values) {
+            'updateTicket' => function ($values): bool {
                 $this->updates[] = $values;
 
                 return true;
             },
-            'removeCollaborators' => fn () => true,
+            'removeCollaborators' => fn (): bool => true,
             'withLockedTickets' => fn ($ids, $write) => $write(),
-            'delticket' => function ($id) {
+            'delticket' => function ($id): bool {
                 $this->deleted[] = (int) $id;
 
                 return true;
             },
-            'addCollaborators' => function ($id, $collaborators) {
+            'addCollaborators' => function ($id, $collaborators): bool {
                 $this->collaboratorWrites[] = $collaborators;
 
                 return true;
             },
-            'getStateLabels' => fn () => [
+            'getStateLabels' => fn (): array => [
                 0 => ['name' => 'Done', 'statusType' => 'DONE'],
                 3 => ['name' => 'New', 'statusType' => 'NEW'],
             ],
@@ -536,16 +611,16 @@ final class AssigneeTeamCheckTest extends TestCase
         $service = new TicketsService(
             language: $this->language(),
             ticketRepository: $ticketRepository,
-            timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn () => false]),
+            timesheetsRepo: $timesheets ?? $this->make(TimesheetRepository::class, ['hasTimeOnTicket' => fn (): bool => false]),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
                 'canHoldTodos' => true,
-                'isUserAssignedToProject' => fn ($userId, $projectId) => (int) $projectId === 7 && in_array((int) $userId, self::TEAM, true),
-                'getProject' => fn ($id) => ['id' => (int) $id, 'name' => 'Customer Service'],
-                'getProjectRole' => fn () => '',
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn ($userId, $projectId): bool => (int) $projectId === 7 && in_array((int) $userId, self::TEAM, true),
+                'getProject' => fn ($id): array => ['id' => (int) $id, 'name' => 'Customer Service'],
+                'getProjectRole' => fn (): string => '',
+                'notifyProjectUsers' => fn (): null => null,
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
             goalcanvasService: $this->make(Goalcanvas::class),
@@ -555,8 +630,8 @@ final class AssigneeTeamCheckTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

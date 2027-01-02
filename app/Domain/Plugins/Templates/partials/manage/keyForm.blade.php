@@ -1,7 +1,7 @@
 {{--
     A license key box with its button. core JS (pluginsController.js) checks for an empty box, shows
-    "Waiting" and "Installing", and keeps the typed key in the box after an error: the server never
-    sends a key back.
+    "Waiting" and "Installing", and empties the box once its key is used: after an error it says how that
+    key ends, and the button tries it again. The server never sends a key back.
 
     $plugin   InstalledPlugin or MarketplacePlugin
     $key      Unique part of the ids.
@@ -14,7 +14,7 @@
 <div class="plugin-key" data-plugin-key>
     {{-- method: without htmx the form still posts, so a key never ends up in an address. --}}
     <form method="post" class="plugin-key-form" hx-post="{{ $action }}" hx-target="closest [data-plugin-row]" hx-swap="outerHTML" hx-sync="closest [data-plugin-queue]:queue all" novalidate
-        data-plugin-key-form data-empty="{{ __('text.plugin_install_key_missing') }}" data-failed="{{ __('text.plugin_no_answer') }}">
+        data-plugin-key-form data-empty="{{ __('text.plugin_install_key_missing') }}" data-failed="{{ __('text.plugin_no_answer') }}" data-again="{{ __('buttons.try_again') }}" data-ending="{{ __('text.plugin_key_ending') }}">
         @foreach ($fields as $name => $value)
             <input type="hidden" name="{{ $name }}" value="{{ $value }}" />
         @endforeach

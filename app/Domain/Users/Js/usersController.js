@@ -140,8 +140,7 @@ leantime.usersController = (function () {
                     jQuery(".userEditModal").nyroModal(userEditModal);
                 },
                 beforeClose: function () {
-
-                    location.reload();
+                    leantime.modals.refreshAfterModalClose();
                 },
             }
         };
@@ -194,6 +193,16 @@ leantime.usersController = (function () {
         });
 
     }
+
+    // The profile saves in place, and the picture in the header is outside the part that is
+    // refreshed: it shows the person's initials, and its address changes with every save.
+    document.addEventListener('lt:ui:page.refreshed', function (event) {
+        var fresh = event.detail.page ? event.detail.page.querySelector('.header .profilePicture') : null;
+        var current = document.querySelector('.header .profilePicture');
+        if (fresh && current && fresh.src !== current.src) {
+            current.src = fresh.src;
+        }
+    });
 
     // Make public what you want to have public, everything else is private
     return {

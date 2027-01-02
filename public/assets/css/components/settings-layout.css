@@ -3,10 +3,12 @@
  * opt in can't change (tests/Unit/app/Views/Components/SettingsLayoutInertTest.php checks it):
  *   lt-section-tabs--menu        navigation.section-tabs layout="menu"
  *   lt-list-item--tile           elements.list-item lead="tile"
+ *   lt-accordion--tile           elements.accordion row lead="tile"
  *   lt-list-item--current        elements.list-item current
  *   lt-list-item--edge           elements.list-item edge="status"
  *   lt-btn-group--radio          forms.button-group name="…" (segmented radios that post in a form)
  *   lt-settings-section / -row   settings.section, settings.row
+ *   lt-settings-page             layout.content-box class="lt-settings-page": a settings page in separate boxes
  * Tokens only. Looks borrowed from existing parts: the card (menu card), the soft badge mix (tiles), the
  * segmented track (radios), the board column status colours (edges).
  */
@@ -22,6 +24,22 @@
     height: 32px;
     border-radius: var(--box-radius-small);
     /* The tone classes set `color`; the tile is that colour at the soft badge mix. */
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* The same square on a fold-out row (elements.accordion row lead="tile"). */
+.lt-accordion--tile.lt-accordion--row:has(> details > .lt-accordion-summary > .lt-accordion-chevron + i) {
+    --lt-accordion-lead: 42px;
+}
+
+.lt-accordion--tile.lt-accordion--row > details > .lt-accordion-summary > .lt-accordion-chevron + i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    border-radius: var(--box-radius-small);
     background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
@@ -157,51 +175,86 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
 }
 
 /* ── navigation.section-tabs layout="menu": a menu card beside the open section (992px and up) ─────────── */
-/* Same markup as the tab row: `ul > li > a[href=#id]` and the panels stay direct children of the box. Below
-   992px nothing here applies, so it is today's scrolling tab row. */
+/* Same markup as the tab row: `ul > li > a[href=#id]` and the panels stay direct children of the box. The menu is
+   a grey panel like Contents in Docs, with the same hide button (layout.content-box, core/contentBox.js). Below
+   992px nothing here applies, so it is the scrolling tab row, without the button. */
+@media (max-width: 991px) {
+    /* content-box.css turns its side panels into overlays here; the tab row always shows. */
+    .lt-section-tabs--menu.lt-content--collapsible > ul.lt-content-side {
+        display: flex;
+        width: auto;
+        min-width: 0;
+        background: none;
+    }
+
+    .lt-section-tabs--menu > .lt-content-edge {
+        display: none;
+    }
+}
+
 @media (min-width: 992px) {
     .lt-section-tabs--menu {
         display: grid;
-        grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+        grid-template-columns: 250px 0 minmax(0, 1fr);
         /* The menu's row fits the menu; a tall panel stretches the row below it, so actions stay under the menu. */
         grid-template-rows: auto 1fr;
-        column-gap: 24px;
-        align-items: start;
+        align-items: stretch;
     }
 
-    /* Panels (and anything else a plugin prints into the box) go in the right column. */
+    .lt-section-tabs--menu.lt-content--left-collapsed {
+        grid-template-columns: 0 0 minmax(0, 1fr);
+    }
+
+    /* Panels (and anything else a plugin prints into the box) go beside the menu. */
     .lt-section-tabs--menu > * {
-        grid-column: 2;
+        grid-column: 3;
         grid-row: 1 / span 2;
         min-width: 0;
     }
 
+    .lt-section-tabs--menu > .lt-content-edge {
+        grid-column: 2;
+    }
+
     .lt-section-tabs--menu > ul:first-of-type {
         grid-column: 1;
-        grid-row: 1;
         display: flex;
         flex-direction: column;
         flex-wrap: nowrap;
         align-items: stretch;
         gap: 2px;
+        width: auto;
         overflow: visible;
-        margin: 15px 0 0;
-        padding: 6px;
+        margin: 0;
+        padding: var(--box-padding, 16px);
         list-style: none;
-        background: var(--card-bg);
-        border: 1px solid var(--card-border);
-        border-radius: var(--card-radius);
-        box-shadow: var(--card-shadow);
+        background: var(--content-sidebar-bg, var(--color-surface-inset));
+        border: 0;
+        border-inline-end: 1px solid var(--main-border-color);
+        /* Each corner by name: the build sorts a rule's lines, so a border-radius: 0 here would end up last. */
+        border-start-start-radius: calc(var(--box-radius) - 1px);
+        border-start-end-radius: 0;
+        border-end-start-radius: calc(var(--box-radius) - 1px);
+        border-end-end-radius: 0;
+        box-shadow: none;
         -webkit-mask-image: none;
         mask-image: none;
         animation: none;
+    }
+
+    .lt-section-tabs--menu.lt-content--left-collapsed > ul:first-of-type {
+        display: none;
     }
 
     /* Actions for the whole thing (a direct child `.lt-section-tabs-actions`, e.g. Copy / Delete) sit under the menu. */
     .lt-section-tabs--menu > .lt-section-tabs-actions {
         grid-column: 1;
         grid-row: 2;
-        margin-top: 12px;
+        padding: var(--box-padding, 16px);
+    }
+
+    .lt-section-tabs--menu > .lt-section-tabs-actions ~ ul:first-of-type {
+        grid-row: 1;
     }
 
     .lt-section-tabs--menu > ul:first-of-type > li {
@@ -212,85 +265,543 @@ body .lt-settings-row > .lt-list-item-main > .lt-list-item-title > label {
         border: 0;
     }
 
+    /* A row looks like a page in Docs' Contents: a plain icon and the name, the open one in the accent color. */
     body .lt-section-tabs--menu > ul:first-of-type > li > a {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 8px;
         height: auto;
-        min-height: 44px;
         margin: 0;
-        padding: 6px 10px;
+        padding: 8px 12px;
         border: 0;
-        border-radius: var(--box-radius-small);
+        border-radius: 12px;
         color: var(--primary-font-color);
         font-size: var(--base-font-size);
-        font-weight: var(--font-weight-semibold);
+        font-weight: inherit;
         line-height: 20px;
         white-space: normal;
         text-decoration: none;
     }
 
-    /* The first icon in a row becomes its tile (ListItem lead="tile"). */
     body .lt-section-tabs--menu > ul:first-of-type > li > a > :is(.fa, [class*="fa-"]):first-child {
-        display: inline-flex;
         flex: none;
-        align-items: center;
-        justify-content: center;
-        width: 32px;
-        height: 32px;
-        border-radius: var(--box-radius-small);
-        background: color-mix(in srgb, currentColor 12%, transparent);
-        color: var(--color-text-muted);
+        width: 1.25em;
+        margin: 0;
+        color: inherit;
         font-size: var(--base-font-size);
+        text-align: center;
     }
 
-    /* A row without an icon gets an empty neutral tile, so the labels line up. */
+    /* A row without an icon: the names still line up. */
     body .lt-section-tabs--menu > ul:first-of-type > li > a:not(:has(> :is(.fa, [class*="fa-"]):first-child))::before {
         content: "";
         flex: none;
-        width: 32px;
-        height: 32px;
-        border-radius: var(--box-radius-small);
-        background: color-mix(in srgb, var(--color-text-muted) 12%, transparent);
+        width: 1.25em;
     }
 
-    /* Chevron at the end of each row, drawn with borders so it adds nothing to the tab's name. */
     body .lt-section-tabs--menu > ul:first-of-type > li > a::after {
-        content: "";
-        flex: none;
-        width: 7px;
-        height: 7px;
-        margin-block: 0;
-        margin-inline: auto 4px;
-        border-right: 2px solid currentColor;
-        border-bottom: 2px solid currentColor;
-        color: var(--color-text-muted);
-        transform: rotate(-45deg);
-    }
-
-    /* Right-to-left: the menu sits on the right, so the chevron points left, toward the panel. */
-    body .lt-section-tabs--menu > ul:first-of-type > li > a:dir(rtl)::after {
-        transform: rotate(135deg);
+        content: none;
     }
 
     body .lt-section-tabs--menu > ul:first-of-type > li > a:not([aria-selected="true"]):hover {
-        background: var(--tab-hover-background, var(--neutral));
+        background: var(--secondary-background);
         color: var(--primary-font-color);
     }
 
-    /* "You are here" (ListItem current): the open section. */
+    /* "You are here": the open section. */
     body .lt-section-tabs--menu > ul:first-of-type > li > a[aria-selected="true"] {
-        background: color-mix(in srgb, var(--accent1) 6%, transparent);
-        color: var(--accent1-text, var(--accent1));
-    }
-
-    body .lt-section-tabs--menu > ul:first-of-type > li > a[aria-selected="true"] > :is(.fa, [class*="fa-"]):first-child,
-    body .lt-section-tabs--menu > ul:first-of-type > li > a[aria-selected="true"]::after {
-        color: var(--accent1-text, var(--accent1));
+        background: var(--accent1);
+        color: var(--accent1-color);
     }
 
     body .lt-section-tabs--menu > ul:first-of-type > li > a:focus-visible {
         outline: 2px solid var(--accent1);
-        outline-offset: -2px;
+        outline-offset: 2px;
+    }
+}
+
+/* ── A settings page: one box like Docs, grey menu | open section | grey details ───────────────────────── */
+.maincontentinner.lt-settings-page {
+    padding: 0;
+    overflow: visible;
+}
+
+.lt-settings-page .lt-section-tabs--menu {
+    background: none;
+    border: 0;
+    box-shadow: none;
+}
+
+.lt-settings-page .lt-section-tabs--menu > div:not(.lt-section-tabs-actions, .lt-content-edge) {
+    padding: 0;
+    border-radius: var(--card-radius);
+}
+
+/* A plugin's panel that starts hidden with its own style still opens with its tab. */
+.lt-settings-page .lt-section-tabs--menu > [role="tabpanel"]:not([hidden]) {
+    display: block !important;
+}
+
+/* Sections stand on the box itself, with a line between two of them. */
+.lt-settings-page .lt-settings-section {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+
+.lt-settings-page .lt-settings-section + .lt-settings-section {
+    border-top: 1px solid var(--main-border-color);
+}
+
+.lt-settings-page .lt-settings-section > .lt-card-bd {
+    padding: 24px 32px;
+}
+
+.lt-settings-page .lt-settings-section > .lt-card-ft {
+    justify-content: space-between;
+    padding: 14px 32px;
+}
+
+/* mobile.css stretches every button in the content box to full width between 576 and 1200px. */
+body .lt-settings-page :is(.lt-settings-section, .lt-settings-panel) .btn {
+    width: auto;
+}
+
+/* A panel without sections: a plugin's tab. */
+.lt-settings-page .lt-section-tabs--menu > div:not(.lt-section-tabs-actions, .lt-content-edge, :has(.lt-settings-section, .lt-settings-panel)) {
+    padding: 24px 32px;
+}
+
+@media (max-width: 991px) {
+    .lt-settings-page .lt-section-tabs--menu > ul:first-of-type {
+        margin: 0;
+        padding: 0 8px;
+        border: 0;
+        border-bottom: 1px solid var(--main-border-color);
+        border-radius: 0;
+    }
+}
+
+@media (min-width: 992px) {
+    /* As tall as the Docs box, so it keeps its size from one section to the next. */
+    .lt-settings-page .lt-section-tabs--menu {
+        min-height: calc(100vh - 167px);
+        min-height: calc(100dvh - 167px);
+    }
+}
+
+/* Rows: the control ends on the right edge, text fields and selects share one width. */
+.lt-settings-page .lt-settings-row {
+    align-items: center;
+    padding: 10px 0;
+}
+
+.lt-settings-page .lt-settings-row > .lt-list-item-trail > :is(input[type=text], select, .ss-main) {
+    margin: 0;
+}
+
+.lt-settings-page .lt-settings-row:not(.lt-settings-row--stack) > .lt-list-item-trail > input[type=text] {
+    width: 140px;
+}
+
+.lt-settings-page .lt-settings-row--stack > .lt-list-item-trail > :is(.ss-main, .tiptap-wrapper) {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+}
+
+/* One panel for a whole form, with one Save. With details (lt-detail-side) it has two columns: what you write on
+   the left, the details in a grey panel over the full height on the right. */
+.lt-settings-page .lt-settings-panel {
+    margin: 0;
+}
+
+.lt-settings-page .lt-settings-panel > .lt-card-ft {
+    padding: 14px 32px;
+}
+
+.lt-settings-page .lt-settings-panel > .lt-title-area {
+    padding: 24px 32px 0;
+    border: 0;
+    background: none;
+}
+
+.lt-settings-page .lt-settings-panel > .lt-detail-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 20px 32px 24px;
+}
+
+.lt-settings-page .lt-detail-body > .lt-detail-side {
+    grid-column: 1;
+    grid-row: auto;
+    margin-inline: -32px;
+    padding: 20px 32px;
+    border-inline-start: 0;
+    background: var(--content-sidebar-bg, var(--color-surface-inset));
+}
+
+@media (min-width: 1200px) {
+    .lt-settings-page [role="tabpanel"]:has(> .lt-settings-panel .lt-detail-side):not([hidden]) {
+        display: grid !important;
+    }
+
+    .lt-settings-page .lt-settings-panel:has(.lt-detail-side) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 362px;
+        /* Title, two parts and Save keep their own height; the last row takes what is left. */
+        grid-template-rows: repeat(4, auto) 1fr;
+    }
+
+    .lt-settings-page .lt-settings-panel:has(.lt-detail-side) > .lt-detail-body {
+        display: contents;
+    }
+
+    .lt-settings-page .lt-settings-panel:has(.lt-detail-side) > .lt-detail-body > :not(.lt-detail-side) {
+        margin-inline: 32px;
+        margin-bottom: 20px;
+    }
+
+    .lt-settings-page .lt-settings-panel:has(.lt-detail-side) > .lt-detail-body > :first-child {
+        margin-top: 20px;
+    }
+
+    .lt-settings-page .lt-settings-panel:has(.lt-detail-side) > .lt-detail-body > .lt-detail-side {
+        grid-column: 2;
+        grid-row: 1 / -1;
+        margin: 0;
+        padding: var(--box-padding, 16px);
+        border-top: 0;
+        border-inline-start: 1px solid var(--main-border-color);
+        border-start-end-radius: calc(var(--box-radius) - 1px);
+        border-end-end-radius: calc(var(--box-radius) - 1px);
+    }
+}
+
+.lt-settings-page .lt-settings-panel .lt-editor-box .tiptap-wrapper:not(:hover, :focus-within) {
+    border-color: var(--main-border-color);
+}
+
+/* Headings and the name field, the same as in Docs (elements.section-header, its title field). */
+.lt-settings-page .lt-settings-panel .lt-card-title {
+    color: var(--primary-color-text, var(--primary-color));
+    font-size: var(--font-size-l);
+    font-weight: 700;
+}
+
+.lt-settings-page .lt-card-title > i:first-child {
+    width: 1.1em;
+    margin-inline-end: 4px;
+    text-align: center;
+}
+
+.lt-settings-page .lt-title-field {
+    border-color: var(--main-border-color);
+    border-radius: var(--input-radius);
+    background: var(--input-background);
+    box-shadow: var(--input-shadow);
+}
+
+/* A switch that is off is white on white: a line shows where it is. */
+.lt-settings-page input[type="checkbox"].toggle:not(:checked) {
+    box-shadow: inset 0 0 0 1px var(--color-text-muted);
+}
+
+/* A note under a row belongs to that row, so the line comes after it. */
+.lt-settings-page li.lt-settings-note {
+    padding: 2px 0 12px;
+    text-align: end;
+}
+
+.lt-settings-page li.lt-settings-note:last-child {
+    padding-bottom: 0;
+}
+
+.lt-settings-page li.lt-settings-note + .lt-settings-row {
+    border-top: 1px solid var(--main-border-color);
+}
+
+/* What a plugin prints into the details looks like the parts above it. */
+.lt-settings-page .lt-settings-plugin .marginBottom {
+    margin: 0;
+}
+
+.lt-settings-page .lt-settings-plugin h4.widgettitle {
+    margin: 0;
+    padding: 0 0 8px;
+    border: 0;
+    background: none;
+    color: var(--primary-color-text, var(--primary-color));
+    font-size: var(--font-size-l);
+    font-weight: 700;
+    line-height: 24px;
+}
+
+.lt-settings-page .lt-settings-plugin h4.widgettitle > .fa {
+    width: 1.1em;
+    margin-inline-end: 4px;
+    text-align: center;
+}
+
+.lt-settings-page .lt-settings-plugin br {
+    display: none;
+}
+
+.lt-settings-page .lt-settings-plugin h4.widgettitle + span {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+}
+
+.lt-settings-page .lt-settings-plugin :is(select, .ss-main) {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+}
+
+.lt-settings-page .lt-settings-panel .lt-title-area small,
+.lt-settings-page .lt-settings-note {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+}
+
+.lt-settings-page .lt-settings-panel .lt-detail-side .lt-settings-row {
+    padding: 8px 0;
+}
+
+.lt-settings-page .lt-settings-panel .lt-detail-side .lt-settings-row:has(+ .lt-settings-note) {
+    min-height: 0;
+    padding-bottom: 0;
+}
+
+.lt-settings-page .lt-settings-picture {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.lt-settings-page .lt-settings-picture > small {
+    color: var(--color-text-muted);
+}
+
+/* Project picture: the parts the upload script fills take no room while they are empty. */
+.lt-settings-page #projectAvatar:empty {
+    display: none;
+}
+
+.lt-settings-page .lt-settings-picture .fileupload {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+}
+
+.lt-settings-page .lt-settings-picture .fileupload .btn {
+    margin: 0;
+}
+
+/* Team: role and switch. */
+.lt-settings-page .lt-settings-role {
+    width: 230px;
+}
+
+.lt-settings-page span.lt-settings-role {
+    padding-left: 12px;
+    color: var(--color-text-muted);
+}
+
+/* The search that adds someone sits under the list, on the same edges as the rows. */
+.lt-settings-page .lt-settings-add {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding-top: 16px;
+}
+
+.lt-settings-page .lt-settings-add > .ss-main {
+    flex: 1 1 240px;
+    max-width: 360px;
+}
+
+.lt-settings-page .lt-settings-add > .ss-main ~ .btn {
+    margin-left: auto;
+}
+
+.lt-settings-page .lt-settings-remove {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    padding: 0;
+    color: var(--color-text-muted);
+}
+
+/* Phones: a row's switch stays on the right edge, beside the role or, without one, beside the title. */
+@media (max-width: 575px) {
+    .lt-settings-page .lt-settings-row > .lt-list-item-trail > .lt-settings-role {
+        flex: 1 1 0;
+        width: 0;
+        min-width: 0;
+    }
+
+    .lt-settings-page .lt-settings-row > .lt-list-item-trail > .lt-check {
+        flex: none;
+        width: auto;
+    }
+
+    .lt-settings-page .lt-settings-row:has(> .lt-list-item-trail > .lt-check):not(:has(> .lt-list-item-trail > .lt-settings-role)) {
+        flex-wrap: nowrap;
+    }
+
+    .lt-settings-page .lt-settings-row:not(:has(> .lt-list-item-trail > .lt-settings-role)) > .lt-list-item-trail:has(> .lt-check) {
+        flex: none;
+        padding: 0;
+    }
+}
+
+/* Statuses: the heading line and the rows share one grid. In a narrow box a status takes two lines, on phones one
+   line per setting; then each setting has its own label and the heading line goes. */
+.lt-settings-page .lt-settings-status-list {
+    container: lt-settings-status-list / inline-size;
+}
+
+.lt-settings-page .lt-settings-status {
+    display: grid;
+    grid-template-areas: "order name color type board remove";
+    grid-template-columns: 52px minmax(140px, 1fr) 128px minmax(290px, 1.2fr) 48px 32px;
+    gap: 8px 12px;
+    align-items: center;
+}
+
+.lt-settings-page .lt-settings-status-head {
+    padding: 0 0 6px 12px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+}
+
+.lt-settings-page .lt-settings-status :is(input[type=text], select, .ss-main) {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.lt-settings-page .lt-settings-statuses > li + li {
+    border-top: 1px solid var(--main-border-color);
+}
+
+.lt-settings-page .lt-settings-status-order {
+    display: flex;
+    grid-area: order;
+    align-items: center;
+    gap: 4px;
+    color: var(--color-text-muted);
+    cursor: grab;
+}
+
+.lt-settings-page .lt-settings-status-order input.sorter {
+    width: 30px;
+    padding: 0 4px;
+    text-align: center;
+}
+
+.lt-settings-page .lt-settings-status-order input.sorter:not(:hover, :focus) {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.lt-settings-page .lt-settings-status-name {
+    grid-area: name;
+}
+
+.lt-settings-page .lt-settings-status-color {
+    grid-area: color;
+    min-width: 0;
+}
+
+.lt-settings-page .lt-settings-status-type {
+    grid-area: type;
+    min-width: 0;
+}
+
+.lt-settings-page .lt-settings-status-type .lt-btn-group {
+    flex-wrap: wrap;
+}
+
+.lt-settings-page .lt-settings-status-type .btn {
+    white-space: nowrap;
+}
+
+.lt-settings-page .lt-settings-status-board {
+    grid-area: board;
+}
+
+.lt-settings-page .lt-settings-status-remove {
+    grid-area: remove;
+    text-align: center;
+    color: var(--color-text-muted);
+}
+
+.lt-settings-page .lt-settings-status-label {
+    display: none;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-s);
+    font-weight: 400;
+}
+
+@container lt-settings-status-list (max-width: 761px) {
+    .lt-settings-page .lt-settings-status-head {
+        display: none;
+    }
+
+    .lt-settings-page .lt-settings-status {
+        grid-template-areas:
+            "order name name name remove"
+            ". color type board board";
+        grid-template-columns: 52px 128px minmax(0, 1fr) auto 32px;
+    }
+
+    .lt-settings-page .lt-settings-status-label {
+        display: block;
+    }
+}
+
+@container lt-settings-status-list (max-width: 519px) {
+    .lt-settings-page .lt-settings-status {
+        grid-template-areas:
+            "order name remove"
+            "color color color"
+            "type type type"
+            "board board board";
+        grid-template-columns: 52px minmax(0, 1fr) 32px;
+    }
+
+    .lt-settings-page :is(.lt-settings-status-color, .lt-settings-status-board) {
+        display: grid;
+        grid-template-columns: 86px minmax(0, 1fr);
+        align-items: center;
+    }
+}
+
+/* Integrations: the how-to beside the fields. */
+.lt-settings-page .lt-settings-integration {
+    display: grid;
+    gap: 20px;
+    padding: 4px 0 16px;
+}
+
+@media (min-width: 768px) {
+    .lt-settings-page .lt-settings-integration {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }

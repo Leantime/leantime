@@ -321,7 +321,7 @@ class HandleExceptions
     public static function flushHandlersState()
     {
         while (true) {
-            $previousHandler = set_exception_handler(static fn () => null);
+            $previousHandler = set_exception_handler(static fn (): null => null);
 
             restore_exception_handler();
 
@@ -334,7 +334,7 @@ class HandleExceptions
 
         while (true) {
             // @phpstan-ignore-next-line argument.type
-            $previousHandler = set_error_handler(static fn () => null);
+            $previousHandler = set_error_handler(static fn (): null => null);
 
             restore_error_handler();
 
@@ -349,9 +349,7 @@ class HandleExceptions
             $instance = ErrorHandler::instance();
 
             // The closure is rebound to $instance (PHPUnit's ErrorHandler, which has $enabled) via
-            // ->call(); PHPStan analyses it in this class's scope (no $enabled) and wrongly collapses
-            // it to always-false. The check is live at runtime.
-            // @phpstan-ignore-next-line
+            // ->call(). The PHPStan error about it is ignored in .phpstan/phpstan.neon.
             if ((fn () => $this->enabled ?? false)->call($instance)) {
                 $instance->disable();
                 $instance->enable();

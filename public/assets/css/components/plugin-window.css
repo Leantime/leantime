@@ -321,6 +321,13 @@
     object-fit: contain;
 }
 
+/* A picture from a file list (Files/Js/imagePreview.js) can be small: never enlarge it. */
+.image-preview img {
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+}
+
 .plugin-lightbox button {
     flex: none;
     width: 36px;

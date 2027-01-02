@@ -34,10 +34,10 @@ final class LdapLoginAccountStatusTest extends TestCase
         session()->flush();
 
         app()->instance(Ldap::class, $this->make(Ldap::class, [
-            'connect' => fn () => true,
-            'bind' => fn () => true,
-            'getEmail' => fn (string $username) => 'ada@example.com',
-            'getSingleUser' => fn () => [
+            'connect' => fn (): bool => true,
+            'bind' => fn (): bool => true,
+            'getEmail' => fn (string $username): string => 'ada@example.com',
+            'getSingleUser' => fn (): array => [
                 'firstname' => 'Ada',
                 'lastname' => 'Lovelace',
                 'phone' => '',
@@ -82,14 +82,14 @@ final class LdapLoginAccountStatusTest extends TestCase
     private function userRepoWith(array $row, array &$writes): UserRepository
     {
         return $this->make(UserRepository::class, [
-            'getUserByEmail' => fn (string $email, string $status = 'a') => $status === 'a' && strtolower($row['status']) !== 'a' ? false : $row,
-            'getUser' => fn () => $row,
-            'addUser' => function (array $values) use (&$writes) {
+            'getUserByEmail' => fn (string $email, string $status = 'a'): bool|array => $status === 'a' && strtolower($row['status']) !== 'a' ? false : $row,
+            'getUser' => fn (): array => $row,
+            'addUser' => function (array $values) use (&$writes): string {
                 $writes[] = 'addUser';
 
                 return '99';
             },
-            'editUser' => function () use (&$writes) {
+            'editUser' => function () use (&$writes): bool {
                 $writes[] = 'editUser';
 
                 return true;
@@ -107,7 +107,7 @@ final class LdapLoginAccountStatusTest extends TestCase
             $this->make(SessionManager::class),
             $this->make(LanguageCore::class),
             $this->make(SettingRepository::class),
-            $this->make(AuthRepository::class, ['getUserByLogin' => fn () => false, 'updateUserSession' => fn () => true]),
+            $this->make(AuthRepository::class, ['getUserByLogin' => fn (): bool => false, 'updateUserSession' => fn (): bool => true]),
             $userRepo,
             $this->make(AccessTokenRepository::class),
         );
@@ -132,6 +132,17 @@ final class LdapLoginAccountStatusTest extends TestCase
 
         $this->assertFalse($auth->login('ada', 'directory-password'));
         $this->assertSame([], $writes, 'The account must be neither created again nor updated');
+        $this->assertNull(session('userdata.id'));
+    }
+
+    public function test_ldap_login_fails_when_no_account_can_be_added(): void
+    {
+        $auth = $this->authService($this->make(UserRepository::class, [
+            'getUserByEmail' => fn () => false,
+            'addUser' => fn () => false,
+        ]));
+
+        $this->assertFalse($auth->login('ada', 'directory-password'));
         $this->assertNull(session('userdata.id'));
     }
 

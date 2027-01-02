@@ -272,6 +272,34 @@ class SearchCest
         $I->see('My Project', '.searchPage__panels');
     }
 
+    #[Group('search', 'ticket')]
+    #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
+    public function boardSearchIgnoresCapitalLetters(AcceptanceTester $I): void
+    {
+        $I->wantTo('Search the to-do board without typing the capital letters of the title or tag');
+
+        $userId = $I->grabFromDatabase('zp_user', 'id', ['username' => 'test@leantime.io']);
+        $ticketId = (int) $I->haveInDatabase('zp_tickets', [
+            'headline' => 'Call Families on the Waitlist',
+            'type' => 'task',
+            'tags' => 'Reading,Phone',
+            'projectId' => $I->grabFromDatabase('zp_projects', 'id', []),
+            'userId' => $userId,
+            'editorId' => $userId,
+            'status' => 3,
+            'date' => '2026-10-01 00:00:00',
+        ]);
+
+        foreach (['Call Families', 'call families', 'WAITLIST', 'phone'] as $term) {
+            $I->amOnPage('/tickets/showKanban?term='.urlencode($term));
+            $I->waitForElementVisible('#ticket_'.$ticketId, 30);
+        }
+
+        $I->amOnPage('/tickets/showKanban?term=nothing-has-this-name');
+        $I->waitForElement('.kanbanBoard', 30);
+        $I->dontSeeElement('#ticket_'.$ticketId);
+    }
+
     private function addSearchableTodo(AcceptanceTester $I): void
     {
         $projectId = $I->grabFromDatabase('zp_projects', 'id', ['name' => 'My Project']);

@@ -181,7 +181,7 @@ class StructureRegistry
             return false;
         }
 
-        return Cache::rememberForever(self::CACHE_PREFIX.'exists.'.$title, function () use ($title) {
+        return Cache::rememberForever(self::CACHE_PREFIX.'exists.'.$title, function () use ($title): bool {
             return $this->repo->structureExists($title);
         });
     }

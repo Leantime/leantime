@@ -5,6 +5,8 @@ namespace Leantime\Domain\Users\Repositories;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Log;
 use Leantime\Core\Auth\AccountStatus;
 use Leantime\Core\Auth\PasswordFingerprint;
 use Leantime\Core\Auth\Permissions\PermissionService;
@@ -125,7 +127,12 @@ class Users
     }
 
     /**
-     * getUserByEmail - get on user from db
+     * Gets one user by email address. Accents are part of the address on every database: someone whose
+     * saved address has an accent signs in with it, and a sign-in provider has to send it too.
+     *
+     * @param  string  $email  The address to look for.
+     * @param  string  $status  'a' for active users only, 'i' for invited ones, '' for any status.
+     * @return array<string, mixed>|false The user row, or false when no account has this address.
      */
     public function getUserByEmail(string $email, string $status = 'a'): array|false
     {
@@ -140,9 +147,15 @@ class Users
             $query->whereRaw('LOWER(status) = ?', ['i']);
         }
 
-        $result = $query->limit(1)->first();
+        $address = mb_strtolower(trim($email));
 
-        return $result ? (array) $result : false;
+        foreach ($query->get() as $user) {
+            if (mb_strtolower(trim((string) $user->username)) === $address) {
+                return (array) $user;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -192,7 +205,7 @@ class Users
             ->orderBy('lastname')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -231,7 +244,7 @@ class Users
 
         $results = $query->orderBy('lastname')->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function getAllBySource($source): false|array
@@ -261,7 +274,7 @@ class Users
 
         $results = $query->orderBy('lastname')->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -290,7 +303,7 @@ class Users
             ->orderBy('lastname')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function isAdmin($userId): bool
@@ -447,11 +460,15 @@ class Users
     }
 
     /**
-     * addUser - add User to db
+     * Adds a user account.
+     *
+     * @param  array<string, mixed>  $values  The account's fields; 'user' is the email address.
+     * @return string|false The new user's id, or false when the database already has this address,
+     *                      for example spelled with other accents.
      */
     public function addUser(array $values): false|string
     {
-        $userId = $this->connection->table('zp_user')->insertGetId([
+        $account = [
             'firstname' => $values['firstname'] ?? '',
             'lastname' => $values['lastname'] ?? '',
             'phone' => $values['phone'] ?? '',
@@ -470,9 +487,16 @@ class Users
             'weekly_hours' => $this->normalizeWeeklyHours($values['weekly_hours'] ?? null),
             'employment_type' => $this->normalizeEmploymentType($values['employment_type'] ?? null),
             'modified' => dtHelper()->dbNow()->formatDateTimeForDb(),
-        ]);
+        ];
 
-        return (string) $userId;
+        try {
+            return (string) $this->connection->table('zp_user')->insertGetId($account);
+        } catch (UniqueConstraintViolationException) {
+            // The exception's text holds the person's details, so it isn't logged.
+            Log::error('No user account was added: the database already has this email address, maybe spelled with other accents.', ['source' => $account['source']]);
+
+            return false;
+        }
     }
 
     /**

@@ -144,7 +144,7 @@ final class PresetsTest extends TestCase
         ];
 
         $choices = $presets->valueChoices($presets->all()['jira'], $fields, $rows);
-        $to = fn (string $column, string $from) => array_values(array_filter($choices, fn ($c) => $c['column'] === $column && $c['from'] === $from))[0]['to'] ?? null;
+        $to = fn (string $column, string $from) => array_values(array_filter($choices, fn (array $c): bool => $c['column'] === $column && $c['from'] === $from))[0]['to'] ?? null;
 
         $this->assertSame(['1', '3', '4', '5'], [$to('Priority', 'Blocker'), $to('Priority', 'Major'), $to('Priority', 'Minor'), $to('Priority', 'Trivial')], 'Critical, Medium, Low, Lowest');
         $this->assertSame(['story', 'story', 'task'], [$to('Issue Type', 'Improvement'), $to('Issue Type', 'New Feature'), $to('Issue Type', 'Test')]);
@@ -408,7 +408,7 @@ final class PresetsTest extends TestCase
         $presets = new Presets;
         $asana = $presets->recognise(self::ASANA, 'tickets');
         $fields = [['sourceField' => 'Name', 'leantimeField' => 'headline'], ['sourceField' => 'Projects', 'leantimeField' => 'projectName']];
-        $projects = fn (array $cells) => array_column($presets->cleaned($asana, array_map(fn (string $cell) => ['Name' => 'Task', 'Projects' => $cell], $cells), $fields), 'Projects');
+        $projects = fn (array $cells): array => array_column($presets->cleaned($asana, array_map(fn (string $cell): array => ['Name' => 'Task', 'Projects' => $cell], $cells), $fields), 'Projects');
 
         $this->assertSame(['Garden', 'Garden', 'Garden'], $projects(['Garden', 'Events, Garden', '']), 'a task in two projects and a subtask in none get the exported one');
         $this->assertSame(['Events, Garden', 'Garden, Events'], $projects(['Events, Garden', 'Garden, Events']), 'every task in the same two: as in the file, for the check step to ask');
@@ -420,7 +420,7 @@ final class PresetsTest extends TestCase
         $this->assertSame(['', ''], $projects(['', '']), 'no project in the file');
         $this->assertSame(['Design,QA', 'Design,QA'], $projects(['Design,QA', 'Events, Design,QA']), 'a shared name keeps its commas and spaces as written');
 
-        $many = implode(', ', array_map(fn (int $i) => 'p'.str_pad((string) $i, 4, '0', STR_PAD_LEFT), range(1, 1000)));
+        $many = implode(', ', array_map(fn (int $i): string => 'p'.str_pad((string) $i, 4, '0', STR_PAD_LEFT), range(1, 1000)));
         $before = memory_get_peak_usage();
         $this->assertSame([$many, $many], $projects([$many, $many]), 'a cell with too many parts stays as it is, for the check step to ask');
         $this->assertLessThan(16 * 1024 * 1024, memory_get_peak_usage() - $before, 'without building every run of its parts');
@@ -478,5 +478,65 @@ final class PresetsTest extends TestCase
         // The estimate, in milliseconds, matched to Planned Hours.
         $hours = $presets->inHours($clickup, [['Time Estimated' => '5400000'], ['Time Estimated' => '']], [['sourceField' => 'Time Estimated', 'leantimeField' => 'planHours']]);
         $this->assertSame(['1.5', ''], array_column($hours, 'Time Estimated'));
+    }
+
+    public function test_a_linear_export_is_recognised_and_its_dates_and_priorities_read(): void
+    {
+        $presets = new Presets;
+        $headings = ['ID', 'Team', 'Title', 'Description', 'Status', 'Estimate', 'Priority', 'Project ID', 'Project', 'Creator', 'Assignee', 'Labels', 'Cycle Number', 'Cycle Name', 'Cycle Start', 'Cycle End', 'Created', 'Updated', 'Started', 'Triaged', 'Completed', 'Canceled', 'Archived', 'Due Date', 'Parent issue', 'Initiatives', 'Project Milestone ID', 'Project Milestone', 'SLA Status', 'Roadmaps'];
+        $linear = $presets->recognise($headings, 'tickets');
+        $this->assertSame(['linear', 'Linear'], [$linear['id'] ?? null, $linear['name'] ?? null]);
+        $this->assertSame('linear', $presets->recognise(['ID', 'Team', 'Title', 'Description', 'Status', 'Estimate', 'Priority', 'Project', 'Creator', 'Assignee', 'Labels', 'Cycle Number', 'Cycle Name', 'Cycle Start', 'Cycle End', 'Created', 'Updated', 'Parent issue'])['id'] ?? null, 'a 2023 export');
+
+        $fields = [['sourceField' => 'Created', 'leantimeField' => 'date'], ['sourceField' => 'Due Date', 'leantimeField' => 'dateToFinish'], ['sourceField' => 'Priority', 'leantimeField' => 'priority']];
+        $read = $presets->cleaned($linear, [[
+            'Created' => 'Sun May 11 2025 07:39:40 GMT+0000 (GMT)',
+            'Due Date' => 'Tue Feb 28 2023 00:00:00 GMT+0000 (Coordinated Universal Time)',
+            'Priority' => 'No priority',
+        ], [
+            'Created' => '2026-10-01T10:00:00.000Z',
+            'Due Date' => '2026-11-07',
+            'Priority' => 'Urgent',
+        ]], $fields);
+
+        $this->assertSame(['2025-05-11T07:39:40+00:00', '2023-02-28', ''], [$read[0]['Created'], $read[0]['Due Date'], $read[0]['Priority']], 'a due date at midnight is the day');
+        $this->assertSame(['2026-10-01T10:00:00.000Z', '2026-11-07', 'Urgent'], [$read[1]['Created'], $read[1]['Due Date'], $read[1]['Priority']], 'ISO dates stay as they are');
+
+        $titled = $presets->cleaned($linear, [['Title' => 'No priority', 'Priority' => 'No priority']], [])[0];
+        $this->assertSame(['No priority', ''], [$titled['Title'], $titled['Priority']], '"No priority" is empty only in Priority');
+        $this->assertContains(['column' => 'Estimate', 'from' => '16', 'to' => '13'], $presets->valueChoices($linear, [['sourceField' => 'Estimate', 'leantimeField' => 'storypoints']], [['Estimate' => '16'], ['Estimate' => '3']]), 'Linear\'s exponential scale');
+    }
+
+    public function test_dates_written_by_javascript_are_read_strictly(): void
+    {
+        $this->assertSame('2023-02-06T05:00:00-05:00', Presets::writtenDate('Mon Feb 06 2023 05:00:00 GMT-0500 (Eastern Standard Time)', false), 'the offset is kept');
+        $this->assertSame('2025-05-11T00:00:00+00:00', Presets::writtenDate('Sun May 11 2025 00:00:00 GMT+0000 (GMT)', false), 'a created time at midnight stays a time');
+        $this->assertSame('2025-05-11', Presets::writtenDate('Sun May 11 2025 00:00:00 GMT+0000 (GMT)', true), 'a due date at midnight is the day');
+        $this->assertSame('2023-02-06', Presets::writtenDate('Sun Feb 05 2023 19:00:00 GMT-0500 (Eastern Standard Time)', true), 'a due date at UTC midnight shown west of UTC');
+        $this->assertNull(Presets::writtenDate('Thu Feb 30 2023 10:00:00 GMT+0000 (GMT)', false), 'no rolling over to March');
+        $this->assertNull(Presets::writtenDate('Mon May 11 2025 07:39:40 GMT+0000 (GMT)', false), 'a wrong weekday');
+        $this->assertNull(Presets::writtenDate('2025-05-11', true), 'other dates are left to the date reading');
+        $this->assertNull(Presets::writtenDate('Sun May 11 2025 07:39:40 GMT+00001', false), 'a malformed offset');
+        $this->assertNull(Presets::writtenDate('Sun May 11 2025 07:39:40 GMT+0000 (GMT) later', false), 'text after the zone name');
+        $this->assertSame('2025-05-11T07:39:40+00:00', Presets::writtenDate('Sun May 11 2025 07:39:40 GMT+0000', false), 'without the zone name');
+
+        // Only in a column matched to a date field, and only for a preset that asks for it.
+        $cell = 'Sun May 11 2025 07:39:40 GMT+0000 (GMT)';
+        $fields = [['sourceField' => 'When', 'leantimeField' => 'editFrom'], ['sourceField' => 'Note', 'leantimeField' => 'description']];
+        $read = (new Presets)->cleaned(['writtenDates' => true], [['When' => $cell, 'Note' => $cell]], $fields)[0];
+        $this->assertSame(['2025-05-11T07:39:40+00:00', $cell], [$read['When'], $read['Note']]);
+        $this->assertSame($cell, (new Presets)->cleaned(['id' => 'other'], [['When' => $cell]], $fields)[0]['When']);
+    }
+
+    public function test_empty_values_apply_to_every_cell_or_to_one_column(): void
+    {
+        $presets = new Presets;
+        $rows = [['Title' => 'None', 'Owner' => 'none', 'Size' => 'NaN']];
+
+        $everywhere = $presets->cleaned(['empty' => ['NaN', 'None']], $rows, [])[0];
+        $this->assertSame(['', '', ''], [$everywhere['Title'], $everywhere['Owner'], $everywhere['Size']]);
+
+        $perColumn = $presets->cleaned(['empty' => ['owner' => ['None']]], $rows, [])[0];
+        $this->assertSame(['None', '', 'NaN'], [$perColumn['Title'], $perColumn['Owner'], $perColumn['Size']], 'the column name is matched without case, the value too');
     }
 }

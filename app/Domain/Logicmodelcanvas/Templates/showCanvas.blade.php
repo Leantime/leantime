@@ -3,7 +3,6 @@
 
 @php
     use Leantime\Domain\Logicmodelcanvas\Repositories\Logicmodelcanvas;
-    use Leantime\Domain\Comments\Repositories\Comments;
 
     $canvasName = 'logicmodel';
     $allCanvas = $tpl->get('allCanvas');
@@ -45,7 +44,7 @@
                 @endcan
                 <li class="border"></li>
                 @foreach ($allCanvas as $canvasRow)
-                    <li><a href="{{ BASE_URL }}/{{ $canvasName }}canvas/showCanvas/{{ $canvasRow['id'] }}">{{ $tpl->escape($canvasRow['title']) }}</a></li>
+                    <li><a href="{{ BASE_URL }}/{{ $canvasName }}canvas/showCanvas/{{ $canvasRow['id'] }}">{{ $canvasRow['title'] }}</a></li>
                 @endforeach
             </x-global::subjectSwitcher>
         </x-slot:switcher>
@@ -143,8 +142,7 @@
 
                         @foreach ($stageItems as $row)
                             @php
-                                $commentsRepo = app()->make(Comments::class);
-                                $nbcomments = $commentsRepo->countComments(moduleId: $row['id']);
+                                $nbcomments = (int) ($row['commentCount'] ?? 0);
                                 $statusColor = isset($statusLabels[$row['status']]) ? $statusLabels[$row['status']]['color'] : 'grey';
                             @endphp
 
@@ -173,7 +171,7 @@
                         @endif
 
                         @can('blueprints.create')
-                            <a class="sf-add" href="#/{{ $canvasName }}canvas/editCanvasItem?type={{ $boxKey }}">
+                            <a class="sf-add" href="#/{{ $canvasName }}canvas/editCanvasItem?type={{ $boxKey }}&canvasId={{ (int) $currentCanvas }}">
                                 <i class="fa fa-plus"></i> {{ $tpl->__('logicmodel.add_' . $stage['key']) }}
                             </a>
                         @endcan
@@ -236,19 +234,18 @@
         @if (isset($_GET['showModal']))
             @php
                 if ($_GET['showModal'] == '') {
-                    $modalUrl = '&type=' . array_key_first($canvasTypes);
+                    $modalUrl = '?type=' . array_key_first($canvasTypes);
                 } else {
                     $modalUrl = '/' . (int) $_GET['showModal'];
                 }
             @endphp
-            leantime.canvasController.openModalManually("{{ BASE_URL }}/{{ $canvasName }}canvas/editCanvasItem{{ $modalUrl }}");
             window.history.pushState({}, document.title, '{{ BASE_URL }}/{{ $canvasName }}canvas/showCanvas/');
+            // The same dialog as a click on the item opens (core/modals.js).
+            window.location.hash = '#/{{ $canvasName }}canvas/editCanvasItem{{ $modalUrl }}';
         @endif
 
-        // Reload page when sector fixture is loaded (items were added server-side by the plugin)
-        document.body.addEventListener('logicmodel.fixtureLoaded', function () {
-            window.location.reload();
-        });
+        // Show the items a plugin added on the server (a sector fixture).
+        document.addEventListener('logicmodel.fixtureLoaded', leantime.modals.softReload);
 
     });
 </script>

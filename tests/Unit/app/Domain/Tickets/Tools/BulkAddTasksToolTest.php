@@ -21,7 +21,7 @@ final class BulkAddTasksToolTest extends TestCase
     public function test_array_results_are_reported_as_failures(): void
     {
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => fn ($params) => $params['headline'] === ''
+            'quickAddTicket' => fn ($params): array|int => $params['headline'] === ''
                 ? ['status' => 'error', 'message' => 'Headline Missing']
                 : 42,
         ]);
@@ -35,11 +35,38 @@ final class BulkAddTasksToolTest extends TestCase
         $this->assertStringContainsString('Headline Missing', $text);
     }
 
+    public function test_a_project_next_to_the_tasks_is_not_enough(): void
+    {
+        session(['currentProject' => 3]);
+        $tickets = $this->make(Tickets::class, ['quickAddTicket' => \Codeception\Stub\Expected::never()]);
+
+        $text = (string) (new BulkAddTasksTool($tickets))->handle(new Request([
+            'projectId' => 15,
+            'tasks' => [['headline' => 'One'], ['headline' => 'Two']],
+        ]))->content();
+
+        $this->assertStringContainsString('Success: 0, Failed: 2', $text);
+        $this->assertStringContainsString('projectId', $text, 'the assistant learns what is missing');
+    }
+
+    public function test_a_single_task_without_a_project_is_refused(): void
+    {
+        session(['currentProject' => 3]);
+        $tickets = $this->make(Tickets::class, ['quickAddTicket' => \Codeception\Stub\Expected::never()]);
+
+        foreach ([[], ['projectId' => null], ['projectId' => 0], ['projectId' => 'Website'], ['projectId' => true]] as $project) {
+            $response = (new AddTaskTool($tickets))->handle(new Request(['headline' => 'One'] + $project));
+
+            $this->assertTrue($response->isError());
+            $this->assertStringContainsString('projectId', (string) $response->content());
+        }
+    }
+
     public function test_the_batch_is_held_so_the_team_gets_one_summary(): void
     {
         $held = [];
         $tickets = $this->make(\Leantime\Domain\Tickets\Services\Tickets::class, [
-            'quickAddTicket' => function ($params) use (&$held) {
+            'quickAddTicket' => function ($params) use (&$held): int {
                 $held[] = \Leantime\Domain\Notifications\Services\BulkNotifications::isHolding();
 
                 return 7;
@@ -99,7 +126,7 @@ final class BulkAddTasksToolTest extends TestCase
     public function test_an_unexpected_error_is_not_shown_to_the_ai(): void
     {
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => fn () => throw new \RuntimeException('SQLSTATE[42S22]: Column not found: secret_column'),
+            'quickAddTicket' => fn (): never => throw new \RuntimeException('SQLSTATE[42S22]: Column not found: secret_column'),
         ]);
 
         $text = (string) (new BulkAddTasksTool($tickets))->handle(new Request(['tasks' => [
@@ -115,7 +142,7 @@ final class BulkAddTasksToolTest extends TestCase
     {
         $created = [];
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => function ($params) use (&$created) {
+            'quickAddTicket' => function ($params) use (&$created): int {
                 if (! is_string($params['tags']) && ! is_array($params['tags'])) {
                     throw new ValidationException(['tags' => ['bad tags']], 'tags must be a comma-separated string or a list of strings.');
                 }
@@ -139,7 +166,7 @@ final class BulkAddTasksToolTest extends TestCase
     {
         $created = [];
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => function ($params) use (&$created) {
+            'quickAddTicket' => function ($params) use (&$created): int {
                 $created[] = $params;
 
                 return 42;
@@ -162,7 +189,7 @@ final class BulkAddTasksToolTest extends TestCase
     {
         $created = [];
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => function ($params) use (&$created) {
+            'quickAddTicket' => function ($params) use (&$created): int {
                 $created[] = $params;
 
                 return 42;
@@ -185,7 +212,7 @@ final class BulkAddTasksToolTest extends TestCase
     {
         $created = [];
         $tickets = $this->make(Tickets::class, [
-            'quickAddTicket' => function ($params) use (&$created) {
+            'quickAddTicket' => function ($params) use (&$created): int {
                 $created[] = $params;
 
                 return 42;
@@ -207,7 +234,7 @@ final class BulkAddTasksToolTest extends TestCase
     {
         $criteria = null;
         $tickets = $this->make(Tickets::class, [
-            'getAll' => function ($filters, $limit) use (&$criteria) {
+            'getAll' => function ($filters, $limit) use (&$criteria): array {
                 $criteria = $filters;
 
                 return [];

@@ -25,7 +25,7 @@ final class ImageResponseTest extends TestCase
     public function test_to_response_renders_svg_with_cache_headers(): void
     {
         $svg = $this->make(SVG::class, [
-            'toXMLString' => fn () => '<svg></svg>',
+            'toXMLString' => fn (): string => '<svg></svg>',
         ]);
 
         $response = (new ImageResponse($svg))->toResponse(null);

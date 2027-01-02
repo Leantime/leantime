@@ -2,13 +2,14 @@
 
 namespace Leantime\Domain\Widgets\Hxcontrollers;
 
-use Leantime\Core\Controller\HtmxController;
+use Leantime\Core\Controller\HxComponent;
 use Leantime\Domain\Api\Services\Api as ApiService;
 use Leantime\Domain\Calendar\Events\CalendarDisplayUpdated;
 use Leantime\Domain\Calendar\Services\Calendar as CalendarService;
+use Leantime\Domain\Calendar\Support\FullCalendarSources;
 use Symfony\Component\HttpFoundation\Response;
 
-class Calendar extends HtmxController
+class Calendar extends HxComponent
 {
     /**
      * Per-user toggle (stored with the other submenu toggles) holding 'hide' when done
@@ -16,11 +17,30 @@ class Calendar extends HtmxController
      */
     public const HIDE_DONE_TOGGLE = 'dashboardCalendarHideDone';
 
+    public static string $swap = 'innerHTML';
+
     protected static string $view = 'widgets::partials.calendar';
 
     private CalendarService $calendarService;
 
     private ApiService $apiService;
+
+    public static function route(): string
+    {
+        return 'widgets/calendar';
+    }
+
+    /**
+     * A to-do changed somewhere on the page (My To-Dos, a dialog): show its new dates here too.
+     */
+    public static function listensTo(): array
+    {
+        return [
+            \Leantime\Domain\Tickets\Events\TicketCreated::class,
+            \Leantime\Domain\Tickets\Events\TicketUpdated::class,
+            \Leantime\Domain\Tickets\Events\TicketDeleted::class,
+        ];
+    }
 
     /**
      * Initializes dependencies.
@@ -41,7 +61,12 @@ class Calendar extends HtmxController
 
         $this->tpl->assign('hideDoneTickets', $hideDoneTickets);
         $this->tpl->assign('externalCalendars', $this->calendarService->getMyExternalCalendars($userId));
-        $this->tpl->assign('calendar', $this->calendarService->getCalendar($userId, includeDoneTickets: ! $hideDoneTickets));
+        $firstDates = FullCalendarSources::firstDates();
+        $this->tpl->assign('calendarEntries', FullCalendarSources::entries(
+            $this->calendarService->getCalendar($userId, ...$firstDates, includeDoneTickets: ! $hideDoneTickets),
+            $firstDates,
+            $hideDoneTickets
+        ));
     }
 
     /**

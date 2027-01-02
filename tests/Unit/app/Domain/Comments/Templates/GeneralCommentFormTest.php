@@ -6,6 +6,7 @@ use Illuminate\Contracts\Auth\Access\Gate;
 use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Plugins\Plugins;
 use Leantime\Core\UI\Template;
+use Leantime\Domain\Comments\Enums\CommentKind;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Unit\TestCase;
 
@@ -54,15 +55,15 @@ final class GeneralCommentFormTest extends TestCase
         app()->instance(Gate::class, app(Gate::class)->forUser((object) ['id' => 1]));
 
         $comments = $this->createMock(CommentRepository::class);
-        $comments->method('getReplies')->willReturn([]);
+        $comments->method('getRepliesOf')->willReturn([]);
         app()->instance(CommentRepository::class, $comments);
     }
 
     private function template(): Template
     {
         $tpl = $this->createMock(Template::class);
-        $tpl->method('escape')->willReturnCallback(fn ($value) => htmlspecialchars((string) $value));
-        $tpl->method('escapeMinimal')->willReturnCallback(fn ($value) => (string) $value);
+        $tpl->method('escape')->willReturnCallback(fn (?string $value): string => htmlspecialchars((string) $value));
+        $tpl->method('escapeMinimal')->willReturnCallback(fn (?string $value): string => (string) $value);
 
         return $tpl;
     }
@@ -212,5 +213,56 @@ final class GeneralCommentFormTest extends TestCase
             }
         }
         $this->assertInstanceOf(\Dom\Element::class, $commentForm->closest('[data-comments-section]'));
+    }
+
+    /** Questions are asked through the API: people see the label, but the comment box has nothing to ask one with. */
+    public function test_a_question_has_a_label_but_no_field_in_the_comment_box(): void
+    {
+        $person = ['userId' => 1, 'userModified' => '2026-01-01 00:00:00', 'date' => '2026-01-02 10:00:00', 'firstname' => 'Ada', 'lastname' => 'Lovelace', 'text' => 'Text'];
+
+        $doc = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><body>'.view('comments::submodules.generalComment', [
+            'comments' => [['id' => 3, 'status' => 'decision'] + $person, ['id' => 4, 'status' => 'question'] + $person, ['id' => 5, 'status' => 'answered'] + $person],
+            'tpl' => $this->template(),
+            'commentProjectId' => 4,
+        ])->render().'</body></html>', LIBXML_NOERROR);
+
+        $labels = array_map(
+            fn (\Dom\Element $name): string => trim(preg_replace('/\s+/', ' ', $name->textContent)),
+            iterator_to_array($doc->querySelectorAll('.commentContent .name')),
+        );
+        foreach ([CommentKind::Decision, CommentKind::Question, CommentKind::Answered] as $i => $kind) {
+            $this->assertStringEndsWith(__($kind->labelKey()), $labels[$i]);
+        }
+        $this->assertSame([], $this->controlsNamed($doc, 'questionFor'));
+    }
+
+    /** A discussion of 30 comments read its replies 60 times, twice for each comment. */
+    public function test_the_replies_of_a_discussion_are_read_once(): void
+    {
+        $person = ['userId' => 1, 'userModified' => '2026-01-01 00:00:00', 'date' => '2026-01-02 10:00:00', 'firstname' => 'Ada', 'lastname' => 'Lovelace', 'status' => ''];
+        $repository = $this->createMock(CommentRepository::class);
+        $repository->expects($this->never())->method('getReplies');
+        $repository->expects($this->once())->method('getRepliesOf')->with([3, 4])
+            ->willReturn([4 => [['id' => 5, 'text' => 'A reply to four'] + $person]]);
+        app()->instance(CommentRepository::class, $repository);
+
+        $doc = \Dom\HTMLDocument::createFromString('<!DOCTYPE html><html><body>'.view('comments::submodules.generalComment', [
+            'comments' => [['id' => 3, 'text' => 'Three'] + $person, ['id' => 4, 'text' => 'Four'] + $person],
+            'tpl' => $this->template(),
+            'commentProjectId' => 4,
+        ])->render().'</body></html>', LIBXML_NOERROR);
+
+        $replies = array_map(fn ($element) => trim($element->textContent), iterator_to_array($doc->querySelectorAll('.replies')));
+        $this->assertCount(2, $replies);
+        $this->assertSame('', $replies[0]);
+        $this->assertStringContainsString('A reply to four', $replies[1]);
+
+        // Each comment and reply asks for its own reactions, but only once it is near the screen.
+        $reactions = iterator_to_array($doc->querySelectorAll('.comment-reactions'));
+        $this->assertCount(3, $reactions);
+        foreach ($reactions as $element) {
+            $this->assertSame('intersect once', $element->getAttribute('hx-trigger'));
+            $this->assertTrue($element->hasAttribute('data-lt-load-near'));
+        }
     }
 }
