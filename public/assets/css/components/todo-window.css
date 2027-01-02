@@ -586,26 +586,9 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
 }
 
 /* ── Buttons, always in view ───────────────────────────────────────────────────────────────────────────── */
-.lt-todo-foot {
-    position: sticky;
-    bottom: 0;
-    z-index: 12; /* above .tiptap-wrapper */
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding: 14px 24px;
-    border-top: 1px solid var(--main-border-color);
-    background: var(--secondary-background);
-}
-
 .lt-todo-foot-actions {
     display: flex;
     gap: 8px;
-}
-
-.lt-todo-window .lt-todo-foot .btn {
-    margin: 0;
 }
 
 .lt-todo-made {
@@ -673,10 +656,6 @@ body .lt-detail-side .lt-todo-date input[type="time"] {
 
     .lt-todo-window--new .lt-editor-box {
         --lt-editor-box-height: 140px;
-    }
-
-    .lt-todo-foot {
-        padding: 12px 14px;
     }
 }
 

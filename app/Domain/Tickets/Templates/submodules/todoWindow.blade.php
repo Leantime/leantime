@@ -160,7 +160,7 @@
     </div>
 
     @if ($canEdit)
-        <div class="lt-todo-foot">
+        <div class="lt-todo-foot lt-detail-foot">
             <div class="lt-todo-foot-actions" data-todo-foot>
                 @if ($isNew)
                     <x-global::forms.button inputType="submit" contentRole="primary" class="saveTicketBtn">{{ __('buttons.save') }}</x-global::forms.button>
@@ -175,7 +175,7 @@
             @endif
         </div>
     @elseif (! $isNew)
-        <div class="lt-todo-foot">
+        <div class="lt-todo-foot lt-detail-foot">
             <span class="lt-todo-made">{{ __('label.created_by') }} {{ $ticket->userFirstname }} {{ $ticket->userLastname }} · {{ __('label.last_updated') }} {{ format(! empty($ticket->modified) ? $ticket->modified : $ticket->date)->date() }}</span>
         </div>
     @endif

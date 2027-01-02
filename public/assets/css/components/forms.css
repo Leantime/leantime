@@ -1145,6 +1145,67 @@ input[type=range]:focus::-ms-fill-upper {
     margin-bottom:5px;
 }
 
+/* forms.select variant="card": the field fills the card, so a click anywhere opens the list. */
+.lt-select-card {
+    position: relative;
+}
+
+.lt-select-card > .lt-list-item-tile {
+    position: absolute;
+    top: 12px;
+    inset-inline-start: 12px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--box-radius-small);
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    pointer-events: none;
+}
+
+.lt-select-card > .ss-main {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 58px;
+    margin: 0;
+    padding-block: 10px;
+    padding-inline: 12px;
+    border-radius: var(--box-radius);
+    background: var(--secondary-background);
+    font-weight: var(--font-weight-semibold);
+}
+
+.lt-select-card > .lt-list-item-tile ~ .ss-main {
+    padding-inline-start: 54px;
+}
+
+/* Its list lies over the rows under it, so it stands out from them: a shade of its own, a deep shadow and
+   rounded rows, like a menu. */
+.ss-content.ss-content.lt-select-card-list {
+    --ss-content-height: 280px;
+    padding: 6px;
+    border: 1px solid var(--main-border-color);
+    border-radius: var(--box-radius);
+    /* !important: the dark theme sets the color of these lists with it. */
+    background-color: color-mix(in srgb, var(--primary-font-color) 9%, var(--secondary-background)) !important;
+    box-shadow: var(--shadow-xl);
+}
+
+.ss-content.ss-open-below.lt-select-card-list {
+    transform: translateY(8px);
+}
+
+.ss-content.ss-open-above.lt-select-card-list {
+    transform: translateY(-8px);
+}
+
+.ss-content.lt-select-card-list .ss-list .ss-option {
+    padding: 7px 10px;
+    border-radius: var(--box-radius-small);
+}
+
 
 
 body .btn.btn-link {

@@ -387,7 +387,8 @@ or renders `:options` when there is no slot. Extra classes pass through (`span11
 | `search` | auto | `data-search` (auto = >10 options; replaces Chosen `disable_search_threshold:10`) |
 | `allowDeselect` / `closeOnSelect` | false / true | `data-*` |
 | `options` | [] | `[v => label]` or `[v => [label, icon, color, colorClass, image, selected, disabled]]` |
-| `labelText`, `caption`, `validationText/State`, `leadingVisual`, `variant`, `scale` | '' | declared, not rendered (design phase; `forms.field` carries label + help) |
+| `variant="card"` + `leadingVisual` | '' | with `enhanced`: the field as a card, the icon in a tile and the picked text in bold; the open list gets `lt-select-card-list` (the to-do in Edit Time) |
+| `labelText`, `caption`, `validationText/State`, `scale` | '' | declared, not rendered (design phase; `forms.field` carries label + help) |
 
 `.option`: `value`, `selected`, `disabled`, `icon`, `color`, `colorClass`, `image` → `data-icon/-color/-class/-image`,
 turned into SlimSelect v2 `html` by the registry. Replaces the "empty `<select>` filled by JS

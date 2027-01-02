@@ -428,30 +428,16 @@ leantime.timesheetsController = (function () {
      */
     var initEditTimeForm = function (form) {
         var ticketSelect = form.querySelector('[name="tickets"]');
-        var card = form.querySelector('.lt-time-todo details');
-        var cardName = form.querySelector('.lt-time-todo-name');
         var missing = form.querySelector('.lt-time-todo-missing');
         var wasCleared = false;
-        var lastTicket = ticketSelect.value;
 
         initProjectTicketSync(form.querySelector('[name="projects"]'), ticketSelect, form.querySelector('[name="clients"]'));
 
         ticketSelect.addEventListener('change', function () {
-            var picked = ticketSelect.value !== '';
-            cardName.textContent = picked
-                ? ticketSelect.options[ticketSelect.selectedIndex].text
-                : ticketSelect.getAttribute('data-placeholder');
-            wasCleared = !picked;
-            if (!picked) {
-                card.open = true;
-            } else if (ticketSelect.value !== lastTicket) {
-                // Only for another to-do: a long list fires `change` again when its options arrive, and
-                // someone may be typing in another field by then.
-                card.open = false;
+            wasCleared = ticketSelect.value === '';
+            if (!wasCleared) {
                 missing.hidden = true;
-                card.querySelector('summary').focus();
             }
-            lastTicket = ticketSelect.value;
         });
 
         // Before the window's own submit handler, which sends the form.
@@ -461,8 +447,8 @@ leantime.timesheetsController = (function () {
             }
             event.preventDefault();
             event.stopImmediatePropagation();
-            card.open = true;
             missing.hidden = false;
+            form.querySelector('.lt-time-todo .ss-main').focus();
         }, true);
     };
 

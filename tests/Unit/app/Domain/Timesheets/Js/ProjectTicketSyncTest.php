@@ -39,11 +39,11 @@ final class ProjectTicketSyncTest extends TestCase
         const lists = { clients, projects, tickets };
 
         // The Edit Time window around them.
-        const card = { open: false, querySelector: () => ({ focus: () => { focused++; } }) }, name = { textContent: 'To-do 100' }, missing = { hidden: true };
+        const picker = { focus: () => { focused++; } }, missing = { hidden: true };
         let submit = null;
         const form = {
             addEventListener: (event, run) => { submit = run; },
-            querySelector: (selector) => ({ '[name="tickets"]': tickets, '[name="projects"]': projects, '[name="clients"]': clients, '.lt-time-todo details': card, '.lt-time-todo-name': name, '.lt-time-todo-missing': missing })[selector],
+            querySelector: (selector) => ({ '[name="tickets"]': tickets, '[name="projects"]': projects, '[name="clients"]': clients, '.lt-time-todo .ss-main': picker, '.lt-time-todo-missing': missing })[selector],
         };
         withClient ? leantime.timesheetsController.initEditTimeForm(form) : leantime.timesheetsController.initProjectTicketSync(projects, tickets);
 
@@ -54,7 +54,7 @@ final class ProjectTicketSyncTest extends TestCase
             if (list === 'save') {
                 let stopped = false;
                 submit({ preventDefault: () => { stopped = true; }, stopImmediatePropagation: () => {} });
-                seen.push((stopped ? 'asks' : 'saves') + ' | ' + name.textContent + ' | ' + (card.open ? 'open' : 'closed') + ' | ' + (missing.hidden ? '' : 'message'));
+                seen.push((stopped ? 'asks' : 'saves') + ' | ' + (missing.hidden ? '' : 'message'));
                 continue;
             }
             lists[list].value = value;
@@ -117,15 +117,15 @@ final class ProjectTicketSyncTest extends TestCase
         return [
             'another client clears both, and is not saved without a to-do' => [
                 [['clients', '2'], ['save', ''], ['tickets', '200'], ['save', '']],
-                ['2 |  |  | 20 | 200', 'asks | Choose to-do | open | message', '2 | 20 | 200 | 20 | 200', 'saves | To-do 200 | closed | '],
+                ['2 |  |  | 20 | 200', 'asks | message', '2 | 20 | 200 | 20 | 200', 'saves | '],
             ],
             'another project clears the to-do' => [
                 [['projects', '11'], ['save', '']],
-                ['1 | 11 |  | 10,11 | 110', 'asks | Choose to-do | open | message'],
+                ['1 | 11 |  | 10,11 | 110', 'asks | message'],
             ],
             'the same project or client again changes nothing' => [
                 [['projects', '10'], ['clients', '1'], ['save', '']],
-                ['1 | 10 | 100 | 10,11 | 100', '1 | 10 | 100 | 10,11 | 100', 'saves | To-do 100 | closed | '],
+                ['1 | 10 | 100 | 10,11 | 100', '1 | 10 | 100 | 10,11 | 100', 'saves | '],
             ],
             'all clients, then a project selects its client' => [
                 [['clients', 'all'], ['projects', '20']],
@@ -145,12 +145,9 @@ final class ProjectTicketSyncTest extends TestCase
         $this->assertSame(['clientId=2', 'projectId=0', 'clientId=2', 'projectId=20'], array_slice($loaded, -4));
     }
 
-    /** A long list fires `change` once more when its options arrive. */
-    public function test_the_cursor_only_moves_for_another_to_do(): void
+    public function test_saving_without_a_to_do_moves_the_cursor_to_the_list(): void
     {
-        $steps = [['clients', 'all'], ['tickets', '110'], ['tickets', '110']];
-        $this->assertSame(1, $this->play(withClient: true, long: true, steps: $steps)['focused']);
-
-        $this->assertSame(2, $this->play(withClient: true, long: true, steps: [...$steps, ['projects', '10'], ['tickets', '110']])['focused']);
+        $this->assertSame(1, $this->play(withClient: true, long: false, steps: [['projects', '11'], ['save', '']])['focused']);
+        $this->assertSame(0, $this->play(withClient: true, long: false, steps: [['tickets', '100'], ['save', '']])['focused']);
     }
 }

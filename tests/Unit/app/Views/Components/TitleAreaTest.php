@@ -114,7 +114,7 @@ final class TitleAreaTest extends TestCase
             // Top-level commas only, not the ones inside :is(…) or :not(…), however deep.
             foreach (preg_split('/(\((?:[^()]|(?1))*\))(*SKIP)(*FAIL)|,/', $selectorList) as $selector) {
                 $this->assertMatchesRegularExpression(
-                    '/lt-title-area|lt-title-field|lt-editor-box|lt-detail-(body|side)|lt-modal-header--band|lt-modal-below/',
+                    '/lt-title-area|lt-title-field|lt-editor-box|lt-detail-(body|side|foot)|lt-modal-header--band|lt-modal-below/',
                     $selector,
                     'Selector "'.trim($selector).'" would change something that exists already.'
                 );

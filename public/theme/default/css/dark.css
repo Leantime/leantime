@@ -673,7 +673,7 @@ body .ticketDropdown ul::after {
     color:var(--primary-font-color) !important;
 }
 
-.ss-content .ss-search input::placeholder, .ss-content .ss-search input {
+.ss-content .ss-search input {
     border: 1px solid var(--main-border-color) !important;
 }
 
