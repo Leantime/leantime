@@ -241,7 +241,7 @@ class Widgets
             $unserializedData = safe_unserialize($activeWidgets, []);
 
             $widgets = [];
-            foreach ($unserializedData as $key => $widget) {
+            foreach ($unserializedData as $widget) {
 
                 if (isset($widget['id']) === false) {
                     continue;

@@ -495,7 +495,7 @@ class Timesheets extends Repository
                 $endDate = dtHelper()->parseDbDateTime(last($values)['workdate'])->lastOfMonth();
 
                 $range = CarbonPeriod::since($startDate)->days(1)->until($endDate);
-                foreach ($range as $key => $date) {
+                foreach ($range as $date) {
                     $utc = $date->format('Y-m-d');
                     $returnValues[$utc] = [
                         'utc' => $utc,

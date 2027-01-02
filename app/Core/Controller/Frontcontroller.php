@@ -229,7 +229,6 @@ class Frontcontroller
         $actionName = Str::studly($actionName);
         $methodNameLower = Str::lower($methodName);
         $routepath = $moduleName.'.'.$controllerType.'.'.$actionName;
-        $actionPath = $moduleName.'\\'.$controllerType.'\\'.$actionName;
 
         if ($this->config->debug == false) {
             $cachedRoute = Cache::store('installation')->get('routes.'.$routepath.'.'.$methodNameLower);
@@ -271,7 +270,6 @@ class Frontcontroller
     public function getClassPath(string $controllerType, string $moduleName, string $actionName): string|false
     {
 
-        $controllerNs = 'Domain';
         $classname = 'Leantime\\Domain\\'.$moduleName.'\\'.$controllerType.'\\'.$actionName;
 
         if (class_exists($classname)) {
@@ -304,7 +302,7 @@ class Frontcontroller
         // folder name, so match case-insensitively and then adopt that spelling
         // for the class lookup.
         $pluginFolder = null;
-        foreach ($enabledPlugins as $key => $obj) {
+        foreach ($enabledPlugins as $obj) {
             // getEnabledPlugins() is typed `mixed` and its payload goes through the
             // beforeReturnCachedPlugins filter, so a plugin can reshape it — and a
             // cached entry can come back as __PHP_Incomplete_Class when the model

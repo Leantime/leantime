@@ -1507,8 +1507,6 @@ class Install
     public function update_sql_30002(): bool|array
     {
 
-        $errors = [];
-
         $sql = [
             'ALTER TABLE `zp_plugins` ADD COLUMN `license` TEXT NULL DEFAULT NULL',
             'ALTER TABLE `zp_plugins` ADD COLUMN `format` VARCHAR(45) NULL DEFAULT NULL',
@@ -1528,8 +1526,6 @@ class Install
 
     public function update_sql_30003(): bool|array
     {
-
-        $errors = [];
 
         $sql = [
             'ALTER TABLE `zp_canvas` ADD COLUMN `modified` datetime NULL DEFAULT NULL',
@@ -1626,8 +1622,6 @@ class Install
 
     public function update_sql_30408(): bool|array
     {
-
-        $errors = [];
 
         $sql = [
             'INSERT INTO zp_settings (`key`, `value`)

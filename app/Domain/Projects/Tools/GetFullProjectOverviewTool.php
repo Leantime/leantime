@@ -162,7 +162,7 @@ class GetFullProjectOverviewTool extends Tool
                         }
                         $response .= "\n";
                     }
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     $response .= "*Could not retrieve timesheet data.*\n\n";
                 }
             }
@@ -184,7 +184,7 @@ class GetFullProjectOverviewTool extends Tool
                 $response .= "**In Progress:** {$taskStats['inProgress']}\n";
                 $response .= "**Not Started:** {$taskStats['notStarted']}\n";
                 $response .= "**Overdue:** {$taskStats['overdue']}\n\n";
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 $response .= "*Could not retrieve task statistics.*\n\n";
             }
 

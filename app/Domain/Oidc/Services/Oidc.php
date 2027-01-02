@@ -439,7 +439,7 @@ class Oidc
             $user['jobLevel'] = $this->readMultilayerKey($userInfo, $this->fieldJoblevel) != '' ? $this->readMultilayerKey($userInfo, $this->fieldJoblevel) : $user['jobLevel'];
             $user['department'] = $this->readMultilayerKey($userInfo, $this->fieldDepartment) != '' ? $this->readMultilayerKey($userInfo, $this->fieldDepartment) : $user['department'];
 
-            $user['role'] = $this->getUserRole($userInfo, $user);
+            $user['role'] = $this->getUserRole($user);
 
             // $user carries the full zp_user row from getUserByEmail(), including the stored
             // bcrypt password hash and session/reset tokens. Passing those back into editUser()
@@ -518,7 +518,7 @@ class Oidc
         return $claim === true || (is_string($claim) && strtolower($claim) === 'true');
     }
 
-    private function getUserRole(array $userInfo, array $user = []): string
+    private function getUserRole(array $user = []): string
     {
         return $user['role'] ?? 'readonly';
     }

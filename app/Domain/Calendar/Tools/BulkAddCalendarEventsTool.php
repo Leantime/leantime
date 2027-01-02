@@ -83,7 +83,7 @@ class BulkAddCalendarEventsTool extends Tool
                 if ($durationSeconds < 900) {
                     $validationErrors[] = "Event #{$index} is shorter than the minimum 15 minute duration";
                 }
-            } catch (\Exception $e) {
+            } catch (\Exception) {
                 $validationErrors[] = "Event #{$index} has invalid date format";
             }
         }

@@ -4,7 +4,6 @@ namespace Leantime\Command;
 
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Container\BindingResolutionException;
-use Leantime\Core\Configuration\Environment;
 use Leantime\Core\Language;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
@@ -41,7 +40,6 @@ class ClearLanguage extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
 
-        $config = app()->make(Environment::class);
         $language = app()->make(Language::class);
 
         $io = new SymfonyStyle($input, $output);

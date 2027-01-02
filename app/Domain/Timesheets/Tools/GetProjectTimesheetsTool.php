@@ -138,7 +138,7 @@ class GetProjectTimesheetsTool extends Tool
         }
 
         $response .= "\n### Hours by Task\n";
-        foreach ($ticketTotals as $ticketId => $ticket) {
+        foreach ($ticketTotals as $ticket) {
             $response .= '- **'.$ticket['title'].'**: '.number_format($ticket['hours'], 2)." hours\n";
         }
 

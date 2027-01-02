@@ -87,7 +87,7 @@ class ViewsServiceProvider extends LaravelViewServiceProvider
 
             // Find and set composers
             $composers = $this->getComposerPaths();
-            foreach ($composers as $key => $composerClass) {
+            foreach ($composers as $composerClass) {
                 if (
                     (is_subclass_of($composerClass, \Leantime\Core\UI\Composer::class)
                         || is_subclass_of($composerClass, \Leantime\Core\Controller\Composer::class))

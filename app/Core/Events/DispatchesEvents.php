@@ -54,8 +54,6 @@ trait DispatchesEvents
 
         if (! empty($function) && is_string($function) && ! is_numeric($function)) {
 
-            $function = $function;
-
             // If context starts with leantime, the full context was provided by caller
             if (str_starts_with($function, 'leantime.')) {
                 $eventContext = '';

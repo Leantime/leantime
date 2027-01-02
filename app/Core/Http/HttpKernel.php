@@ -228,7 +228,7 @@ class HttpKernel extends Kernel
 
             // Use Laravel's router to handle the request
             return $this->router->dispatch($request);
-        } catch (NotFoundHttpException $e) {
+        } catch (NotFoundHttpException) {
             // No Laravel route found, fall back to Frontcontroller
         } catch (\Exception $e) {
             // Log other exceptions but continue to Frontcontroller

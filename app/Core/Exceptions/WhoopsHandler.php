@@ -78,7 +78,6 @@ class WhoopsHandler
     protected function registerEditor($handler)
     {
 
-        $editor = config('editor');
         if (config('editor', false)) {
             $handler->setEditor(config('editor'));
         } else {

@@ -92,11 +92,10 @@ class FileManager implements FileManagerInterface
      * Validates a file before upload
      *
      * @param  UploadedFile  $file  The file to validate
-     * @param  string  $module  The module name
      *
      * @throws FileValidationException If the file is invalid
      */
-    private function validateFile(UploadedFile $file, string $module = 'default'): void
+    private function validateFile(UploadedFile $file): void
     {
         // Check if file is valid
         if (! $file->isValid() || $file->getError()) {
@@ -165,7 +164,7 @@ class FileManager implements FileManagerInterface
     {
         try {
             // Validate file before proceeding
-            $this->validateFile($file, $disk);
+            $this->validateFile($file);
 
             $extension = $file->getClientOriginalExtension();
             $realName = $this->sanitizeFilename($file->getClientOriginalName());

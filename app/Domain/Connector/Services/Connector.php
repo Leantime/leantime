@@ -899,7 +899,7 @@ class Connector
         }
 
         $choice = $this->choices['newSprints'] ?? '';
-        foreach ($values as $index => &$row) {
+        foreach ($values as &$row) {
             unset($row[self::SPRINT_ID], $row[self::NEW_SPRINT]);
             $name = '';
             foreach ($columns as $column) {
@@ -1560,7 +1560,7 @@ class Connector
             if (array_key_exists('dateToFinish', $ticket)) {
                 try {
                     $ticket['dateToFinish'] = $this->parseImportDate((string) $ticket['dateToFinish'])->formatDateForUser();
-                } catch (\Exception $e) {
+                } catch (\Exception) {
                     $ticket['dateToFinish'] = '';
                 }
             }

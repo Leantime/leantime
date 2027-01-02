@@ -3,7 +3,6 @@
 namespace Leantime\Domain\TwoFA\Services;
 
 use Endroid\QrCode\Color\Color;
-use Endroid\QrCode\Label\Label;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
 use Leantime\Domain\TwoFA\Events\TwoFactorEnabled;
@@ -144,11 +143,6 @@ class TwoFA
                 $writer = new PngWriter;
 
                 $qrCode = new QrCode(data: $qrtext, size: $size, backgroundColor: new Color(255, 255, 255, 127));
-
-                $label = new Label(
-                    text: 'Label',
-                    textColor: new Color(255, 0, 0)
-                );
 
                 return $writer->write($qrCode, null, null)->getString();
             }

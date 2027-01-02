@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
 class Localization
 {
     public function __construct(
-        private readonly SettingRepository $settingsRepo,
+        SettingRepository $settingsRepo,
         private readonly Environment $config,
         private readonly Language $language,
         private ?UserLocales $locales = null,
