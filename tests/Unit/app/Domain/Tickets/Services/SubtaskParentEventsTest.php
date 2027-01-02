@@ -28,7 +28,7 @@ use Unit\TestCase;
  * Editing a child ticket through the general update paths tells its parent's subtask list
  * (SubtasksUpdated → lt:tickets:subtask.updated#{parentId}). Reparenting tells both parents (#3951).
  */
-class SubtaskParentEventsTest extends TestCase
+final class SubtaskParentEventsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -147,9 +147,9 @@ class SubtaskParentEventsTest extends TestCase
                 'status' => 3,
                 'dependingTicketId' => $storedParentByTicket[(int) $id] ?? 0,
             ]),
-            'patchTicket' => fn () => true,
-            'updateTicket' => fn () => true,
-            'getStateLabels' => fn () => [
+            'patchTicket' => fn (): bool => true,
+            'updateTicket' => fn (): bool => true,
+            'getStateLabels' => fn (): array => [
                 0 => ['name' => 'Done', 'statusType' => 'DONE'],
                 3 => ['name' => 'New', 'statusType' => 'NEW'],
             ],
@@ -161,11 +161,11 @@ class SubtaskParentEventsTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
-                'isUserAssignedToProject' => fn () => true,
-                'getProjectRole' => fn () => '',
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn (): bool => true,
+                'getProjectRole' => fn (): string => '',
+                'notifyProjectUsers' => fn (): null => null,
             ]),
-            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn () => false]),
+            timesheetService: $this->make(TimesheetService::class, ['isClocked' => fn (): bool => false]),
             sprintService: $this->make(SprintService::class),
             ticketHistoryRepo: $this->make(TicketHistory::class),
             goalcanvasService: $this->make(Goalcanvas::class),
@@ -175,8 +175,8 @@ class SubtaskParentEventsTest extends TestCase
             projectModules: $this->allModulesOn(),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

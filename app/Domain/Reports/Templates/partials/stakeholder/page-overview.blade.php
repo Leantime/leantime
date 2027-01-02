@@ -26,11 +26,12 @@
     $overdueMoreCount = max(0, count($report['needsAttention']['overdueMilestones'] ?? []) - 5);
 
     // Denominator counts for KPI context — a raw "3 overdue" doesn't say
-    // "out of how many". Total milestones = completed + inFlight + overdue +
-    // upcoming; open = the not-yet-done subset (inFlight + overdue + upcoming).
+    // "out of how many". Total milestones = completed + open; open = the
+    // not-yet-done subset (inFlight + upcoming). inFlight already holds the
+    // overdue ones, so adding them again would count them twice.
     $inFlightCount = (int) ($stats['inFlight'] ?? 0);
     $upcomingCount = (int) ($stats['upcoming'] ?? 0);
-    $openMsCount = $inFlightCount + $overdueCount + $upcomingCount;
+    $openMsCount = $inFlightCount + $upcomingCount;
     $totalMsCount = $completedCount + $openMsCount;
     // Drill on "Goals on track" lists the ON-TRACK goals (the number the cell
     // represents). The count ($goalsOnTrack) comes from $stats, which the engine
@@ -293,6 +294,24 @@
                     </div>
                 @endif
 
+                {{-- Projects whose last update says at risk or off track: they count above, so name them. --}}
+                @if (count($statusAlerts) > 0)
+                    <div class="na-grp">
+                        <ul class="na-items">
+                            @foreach (array_slice($statusAlerts, 0, 3) as $p)
+                                @php $p = (object) $p; @endphp
+                                <li>
+                                    <span class="na-name">{{ $p->name ?? '' }}</span>
+                                    <span class="na-badge @if (($p->latestStatus ?? '') === 'red') miss @endif">{{ ($p->latestStatus ?? '') === 'red' ? __('stakeholder.goals.miss') : __('stakeholder.goals.atrisk') }}</span>
+                                </li>
+                            @endforeach
+                            @if (count($statusAlerts) > 3)
+                                <li class="na-more">{{ sprintf(__('stakeholder.overview.na_more'), count($statusAlerts) - 3) }}</li>
+                            @endif
+                        </ul>
+                    </div>
+                @endif
+
                 {{-- Overdue milestones — named + project. --}}
                 @if (count($overdueMilestones) > 0)
                     <div class="na-grp">
@@ -345,8 +364,8 @@
      The one place on this page where a human says WHY and what they're
      doing about it. Everything else is computed. Renders portfolio note
      first (strategy scope) or the program's own note (program scope),
-     then per-program notes newest-first, cap 4 total. Silent when zero
-     notes exist — never apologizes. --}}
+     then the newest note of each program and project below, newest first,
+     six in total. --}}
 @php
     // Assemble a normalized note list with a "portfolio" flag so the
     // portfolio note leads and per-program notes follow.
@@ -363,7 +382,7 @@
             // The report's own subject (the strategy, or the program): name it, so a
             // program's update doesn't read as "Portfolio".
             'label'     => ($subject ?? '') !== '' ? $subject : __('stakeholder.overview.narrative_portfolio'),
-            'text'      => trim(strip_tags((string) ($newest->text ?? ''))),
+            'text'      => \Leantime\Core\Support\Format::plainText($newest->text ?? ''),
             'date'      => (string) ($newest->date ?? ''),
             'portfolio' => true,
             'sortKey'   => (string) ($newest->date ?? ''),
@@ -384,23 +403,38 @@
         $newest = $notesArr[0]; // repo returns newest first
         $narrativeNotes[] = [
             'label'     => $programNameById[$projectId] ?? __('stakeholder.overview.narrative_program_fallback'),
-            'text'      => trim(strip_tags((string) ($newest->text ?? ''))),
+            'text'      => \Leantime\Core\Support\Format::plainText($newest->text ?? ''),
             'date'      => (string) ($newest->date ?? ''),
             'portfolio' => false,
             'sortKey'   => (string) ($newest->date ?? ''),
         ];
     }
-    // Portfolio always first, then per-program by date desc, cap at 4.
+    // The projects below, by name. The engine only returns updates and names of projects this
+    // person may see: an update without a name is left out.
+    foreach (($report['statusUpdates'] ?? []) as $projectId => $notes) {
+        $newest = $notes[0] ?? null; // repo returns newest first
+        $name = trim($projNames[(int) $projectId] ?? '');
+        if ($newest === null || $name === '') continue;
+        $narrativeNotes[] = [
+            'label'     => $name,
+            'text'      => \Leantime\Core\Support\Format::plainText($newest->text ?? ''),
+            'date'      => (string) ($newest->date ?? ''),
+            'portfolio' => false,
+            'sortKey'   => (string) ($newest->date ?? ''),
+        ];
+    }
+    // The report's own note always first, then by date desc.
     usort($narrativeNotes, function ($a, $b) {
         if ($a['portfolio'] !== $b['portfolio']) return $a['portfolio'] ? -1 : 1;
         return strcmp($b['sortKey'], $a['sortKey']);
     });
     $narrativeNotes = array_values(array_filter($narrativeNotes, fn ($n) => $n['text'] !== ''));
-    $narrativeNotes = array_slice($narrativeNotes, 0, 4);
+    $moreNotes = max(0, count($narrativeNotes) - 6);
+    $narrativeNotes = array_slice($narrativeNotes, 0, 6);
 
-    $fmtNoteDate = function (string $iso) {
-        if ($iso === '') return '';
-        try { return (new \DateTimeImmutable(substr($iso, 0, 19)))->format('M j'); }
+    $fmtNoteDate = function (string $dbDate) {
+        if ($dbDate === '') return '';
+        try { return dtHelper()->parseDbDateTime(substr($dbDate, 0, 19))->formatDateForUser(); }
         catch (\Exception $e) { return ''; }
     };
 @endphp
@@ -418,6 +452,9 @@
             @empty
                 <div class="nempty">{{ __('stakeholder.overview.narrative_empty') }}</div>
             @endforelse
+            @if ($moreNotes > 0)
+                <div class="nr"><span class="dt">{{ sprintf(__('stakeholder.overview.na_more'), $moreNotes) }}</span></div>
+            @endif
         </div>
     </x-global::elements.card>
 
@@ -597,11 +634,13 @@
                     @endforeach
                 </div>
             @endif
-        @else
+        @elseif ($unassessed === 0)
             <div class="calm-line">
                 <i class="fa fa-check-circle"></i>
                 {{ __('stakeholder.overview.theory_all_ok') }}
             </div>
+        @elseif ($solid === 0)
+            <div class="calm-line">{{ __('stakeholder.overview.theory_none_assessed') }}</div>
         @endif
     </x-global::elements.card>
 @endif

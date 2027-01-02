@@ -31,7 +31,7 @@ class ReviewedRows
      */
     private const CLAIM_LOCK_SECONDS = 30;
 
-    private ImportStorage $storage;
+    private readonly ImportStorage $storage;
 
     public function __construct(?ImportStorage $storage = null)
     {
@@ -58,11 +58,11 @@ class ReviewedRows
         // never names a file that wasn't written (Confirm would then import nothing, silently).
         try {
             $this->storage->write($this->key($token), $json);
-        } catch (\RuntimeException) {
+        } catch (\RuntimeException $e) {
             $this->storage->disk()->delete($this->key($token));
             $this->forget();
 
-            throw new \RuntimeException('Could not store the reviewed import rows.');
+            throw new \RuntimeException('Could not store the reviewed import rows.', previous: $e);
         }
 
         session()->forget(['serValues', 'serFields']);

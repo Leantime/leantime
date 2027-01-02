@@ -36,8 +36,8 @@ class ReviewTable
     private array $projectNames = [];
 
     public function __construct(
-        private Users $userService,
-        private Tickets $ticketService,
+        private readonly Users $userService,
+        private readonly Tickets $ticketService,
         private Projects $projectService,
         private Language $language,
     ) {}
@@ -55,7 +55,7 @@ class ReviewTable
      */
     public function build(string $entity, array $fields, array $rawValues, array $reviewedValues, array $problems, array $leantimeFields): array
     {
-        $columns = array_map(fn (array $match) => [
+        $columns = array_map(fn (array $match): array => [
             'source' => (string) $match['sourceField'],
             'field' => (string) $match['leantimeField'],
             'name' => $match['leantimeField'] === Connector::KEEP_IN_DESCRIPTION

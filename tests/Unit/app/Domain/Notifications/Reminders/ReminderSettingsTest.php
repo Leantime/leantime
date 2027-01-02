@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Reminder settings default to on at 08:00 in the person's timezone, ignore stored values that
  * aren't valid, and the workspace switch can only turn reminders off.
  */
-class ReminderSettingsTest extends TestCase
+final class ReminderSettingsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -27,7 +27,7 @@ class ReminderSettingsTest extends TestCase
 
         return new ReminderSettings(
             $this->make(SettingRepository::class, [
-                'getSettingsForKeys' => fn (array $keys) => array_intersect_key($stored, array_flip($keys)),
+                'getSettingsForKeys' => fn (array $keys): array => array_intersect_key($stored, array_flip($keys)),
                 'getSetting' => fn (string $key) => $stored[$key] ?? false,
             ]),
             $config,
@@ -37,7 +37,7 @@ class ReminderSettingsTest extends TestCase
     public function test_the_time_format_is_the_person_s_own_else_the_language_default(): void
     {
         app()->instance(\Leantime\Core\Language::class, $this->make(\Leantime\Core\Language::class, [
-            '__' => fn (string $key) => $key === 'language.timeformat' ? 'h:i A' : $key,
+            '__' => fn (string $key): string => $key === 'language.timeformat' ? 'h:i A' : $key,
         ]));
 
         $this->assertSame('H:i', $this->settings(['usersettings.7.time_format' => 'H:i'])->timeFormat(7));

@@ -12,7 +12,7 @@ use Unit\TestCase;
  * the company's language and the instance defaults, as the Localization middleware does for the
  * signed-in user.
  */
-class UserLocalesTest extends TestCase
+final class UserLocalesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -24,7 +24,7 @@ class UserLocalesTest extends TestCase
     {
         return new UserLocales(
             $this->make(SettingRepository::class, [
-                'getSettingsForKeys' => function (array $keys) use ($settings) {
+                'getSettingsForKeys' => function (array $keys) use ($settings): array {
                     $this->lookups[] = $keys;
 
                     return array_intersect_key($settings, array_flip($keys));

@@ -28,7 +28,7 @@ use Leantime\Domain\Tickets\Support\WorkStart;
 class Planning extends BaseService
 {
     public function __construct(
-        private Tickets $tickets,
+        private readonly Tickets $tickets,
     ) {}
 
     /**

@@ -50,7 +50,7 @@ class CharacterizationSecondSibling extends CharacterizationBaseEmitter {}
  * class-based event bridge is added. These tests document the string-event contract
  * that existing plugins rely on; they must keep passing unchanged.
  */
-class EventDispatcherCharacterizationTest extends TestCase
+final class EventDispatcherCharacterizationTest extends TestCase
 {
     private array $staticSnapshot = [];
 
@@ -150,13 +150,13 @@ class EventDispatcherCharacterizationTest extends TestCase
         $fullName = 'unit.app.core.events.characterizationemitter.filterThing.thing_filter';
         $receivedParams = null;
 
-        EventDispatcher::add_filter_listener($fullName, function ($payload, $params) use (&$receivedParams) {
+        EventDispatcher::add_filter_listener($fullName, function ($payload, $params) use (&$receivedParams): int|float {
             $receivedParams = $params;
 
             return $payload + 1;
         }, 20);
 
-        EventDispatcher::add_filter_listener($fullName, function ($payload, $params) {
+        EventDispatcher::add_filter_listener($fullName, function ($payload, $params): int|float {
             return $payload * 2;
         }, 10);
 

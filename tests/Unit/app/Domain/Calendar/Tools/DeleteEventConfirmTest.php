@@ -10,14 +10,14 @@ use Unit\TestCase;
 /**
  * deleteEvent deletes nothing until the call says the person confirmed, like deleteTask.
  */
-class DeleteEventConfirmTest extends TestCase
+final class DeleteEventConfirmTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
     public function test_an_event_is_deleted_only_with_confirm(): void
     {
         $deleted = [];
-        $tool = new DeleteCalendarEventTool($this->make(Calendar::class, ['delEvent' => function ($id) use (&$deleted) {
+        $tool = new DeleteCalendarEventTool($this->make(Calendar::class, ['delEvent' => function ($id) use (&$deleted): int {
             $deleted[] = $id;
 
             return 1;

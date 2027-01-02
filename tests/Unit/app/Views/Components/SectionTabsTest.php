@@ -16,7 +16,7 @@ use Unit\TestCase;
  * (CustomFields → To-Do dialog, AdvancedAuth → Company settings, PgmPro/StrategyPro → project tabs).
  * core/sectionTabs.js reads exactly this shape, so the markup is the contract.
  */
-class SectionTabsTest extends TestCase
+final class SectionTabsTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string
@@ -29,7 +29,7 @@ class SectionTabsTest extends TestCase
         $compiler->anonymousComponentNamespace('global::components', 'global');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');

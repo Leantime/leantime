@@ -16,7 +16,7 @@ use Unit\TestCase;
  * use. Names are quoted the way each database needs, and an update has no LIMIT, which PostgreSQL
  * doesn't know. SQLite runs the statements and takes the same quotes as PostgreSQL.
  */
-class RepositoryWritesTest extends TestCase
+final class RepositoryWritesTest extends TestCase
 {
     use Stub;
 
@@ -44,7 +44,7 @@ class RepositoryWritesTest extends TestCase
         $this->connection->getPdo()->exec('CREATE TABLE zp_integration (id INTEGER PRIMARY KEY, "providerId" TEXT, method TEXT, entity TEXT, fields TEXT, schedule TEXT, notes TEXT, auth TEXT, meta TEXT, "createdOn" TEXT, "createdBy" INTEGER, "lastSync" TEXT)');
 
         app()->instance(DatabaseHelper::class, new DatabaseHelper(new PostgresConnection($pdo, '', '', ['driver' => 'pgsql'])));
-        $db = $this->make(Db::class, ['getConnection' => fn () => $this->connection]);
+        $db = $this->make(Db::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]);
         (new \ReflectionProperty(Db::class, 'connection'))->setValue($db, $this->connection);
         app()->instance(Db::class, $db);
 

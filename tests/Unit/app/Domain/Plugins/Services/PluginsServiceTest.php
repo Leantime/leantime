@@ -5,6 +5,7 @@ namespace Unit\app\Domain\Plugins\Services;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response as HttpResponse;
+use Leantime\Domain\Plugins\Models\InstalledPlugin;
 use Leantime\Domain\Plugins\Models\MarketplacePlugin;
 use Leantime\Domain\Plugins\Services\Plugins as PluginService;
 use Unit\TestCase;
@@ -14,7 +15,7 @@ use Unit\TestCase;
  * thin-controller refactor (buildMarketplacePluginFromRequest, isBundle,
  * parseMarketplaceError, performPluginAction).
  */
-class PluginsServiceTest extends TestCase
+final class PluginsServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -90,7 +91,7 @@ class PluginsServiceTest extends TestCase
             'plugins' => ['notes', 'fields', 'planner'],
             'favorites' => ['fields', 'notes'],
             'focus' => ['planner'],
-        ], array_map(fn (array $section) => array_keys($section['plugins']), $sections));
+        ], array_map(fn (array $section): array => array_keys($section['plugins']), $sections));
         $this->assertSame('Focus', $sections['focus']['name']);
     }
 
@@ -179,7 +180,7 @@ class PluginsServiceTest extends TestCase
     {
         /** @var PluginService $service */
         $service = $this->make(PluginService::class, [
-            'enablePlugin' => fn () => true,
+            'enablePlugin' => fn (): bool => true,
         ]);
 
         $this->assertSame(
@@ -192,8 +193,8 @@ class PluginsServiceTest extends TestCase
     {
         /** @var PluginService $service */
         $service = $this->make(PluginService::class, [
-            'disablePlugin' => fn () => false,
-            'pluginRepository' => $this->makeEmpty(\Leantime\Domain\Plugins\Repositories\Plugins::class, ['getPlugin' => function (int $id) {
+            'disablePlugin' => fn (): false => false,
+            'pluginRepository' => $this->makeEmpty(\Leantime\Domain\Plugins\Repositories\Plugins::class, ['getPlugin' => function (int $id): InstalledPlugin {
                 $plugin = new \Leantime\Domain\Plugins\Models\InstalledPlugin;
                 $plugin->id = $id;
 

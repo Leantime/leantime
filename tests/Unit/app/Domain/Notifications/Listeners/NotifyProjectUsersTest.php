@@ -11,7 +11,7 @@ use Unit\TestCase;
  * The Localization middleware sets PHP's default timezone to the USER's, so date() produced
  * local time, which the bell then rendered as if it were UTC.
  */
-class NotifyProjectUsersTest extends TestCase
+final class NotifyProjectUsersTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -35,7 +35,7 @@ class NotifyProjectUsersTest extends TestCase
 
         $stored = null;
         $this->app->instance(Notifications::class, $this->make(Notifications::class, [
-            'addNotifications' => function (array $notifications) use (&$stored) {
+            'addNotifications' => function (array $notifications) use (&$stored): bool {
                 $stored = $notifications;
 
                 return true;

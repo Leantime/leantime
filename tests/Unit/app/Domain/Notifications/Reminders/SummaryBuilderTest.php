@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The morning summary for one person on one local day: what's theirs, when each preset shows a
  * to-do, routines, overdue, the cap, milestones and project ends. Runs the real queries on SQLite.
  */
-class SummaryBuilderTest extends TestCase
+final class SummaryBuilderTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use ReminderDatabase;
@@ -38,7 +38,7 @@ class SummaryBuilderTest extends TestCase
             $this->repository(),
             $this->makeEmpty(TicketRepository::class),
             $this->makeEmpty(ProjectRepository::class),
-            $this->make(TrustedAppUrl::class, ['forLinks' => fn () => 'https://pm.example.test']),
+            $this->make(TrustedAppUrl::class, ['forLinks' => fn (): string => 'https://pm.example.test']),
         );
         $builder->hiddenProjects = $hiddenProjects;
 
@@ -437,7 +437,7 @@ class SummaryBuilderTest extends TestCase
         $this->addTicket(2, ['type' => 'milestone', 'editorId' => '7', 'editTo' => '2026-11-23 12:00:00']);
         $this->addTicket(3, ['editorId' => '7', 'dateToFinish' => '2026-11-22 18:00:00']);
 
-        $this->assertSame([['task', 3], ['project', 5], ['milestone', 2], ['task', 1]], array_map(fn ($item) => [$item['kind'], $item['id']], $this->build()['items']));
+        $this->assertSame([['task', 3], ['project', 5], ['milestone', 2], ['task', 1]], array_map(fn (array $item): array => [$item['kind'], $item['id']], $this->build()['items']));
     }
 
     public function test_nothing_coming_up_is_empty(): void

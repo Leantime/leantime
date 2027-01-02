@@ -5,7 +5,7 @@ namespace Unit\app\Core\UI;
 use Leantime\Core\UI\AssetVersion;
 use Unit\TestCase;
 
-class AssetVersionTest extends TestCase
+final class AssetVersionTest extends TestCase
 {
     public function test_a_new_build_of_the_same_file_gets_a_new_number(): void
     {

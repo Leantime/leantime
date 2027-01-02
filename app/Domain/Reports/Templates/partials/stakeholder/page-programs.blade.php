@@ -78,7 +78,7 @@
             @foreach ($flatUpdates as $u)
                 @php
                     $date = ! empty($u->dateParsed) ? $u->dateParsed->setToUserTimezone()->format('M j') : '';
-                    $text = trim(strip_tags((string) ($u->text ?? '')));
+                    $text = \Leantime\Core\Support\Format::plainText($u->text ?? '');
                     // Truncate long updates — board views want the executive summary.
                     if (mb_strlen($text) > 220) $text = mb_substr($text, 0, 217).'…';
                 @endphp

@@ -47,7 +47,7 @@ class PathManifestRepository
     /**
      * Create a new service repository instance.
      */
-    public function __construct(ApplicationContract $app, CompiledPhp $files, private AppSettings $appSettings)
+    public function __construct(ApplicationContract $app, CompiledPhp $files, private readonly AppSettings $appSettings)
     {
         $this->app = $app;
         $this->files = $files;

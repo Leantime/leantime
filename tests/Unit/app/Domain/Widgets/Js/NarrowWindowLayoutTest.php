@@ -10,7 +10,7 @@ use Unit\TestCase;
  *
  * Runs the real controller in Node with a small stand-in for the grid. Skipped when Node isn't installed.
  */
-class NarrowWindowLayoutTest extends TestCase
+final class NarrowWindowLayoutTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const scenario = process.argv[2];
@@ -65,6 +65,7 @@ class NarrowWindowLayoutTest extends TestCase
         global.htmx = { process: () => {} };
         global.leantime = { appUrl: '' };
         global.document = {
+            addEventListener: () => {},
             querySelector: (selector) => (selector === '.grid-stack' ? gridEl : null),
             querySelectorAll: () => gridEl.children,
             getElementById: (id) => gridEl.children.find((el) => el.id === id) ?? null,

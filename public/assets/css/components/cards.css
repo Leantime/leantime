@@ -161,7 +161,7 @@ body .lt-section-hd .lt-section-hd-title {
     gap: 8px;
 }
 
-/* elements.list-item — list row: lead icon/avatar, title (14 / 600) + meta (12 muted), trailing items. */
+/* elements.list-item — list row: lead icon/avatar, title (14 / 500) + meta (12 muted), trailing items. */
 ul.lt-list,
 ol.lt-list {
     list-style: none;
@@ -194,7 +194,7 @@ ol.lt-list {
 .lt-list-item-icon--success { color: var(--color-text-green); }
 .lt-list-item-icon--warning { color: var(--color-text-yellow); }
 .lt-list-item-icon--danger  { color: var(--red); }
-.lt-list-item-icon--info    { color: var(--blue); }
+.lt-list-item-icon--info    { color: var(--color-text-blue); }
 
 .lt-list-item-main {
     display: flex;
@@ -206,7 +206,9 @@ ol.lt-list {
 .lt-list-item-title {
     color: var(--primary-font-color);
     font-size: var(--base-font-size);
-    font-weight: var(--font-weight-semibold);
+    /* medium, not semibold: Atkinson and Shantell only have regular and bold, so 600 drew every title
+       in full bold there. Roboto draws 500 and 600 the same. */
+    font-weight: var(--font-weight-medium);
     line-height: 20px;
     /* break-word, not anywhere: words wrap whole and only a word too long for the row is split.
        `anywhere` also lowers the min-content width, so in narrow columns (the Weekly Planner's days)
@@ -490,6 +492,12 @@ dl.lt-details--inline {
     margin-bottom: 4px;
 }
 
+/* Project Hub: the client filter floats beside "My Favorites", whose title row is as wide as the
+   page. Without this, that row lies on top of the button and takes the click. */
+#myProjectsHub > .dropdownWrapper {
+    z-index: var(--zlayer-5);
+}
+
 .lt-accordion-summary {
     display: flex;
     align-items: center;
@@ -705,6 +713,8 @@ dl.lt-details--inline {
 }
 
 .lt-accordion--row > details > .lt-accordion-summary .lt-accordion-title {
+    /* Same weight as the list-item titles it sits between. */
+    font-weight: var(--font-weight-medium);
     overflow-wrap: break-word;
 }
 

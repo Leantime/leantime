@@ -23,7 +23,7 @@ class MarkTimeInvoicedTool extends Tool
     private const MAX_ENTRIES = 500;
 
     public function __construct(
-        private Timesheets $timesheetsService,
+        private readonly Timesheets $timesheetsService,
     ) {}
 
     /**
@@ -77,6 +77,11 @@ class MarkTimeInvoicedTool extends Tool
         $lines = ['Marked '.$result['invoiced'].' time '.($result['invoiced'] === 1 ? 'entry' : 'entries').' as invoiced'.($paid ? ' and '.$result['paid'].' as paid' : '').'.'];
         if ($result['alreadyInvoiced'] > 0) {
             $lines[] = $result['alreadyInvoiced'].' were already invoiced and keep their invoice date.';
+        }
+        // General work: the entries exist, so they aren't unknown.
+        if ($result['withoutTodo'] !== []) {
+            $one = count($result['withoutTodo']) === 1;
+            $lines[] = 'Not marked, because '.($one ? 'it isn\'t' : 'they aren\'t').' on a to-do: time '.($one ? 'entry ' : 'entries ').implode(', ', $result['withoutTodo']).'. '.($one ? 'It' : 'They').' can be marked in All Timesheets.';
         }
         if ($result['unknown'] !== []) {
             $lines[] = 'No time entry with ID '.implode(', ', $result['unknown']).'.';

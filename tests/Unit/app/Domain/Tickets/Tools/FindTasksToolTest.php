@@ -11,7 +11,7 @@ use Unit\TestCase;
  * findTasks passes the milestone and overdue filters on to Tickets::getAll(), which applies the
  * app's overdue rule, so a clean-up can ask for a milestone's leftovers or overdue to-dos in one call.
  */
-class FindTasksToolTest extends TestCase
+final class FindTasksToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -25,7 +25,7 @@ class FindTasksToolTest extends TestCase
     {
         $criteria = null;
         $tickets = $this->make(Tickets::class, [
-            'getAll' => function ($searchCriteria) use (&$criteria) {
+            'getAll' => function ($searchCriteria) use (&$criteria): array {
                 $criteria = $searchCriteria;
 
                 return [];

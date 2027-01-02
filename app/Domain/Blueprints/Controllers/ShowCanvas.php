@@ -31,9 +31,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ShowCanvas
 {
-    private string $canvasSlug;
+    private readonly string $canvasSlug;
 
-    private ?CanvasTemplate $template;
+    private readonly ?CanvasTemplate $template;
 
     /**
      * __construct - resolve dependencies and determine the canvas slug from request.
@@ -47,12 +47,12 @@ class ShowCanvas
      * @param  TemplateRegistry  $templateRegistry  Template registry
      */
     public function __construct(
-        private IncomingRequest $request,
+        private readonly IncomingRequest $request,
         private Template $tpl,
         private Language $language,
         private ProjectService $projectService,
-        private BlueprintsRepository $blueprintsRepo,
-        private BlueprintsService $blueprintsService,
+        private readonly BlueprintsRepository $blueprintsRepo,
+        private readonly BlueprintsService $blueprintsService,
         TemplateRegistry $templateRegistry,
     ) {
         $this->canvasSlug = strip_tags((string) ($request->route('canvasSlug') ?? ''));
@@ -153,7 +153,7 @@ class ShowCanvas
         // Edit board
         if (isset($data['editCanvas']) && $currentCanvasId > 0) {
             if (isset($data['canvastitle']) && ! empty($data['canvastitle'])) {
-                if (! $this->blueprintsRepo->existCanvas(session('currentProject'), $data['canvastitle'], $canvasType)) {
+                if (! $this->blueprintsService->isTitleOfAnotherBoard($currentCanvasId, $data['canvastitle'], $canvasType)) {
                     // renameBoard authorizes EDIT against the board's real project.
                     $this->blueprintsService->renameBoard($currentCanvasId, $data['canvastitle'], $canvasType);
 
@@ -313,7 +313,7 @@ class ShowCanvas
             // ($allCanvas is project-scoped). A foreign/unknown id must not become the active
             // board — otherwise renderCanvas would read another project's items (IDOR).
             $requestedId = (int) $params['id'];
-            $projectBoardIds = array_map(static fn ($row) => (int) $row['id'], $allCanvas);
+            $projectBoardIds = array_map(static fn (array $row): int => (int) $row['id'], $allCanvas);
             if (in_array($requestedId, $projectBoardIds, true)) {
                 $currentCanvasId = $requestedId;
                 session([$sessionKey => $currentCanvasId]);

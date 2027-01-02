@@ -19,7 +19,7 @@ use Unit\TestCase;
  * These call patchTicket() for real against a faked connection and assert on the payload
  * it would have written — no DB.
  */
-class PatchTicketColumnsTest extends TestCase
+final class PatchTicketColumnsTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
@@ -35,7 +35,7 @@ class PatchTicketColumnsTest extends TestCase
 
         $builder = Mockery::mock();
         $builder->shouldReceive('where')->andReturnSelf();
-        $builder->shouldReceive('update')->andReturnUsing(function ($payload) use (&$updates) {
+        $builder->shouldReceive('update')->andReturnUsing(function ($payload) use (&$updates): int {
             $updates = $payload;
 
             return 1;

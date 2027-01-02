@@ -6,8 +6,8 @@ use Carbon\Carbon;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
-use Leantime\Core\Support\FromFormat;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Files\Services\Files as FileService;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Sprints\Services\Sprints as SprintService;
@@ -18,6 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class ShowTicket extends Controller
 {
+    use SavesCommentEdits;
+
     private ProjectService $projectService;
 
     private TicketService $ticketService;
@@ -67,7 +69,7 @@ class ShowTicket extends Controller
         $ticket = $this->ticketService->getTicket($id);
 
         if ($ticket === false) {
-            return $this->tpl->display('errors.error500', responseCode: 500);
+            return $this->noAccess();
         }
 
         // Opened as a page (a direct link), the to-do's project becomes the current project. Opened
@@ -88,7 +90,9 @@ class ShowTicket extends Controller
         }
 
         $this->tpl->assign('ticket', $ticket);
-        $this->tpl->assign('ticketParents', $this->ticketService->getAllPossibleParents($ticket, (string) $ticketProjectId));
+        $parents = $this->ticketService->getParentChoices($ticket, $ticketProjectId);
+        $this->tpl->assign('ticketParents', $parents['choices']);
+        $this->tpl->assign('moreTicketParents', $parents['more']);
         $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels($ticketProjectId));
         $this->tpl->assign('ticketTypes', $this->ticketService->getTicketTypes());
         $this->tpl->assign('ticketTypeIcons', $this->ticketService->getTypeIcons());
@@ -105,6 +109,7 @@ class ShowTicket extends Controller
 
         $this->tpl->assign('kind', $this->timesheetService->getLoggableHourTypes());
         $this->tpl->assign('ticketHours', $this->timesheetService->getLoggedHoursForTicketByDate($id));
+        $this->tpl->assign('hoursPerDay', $this->timesheetService->getHoursPerDayForTicket($id));
         $this->tpl->assign('userHours', $this->timesheetService->getUsersTicketHours($id, session('userdata.id')));
 
         $this->tpl->assign('timesheetsAllHours', $this->timesheetService->getSumLoggedHoursForTicket($id));
@@ -128,12 +133,13 @@ class ShowTicket extends Controller
 
         $this->tpl->assign('onTheClock', $this->timesheetService->isClocked(session('userdata.id')));
 
-        $this->tpl->assign('timesheetValues', [
+        // A time entry that was refused is filled in again, once.
+        $this->tpl->assign('timesheetValues', array_merge([
             'kind' => '',
             'date' => Carbon::now(session('usersettings.timezone'))->setTimezone('UTC'),
             'hours' => '',
             'description' => '',
-        ]);
+        ], session()->pull('refusedTimeEntry.'.$id, [])));
 
         // TODO: Refactor thumbnail generation in file manager
         $this->tpl->assign('imgExtensions', ['jpg', 'jpeg', 'png', 'gif', 'psd', 'bmp', 'tif', 'thm', 'yuv']);
@@ -163,7 +169,7 @@ class ShowTicket extends Controller
         $ticket = $this->ticketService->getTicket($id);
 
         if ($ticket === false) {
-            return $this->tpl->display('errors.error500', responseCode: 500);
+            return $this->noAccess();
         }
 
         // Delete file
@@ -200,12 +206,7 @@ class ShowTicket extends Controller
         }
 
         // Add or edit a comment
-        if (isset($params['comment']) && isset($params['text']) && $params['text'] != '' && isset($params['edit-comment-helper']) && $params['edit-comment-helper'] !== '') {
-            if ($this->commentService->editComment($_POST, (int) $params['edit-comment-helper'])) {
-                $this->tpl->setNotification($this->language->__('notifications.comment_edited_success'), 'success');
-            } else {
-                $this->tpl->setNotification($this->language->__('notifications.comment_edit_error'), 'error');
-            }
+        if ($this->saveCommentEdit($params)) {
             $tab = '#comment';
         } elseif (isset($params['comment']) && isset($params['text']) && $params['text'] != '') {
             if ($this->commentService->addComment($_POST, 'ticket', $id, $ticket)) {
@@ -219,25 +220,27 @@ class ShowTicket extends Controller
 
         // Log time
         if (isset($params['saveTimes'])) {
+            $hours = TimesheetService::typedHours($params['hours'] ?? '');
 
-            try {
-                $result = $this->timesheetService->logTime($id, $params);
-                $this->tpl->setNotification($this->language->__('notifications.time_logged_success'), 'success');
-            } catch (\Exception $e) {
-                $this->tpl->setNotification($e->getMessage(), 'error');
+            if ($hours === '') {
+                $typed = array_intersect_key($params, array_flip(['kind', 'date', 'hours', 'description']));
+                session(['refusedTimeEntry.'.$id => array_filter($typed, 'is_string')]);
+                $this->tpl->setNotification($this->language->__('notifications.time_logged_error_no_hours'), 'error');
+                $tab = '#timesheet';
+            } else {
+                try {
+                    $this->timesheetService->logTime($id, ['hours' => $hours] + $params);
+                    $this->tpl->setNotification($this->language->__('notifications.time_logged_success'), 'success');
+                } catch (\Exception $e) {
+                    $this->tpl->setNotification($e->getMessage(), 'error');
+                }
             }
-
         }
 
         // Save Ticket
         if (isset($params['saveTicket']) || isset($params['saveAndCloseTicket'])) {
             //            $params['projectId'] = $ticket->projectId;
             $params['id'] = $id;
-
-            // Prepare values, time comes in as 24hours from time input. Service expects time to be in local user format
-            $params['timeToFinish'] = format(value: $params['timeToFinish'] ?? '', fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
-            $params['timeFrom'] = format(value: $params['timeFrom'] ?? '', fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
-            $params['timeTo'] = format(value: $params['timeTo'] ?? '', fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
 
             $result = $this->ticketService->updateTicket($params);
 
@@ -253,6 +256,17 @@ class ShowTicket extends Controller
         }
 
         return Frontcontroller::redirect(BASE_URL.'/tickets/showTicket/'.$id.''.$tab);
+    }
+
+    /**
+     * getTicket() gives the same answer for a to-do that doesn't exist and one the person may not
+     * see, so this page does too: it doesn't tell which ids exist.
+     */
+    private function noAccess(): Response
+    {
+        return $this->loadedInBackground()
+            ? $this->tpl->displayPartial('errors.error403', responseCode: 403)
+            : $this->tpl->display('errors.error403', responseCode: 403);
     }
 
     /**

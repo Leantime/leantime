@@ -27,7 +27,7 @@ use Leantime\Domain\Auth\Services\Auth as AuthService;
  */
 class RoleResolver
 {
-    public function __construct(private ChecksProjectAccess $projectAccess) {}
+    public function __construct(private readonly ChecksProjectAccess $projectAccess) {}
 
     /** The current user's global role string, or null when not authenticated. */
     public function globalRole(): ?string

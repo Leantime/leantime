@@ -35,7 +35,7 @@ use Unit\TestCase;
  * cached project access refreshed). Runs the real Clients + Projects services and repositories
  * against an in-memory SQLite database.
  */
-class DeleteClientTest extends TestCase
+final class DeleteClientTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -99,7 +99,7 @@ class DeleteClientTest extends TestCase
 
         // A resolved permission engine, so PermissionService::projectAccessChanged() reaches it.
         $permissions = $this->make(PermissionService::class, [
-            'currentUserCan' => fn (string $permissionKey) => in_array($permissionKey, $this->grantedPermissions, true),
+            'currentUserCan' => fn (string $permissionKey): bool => in_array($permissionKey, $this->grantedPermissions, true),
             'forgetResolvedProjects' => function (): void {
                 $this->accessChangedSignals++;
             },
@@ -109,7 +109,7 @@ class DeleteClientTest extends TestCase
 
     private function makeClientService(): ClientService
     {
-        $db = $this->make(DbCore::class, ['getConnection' => fn () => $this->connection]);
+        $db = $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $this->connection]);
         $dbHelper = $this->make(DatabaseHelper::class);
 
         $projectRepository = new ProjectRepository(
@@ -187,6 +187,21 @@ class DeleteClientTest extends TestCase
         $this->assertTrue($clientService->delete(5));
         $this->assertSame([60], $this->projectIds());
         $this->assertSame([60], $this->membershipProjectIds());
+    }
+
+    public function test_only_projects_with_todos_or_milestones_block_the_deletion(): void
+    {
+        $clientService = $this->makeClientService();
+        $this->assertSame([], $clientService->getProjectsBlockingDeletion(5));
+
+        $this->connection->table('zp_tickets')->insert([
+            ['projectId' => 51, 'type' => 'task'],
+            ['projectId' => 51, 'type' => 'milestone'],
+            ['projectId' => 60, 'type' => 'task'],
+        ]);
+
+        $this->assertSame([['id' => 51, 'name' => 'Acme app']], $clientService->getProjectsBlockingDeletion(5));
+        $this->assertFalse($clientService->delete(5));
     }
 
     public function test_a_client_without_projects_is_deleted_without_touching_other_projects(): void

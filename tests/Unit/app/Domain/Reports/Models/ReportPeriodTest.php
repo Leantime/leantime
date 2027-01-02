@@ -10,7 +10,7 @@ use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Domain\Reports\Models\ReportPeriod;
 use Unit\TestCase;
 
-class ReportPeriodTest extends TestCase
+final class ReportPeriodTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -25,7 +25,7 @@ class ReportPeriodTest extends TestCase
         app()->instance(Environment::class, $environmentMock);
 
         $languageMock = $this->createMock(Language::class);
-        $languageMock->method('__')->willReturnCallback(function ($index) {
+        $languageMock->method('__')->willReturnCallback(function (string $index): string {
             $map = [
                 'language.dateformat' => 'm/d/Y',
                 'language.timeformat' => 'h:i A',

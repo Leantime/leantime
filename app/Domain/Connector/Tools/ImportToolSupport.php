@@ -127,7 +127,7 @@ trait ImportToolSupport
     }
 
     /**
-     * Epics, lists, sub-tasks, new sprints and completed rows, for the assistant: what was found and what was chosen.
+     * Epics, lists, sub-tasks, new sprints, milestone names not linked and completed rows, for the assistant: what was found and what was chosen.
      *
      * @param  array<string, mixed>  $structure  ImportReview's structure.
      * @return array<string, mixed>|null Null when the file has none of them.
@@ -138,7 +138,8 @@ trait ImportToolSupport
         $newSprints = (array) ($structure['newSprints'] ?? []);
         $lists = (array) ($structure['lists'] ?? []);
         $completed = (int) ($structure['completed'] ?? 0);
-        if ($epics === 0 && $lists === [] && $newSprints === [] && $completed === 0 && (int) ($structure['subtasks'] ?? 0) === 0 && (int) ($structure['withoutParent'] ?? 0) === 0) {
+        $unlinked = (array) ($structure['unlinkedMilestones'] ?? []);
+        if ($epics === 0 && $lists === [] && $newSprints === [] && $unlinked === [] && $completed === 0 && (int) ($structure['subtasks'] ?? 0) === 0 && (int) ($structure['withoutParent'] ?? 0) === 0) {
             return null;
         }
 
@@ -150,18 +151,24 @@ trait ImportToolSupport
             ],
             'lists' => $lists === [] ? null : [
                 // Names from the file, for the assistant to read as data.
-                'names' => array_map(fn ($name) => LLMStringSanitizer::sanitizeForLLM($name, true), $lists),
+                'names' => array_map(fn ($name): string => LLMStringSanitizer::sanitizeForLLM($name, true), $lists),
                 'choice' => ($structure['listChoice'] ?? '') !== '' ? $structure['listChoice'] : 'not chosen yet: ask the person whether the lists are steps of the work or groups of work, then pass lists "statuses" or "milestones"',
                 'toDosInMilestones' => (int) ($structure['inLists'] ?? 0),
             ],
             'subtasks' => (int) ($structure['subtasks'] ?? 0),
             'subTasksWithoutParent' => (int) ($structure['withoutParent'] ?? 0),
             'newSprints' => $newSprints === [] ? null : [
-                'sprints' => array_map(fn (array $sprint) => [
+                'sprints' => array_map(fn (array $sprint): array => [
                     'name' => $sprint['name'], 'project' => $sprint['project'], 'toDos' => $sprint['rows'], 'start' => $sprint['start'], 'end' => $sprint['end'],
                 ], $newSprints),
                 'choice' => ($structure['sprintChoice'] ?? '') !== '' ? $structure['sprintChoice'] : 'not chosen yet: pass newSprints "create" or "leave"',
             ],
+            // Milestone names the project has no milestone for, or more than one: those to-dos aren't linked.
+            'milestonesNotLinked' => $unlinked === [] ? null : array_map(fn (array $milestone) => [
+                'name' => LLMStringSanitizer::sanitizeForLLM($milestone['name'], true),
+                'project' => LLMStringSanitizer::sanitizeForLLM($milestone['project'], true),
+                'toDos' => $milestone['rows'],
+            ], $unlinked),
             // Done unless the assistant passes completed "keep".
             'completed' => $completed === 0 ? null : ['count' => $completed, 'choice' => (string) ($structure['completedChoice'] ?? 'done')],
         ];
@@ -230,10 +237,10 @@ trait ImportToolSupport
             'columns' => $columns,
             'emptyColumns' => $empty,
             'availableFields' => $available,
-            'choicesApplied' => array_map(fn (array $fix) => [
+            'choicesApplied' => array_map(fn (array $fix): array => [
                 'column' => $fix['column'], 'from' => $fix['from'], 'to' => $fix['to'], 'means' => $fix['label'].': '.$fix['toLabel'],
             ], $review['fixChoices']['applied']),
-            'choicesNeeded' => array_map(fn (array $choice) => [
+            'choicesNeeded' => array_map(fn (array $choice): array => [
                 'column' => $choice['column'], 'from' => $choice['from'], 'about' => $choice['label'], 'rows' => $choice['rows'],
                 'options' => $choice['kind'] === 'date' ? 'a date (YYYY-MM-DD)' : $choice['options'],
                 // Optional: filling empty cells. Every other choice needs an answer before importing.

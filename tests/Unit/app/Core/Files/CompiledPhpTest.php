@@ -17,7 +17,7 @@ use Unit\TestCase;
  * The scripts run in a separate PHP with OPcache on, set up like the Docker image, because the
  * test process itself usually runs without it.
  */
-class CompiledPhpTest extends TestCase
+final class CompiledPhpTest extends TestCase
 {
     private string $folder;
 
@@ -169,7 +169,7 @@ class CompiledPhpTest extends TestCase
     public function test_blade_writes_compiled_views_through_it(): void
     {
         $provider = new ViewsServiceProvider($this->app);
-        (fn () => $this->viewPaths = ['global' => APP_ROOT.'/app/Views/Templates'])->call($provider);
+        (fn (): array => $this->viewPaths = ['global' => APP_ROOT.'/app/Views/Templates'])->call($provider);
         $this->app->forgetInstance('blade.compiler');
         $provider->registerBladeCompiler();
 

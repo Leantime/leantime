@@ -56,6 +56,20 @@
     outline-offset: 2px;
 }
 
+/* The native select behind a field that must be filled in. Hidden with display: none the browser can't point at
+   it, so a form with an empty one wouldn't send and wouldn't say why. This way its message shows at the field. */
+select[data-lt-select-ready][required] {
+    display: block !important;
+    position: absolute;
+    width: 60px;
+    height: 31px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
 .ss-main .ss-values .ss-placeholder {
     /* 0.75 keeps placeholder text above 4.5:1 contrast in light and dark mode. */
     opacity: 0.75;
@@ -144,6 +158,12 @@
 .ss-content .ss-list .ss-option.ss-highlighted,
 .ss-content .ss-list .ss-option:not(.ss-disabled).ss-selected:hover {
     color: var(--main-action-label-color, var(--main-action-color));
+}
+
+/* The last row of a long list ("Type to find more") can't be picked but must be readable.
+   !important, because dark.css sets the colour of disabled rows with it. */
+.ss-content .ss-list .ss-option.ss-disabled.lt-more-options {
+    color: var(--color-text-muted, var(--primary-font-color)) !important;
 }
 
 /* Picked options: a quiet highlight, so they stay distinct from the accent hover row. */

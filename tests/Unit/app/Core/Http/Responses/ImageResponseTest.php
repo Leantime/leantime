@@ -13,7 +13,7 @@ use Unit\TestCase;
  * (Users\Controllers\ProfileImage, Projects\Controllers\ProjectImage). It is returned
  * directly from controllers and converted by Laravel's router via the Responsable contract.
  */
-class ImageResponseTest extends TestCase
+final class ImageResponseTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -25,7 +25,7 @@ class ImageResponseTest extends TestCase
     public function test_to_response_renders_svg_with_cache_headers(): void
     {
         $svg = $this->make(SVG::class, [
-            'toXMLString' => fn () => '<svg></svg>',
+            'toXMLString' => fn (): string => '<svg></svg>',
         ]);
 
         $response = (new ImageResponse($svg))->toResponse(null);

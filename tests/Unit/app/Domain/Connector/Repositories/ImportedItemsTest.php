@@ -8,7 +8,7 @@ use Unit\TestCase;
 /**
  * Where imported items came from: the indexed "{source}:{key}" and meta that fits its column.
  */
-class ImportedItemsTest extends TestCase
+final class ImportedItemsTest extends TestCase
 {
     public function test_the_key_fits_the_indexed_column(): void
     {

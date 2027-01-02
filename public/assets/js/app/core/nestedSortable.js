@@ -300,18 +300,17 @@
 
         function isDragOut(currentMouseX, currentMouseY) {
 
-            // Check if we're dragging towards the calendar
-            const calendarEl = jQuery('.minCalendarWrapper');
+            // Over a calendar to-dos can be dropped on (My Work's, the side panel's): it handles the
+            // drag from here, and nothing in the list is sorted.
+            const isOverCalendar = jQuery('.minCalendarWrapper, .lt-sideapp-calendar').toArray().some(function (calendarEl) {
+                const calendarRect = calendarEl.getBoundingClientRect();
+                return currentMouseX > calendarRect.left - 10 && currentMouseY > calendarRect.top - 10 &&
+                    currentMouseX < calendarRect.right + 10 && currentMouseY < calendarRect.bottom + 10;
+            });
+            if (isOverCalendar) {
+                dragState.calendarDrag = true;
 
-            if (calendarEl.length) {
-                const calendarRect = calendarEl[0].getBoundingClientRect();
-                // If we're moving towards the calendar, flag it
-                if (currentMouseX > calendarRect.left - 10 && currentMouseY > calendarRect.top - 10 &&
-                    currentMouseX < calendarRect.right + 10 && currentMouseY < calendarRect.bottom + 10) {
-                    dragState.calendarDrag = true;
-
-                    return true; // Exit early to let calendar handle the drag
-                }
+                return true;
             }
 
             // Check if we're dragging towards the pomodoro timer
@@ -690,9 +689,19 @@
                     target: '#htmx-indicator',
                     swap: 'none',
                     values: requestData
+                }).then(function () {
+                    // There is an own order now: offer the way back to the due dates.
+                    document.querySelectorAll('#yourToDoContainer [data-own-order]').forEach(function (item) {
+                        item.hidden = false;
+                    });
                 });
             }
         }
+
+        // Every to-do has its own list. jQuery UI adds this class to a list and then measures it, so
+        // setting up one list after another made the browser lay out the whole page once per to-do.
+        // With the class on all of them first, it does so once.
+        this.addClass('ui-sortable');
 
         sortableInstance = this.sortable({
             zIndex: 99999,

@@ -90,6 +90,9 @@ class Header extends Composer
 
         $sitename = session('companysettings.sitename') ?? '';
 
+        // Paper is always light: a dark page also brings the theme's light styles, for print only.
+        $printStyleUrl = $this->themeCore->getPrintStyleUrl();
+
         return [
             'sitename' => $sitename,
             'pageTitle' => PageTitle::build($this->pageTitle->name(), $this->titleProjectName(), $sitename),
@@ -109,6 +112,11 @@ class Header extends Composer
                 [
                     'id' => 'themeStyleSheet',
                     'url' => $this->themeCore->getStyleUrl(),
+                    'media' => $printStyleUrl ? 'screen' : null,
+                ],
+                [
+                    'url' => $printStyleUrl,
+                    'media' => 'print',
                 ],
                 [
                     'url' => $this->themeCore->getCustomStyleUrl(),
@@ -124,6 +132,7 @@ class Header extends Composer
             'themeBgCss' => self::toCssString((string) $this->themeCore->getBackgroundImage()),
             'themeOpacity' => $backgroundOpacity,
             'themeType' => $this->themeCore->getBackgroundType(),
+            'printAccents' => $printStyleUrl ? $this->themeCore->getBaseAccentColors() : null,
             'emojiSuggestions' => $this->settingsRepo->getSetting(SettingService::SETTING_EMOJI_SUGGESTIONS) !== '0',
         ];
     }
@@ -163,7 +172,7 @@ class Header extends Composer
     {
         $escaped = preg_replace_callback(
             '/[^A-Za-z0-9\/:._\-~?&=%#+,@!$*]/u',
-            fn (array $match) => '\\'.dechex((int) mb_ord($match[0], 'UTF-8')).' ',
+            fn (array $match): string => '\\'.dechex((int) mb_ord($match[0], 'UTF-8')).' ',
             $value
         );
 

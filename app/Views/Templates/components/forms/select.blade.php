@@ -15,6 +15,9 @@
                               // listbox-rows attribute.
     // Placeholder text comes from the existing `data-placeholder="…"` attribute (passes through).
 
+    'variant' => '',          // card -> the field as a card: leadingVisual in a tile, the picked text in bold
+                              // over as many lines as it needs, the arrow at the end. Needs `enhanced`.
+
     // --- design-system IDL: declared for the durable contract (shared with forms.text-input /
     //     forms.textarea), intentionally NOT rendered in no-op mode (a label/validation wrapper
     //     would change today's markup). Activated in the design phase's field-row layout. ---
@@ -26,7 +29,7 @@
     'caption' => '',          // reserved
     'validationText' => '',   // reserved
     'validationState' => '',  // reserved
-    'leadingVisual' => '',    // reserved
+    'leadingVisual' => '',    // icon classes, only shown by variant="card"
 ])
 
 {{--
@@ -55,6 +58,16 @@
     `auto` for content width. Don't set pixel widths inline. A leading blank `<option value=""></option>`
     is treated as the placeholder.
 
+    Card: for the one thing a form is about, e.g. the to-do a time entry belongs to. A click anywhere
+    on it opens the list.
+
+      <x-global::forms.select enhanced variant="card" leadingVisual="fa fa-thumbtack" name="tickets">…</x-global::forms.select>
+
+    Long lists: print the first options and add `data-lt-search-url` with a route that answers a `term`
+    with <option>s. The search box then asks that route instead of looking through the page. Leave the
+    attribute out (null) when the page has every option. `leantime.selectController.narrow(select, name,
+    value)` sends one more field along, e.g. the project picked next to it.
+
     Setting a value from code: leantime.selectController.setValue(select, value) — works enhanced or
     not, and fires `change` like a user pick. It rewrites the options from the dropdown's own copy, so
     hide/show options AFTER setting the value, not before.
@@ -74,5 +87,8 @@
     $attrs = in_array($width, ['sm', 'md', 'lg', 'full', 'auto'], true)
         ? $attributes->class(['field-width-'.$width])
         : $attributes;
+    $isCard = $variant === 'card' && $enhanced;
+    // SlimSelect copies the class onto its list, which stands on <body>.
+    $attrs = $isCard ? $attrs->class(['lt-select-card-list']) : $attrs;
 @endphp
-<select {{ $attrs }}@if ($enhanced) data-lt-select="true" data-search="{{ $searchSetting }}" data-allow-deselect="{{ $allowDeselect ? 'true' : 'false' }}" data-close-on-select="{{ $closeOnSelect ? 'true' : 'false' }}"@endif>{{ $slot }}</select>
+@if ($isCard)<div class="lt-select-card">@if ($leadingVisual)<span class="lt-list-item-tile lt-list-item-icon--accent"><i class="{{ $leadingVisual }}" aria-hidden="true"></i></span>@endif @endif<select {{ $attrs }}@if ($enhanced) data-lt-select="true" data-search="{{ $searchSetting }}" data-allow-deselect="{{ $allowDeselect ? 'true' : 'false' }}" data-close-on-select="{{ $closeOnSelect ? 'true' : 'false' }}"@endif>{{ $slot }}</select>@if ($isCard)</div>@endif

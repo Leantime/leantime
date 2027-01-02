@@ -14,7 +14,7 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  * PKCE (RFC 7636, S256) on the web login (#3971). Providers that require it, like Authelia with
  * `require_pkce: true`, refuse the authorization request without a code_challenge.
  */
-class OidcPkceTest extends \Unit\TestCase
+final class OidcPkceTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -34,7 +34,7 @@ class OidcPkceTest extends \Unit\TestCase
 
         return new Oidc(
             $config,
-            $this->make(Language::class, ['__' => fn (string $index) => $index]),
+            $this->make(Language::class, ['__' => fn (string $index): string => $index]),
             $this->make(AuthService::class),
             $this->make(UserRepository::class),
         );
@@ -71,7 +71,7 @@ class OidcPkceTest extends \Unit\TestCase
             $this->assertSame('oidc.error.unsupportedToken', $e->getMessage());
         }
 
-        Http::assertSent(fn (Request $request) => $request->url() === 'https://idp.example.com/token'
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://idp.example.com/token'
             && $request['code'] === 'the-code'
             && $request['code_verifier'] === $verifier);
 

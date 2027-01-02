@@ -42,7 +42,7 @@
                             @foreach ($availableProjects as $projectFilterId => $projectFilterName)
                                 <option value="{{ $projectFilterId }}"
                                     @if (isset($searchCriteria['projects']) && in_array((string) $projectFilterId, explode(',', (string) $searchCriteria['projects']), true)) selected='selected' @endif
-                                >{{ $tpl->escape($projectFilterName) }}</option>
+                                >{{ $projectFilterName }}</option>
                             @endforeach
                         </x-global::forms.select>
                     </x-global::forms.field>
@@ -67,7 +67,7 @@
                             @foreach ($milestones as $milestoneRow)
                                 <option value="{{ $milestoneRow->id }}"
                                     @if (isset($searchCriteria['milestone']) && ($searchCriteria['milestone'] == $milestoneRow->id) && array_search($milestoneRow->id, explode(',', $searchCriteria['milestone'])) !== false) selected='selected' @endif
-                                >{{ $tpl->escape($milestoneRow->headline) }}</option>
+                                >{{ $milestoneRow->headline }}</option>
                             @endforeach
                         @endif
                     </x-global::forms.select>
@@ -102,7 +102,7 @@
                         @foreach ($statusLabels as $key => $label)
                             <option value="{{ $key }}"
                                 @if ($searchCriteria['status'] !== false && array_search((string) $key, explode(',', $searchCriteria['status'])) !== false) selected='selected' @endif
-                            >{{ $tpl->escape($label['name']) }}</option>
+                            >{{ $label['name'] }}</option>
                         @endforeach
                     </x-global::forms.select>
                 </x-global::forms.field>
@@ -142,17 +142,8 @@
                     @continue
                 @endif
                 <li>
-                    <span class="radio">
-                        <input
-                            type="radio"
-                            name="groupBy"
-                            @if ($searchCriteria['groupBy'] == $input['field']) checked='checked' @endif
-                            value="{{ $input['field'] }}"
-                            id="{{ $input['id'] }}"
-                            onclick="leantime.ticketsController.initTicketSearchUrlBuilder('{{ $searchFormUrl }}')"
-                        />
-                        <x-global::forms.label for="{{ $input['id'] }}">{!! __("label.{$input['label']}") !!}</x-global::forms.label>
-                    </span>
+                    <x-global::forms.radio name="groupBy" :value="$input['field']" :id="$input['id']" :checked="$searchCriteria['groupBy'] == $input['field']"
+                        onclick="leantime.ticketsController.initTicketSearchUrlBuilder('{{ $searchFormUrl }}')">{!! __("label.{$input['label']}") !!}</x-global::forms.radio>
                 </li>
             @endforeach
 

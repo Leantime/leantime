@@ -30,6 +30,7 @@ $hasError = $isActive && !empty($reopenState['error']);
           class="quickAddForm"
           id="quickadd-form-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}"
           data-quickadd-form
+          data-lt-save-in-place
           data-submitting="false">
         <input type="hidden" name="quickadd" value="1" />
         {{-- This board's project: another tab may switch projects before this form is sent. --}}
@@ -47,21 +48,21 @@ $hasError = $isActive && !empty($reopenState['error']);
                 <x-global::forms.select name="quickaddProjectId" class="form-control" required aria-label="{{ __('label.project') }}">
                     <option value="">{{ __('label.project') }}…</option>
                     @foreach ($availableProjects as $quickAddProjectId => $quickAddProjectName)
-                        <option value="{{ $quickAddProjectId }}">{{ $tpl->escape($quickAddProjectName) }}</option>
+                        <option value="{{ $quickAddProjectId }}">{{ $quickAddProjectName }}</option>
                     @endforeach
                 </x-global::forms.select>
             </div>
         @endif
 
         <div class="form-group">
-            <label for="headline-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}" class="sr-only">{{ __('label.taskName', 'Task name') }}</label>
-            <input type="text"
+            <x-global::forms.label for="headline-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}" class="sr-only">{{ __('label.taskName', 'Task name') }}</x-global::forms.label>
+            <x-global::forms.text-input
                    name="headline"
                    id="headline-{{ $statusId }}-{{ $swimlaneKey ?? 'default' }}"
-                   class="form-control quickAddInput {{ $hasError ? 'error' : '' }}"
+                   class="quickAddInput {{ $hasError ? 'error' : '' }}"
                    placeholder="{{ __('label.quickAddPlaceholder', 'What are you working on? ↵') }}"
                    value="{{ $savedHeadline }}"
-                   {{ $isActive ? 'autofocus' : '' }}
+                   :autofocus="(bool) $isActive"
                    data-quickadd-input
                    data-lt-add-focus />
 

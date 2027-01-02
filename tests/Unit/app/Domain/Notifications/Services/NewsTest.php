@@ -14,7 +14,7 @@ use Unit\TestCase;
 /**
  * The news feed is one stored copy for the whole installation; what somebody has seen is theirs.
  */
-class NewsTest extends TestCase
+final class NewsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -172,7 +172,7 @@ class NewsTest extends TestCase
     {
         return new News($this->make(Setting::class, [
             'getSetting' => fn ($key, $default = false) => $this->settings[$key] ?? $default,
-            'saveSetting' => function ($key, $value) {
+            'saveSetting' => function ($key, $value): bool {
                 $this->settings[$key] = $value;
 
                 return true;

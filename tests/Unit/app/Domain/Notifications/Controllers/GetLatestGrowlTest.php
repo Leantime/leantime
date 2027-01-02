@@ -11,14 +11,14 @@ use Unit\TestCase;
  * The HTMX notification path (lt:ui:notify → /notifications/getLatestGrowl) shows the text as
  * HTML too, so it gets the same rich-text cleaning as the inline script.
  */
-class GetLatestGrowlTest extends TestCase
+final class GetLatestGrowlTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
     private function controller(?array $payload): GetLatestGrowl
     {
         $controller = (new \ReflectionClass(GetLatestGrowl::class))->newInstanceWithoutConstructor();
-        $controller->init($this->make(NotificationService::class, ['consumeFlashNotification' => fn () => $payload]));
+        $controller->init($this->make(NotificationService::class, ['consumeFlashNotification' => fn (): ?array => $payload]));
 
         $tpl = new \ReflectionProperty($controller, 'tpl');
         $tpl->setValue($controller, (new \ReflectionClass(Template::class))->newInstanceWithoutConstructor());

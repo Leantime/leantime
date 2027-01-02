@@ -12,7 +12,7 @@ use Unit\TestCase;
  * addSubtask and createSubtasksForTask wrap Tickets::addSubtask(): the parent decides the
  * project, effort becomes storypoints, and nothing is made up for fields left out.
  */
-class SubtaskToolsTest extends TestCase
+final class SubtaskToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -21,7 +21,7 @@ class SubtaskToolsTest extends TestCase
 
     public function test_add_subtask_passes_the_parent_and_the_given_fields(): void
     {
-        $text = (string) (new AddSubtaskTool($this->tickets(fn () => 81)))->handle(new Request([
+        $text = (string) (new AddSubtaskTool($this->tickets(fn (): int => 81)))->handle(new Request([
             'parentTicket' => 5, 'headline' => 'Buy paint', 'effort' => 2, 'editorId' => 4,
         ]))->content();
 
@@ -31,7 +31,7 @@ class SubtaskToolsTest extends TestCase
 
     public function test_create_subtasks_adds_each_and_reports_a_missing_parent(): void
     {
-        $text = (string) (new CreateSubtasksForTaskTool($this->tickets(fn ($parent, $values) => $values['headline'] === 'Second coat' ? false : 82)))->handle(new Request([
+        $text = (string) (new CreateSubtasksForTaskTool($this->tickets(fn ($parent, $values): bool|int => $values['headline'] === 'Second coat' ? false : 82)))->handle(new Request([
             'parentTaskId' => 5,
             'subtasks' => [['headline' => 'First coat'], ['headline' => 'Second coat']],
         ]))->content();

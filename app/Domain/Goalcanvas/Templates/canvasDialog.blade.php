@@ -129,6 +129,7 @@
         .gv-track{height:6px;background:var(--gv-line-soft);border-radius:4px;overflow:hidden;}
         .gv-fill{height:100%;border-radius:4px;background:var(--gv-acc);opacity:.8;}
         .gv-values{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:480px;}
+        .gv-values--new{grid-template-columns:repeat(4,1fr);max-width:640px;}
 
         /* Inline value edit — the RA pattern: the number IS the input.
            (Selector carries the element+class so the dialog's generic
@@ -155,15 +156,13 @@
         /* One merged row: dot | name | due | bar | % | unlink. The grid keeps the
            bar and percent columns aligned down the list (a flex row let them
            drift with the name length). */
-        .gv-ms-item{display:grid;grid-template-columns:9px minmax(0,1fr) auto 130px 38px 28px;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--gv-line-soft);}
+        .gv-ms-item{display:grid;grid-template-columns:9px minmax(0,1fr) auto 130px 38px 32px;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--gv-line-soft);}
         .gv-ms-name{font-size:var(--base-font-size);color:var(--gv-ink);text-decoration:none;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
         .gv-ms-name:hover{color:var(--gv-acc);text-decoration:underline;text-underline-offset:3px;}
         .gv-ms-due{font-size:var(--font-size-s);color:var(--gv-ink2);white-space:nowrap;}
         /* The last row closes on the panel's own edge — a trailing rule under it
            is the "odd line above Save" and reads as a separator to nothing. */
         .gv-ms-list .gv-ms-item:last-child{border-bottom:0;}
-        .gv-ms-remove{background:transparent;border:none;cursor:pointer;padding:6px 4px;opacity:.55;color:var(--gv-ink2);justify-self:end;}
-        .gv-ms-remove:hover{opacity:1;color:var(--gv-acc);}
         .gv-dates{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:360px;}
 
         /* milestones panel */
@@ -172,10 +171,7 @@
         /* Its own line under the heading, not inline with it. */
         .gv-ms-summary{font-size:var(--font-size-s);color:var(--gv-ink2);margin:0 0 12px;}
         .gv-ms-summary b{color:var(--gv-ink);font-weight:700;}
-        .gv-ms-actions{margin-left:auto;display:flex;align-items:center;gap:14px;}
-        .gv-ms-act{background:none!important;border:none!important;cursor:pointer;color:var(--gv-ink2)!important;font-size:15px;padding:0;line-height:1;opacity:.65;transition:opacity .12s,color .12s;}
-        .gv-ms-act:hover{opacity:1;color:var(--gv-acc)!important;}
-        .gv-ms-actions .helperTooltip{color:var(--gv-ink2)!important;opacity:.55;}
+        .gv-ms-actions{margin-left:auto;display:flex;align-items:center;gap:4px;}
 
 
         /* discussion sub-heading inside the Goal tab */
@@ -185,7 +181,7 @@
            second line right above Save read as a stray separator. */
         .gv-actions{display:flex;align-items:center;gap:10px;margin-top:22px;}
 
-        @media (max-width:560px){.gv-values{grid-template-columns:1fr 1fr;}}
+        @media (max-width:560px){.gv-values,.gv-values--new{grid-template-columns:1fr 1fr;}}
     </style>
 
     <div class="gvDialog">
@@ -243,7 +239,7 @@
                     <x-global::forms.text-input width="full" name="description" id="goalDescriptionInput" value="{{ $canvasItem['description'] }}" />
                 </div>
 
-                <div class="gv-values">
+                <div class="gv-values @if ($id === '') gv-values--new @endif">
                     <div>
                         <x-global::forms.label for="goalMetricType">{{ __('label.type') }}</x-global::forms.label>
                         <x-global::forms.select name="metricType" id="goalMetricType" enhanced :search="false">
@@ -256,6 +252,13 @@
                         <x-global::forms.label for="goalStartValue">{{ __('goalcanvas.v_start') }} <span class="gv-unit"></span></x-global::forms.label>
                         <x-global::forms.text-input width="full" type="number" step="0.01" name="startValue" id="goalStartValue" value="{{ $canvasItem['startValue'] }}" />
                     </div>
+                    {{-- New goals only: a saved goal's current value is updated on the Progress tab. --}}
+                    @if ($id === '')
+                        <div>
+                            <x-global::forms.label for="goalCurrentValue">{{ __('goalcanvas.v_now') }} <span class="gv-unit"></span></x-global::forms.label>
+                            <x-global::forms.text-input width="full" type="number" step="0.01" name="currentValue" id="goalCurrentValue" value="" placeholder="0" />
+                        </div>
+                    @endif
                     <div>
                         <x-global::forms.label for="goalEndValue">{{ __('goalcanvas.v_goal') }} <span class="gv-unit"></span></x-global::forms.label>
                         <x-global::forms.text-input width="full" type="number" step="0.01" name="endValue" id="goalEndValue" value="{{ $canvasItem['endValue'] }}" />
@@ -269,7 +272,8 @@
                  milestone's own read-only bar. The Milestones tab MANAGES the
                  links; this tab watches them. --}}
             <div class="gv-panel" id="gv-panel-progress" @if ($id !== '') role="tabpanel" aria-labelledby="gv-tab-progress" tabindex="0" @endif data-tabs-panel="progress" data-tabs-group="gv">
-                @include('goalcanvas::partials.progressReadout')
+                {{-- Drawn from stored values, so there is nothing to show before the first save. --}}
+                @includeWhen($id !== '', 'goalcanvas::partials.progressReadout')
 
                 {{-- The linked milestones — ONE list (summary + bars + management).
                      There used to be a read-only bar list here and a separate
@@ -324,7 +328,7 @@
 
             {{-- ── Details rail — the essentials (Docs-article pattern). ── --}}
             <aside class="gv-side">
-                <x-global::elements.section-header class="gv-side-head" icon="fa fa-circle-info">{{ __('goalcanvas.side_details') }}</x-global::elements.section-header>
+                <x-global::elements.section-header class="gv-side-head" icon="fa fa-leaf">{{ __('goalcanvas.side_details') }}</x-global::elements.section-header>
 
                 <div class="form-group">
                     <x-global::forms.label for="statusCanvas">{{ __('label.status') }}</x-global::forms.label>
@@ -343,19 +347,14 @@
 
                 {{-- One label per field ("Due Dates" + "Start Date" + "End
                      Date" was triple-labeling — part of the clutter). --}}
-                {{-- Keep .startDate / .endDate exactly as they are: the script block
-                     below calls initDateRangePicker('.startDate', '.endDate'), which
-                     binds them as a LINKED RANGE (start constrains end). Adding the
-                     generic `dates` class would attach a second, independent
-                     datepicker to the same fields. --}}
                 <div class="gv-dates">
                     <div class="form-group">
                         <x-global::forms.label for="goalStartDate">{{ __('label.start_date') }}</x-global::forms.label>
-                        <input type="text" autocomplete="off" id="goalStartDate" value="{{ format($canvasItem['startDate'])->date() }}" name="startDate" class="field-width-full startDate"/>
+                        <x-global::forms.date-picker width="full" id="goalStartDate" name="startDate" range="from" rangeGroup="goal" :value="format($canvasItem['startDate'])->date()" />
                     </div>
                     <div class="form-group">
                         <x-global::forms.label for="goalEndDate">{{ __('label.end_date') }}</x-global::forms.label>
-                        <input type="text" autocomplete="off" id="goalEndDate" value="{{ format($canvasItem['endDate'])->date() }}" name="endDate" class="field-width-full endDate"/>
+                        <x-global::forms.date-picker width="full" id="goalEndDate" name="endDate" range="to" rangeGroup="goal" :value="format($canvasItem['endDate'])->date()" />
                     </div>
                 </div>
 
@@ -397,8 +396,6 @@
     <script type="text/javascript">
         jQuery(document).ready(function() {
 
-            leantime.dateController.initDateRangePicker(".startDate", ".endDate");
-
             // Live unit cue on Start/Now/Goal so it's clear they're numbers.
             (function () {
                 var typeSel = document.querySelector('.gvDialog select[name="metricType"]');
@@ -412,6 +409,11 @@
                     typeSel.addEventListener('change', apply);
                 }
             })();
+
+            // A new goal starts at its Start value unless Now is filled in.
+            jQuery('.gvDialog #goalStartValue').on('input', function () {
+                jQuery('.gvDialog #goalCurrentValue').attr('placeholder', this.value || '0');
+            });
 
             if (window.leantime && window.leantime.tiptapController) {
                 leantime.tiptapController.initSimpleEditor();

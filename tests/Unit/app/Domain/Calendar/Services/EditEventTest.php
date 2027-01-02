@@ -18,7 +18,7 @@ use Unit\TestCase;
  * all day, so sending allDay=false turned an event into an all-day one, and a partial update
  * failed on the fields it left out.
  */
-class EditEventTest extends TestCase
+final class EditEventTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -96,7 +96,7 @@ class EditEventTest extends TestCase
     {
         $service = new Calendar(
             calendarRepo: $this->make(CalendarRepository::class, [
-                'getEvent' => fn () => $stored,
+                'getEvent' => fn (): array => $stored,
                 'editEvent' => function (array $values): void {
                     $this->saved[] = $values;
                 },
@@ -107,8 +107,8 @@ class EditEventTest extends TestCase
             outboundHttpClient: $this->make(OutboundHttpClient::class),
         );
         $service->setPermissionService($this->make(PermissionService::class, [
-            'currentUserCan' => fn () => true,
-            'authorize' => fn () => null,
+            'currentUserCan' => fn (): bool => true,
+            'authorize' => fn (): null => null,
         ]));
 
         return $service;

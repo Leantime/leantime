@@ -17,7 +17,7 @@ use Unit\TestCase;
  * floating and keyboard menus are marked for core/menus.js, and a dialog's title is a heading with
  * an id the dialog is labelled by (core/modals.js).
  */
-class DropdownA11yTest extends TestCase
+final class DropdownA11yTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string
@@ -30,7 +30,7 @@ class DropdownA11yTest extends TestCase
         $compiler->anonymousComponentNamespace('global::components', 'global');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');

@@ -15,7 +15,7 @@ use Unit\TestCase;
  * x-global::kanban.thermometer-icon (the swimlane header's priority icon) is painted with the same
  * label-palette tokens as the priority chips and card edges, so all three match in every theme.
  */
-class ThermometerIconTest extends TestCase
+final class ThermometerIconTest extends TestCase
 {
     /** Renders through an isolated Blade stack (see StatTileEscapingTest for why). */
     private function render(int $priority): string
@@ -28,7 +28,7 @@ class ThermometerIconTest extends TestCase
         $compiler->anonymousComponentNamespace('global::components', 'global');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');

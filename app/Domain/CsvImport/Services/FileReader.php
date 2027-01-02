@@ -63,10 +63,10 @@ class FileReader
      *                                 its cells' text and the stored table may take (lower in tests).
      */
     public function __construct(
-        private TableBuilder $tableBuilder,
+        private readonly TableBuilder $tableBuilder,
         private Language $language,
-        private int $maxCells = self::MAX_CELLS,
-        private int $maxUnpackedBytes = self::MAX_UNPACKED_BYTES,
+        private readonly int $maxCells = self::MAX_CELLS,
+        private readonly int $maxUnpackedBytes = self::MAX_UNPACKED_BYTES,
     ) {}
 
     /**
@@ -198,7 +198,7 @@ class FileReader
             if ($cells > $this->maxCells) {
                 throw $this->tooLarge();
             }
-            $grid[$index + 1] = array_map(fn ($cell) => (string) $cell, array_values($record));
+            $grid[$index + 1] = array_map(fn ($cell): string => (string) $cell, array_values($record));
         }
 
         $table = $this->tableBuilder->build($grid, 'csv', $headerRow, $this->maxCells, $this->maxUnpackedBytes);
@@ -768,7 +768,7 @@ class FileReader
             $csv->setDelimiter($delimiter);
             $columns = $this->sampleColumnCounts($csv);
             // Records the candidate doesn't split say nothing for it.
-            $split = array_values(array_filter($columns, fn (int $count) => $count > 1));
+            $split = array_values(array_filter($columns, fn (int $count): bool => $count > 1));
             if ($split === []) {
                 continue;
             }

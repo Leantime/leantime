@@ -17,7 +17,7 @@ use Unit\TestCase;
  * and the form it opens. core/addToggle.js reads the markup, so the contract is pinned here: the
  * toggle names its panel (aria-controls) and says whether it's open, and a closed panel is hidden.
  */
-class AddToggleTest extends TestCase
+final class AddToggleTest extends TestCase
 {
     /**
      * Renders a Blade snippet through an isolated Blade stack (see StatTileEscapingTest for why:
@@ -33,7 +33,7 @@ class AddToggleTest extends TestCase
         $compiler->anonymousComponentNamespace('global::components', 'global');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');

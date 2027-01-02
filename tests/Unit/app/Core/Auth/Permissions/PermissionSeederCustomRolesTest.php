@@ -15,7 +15,7 @@ use Unit\app\Domain\Install\SqliteStandInForInstalledDatabase;
  * through their base role), so new features work for everyone. Grants an administrator removed
  * are never added back, and a sync that fails can simply be run again.
  */
-class PermissionSeederCustomRolesTest extends \Unit\TestCase
+final class PermissionSeederCustomRolesTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -1,23 +1,4 @@
-@if(count($allCanvas) > 0)
-@else
-    <br /><br />
-    <div class='center'>
-        <div class='svgContainer'>
-            {!! file_get_contents(ROOT . '/dist/images/svg/undraw_design_data_khdb.svg') !!}
-        </div>
-
-        <h3>{!! __("headlines.$canvasSlug.analysis") !!}</h3>
-        <br />{!! __("text.$canvasSlug.helper_content") !!}
-
-        @can('blueprints.create')
-            <br /><br />
-            <a href='javascript:void(0)' class='addCanvasLink btn btn-primary'>
-                {!! __('links.icon.create_new_board') !!}</a>.
-        @endcan
-    </div>
-@endif
-
-@if(! empty($disclaimer) && count($allCanvas) > 0)
+@if(! empty($disclaimer))
     {{-- The licence note is a translation with links and <em> (text.*.disclaimer), never user input. --}}
     <small class="align-center">{!! $disclaimer !!}</small>
 @endif
@@ -47,13 +28,14 @@
         @if(isset($_GET['showModal']))
             @php
                 if ($_GET['showModal'] == '') {
-                    $modalUrl = '&type=' . array_key_first($canvasTypes);
+                    $modalUrl = '?type=' . array_key_first($canvasTypes);
                 } else {
                     $modalUrl = '/' . (int) $_GET['showModal'];
                 }
             @endphp
-            leantime.blueprintsController.openModalManually("{{ BASE_URL }}/blueprints/{{ $canvasSlug }}/editCanvasItem{{ $modalUrl }}");
             window.history.pushState({},document.title, '{{ BASE_URL }}/blueprints/{{ $canvasSlug }}/showCanvas/');
+            // The same dialog as a click on the item opens (core/modals.js).
+            window.location.hash = '#/blueprints/{{ $canvasSlug }}/editCanvasItem{{ $modalUrl }}';
         @endif
 
     });

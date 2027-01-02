@@ -5,11 +5,11 @@
 <form class="formModal" method="post" action="{{ BASE_URL }}/projects/duplicateProject/{{ $project['id'] }}">
 
     <x-global::forms.field for="duplicateProjectName" :label="__('label.newProjectName')">
-        <x-global::forms.text-input name="projectName" id="duplicateProjectName" value="{!! __('label.copy_of') !!} {{ $project['name'] }}" />
+        <x-global::forms.text-input name="projectName" id="duplicateProjectName" required value="{!! __('label.copy_of') !!} {{ $project['name'] }}" />
     </x-global::forms.field>
 
-    <x-global::forms.field for="sprintStart" :label="__('label.planned_start_date')">
-        <input type="text" name="startDate" class="projectDateFrom" value="{{ dtHelper()->userNow()->formatDateForUser() }}" placeholder="{{ __('language.dateformat') }}" id="sprintStart" />
+    <x-global::forms.field for="duplicateStartDate" :label="__('label.planned_start_date')">
+        <x-global::forms.date-picker name="startDate" id="duplicateStartDate" :value="dtHelper()->userNow()->formatDateForUser()" />
     </x-global::forms.field>
 
     <x-global::forms.field for="duplicateClientId" :label="__('label.client_product')">

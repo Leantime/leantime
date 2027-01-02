@@ -26,7 +26,7 @@ use Unit\TestCase;
  * It now escapes by default and lets a caller opt in per value with HtmlString.
  * These tests pin both halves of that contract.
  */
-class StatTileEscapingTest extends TestCase
+final class StatTileEscapingTest extends TestCase
 {
     /**
      * Renders through an ISOLATED Blade environment rather than the Blade facade.
@@ -49,7 +49,7 @@ class StatTileEscapingTest extends TestCase
         $compiler->anonymousComponentNamespace('global::components', 'global');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');

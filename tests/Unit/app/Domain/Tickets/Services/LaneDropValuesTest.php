@@ -22,7 +22,7 @@ use Unit\TestCase;
  * field takes. The lane id is only its key and, for effort and priority, its sort order ("000097"
  * for M), so it must never be what gets saved.
  */
-class LaneDropValuesTest extends TestCase
+final class LaneDropValuesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -111,7 +111,7 @@ class LaneDropValuesTest extends TestCase
     {
         return new Tickets(
             language: $this->make(Language::class, ['__' => fn ($key) => $key]),
-            ticketRepository: $this->make(TicketRepository::class, ['getAllBySearchCriteria' => fn () => $tickets]),
+            ticketRepository: $this->make(TicketRepository::class, ['getAllBySearchCriteria' => fn (): array => $tickets]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(Setting::class),
             projectService: $this->make(Projects::class),

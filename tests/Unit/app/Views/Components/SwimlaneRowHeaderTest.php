@@ -16,7 +16,7 @@ use Unit\TestCase;
  * ".kanban-swimlane-sidebar:hover .kanban-sidebar-tooltip" (kanban.css), so it has to sit inside
  * the header.
  */
-class SwimlaneRowHeaderTest extends TestCase
+final class SwimlaneRowHeaderTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string
@@ -30,7 +30,7 @@ class SwimlaneRowHeaderTest extends TestCase
         $compiler->component('dynamic-component', \Illuminate\View\DynamicComponent::class);
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');

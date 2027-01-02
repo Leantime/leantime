@@ -16,7 +16,7 @@ use Unit\TestCase;
  * preview, no link) and the hx partial (with link, 'progress' fragment) renders the same card.
  * Also pins elements.status-dot's colorClass, which colours a dot like the project's status pills.
  */
-class MilestoneCardTest extends TestCase
+final class MilestoneCardTest extends TestCase
 {
     private Factory $factory;
 
@@ -34,7 +34,7 @@ class MilestoneCardTest extends TestCase
         $compiler->anonymousComponentNamespace('tickets::components', 'tickets');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');
@@ -112,5 +112,26 @@ class MilestoneCardTest extends TestCase
 
         $html = $this->render('<x-global::elements.status-dot colorClass="evil class" />');
         $this->assertStringContainsString('class="lt-status-dot lt-badge--default"', $html);
+    }
+
+    public function test_a_card_with_a_name_shows_its_link_and_loads_only_the_progress(): void
+    {
+        $html = $this->render('<x-tickets::milestone-card-loader :milestone-id="7" title="Launch & party" />');
+
+        $this->assertStringContainsString('/hx/tickets/milestones/progress?milestoneId=7"', $html);
+        $this->assertStringContainsString('hx-trigger="intersect once" data-lt-load-near', $html);
+        // Before the part that loads, so the link keeps its place in the tab order and the focus.
+        $this->assertMatchesRegularExpression('#<a href="[^"]*/tickets/showKanban\?milestone=7">Launch &amp; party</a>.*data-lt-load-near#s', $html);
+        $this->assertStringNotContainsString('showCard', $html);
+    }
+
+    public function test_a_card_without_a_name_loads_as_a_whole(): void
+    {
+        $html = $this->render('<x-tickets::milestone-card-loader :milestone-id="7" />');
+
+        $this->assertStringContainsString('/hx/tickets/milestones/showCard?milestoneId=7"', $html);
+        $this->assertSame(1, substr_count($html, 'data-lt-load-near'));
+        $this->assertStringContainsString('tabindex="-1"', $html);
+        $this->assertStringNotContainsString('<a ', $html);
     }
 }

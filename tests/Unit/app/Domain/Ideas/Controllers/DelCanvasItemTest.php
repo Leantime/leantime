@@ -17,7 +17,7 @@ use Unit\TestCase;
  * The idea dialog offers Delete by the idea's own project, so the confirmation is authorized
  * against that project, not the session project.
  */
-class DelCanvasItemTest extends TestCase
+final class DelCanvasItemTest extends TestCase
 {
     /** @var array<int, array{0: string, 1: int|null}> */
     private array $authorizedChecks = [];
@@ -39,7 +39,7 @@ class DelCanvasItemTest extends TestCase
 
         $tpl = $this->createMock(Template::class);
         $tpl->method('displayPartial')->willReturnCallback(
-            fn (string $template, int $responseCode = 200) => new Response($template, $responseCode)
+            fn (string $template, int $responseCode = 200): Response => new Response($template, $responseCode)
         );
 
         return new DelCanvasItem($this->createMock(IncomingRequest::class), $tpl, $this->createMock(Language::class));

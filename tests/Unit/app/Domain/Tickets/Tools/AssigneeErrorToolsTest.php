@@ -16,7 +16,7 @@ use Unit\TestCase;
  * When the assignee isn't on the project team, the task tools tell the AI how to recover:
  * ask the user, add them to the team, and try again.
  */
-class AssigneeErrorToolsTest extends TestCase
+final class AssigneeErrorToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -72,7 +72,7 @@ class AssigneeErrorToolsTest extends TestCase
 
     public function test_add_task_returns_the_recovery_steps(): void
     {
-        $tickets = $this->make(Tickets::class, ['quickAddTicket' => fn () => throw $this->refusal()]);
+        $tickets = $this->make(Tickets::class, ['quickAddTicket' => fn (): never => throw $this->refusal()]);
 
         $response = (new AddTaskTool($tickets))->handle(new Request(['headline' => 'Reply', 'projectId' => 124, 'editorId' => 64]));
 
@@ -83,7 +83,7 @@ class AssigneeErrorToolsTest extends TestCase
 
     public function test_edit_task_returns_the_recovery_steps(): void
     {
-        $tickets = $this->make(Tickets::class, ['patchTicket' => fn () => throw $this->refusal()]);
+        $tickets = $this->make(Tickets::class, ['patchTicket' => fn (): never => throw $this->refusal()]);
 
         $response = (new EditTaskTool($tickets))->handle(new Request(['id' => 5, 'params' => ['editorId' => 64]]));
 
@@ -94,7 +94,7 @@ class AssigneeErrorToolsTest extends TestCase
     public function test_bulk_edit_reports_the_recovery_steps_for_that_task(): void
     {
         $tickets = $this->make(Tickets::class, [
-            'getIgnoredPatchFields' => fn () => [],
+            'getIgnoredPatchFields' => fn (): array => [],
             'patchTicket' => fn ($id) => $id === 6 ? throw $this->refusal() : true,
         ]);
 

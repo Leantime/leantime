@@ -21,7 +21,7 @@ use Unit\TestCase;
  * cross-project row is never promoted to an edge), NULL author for unknown,
  * idempotent re-run (existing edge not duplicated), and the table-guard no-op.
  */
-class UpdateSql30524Test extends TestCase
+final class UpdateSql30524Test extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
@@ -56,7 +56,7 @@ class UpdateSql30524Test extends TestCase
         $conn = Mockery::mock(ConnectionInterface::class);
         $conn->shouldReceive('getSchemaBuilder')->andReturn($schema);
         $conn->shouldReceive('table')->andReturnUsing(
-            fn (string $table) => $this->fakeBuilder($table, $canvasGoals, $liveMilestones, $canvasProjects, $existingEdges, $capture)
+            fn (string $table): object => $this->fakeBuilder($table, $canvasGoals, $liveMilestones, $canvasProjects, $existingEdges, $capture)
         );
 
         $install = (new \ReflectionClass(Install::class))->newInstanceWithoutConstructor();
@@ -83,11 +83,11 @@ class UpdateSql30524Test extends TestCase
         return new class($table, $canvasGoals, $liveMilestones, $canvasProjects, $existingEdges, $capture)
         {
             public function __construct(
-                private string $table,
-                private array $canvasGoals,
-                private array $liveMilestones,
-                private array $canvasProjects,
-                private array $existingEdges,
+                private readonly string $table,
+                private readonly array $canvasGoals,
+                private readonly array $liveMilestones,
+                private readonly array $canvasProjects,
+                private readonly array $existingEdges,
                 private $capture
             ) {}
 
@@ -127,14 +127,14 @@ class UpdateSql30524Test extends TestCase
             {
                 if ($this->table === 'zp_tickets') {
                     return collect(array_map(
-                        fn ($id, $projectId) => (object) ['id' => $id, 'projectId' => $projectId],
+                        fn ($id, $projectId): object => (object) ['id' => $id, 'projectId' => $projectId],
                         array_keys($this->liveMilestones),
                         array_values($this->liveMilestones)
                     ));
                 }
                 if ($this->table === 'zp_canvas') {
                     return collect(array_map(
-                        fn ($id, $projectId) => (object) ['id' => $id, 'projectId' => $projectId],
+                        fn ($id, $projectId): object => (object) ['id' => $id, 'projectId' => $projectId],
                         array_keys($this->canvasProjects),
                         array_values($this->canvasProjects)
                     ));
@@ -142,7 +142,7 @@ class UpdateSql30524Test extends TestCase
 
                 // zp_entity_relationship — the existing-edge dedup read.
                 return collect(array_map(
-                    fn ($e) => (object) ['entityA' => $e[0], 'entityB' => $e[1]],
+                    fn (array $e): object => (object) ['entityA' => $e[0], 'entityB' => $e[1]],
                     $this->existingEdges
                 ));
             }

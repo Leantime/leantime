@@ -15,7 +15,7 @@ use Unit\TestCase;
  * thin-controller refactor (validateInstallInput, needsUpdate), and for
  * resuming an owner setup that a lost post-install redirect left unfinished (#3968).
  */
-class InstallServiceTest extends TestCase
+final class InstallServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -124,7 +124,7 @@ class InstallServiceTest extends TestCase
         $appSettings->dbVersion = '3.5.1';
 
         $settingService = $this->make(SettingService::class, [
-            'getSetting' => fn () => '3.5.0',
+            'getSetting' => fn (): string => '3.5.0',
         ]);
 
         $needsUpdate = $this->makeService(
@@ -141,7 +141,7 @@ class InstallServiceTest extends TestCase
         $appSettings->dbVersion = '3.5.1';
 
         $settingService = $this->make(SettingService::class, [
-            'getSetting' => fn () => '3.5.1',
+            'getSetting' => fn (): string => '3.5.1',
         ]);
 
         $needsUpdate = $this->makeService(
@@ -276,7 +276,7 @@ class InstallServiceTest extends TestCase
         $patternCacheBefore = $reflection->getProperty('patternMatchCache')->getValue();
 
         try {
-            EventDispatcher::add_event_listener(UserCreated::class, function (): void {
+            EventDispatcher::add_event_listener(UserCreated::class, function (): never {
                 throw new \RuntimeException('analytics endpoint unreachable');
             });
 

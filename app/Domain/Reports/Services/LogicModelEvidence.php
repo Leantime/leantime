@@ -5,24 +5,25 @@ declare(strict_types=1);
 namespace Leantime\Domain\Reports\Services;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Log;
 use Leantime\Core\Domains\BaseService;
+use Leantime\Domain\Reports\Support\LogicModelMeasures;
 
 /**
  * What the linked work says about each Logic Model item in the stakeholder report.
  *
  * The rule, in one place:
  *
- * 1. Goals decide. When an item has a linked goal in the item's own unit, the goal gives the
- *    status, and the item's milestones are not read.
+ * 1. Goals decide. When an item has a linked goal, the goal gives the status (see
+ *    LogicModelMeasures), and the item's milestones are not read.
  * 2. Milestones are evidence only for what the team does or delivers: activities and outputs. An
  *    outcome or impact is a change in people, and finished work doesn't show that it happened. So
  *    without a goal these stay pending (no evidence yet), also when a linked milestone is done.
- * 3. For an activity or output without a goal that counts, the linked milestones decide: all of
+ * 3. For an activity or output without a goal, the linked milestones decide: all of
  *    them done = done, any of them done or started = in progress, none started = pending. A
  *    milestone is done when its status is a done status of its project, which includes archived.
  *    It is started when its status says so or when its progress is above 0.
- * 4. A deleted milestone, or one the person may not see, says nothing.
+ * 4. A milestone that is deleted, canceled (a "Not counted" status) or in a project the person may
+ *    not see, says nothing.
  * 5. In the outputs group, milestones count once one of them is started. The group is on track
  *    only when all of them are done and no goal pulls it down; otherwise it is in progress. The
  *    report's verdict is the worst of the goals and the outputs group.
@@ -38,7 +39,7 @@ class LogicModelEvidence extends BaseService
     public function __construct(private ReportEngine $reportEngine) {}
 
     /**
-     * The goals that count, for activities and outputs without one the state of their milestones,
+     * The linked goals, for activities and outputs without one the state of their milestones,
      * and what the milestones say about the outputs group.
      *
      * @param  array<string, mixed>  $logicModel  The report's logic model (coverageMatrix, projectLinks, linkedGoals)
@@ -51,11 +52,10 @@ class LogicModelEvidence extends BaseService
 
         foreach ($logicModel['coverageMatrix']['stages'] ?? [] as $stageKey => $stage) {
             foreach ($stage['items'] ?? [] as $item) {
-                $item = (array) $item;
-                $itemId = (int) ($item['id'] ?? 0);
+                $itemId = (int) (((array) $item)['id'] ?? 0);
                 $links = $logicModel['projectLinks'][$itemId] ?? [];
 
-                $goals[$itemId] = $this->goalsInItemUnit($item, $links, $logicModel['linkedGoals'] ?? []);
+                $goals[$itemId] = array_values(array_intersect_key($logicModel['linkedGoals'] ?? [], array_flip($this->linkedIds($links, 'goal'))));
                 if ($goals[$itemId] === [] && in_array($stageKey, self::MILESTONE_STAGES, true)) {
                     $milestoneIdsByItem[$itemId] = $this->linkedIds($links, 'milestone');
                 }
@@ -77,7 +77,7 @@ class LogicModelEvidence extends BaseService
         return [
             'goals' => array_filter($goals),
             'milestones' => $summaries,
-            'groups' => ['outputs' => $this->groupMilestones($outputs, $goals, $summaries)],
+            'groups' => ['outputs' => $this->groupMilestones($outputs, $goals, $summaries, $logicModel['projectMeta'] ?? [])],
         ];
     }
 
@@ -99,77 +99,20 @@ class LogicModelEvidence extends BaseService
 
         $onTrack = 0;
         $total = 0;
-        foreach ($logicModel['projectLinks'] ?? [] as $itemId => $links) {
+        foreach (array_keys($logicModel['projectLinks'] ?? []) as $itemId) {
             $milestones = $evidence['milestones'][$itemId] ?? null;
-            $linkedGoals = array_intersect_key($logicModel['linkedGoals'] ?? [], array_flip($this->linkedIds($links, 'goal')));
-            if ($milestones === null && $linkedGoals === []) {
+            $goals = $evidence['goals'][$itemId] ?? [];
+            if ($milestones === null && $goals === []) {
                 continue;
             }
 
-            // Same goals as the item's row: one whose goals are all in another unit is pending there.
-            $goals = $evidence['goals'][$itemId] ?? [];
+            // The same reading as the item's row.
             $total++;
-            $isOnTrack = $milestones !== null
-                ? $milestones['state'] === 'done'
-                : $goals !== [] && array_filter($goals, fn (array $goal) => $this->goalVerdict($goal) !== 'ontrack') === [];
+            $isOnTrack = $milestones !== null ? $milestones['state'] === 'done' : LogicModelMeasures::itemVerdict($goals) === 'ok';
             $onTrack += $isOnTrack ? 1 : 0;
         }
 
         return ['verdict' => $verdict, 'onTrack' => $onTrack, 'total' => $total];
-    }
-
-    /**
-     * Whether a goal can be counted for a program: a goal on the strategy's own board, or in a
-     * project without a program, can't.
-     *
-     * @param  array<string, mixed>  $goal
-     */
-    public static function belongsToProgram(array $goal): bool
-    {
-        return ($goal['projectId'] ?? null) !== null
-            && ($goal['programId'] ?? null) !== null
-            && ($goal['projectType'] ?? '') !== 'strategy';
-    }
-
-    /**
-     * The item's linked goals that measure in the item's own unit. A goal in another unit can't be
-     * added up with the rest, so it is logged and left out.
-     *
-     * @param  array<string, mixed>  $item
-     * @param  array<int, array<string, mixed>>  $links
-     * @param  array<int, array<string, mixed>>  $linkedGoals
-     * @return list<array<string, mixed>>
-     */
-    private function goalsInItemUnit(array $item, array $links, array $linkedGoals): array
-    {
-        $description = (string) ($item['description'] ?? '');
-        $itemUnit = match (true) {
-            str_contains($description, '%') => 'percent',
-            str_contains($description, '$') => 'currency',
-            default => 'number',
-        };
-
-        $goals = [];
-        foreach ($this->linkedIds($links, 'goal') as $goalId) {
-            if (! isset($linkedGoals[$goalId])) {
-                continue;
-            }
-
-            $metricType = $linkedGoals[$goalId]['metricType'] ?? 'number';
-            $goalUnit = in_array($metricType, ['percent', 'currency'], true) ? $metricType : 'number';
-            if ($goalUnit !== $itemUnit) {
-                Log::info('page2: unit mismatch on link', [
-                    'itemId' => (int) $item['id'], 'expected' => $itemUnit,
-                    'goalId' => $goalId, 'goalUnit' => $goalUnit,
-                ]);
-
-                continue;
-            }
-
-            $goals[] = $linkedGoals[$goalId];
-        }
-
-        return $goals;
     }
 
     /**
@@ -232,11 +175,12 @@ class LogicModelEvidence extends BaseService
      * isn't on track is taken into account here.
      *
      * @param  array<int, mixed>  $items  The group's items
-     * @param  array<int, list<array<string, mixed>>>  $goals  The goals that count, by item id
+     * @param  array<int, list<array<string, mixed>>>  $goals  The linked goals, by item id
      * @param  array<int, array<string, mixed>>  $summaries  The milestones of items without a goal, by item id
+     * @param  array<int, array<string, mixed>>  $projectMeta  By project id
      * @return array{done: int, total: int, verdict: string}|null
      */
-    private function groupMilestones(array $items, array $goals, array $summaries): ?array
+    private function groupMilestones(array $items, array $goals, array $summaries, array $projectMeta): ?array
     {
         $states = [];
         $verdict = 'ontrack';
@@ -246,7 +190,7 @@ class LogicModelEvidence extends BaseService
             $itemId = (int) (((array) $item)['id'] ?? 0);
 
             foreach ($goals[$itemId] ?? [] as $goal) {
-                if (! self::belongsToProgram($goal)) {
+                if (LogicModelMeasures::contributor($goal, $projectMeta) === null) {
                     $verdict = $this->worst($verdict, $this->goalVerdict($goal));
                 }
             }
@@ -277,9 +221,9 @@ class LogicModelEvidence extends BaseService
      */
     private function goalVerdict(array $goal): string
     {
-        return match ($goal['status'] ?? '') {
-            'status_ontrack' => 'ontrack',
-            'status_atrisk', 'status_offtrack' => 'atrisk',
+        return match (LogicModelMeasures::verdict([$goal])) {
+            'ok' => 'ontrack',
+            'risk' => 'atrisk',
             default => 'inprogress',
         };
     }

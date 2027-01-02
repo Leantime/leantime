@@ -11,7 +11,7 @@ use Leantime\Core\Support\CarbonMacros;
 use Leantime\Core\Support\DateTimeHelper;
 use Unit\TestCase;
 
-class DateTimeHelperTest extends TestCase
+final class DateTimeHelperTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -33,7 +33,7 @@ class DateTimeHelperTest extends TestCase
         app()->instance(Environment::class, $this->environmentMock);
 
         $this->languageMock = $this->createMock(Language::class);
-        $this->languageMock->method('__')->willReturnCallback(function ($index) {
+        $this->languageMock->method('__')->willReturnCallback(function (string $index): string {
             $map = [
                 'language.dateformat' => 'm/d/Y',
                 'language.timeformat' => 'h:i A',

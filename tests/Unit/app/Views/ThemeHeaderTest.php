@@ -11,7 +11,7 @@ use Illuminate\View\Factory;
 use Illuminate\View\FileViewFinder;
 use Unit\TestCase;
 
-class ThemeHeaderTest extends TestCase
+final class ThemeHeaderTest extends TestCase
 {
     public function test_light_accents_keep_the_tour_gradient_and_use_dark_text(): void
     {
@@ -71,7 +71,7 @@ class ThemeHeaderTest extends TestCase
         $templates = APP_ROOT.'/app/Views/Templates';
         $compiler = new BladeCompiler($files, $cache);
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
         $finder = new FileViewFinder($files, [$templates]);
         $finder->addNamespace('global', $templates);
 

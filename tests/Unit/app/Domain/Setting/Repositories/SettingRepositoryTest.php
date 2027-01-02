@@ -24,7 +24,7 @@ use Unit\TestCase;
  *
  * Faked connection and an in-memory cache — no DB, no cache store.
  */
-class SettingRepositoryTest extends TestCase
+final class SettingRepositoryTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
@@ -87,11 +87,11 @@ class SettingRepositoryTest extends TestCase
         $connection = Mockery::mock(ConnectionInterface::class);
         /** @var \Mockery\Expectation $tableExpectation */
         $tableExpectation = $connection->shouldReceive('table');
-        $tableExpectation->andReturnUsing(fn (string $table) => new class($database)
+        $tableExpectation->andReturnUsing(fn (string $table): object => new class($database)
         {
             private string $key = '';
 
-            public function __construct(private object $database) {}
+            public function __construct(private readonly object $database) {}
 
             public function where(string $column, mixed $value): static
             {

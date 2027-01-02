@@ -15,7 +15,7 @@ use Unit\TestCase;
  * actions.modal-header as the to-do dialog uses it (#4008): the headline is part of the title. A
  * headline is user input, so it must come out escaped.
  */
-class ModalHeaderTest extends TestCase
+final class ModalHeaderTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string
@@ -28,7 +28,7 @@ class ModalHeaderTest extends TestCase
         $compiler->anonymousComponentNamespace('global::components', 'global');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');

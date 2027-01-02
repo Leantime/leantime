@@ -14,7 +14,7 @@ use Unit\TestCase;
  * name and every use of the user alias has to be quoted. Checks the SQL each search builds for
  * PostgreSQL, in pretend mode: nothing runs.
  */
-class SearchColumnQuotingTest extends TestCase
+final class SearchColumnQuotingTest extends TestCase
 {
     /** Columns whose real names are all lower case, so PostgreSQL finds them without quotes. */
     private const LOWER_CASE_NAMES = ['ticket.headline', 'item.title', 'item.description', 'comment.module'];
@@ -30,13 +30,13 @@ class SearchColumnQuotingTest extends TestCase
         $query = new SearchQuery('report', 1, [1, 2]);
 
         return [
-            'comments' => [fn (Search $search) => $search->searchComments($query)],
-            'comment target' => [fn (Search $search) => $search->getCommentTarget(1, 1)],
-            'files' => [fn (Search $search) => $search->searchFiles($query)],
-            'file target' => [fn (Search $search) => $search->getFileTarget(1)],
-            'users' => [fn (Search $search) => $search->searchUsers($query)],
-            'tickets' => [fn (Search $search) => $search->searchTickets($query)],
-            'projects' => [fn (Search $search) => $search->searchProjects($query)],
+            'comments' => [fn (Search $search): array => $search->searchComments($query)],
+            'comment target' => [fn (Search $search): ?array => $search->getCommentTarget(1, 1)],
+            'files' => [fn (Search $search): array => $search->searchFiles($query)],
+            'file target' => [fn (Search $search): ?array => $search->getFileTarget(1)],
+            'users' => [fn (Search $search): array => $search->searchUsers($query)],
+            'tickets' => [fn (Search $search): array => $search->searchTickets($query)],
+            'projects' => [fn (Search $search): array => $search->searchProjects($query)],
         ];
     }
 

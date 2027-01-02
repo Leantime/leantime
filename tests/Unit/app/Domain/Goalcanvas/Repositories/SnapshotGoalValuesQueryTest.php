@@ -21,7 +21,7 @@ use Unit\TestCase;
  * Regression for: SQLSTATE[42703] column "itemid" does not exist, raised from the nightly
  * reports:goalValueSnapshot job on PostgreSQL installations.
  */
-class SnapshotGoalValuesQueryTest extends TestCase
+final class SnapshotGoalValuesQueryTest extends TestCase
 {
     /**
      * Builds the repository with a query builder bound to the PostgreSQL grammar. Executing a
@@ -31,7 +31,7 @@ class SnapshotGoalValuesQueryTest extends TestCase
      */
     private function repositoryCapturingQueries(array &$queries): Goalcanvas
     {
-        $grammar = new PostgresGrammar(new PostgresConnection(fn () => null));
+        $grammar = new PostgresGrammar(new PostgresConnection(fn (): null => null));
         $connection = $this->createMock(ConnectionInterface::class);
         $connection->method('table')->willReturnCallback(
             fn (string $table): Builder => (new Builder($connection, $grammar, new Processor))->from($table)

@@ -58,7 +58,7 @@ class OutboundHttpClient
 
     private const NOT_ALLOWED_MESSAGE = 'Outbound request refused: URL failed SSRF safety check';
 
-    private Client $httpClient;
+    private readonly Client $httpClient;
 
     /**
      * @param  CurlHandler  $curlHandler  The only handler requests go through — no stream fallback.
@@ -255,7 +255,7 @@ class OutboundHttpClient
         if (isset($options['headers']) && is_array($options['headers'])) {
             $options['headers'] = array_filter(
                 $options['headers'],
-                fn ($name) => ! in_array(strtolower((string) $name), ['authorization', 'proxy-authorization', 'cookie'], true),
+                fn ($name): bool => ! in_array(strtolower((string) $name), ['authorization', 'proxy-authorization', 'cookie'], true),
                 ARRAY_FILTER_USE_KEY
             );
         }

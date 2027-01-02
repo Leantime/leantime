@@ -26,7 +26,7 @@ use Unit\TestCase;
  * writes to the folder runs, whichever way it is asked for, and no license key is sent. Turning
  * plugins on and off, and changing a key, still work.
  */
-class PluginsReadOnlyTest extends TestCase
+final class PluginsReadOnlyTest extends TestCase
 {
     use Stub;
 
@@ -77,7 +77,7 @@ class PluginsReadOnlyTest extends TestCase
             'config' => $config,
             'appSettings' => $settings,
             'compatibility' => new PluginCompatibility($settings),
-            'pluginRepository' => new PluginRepository($this->make(DbCore::class, ['getConnection' => fn () => $this->database])),
+            'pluginRepository' => new PluginRepository($this->make(DbCore::class, ['getConnection' => fn (): SqliteStandInForInstalledDatabase => $this->database])),
             'settingsService' => $this->make(SettingsService::class, [
                 'getCompanyId' => 'install-1',
                 'getSetting' => fn (string $key, mixed $default = false) => $this->settings[$key] ?? $default,
@@ -119,15 +119,15 @@ class PluginsReadOnlyTest extends TestCase
         $fromStore = build(new MarketplacePlugin)->set('identifier', 'acme_week')->set('license', self::KEY)->get();
 
         foreach ([
-            fn (Plugins $service) => $service->installPlugin('ByHand'),
-            fn (Plugins $service) => $service->installWithKey('acme_week', self::KEY),
+            fn (Plugins $service): false|string => $service->installPlugin('ByHand'),
+            fn (Plugins $service): int => $service->installWithKey('acme_week', self::KEY),
             fn (Plugins $service) => $service->installMarketplacePlugin($fromStore, '1.0.0'),
             fn (Plugins $service) => $service->installAgain(3),
-            fn (Plugins $service) => $service->updatePlugin(3),
-            fn (Plugins $service) => $service->removePlugin(3),
-            fn (Plugins $service) => $service->performPluginAction('install', 'ByHand'),
-            fn (Plugins $service) => $service->performPluginAction('update', 3),
-            fn (Plugins $service) => $service->performPluginAction('remove', 3),
+            fn (Plugins $service): bool => $service->updatePlugin(3),
+            fn (Plugins $service): bool => $service->removePlugin(3),
+            fn (Plugins $service): array => $service->performPluginAction('install', 'ByHand'),
+            fn (Plugins $service): array => $service->performPluginAction('update', 3),
+            fn (Plugins $service): array => $service->performPluginAction('remove', 3),
         ] as $nr => $change) {
             try {
                 $change($this->service());

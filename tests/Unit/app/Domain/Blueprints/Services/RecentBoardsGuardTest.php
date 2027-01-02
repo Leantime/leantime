@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Recent boards through the API's guard: no project, project 0 and a project the caller can't view
  * all answer with an empty list, from Blueprints and from the deprecated Canvas delegate.
  */
-class RecentBoardsGuardTest extends TestCase
+final class RecentBoardsGuardTest extends TestCase
 {
     /** @var list<array{0: string, 1: int|null}> */
     private array $asked = [];
@@ -22,7 +22,7 @@ class RecentBoardsGuardTest extends TestCase
         /** @var Blueprints $blueprints */
         $blueprints = (new \ReflectionClass(GuardedServices::guardedClass(Blueprints::class)))->newInstanceWithoutConstructor();
         $permissions = $this->createMock(PermissionService::class);
-        $permissions->method('currentUserCan')->willReturnCallback(function (string $permission, ?int $projectId = null) {
+        $permissions->method('currentUserCan')->willReturnCallback(function (string $permission, ?int $projectId = null): bool {
             $this->asked[] = [$permission, $projectId];
 
             return false;

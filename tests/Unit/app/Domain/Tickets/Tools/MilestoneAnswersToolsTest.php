@@ -18,7 +18,7 @@ use Unit\TestCase;
  * end stored as 2027-01-30 07:59:59 UTC is 01/29/2027 for a profile in Los Angeles using m/d/Y), the status by name, progress in whole
  * percents, and in findTasks the milestone's name and the to-do's creator.
  */
-class MilestoneAnswersToolsTest extends TestCase
+final class MilestoneAnswersToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -56,10 +56,10 @@ class MilestoneAnswersToolsTest extends TestCase
     private function tickets(array $stubs = []): Tickets
     {
         return $this->make(Tickets::class, $stubs + [
-            'getTicket' => fn () => $this->milestone(),
-            'getAllMilestones' => fn () => [$this->milestone()],
-            'getMilestoneProgress' => fn () => 31.231884057971,
-            'getStatusLabels' => fn () => [4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS', 'class' => 'label-warning']],
+            'getTicket' => fn (): TicketModel => $this->milestone(),
+            'getAllMilestones' => fn (): array => [$this->milestone()],
+            'getMilestoneProgress' => fn (): float => 31.231884057971,
+            'getStatusLabels' => fn (): array => [4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS', 'class' => 'label-warning']],
         ]);
     }
 
@@ -79,7 +79,7 @@ class MilestoneAnswersToolsTest extends TestCase
 
     public function test_a_milestone_without_a_start_says_no_date(): void
     {
-        $tickets = $this->tickets(['getTicket' => fn () => $this->milestone('0000-00-00 00:00:00')]);
+        $tickets = $this->tickets(['getTicket' => fn (): TicketModel => $this->milestone('0000-00-00 00:00:00')]);
         $text = (string) (new GetMilestoneTool($tickets))->handle(new Request(['id' => 786]))->content();
 
         $this->assertStringContainsString('no date', $text);
@@ -105,7 +105,7 @@ class MilestoneAnswersToolsTest extends TestCase
     {
         $criteria = null;
         $tickets = $this->tickets([
-            'getAll' => function ($searchCriteria) use (&$criteria) {
+            'getAll' => function ($searchCriteria) use (&$criteria): array {
                 $criteria = $searchCriteria;
 
                 return [[

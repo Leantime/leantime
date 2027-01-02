@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ProfileImage
 {
-    public function __construct(private UserService $userService) {}
+    public function __construct(private readonly UserService $userService) {}
 
     /**
      * GET — returns the profile image as a binary/SVG response.

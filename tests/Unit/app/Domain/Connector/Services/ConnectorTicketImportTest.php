@@ -4,14 +4,20 @@ namespace Unit\app\Domain\Connector\Services;
 
 use Carbon\CarbonImmutable;
 use Leantime\Core\Auth\Permissions\PermissionService;
+use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Language;
+use Leantime\Core\Support\DateTimeHelper;
 use Leantime\Domain\Connector\Events\ItemsImported;
 use Leantime\Domain\Connector\Models\ImportResult;
 use Leantime\Domain\Connector\Repositories\ImportedItems;
 use Leantime\Domain\Connector\Services\Connector;
+use Leantime\Domain\Connector\Services\ImportReview;
+use Leantime\Domain\Connector\Services\Integrations;
 use Leantime\Domain\Connector\Services\ReviewedRows;
 use Leantime\Domain\Connector\Services\ReviewFixes;
+use Leantime\Domain\Connector\Services\ReviewTable;
 use Leantime\Domain\CsvImport\Models\ImportTable;
+use Leantime\Domain\CsvImport\Services\Presets;
 use Leantime\Domain\Goalcanvas\Repositories\Goalcanvas;
 use Leantime\Domain\Ideas\Repositories\Ideas;
 use Leantime\Domain\Projects\Services\Projects;
@@ -26,7 +32,7 @@ use Unit\TestCase;
 /**
  * To-do imports: what is sent to the ticket service per row, and how failed rows are reported.
  */
-class ConnectorTicketImportTest extends TestCase
+final class ConnectorTicketImportTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -74,30 +80,30 @@ class ConnectorTicketImportTest extends TestCase
     private function connector(array &$calls, array $ticketOverrides = [], array $projectOverrides = [], array $userOverrides = [], array $goalOverrides = [], array $ideaOverrides = [], array $ticketRepoOverrides = []): Connector
     {
         $tickets = $this->make(Tickets::class, array_merge([
-            'updateTicket' => function ($values) use (&$calls) {
+            'updateTicket' => function ($values) use (&$calls): bool {
                 $calls[] = ['update', $values];
 
                 return true;
             },
-            'addTicket' => function ($values) use (&$calls) {
+            'addTicket' => function ($values) use (&$calls): int {
                 $calls[] = ['add', $values];
 
                 return 1;
             },
-            'getTicketTypes' => fn () => ['task', 'subtask', 'story', 'bug'],
+            'getTicketTypes' => fn (): array => ['task', 'subtask', 'story', 'bug'],
             // Every Id names a to-do the person can see, unless a test says otherwise.
-            'getTicket' => fn ($id) => $this->ticket((int) $id, 'task'),
+            'getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, 'task'),
         ], $ticketOverrides));
 
         return new Connector(
             $this->make(Users::class, $userOverrides),
-            $this->make(Projects::class, array_merge(['isUserAssignedToProject' => fn () => true], $projectOverrides)),
+            $this->make(Projects::class, array_merge(['isUserAssignedToProject' => fn (): bool => true], $projectOverrides)),
             $tickets,
             $this->make(TicketRepository::class, array_merge([
                 // To-dos the rows update are in project 9, unless a test says otherwise.
-                'getProjectIdsOfTickets' => fn (array $ids) => array_fill_keys(array_map(intval(...), $ids), 9),
+                'getProjectIdsOfTickets' => fn (array $ids): array => array_fill_keys(array_map(intval(...), $ids), 9),
                 // The items an earlier import made, as the stubbed getTicket() describes them.
-                'getTicketsTypeAndProject' => function (array $ids) use ($tickets) {
+                'getTicketsTypeAndProject' => function (array $ids) use ($tickets): array {
                     $stored = [];
                     foreach ($ids as $id) {
                         $ticket = $tickets->getTicket((int) $id);
@@ -131,7 +137,7 @@ class ConnectorTicketImportTest extends TestCase
     {
         $this->addedSprints = [];
         $this->sprints = $this->make(Sprints::class, [
-            'getAllSprints' => function ($projectId) use ($existing) {
+            'getAllSprints' => function ($projectId) use ($existing): array {
                 $list = [];
                 foreach ((int) $projectId === 9 ? $existing : [] as $id => $name) {
                     $sprint = new SprintModel;
@@ -142,7 +148,7 @@ class ConnectorTicketImportTest extends TestCase
 
                 return $list;
             },
-            'addSprint' => function ($params) {
+            'addSprint' => function ($params): int {
                 $this->addedSprints[] = $params;
 
                 return 70 + count($this->addedSprints);
@@ -167,7 +173,7 @@ class ConnectorTicketImportTest extends TestCase
         $this->remembered = [];
         $this->lookedUp = [];
         $this->importedItems = $this->make(ImportedItems::class, [
-            'itemsByKeys' => function (string $source, string $entityType, array $keys) use ($known) {
+            'itemsByKeys' => function (string $source, string $entityType, array $keys) use ($known): array {
                 $this->lookedUp[] = $keys;
                 if ($source !== 'jira' || $entityType !== 'Ticket') {
                     return [];
@@ -269,7 +275,7 @@ class ConnectorTicketImportTest extends TestCase
             'getStatusLabels' => function (int $projectId) use (&$statuses) {
                 return $statuses[$projectId] ?? [];
             },
-            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$added, &$statuses) {
+            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$added, &$statuses): int {
                 $added[] = [$projectId, $name, $type];
                 $id = 20 + count($added);
                 $statuses[$projectId][$id] = ['name' => $name, 'statusType' => $type];
@@ -299,8 +305,8 @@ class ConnectorTicketImportTest extends TestCase
         ];
 
         $result = $this->connector($calls, [
-            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 7 => ['name' => 'Waiting', 'statusType' => 'INPROGRESS'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
-            'addStatusLabel' => function (): void {
+            'getStatusLabels' => fn (): array => [3 => ['name' => 'New', 'statusType' => 'NEW'], 7 => ['name' => 'Waiting', 'statusType' => 'INPROGRESS'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+            'addStatusLabel' => function (): never {
                 throw new \Leantime\Core\Exceptions\AuthorizationException('You may not edit this project.');
             },
         ])->importValues($fields, $values, 'tickets');
@@ -310,7 +316,7 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(['Shipped not added: You may not edit this project.'], $result->notes);
     }
 
-    public function test_an_updated_to_do_gets_its_new_status_and_milestones_add_none(): void
+    public function test_an_updated_to_do_and_a_milestone_get_their_new_status(): void
     {
         $calls = [];
         $added = [];
@@ -321,8 +327,8 @@ class ConnectorTicketImportTest extends TestCase
         ];
         $row = ['ID' => '5', 'Title' => 'Existing', 'List' => Connector::NEW_STATUS.'done:Shipped', 'status' => null, 'projectId' => 9, 'editorId' => 1, Connector::NEW_STATUS_CHOSEN => Connector::NEW_STATUS.'done:Shipped'];
         $overrides = [
-            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW']],
-            'addStatusLabel' => function (int $projectId, string $name) use (&$added) {
+            'getStatusLabels' => fn (): array => [3 => ['name' => 'New', 'statusType' => 'NEW']],
+            'addStatusLabel' => function (int $projectId, string $name) use (&$added): int {
                 $added[] = $name;
 
                 return 30;
@@ -332,17 +338,267 @@ class ConnectorTicketImportTest extends TestCase
         $this->connector($calls, $overrides)->importValues($fields, [$row], 'tickets');
         $this->assertSame(['update', 30], [$calls[0][0], $calls[0][1]['status'] ?? null]);
 
-        // No milestone question offers a new status, so a milestone row never adds one.
+        // The check step asks about a milestone file's statuses too, so a milestone can add one.
         $calls = [];
         $added = [];
         $this->connector($calls, $overrides)->importValues($fields, [['ID' => ''] + $row], 'milestones');
-        $this->assertSame([], $added);
+        $this->assertSame(['Shipped'], $added);
+        $this->assertSame(30, $calls[0][1]['status']);
+    }
+
+    /** The statuses of project 9 in the milestone file tests. */
+    private const STATUSES = [
+        3 => ['name' => 'New', 'statusType' => 'NEW'],
+        6 => ['name' => 'Needs Review', 'statusType' => 'INPROGRESS'],
+        1 => ['name' => 'Blocked', 'statusType' => 'INPROGRESS'],
+        4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'],
+        0 => ['name' => 'Done', 'statusType' => 'DONE'],
+    ];
+
+    /** The columns of a milestone file. */
+    private const MILESTONE_FIELDS = [
+        ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+        ['sourceField' => 'Start', 'leantimeField' => 'editFrom'],
+        ['sourceField' => 'End', 'leantimeField' => 'editTo'],
+        ['sourceField' => 'State', 'leantimeField' => 'status'],
+    ];
+
+    /**
+     * A milestone file as the check step reviews it, with the real choices and check table.
+     *
+     * @param  array<int, string>  $states  The Status cell of each row.
+     * @param  array<string, array{column: string, from: string, to: string, skipped?: bool}>  $fixes  Choices already made.
+     * @return array{0: array<string, mixed>, 1: Connector} The review, and the connector to import with.
+     */
+    private function milestoneReview(array &$calls, array $states, array $fixes = [], array $ticketOverrides = []): array
+    {
+        // The ticket service reads a status with its own code, not a stub.
+        $connector = $this->connector($calls, $ticketOverrides + [
+            'getStatusLabels' => fn () => self::STATUSES,
+            'ticketRepository' => $this->make(TicketRepository::class, ['getStateLabels' => fn () => self::STATUSES]),
+            'language' => $this->make(Language::class, ['__' => fn (string $key) => $key]),
+        ], ['getProject' => fn ($id) => ['id' => 9, 'name' => 'Website']]);
+        $tickets = $this->make(Tickets::class, ['getStatusLabels' => fn () => self::STATUSES]);
+        $projects = $this->make(Projects::class, ['getProject' => fn ($id) => ['id' => 9, 'name' => 'Website']]);
+        $users = $this->make(Users::class, ['getAll' => fn () => []]);
+        $language = $this->make(Language::class, ['__' => fn (string $key) => $key]);
+        $review = new ImportReview(
+            $connector,
+            new Presets,
+            new ReviewFixes($users, $projects, $tickets, $language, $this->make(PermissionService::class, ['currentUserCan' => fn () => true])),
+            new ReviewTable($users, $tickets, $projects, $language),
+            $this->make(Integrations::class, ['getEntityFields' => fn () => ['status' => ['name' => 'Status']]]),
+            $language,
+        );
+        $rows = [];
+        foreach ($states as $i => $state) {
+            $rows[] = ['Title' => 'Milestone '.$i, 'Start' => '2027-01-04', 'End' => '2027-01-29', 'State' => $state];
+        }
+
+        return [$review->review($rows, self::MILESTONE_FIELDS, 'milestones', 9, $fixes, ''), $connector];
+    }
+
+    /** What the check table shows in the Status column, per row: value and note. */
+    private function statusCells(array $review): array
+    {
+        $position = array_search('status', array_column($review['table']['columns'], 'field'), true);
+
+        return array_map(fn (array $row) => [$row['cells'][$position]['value'], $row['cells'][$position]['note']], $review['table']['rows']);
+    }
+
+    public function test_a_milestone_file_asks_about_a_status_the_project_does_not_have(): void
+    {
+        $calls = [];
+        [$review] = $this->milestoneReview($calls, ['Calculating Progress...', 'Done', 'Calculating Progress...', '']);
+
+        $open = array_values(array_filter($review['fixChoices']['open'], fn (array $choice) => $choice['kind'] === 'status'));
+        $this->assertSame(['Calculating Progress...'], array_column($open, 'from'));
+        $this->assertSame([2, 2], [$open[0]['rows'], $open[0]['milestones']], 'counted as milestones, not as to-dos');
+        $this->assertTrue(ImportReview::needsAnswers($review), 'it isn\'t imported before the answer');
+    }
+
+    public function test_the_status_chosen_for_a_milestone_file_is_saved(): void
+    {
+        $statuses = self::STATUSES;
+        $added = [];
+        $overrides = [
+            'getStatusLabels' => function () use (&$statuses) {
+                return $statuses;
+            },
+            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$statuses, &$added) {
+                $added[] = [$projectId, $name, $type];
+                $statuses[30] = ['name' => $name, 'statusType' => $type];
+
+                return 30;
+            },
+        ];
+        $fixes = [];
+        foreach (['On hold' => 'kind:inprogress', 'Waiting on client' => Connector::NEW_STATUS.'inprogress:Waiting on client'] as $from => $to) {
+            $fixes[ReviewFixes::fixKey('State', $from)] = ['column' => 'State', 'from' => $from, 'to' => $to];
+        }
+        $calls = [];
+        [$review, $connector] = $this->milestoneReview($calls, ['On hold', 'Waiting on client', 'Waiting on client', 'done', ''], $fixes, $overrides);
+        $this->assertFalse(ImportReview::needsAnswers($review));
+
+        $result = $connector->importValues($review['parseFields'], $review['reviewedValues'], 'milestones');
+
+        $this->assertSame([4, 30, 30, 0, null], array_map(fn (array $call) => $call[1]['status'] ?? null, $calls));
+        $this->assertArrayNotHasKey('status', $calls[4][1], 'an empty cell gets the project\'s New status');
+        $this->assertSame([[9, 'Waiting on client', 'INPROGRESS']], $added);
+        $this->assertSame(1, $result->statuses);
+    }
+
+    public function test_ready_shows_a_milestones_status_by_its_name_also_when_the_file_has_its_id(): void
+    {
+        $calls = [];
+        // A status id, a name, and spellings the ticket service has always read for milestones.
+        [$review, $connector] = $this->milestoneReview($calls, ['1', 'In Progress', 'in_progress', 'needs_review', '99']);
+
+        $this->assertSame([
+            ['Blocked', 'text.import_note_in_file'],
+            ['In Progress', null],
+            ['In Progress', 'text.import_note_in_file'],
+            ['Needs Review', 'text.import_note_in_file'],
+            ['99', 'text.import_note_status_start'],
+        ], $this->statusCells($review));
+        $this->assertSame(['99'], array_column(array_filter($review['fixChoices']['open'], fn (array $choice) => $choice['kind'] === 'status'), 'from'), 'an id the project doesn\'t have is asked about');
+        $connector->importValues($review['parseFields'], array_slice($review['reviewedValues'], 0, 4), 'milestones');
+        $this->assertSame([1, 4, 4, 6], array_map(fn (array $call) => $call[1]['status'], $calls));
+    }
+
+    public function test_a_skipped_status_leaves_a_milestones_colour_alone(): void
+    {
+        $fixes = [ReviewFixes::fixKey('State', 'On hold') => ['column' => 'State', 'from' => 'On hold', 'to' => 'kind:new', 'skipped' => true]];
+        $calls = [];
+        [$review, $connector] = $this->milestoneReview($calls, ['On hold'], $fixes);
+
+        $result = $connector->importValues($review['parseFields'], $review['reviewedValues'], 'milestones');
+
+        $this->assertSame(3, $calls[0][1]['status']);
+        $this->assertArrayNotHasKey('tags', $calls[0][1], 'a milestone\'s "tags" is its colour');
+        $this->assertSame([['status']], array_column(array_values($result->skipped), 'fields'), 'still listed on the Done page');
+    }
+
+    public function test_a_status_type_in_a_milestone_file_means_the_projects_usual_status_of_that_type(): void
+    {
+        // No status is called "In Progress": the ticket service then takes id 4, not the first of the type.
+        $statuses = [3 => ['name' => 'New', 'statusType' => 'NEW'], 1 => ['name' => 'Waiting', 'statusType' => 'INPROGRESS'], 4 => ['name' => 'Building', 'statusType' => 'INPROGRESS']];
+        $calls = [];
+        [$review] = $this->milestoneReview($calls, ['in_progress'], [], [
+            'getStatusLabels' => fn () => $statuses,
+            'ticketRepository' => $this->make(TicketRepository::class, ['getStateLabels' => fn () => $statuses]),
+        ]);
+
+        $this->assertSame(4, $review['reviewedValues'][0]['status']);
+    }
+
+    public function test_a_number_in_a_milestone_file_is_a_status_id_and_not_another_statuss_name(): void
+    {
+        $statuses = [3 => ['name' => 'New', 'statusType' => 'NEW'], 7 => ['name' => '1', 'statusType' => 'INPROGRESS'], 1 => ['name' => 'Blocked', 'statusType' => 'INPROGRESS'], 8 => ['name' => '99', 'statusType' => 'INPROGRESS']];
+        $calls = [];
+        [$review] = $this->milestoneReview($calls, ['1', '99'], [], [
+            'getStatusLabels' => fn () => $statuses,
+            'ticketRepository' => $this->make(TicketRepository::class, ['getStateLabels' => fn () => $statuses]),
+        ]);
+
+        $this->assertSame([1, null], array_column($review['reviewedValues'], 'status'));
+        $this->assertSame(['99'], array_column(array_filter($review['fixChoices']['open'], fn (array $choice) => $choice['kind'] === 'status'), 'from'), 'an unknown id is asked about');
+    }
+
+    public function test_a_status_named_like_a_choice_does_not_take_its_place_in_a_milestone_file(): void
+    {
+        $shipped = Connector::NEW_STATUS.'done:Shipped';
+        $statuses = [3 => ['name' => 'kind:done', 'statusType' => 'NEW'], 5 => ['name' => $shipped, 'statusType' => 'NEW'], 0 => ['name' => 'Finished', 'statusType' => 'DONE']];
+        $calls = [];
+        [$review] = $this->milestoneReview($calls, ['kind:done', $shipped], [], [
+            'getStatusLabels' => fn () => $statuses,
+            'ticketRepository' => $this->make(TicketRepository::class, ['getStateLabels' => fn () => $statuses]),
+        ]);
+
+        $this->assertSame([0, null], array_column($review['reviewedValues'], 'status'));
+        $this->assertSame($shipped, $review['reviewedValues'][1][Connector::NEW_STATUS_CHOSEN], 'the import adds it');
+    }
+
+    public function test_milestones_are_not_read_from_a_project_the_person_cannot_open(): void
+    {
+        $asked = [];
+        $calls = [];
+        $connector = $this->connector(
+            $calls,
+            ['getStatusLabels' => fn () => self::STATUSES],
+            ['isUserAssignedToProject' => fn () => false, 'getProject' => fn ($id) => ['id' => 9, 'name' => 'Private']],
+            ticketRepoOverrides: ['getMilestoneNames' => function (array $projectIds) use (&$asked) {
+                $asked[] = $projectIds;
+
+                return [9 => [40 => 'Go live']];
+            }],
+        );
+
+        $connector->parseValues([['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Milestone', 'leantimeField' => 'milestoneid']], [['Title' => 'Sneaky', 'Milestone' => 'Go live']], 'tickets', 9);
+
+        $this->assertSame([], $asked);
+        $this->assertArrayNotHasKey(Connector::MILESTONE_ID, $connector->reviewedValues()[0]);
+        $this->assertSame(['Go live'], array_column($connector->unlinkedMilestones(), 'name'), 'the same as for a name no milestone has');
+    }
+
+    public function test_a_milestone_name_links_the_to_do_to_that_milestone_of_its_own_project(): void
+    {
+        $asked = [];
+        $calls = [];
+        $connector = $this->connector(
+            $calls,
+            ['getStatusLabels' => fn () => self::STATUSES],
+            [
+                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website'], ['id' => 12, 'name' => 'Shop']],
+                'todoProjects' => fn (array $projects) => $projects,
+                'getProject' => fn ($id) => ['id' => $id, 'name' => (int) $id === 9 ? 'Website' : 'Shop'],
+            ],
+            ticketRepoOverrides: [
+                'getMilestoneNames' => function (array $projectIds) use (&$asked) {
+                    $asked[] = $projectIds;
+
+                    return [9 => [40 => 'Go live', 41 => 'Twice', 42 => 'twice', 43 => 'R&amp;D'], 12 => [50 => 'Shop opens']];
+                },
+                'getProjectIdsOfTickets' => fn (array $ids) => array_intersect_key([40 => 9, 41 => 9, 42 => 9, 43 => 9, 50 => 12, 7 => 9], array_flip($ids)),
+            ],
+        );
+        $fields = [
+            ['sourceField' => 'ID', 'leantimeField' => 'id'],
+            ['sourceField' => 'Title', 'leantimeField' => 'headline'],
+            ['sourceField' => 'Project', 'leantimeField' => 'projectName'],
+            ['sourceField' => 'Milestone', 'leantimeField' => 'milestoneid'],
+        ];
+        $row = fn (string $title, string $milestone, string $project = 'Website', string $id = '') => ['ID' => $id, 'Title' => $title, 'Project' => $project, 'Milestone' => $milestone];
+
+        $connector->parseValues($fields, [
+            $row('By name', ' go LIVE '),
+            $row('Escaped name', 'R&D'),
+            $row('Other project', 'Go live', 'Shop'),
+            $row('Two with the name', 'Twice'),
+            $row('Unknown', 'Next year'),
+            $row('Unknown too', 'next year'),
+            $row('None', ''),
+            $row('By id', '40'),
+            // An update that names no project: its to-do's project counts.
+            $row('Update', 'Go live', '', '7'),
+        ], 'tickets', 9);
+
+        $this->assertSame([
+            ['name' => 'Go live', 'project' => 'Shop', 'rows' => 1],
+            ['name' => 'Twice', 'project' => 'Website', 'rows' => 1],
+            ['name' => 'Next year', 'project' => 'Website', 'rows' => 2],
+        ], $connector->unlinkedMilestones());
+        $this->assertCount(1, $asked, 'read once for all rows');
+
+        $connector->importValues($fields, $connector->reviewedValues(), 'tickets');
+
+        $this->assertSame([40, 43, null, null, null, null, null, 40, 40], array_map(fn (array $call) => $call[1]['milestoneid'] ?? null, $calls));
     }
 
     public function test_a_new_row_without_a_title_is_named_on_the_check_step(): void
     {
         $calls = [];
-        $connector = $this->connector($calls, ['getStatusLabels' => fn () => []], ['getProject' => fn ($id) => ['id' => 9, 'name' => 'Website']]);
+        $connector = $this->connector($calls, ['getStatusLabels' => fn (): array => []], ['getProject' => fn ($id): array => ['id' => 9, 'name' => 'Website']]);
         $fields = [
             ['sourceField' => 'ID', 'leantimeField' => 'id'],
             ['sourceField' => 'Name', 'leantimeField' => 'headline'],
@@ -362,7 +618,7 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertStringNotContainsString('notification.import_row_title_empty|2', $flags);
         $this->assertStringNotContainsString('notification.import_row_title_empty|4', $flags);
 
-        $milestoneRows = array_map(fn (array $row) => ['Start' => '2026-12-01', 'End' => '2026-12-20'] + $row, $rows);
+        $milestoneRows = array_map(fn (array $row): array => ['Start' => '2026-12-01', 'End' => '2026-12-20'] + $row, $rows);
         $flags = implode("\n", $connector->parseValues($fields, $milestoneRows, 'milestones', 9));
         $this->assertStringContainsString('notification.import_row_title_empty|3', $flags, 'milestones too');
         $this->assertStringNotContainsString('notification.import_row_title_empty|4', $flags);
@@ -371,7 +627,7 @@ class ConnectorTicketImportTest extends TestCase
     public function test_a_row_a_re_import_updates_is_not_flagged_for_an_empty_title(): void
     {
         $calls = [];
-        $connector = $this->connector($calls, ['getStatusLabels' => fn () => []], ['getProject' => fn ($id) => ['id' => 9, 'name' => 'Website']]);
+        $connector = $this->connector($calls, ['getStatusLabels' => fn (): array => []], ['getProject' => fn ($id): array => ['id' => 9, 'name' => 'Website']]);
         // The review matches the to-do an earlier import made first, as the Id (see ImportReview).
         $fields = [
             ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id'],
@@ -402,7 +658,7 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertArrayNotHasKey('headline', $calls[0][1], 'updateTicket() keeps a title it isn\'t given');
 
         $calls = [];
-        $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone')])->importValues($fields, [$row], 'milestones');
+        $this->connector($calls, ['getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, 'milestone')])->importValues($fields, [$row], 'milestones');
         $this->assertSame('update', $calls[0][0]);
         $this->assertArrayNotHasKey('headline', $calls[0][1], 'a milestone too');
     }
@@ -451,7 +707,7 @@ class ConnectorTicketImportTest extends TestCase
             $base + ['Summary' => 'Old sub-task', 'Issue key' => 'WEB-4', Connector::ROW_KIND => 'subtask', Connector::PARENT_ID => '50'],
         ], 'tickets');
 
-        $this->assertSame(['New checkout', 'Checkout page', 'Fix the button', 'Old sub-task'], array_map(fn ($call) => $call[1]['headline'], $calls), 'milestones, then to-dos, then subtasks');
+        $this->assertSame(['New checkout', 'Checkout page', 'Fix the button', 'Old sub-task'], array_map(fn (array $call) => $call[1]['headline'], $calls), 'milestones, then to-dos, then subtasks');
         $this->assertSame('milestone', $calls[0][1]['type']);
         $this->assertSame(dtHelper()->parseUserDateTime('2026-12-10')->formatDateForUser(), $calls[0][1]['editTo'], 'an epic without dates ends with the to-dos in it');
         $this->assertSame(101, $calls[1][1]['milestoneid'], 'the story goes into its epic\'s milestone');
@@ -466,7 +722,7 @@ class ConnectorTicketImportTest extends TestCase
         $this->importedItems(['WEB-1' => 60, 'WEB-2' => 12]);
         $calls = [];
         $connector = $this->connector($calls, [
-            'getTicket' => fn ($id) => match ((int) $id) {
+            'getTicket' => fn ($id): TicketModel|false => match ((int) $id) {
                 60 => $this->ticket(60, 'milestone'),
                 12 => $this->ticket(12, 'task'),
                 default => false,
@@ -491,7 +747,7 @@ class ConnectorTicketImportTest extends TestCase
             $base + ['Summary' => 'New checkout', 'Issue key' => 'WEB-1', Connector::IMPORTED_ID => '60', Connector::ROW_KIND => 'milestone'],
         ], 'tickets');
 
-        $this->assertSame([['update', 60, 'milestone'], ['update', 12, null]], array_map(fn ($call) => [$call[0], (int) $call[1]['id'], $call[1]['type'] ?? null], $calls), 'nothing is added; the story keeps its own type');
+        $this->assertSame([['update', 60, 'milestone'], ['update', 12, null]], array_map(fn ($call): array => [$call[0], (int) $call[1]['id'], $call[1]['type'] ?? null], $calls), 'nothing is added; the story keeps its own type');
         $this->assertSame(60, $calls[1][1]['milestoneid'], 'the story stays in its milestone');
         $this->assertSame([1, 0, 1], [$result->milestones, $result->imported - $result->updated, $result->updated]);
         $this->assertSame(1, $result->milestonesUpdated, 'the epic imported again is an updated milestone, not a new one');
@@ -500,7 +756,7 @@ class ConnectorTicketImportTest extends TestCase
     public function test_importing_an_epic_again_keeps_its_dates_when_the_file_only_has_a_created_date(): void
     {
         $calls = [];
-        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone')]);
+        $connector = $this->connector($calls, ['getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, 'milestone')]);
         $connector->importValues([
             ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id'],
             ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
@@ -547,9 +803,9 @@ class ConnectorTicketImportTest extends TestCase
         $reads = [];
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'isUserAssignedToProject' => fn (int $userId, int $projectId) => $projectId === 9,
+            'isUserAssignedToProject' => fn (int $userId, int $projectId): bool => $projectId === 9,
         ], ticketRepoOverrides: [
-            'getProjectIdsOfTickets' => function (array $ids) use (&$reads) {
+            'getProjectIdsOfTickets' => function (array $ids) use (&$reads): array {
                 $reads[] = $ids;
 
                 return [60 => 9, 61 => 10];
@@ -567,8 +823,8 @@ class ConnectorTicketImportTest extends TestCase
         $this->sprints([5 => 'Sprint 1']);
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'getProject' => fn (int $id) => ['id' => 9, 'name' => 'Website'],
-            'isUserAssignedToProject' => fn () => true,
+            'getProject' => fn (int $id): array => ['id' => 9, 'name' => 'Website'],
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
         $fields = [
             ['sourceField' => 'Title', 'leantimeField' => 'headline'],
@@ -600,8 +856,8 @@ class ConnectorTicketImportTest extends TestCase
         $this->sprints([]);
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'getProject' => fn (int $id) => ['id' => 9, 'name' => 'Website'],
-            'isUserAssignedToProject' => fn () => true,
+            'getProject' => fn (int $id): array => ['id' => 9, 'name' => 'Website'],
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
         $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Sprint', 'leantimeField' => 'sprint']];
 
@@ -622,29 +878,29 @@ class ConnectorTicketImportTest extends TestCase
      */
     private function newProjectConnector(array &$calls, array &$addedProjects, bool $canCreate = true, int|false $newId = 40, array $ticketOverrides = []): Connector
     {
-        app()->instance(PermissionService::class, $this->make(PermissionService::class, ['currentUserCan' => fn () => $canCreate]));
+        app()->instance(PermissionService::class, $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => $canCreate]));
         $this->texts = ['notification.import_project_not_created' => 'not created|%s'];
         $this->sprints([]);
 
         return $this->connector(
             $calls,
             [
-                'getStatusLabels' => fn () => [],
-                'getDefaultStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+                'getStatusLabels' => fn (): array => [],
+                'getDefaultStatusLabels' => fn (): array => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
                 ...$ticketOverrides,
             ],
             [
-                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+                'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
                 // Nobody is on a team yet: a new project's team is made from its rows.
-                'isUserAssignedToProject' => fn () => false,
+                'isUserAssignedToProject' => fn (): bool => false,
                 'addProject' => function (array $values) use (&$addedProjects, $newId) {
                     $addedProjects[] = $values;
 
                     return $newId;
                 },
             ],
-            ['getUserByEmail' => fn ($email) => $email === 'ben@example.com' ? ['id' => 2] : false],
+            ['getUserByEmail' => fn ($email): array|bool => $email === 'ben@example.com' ? ['id' => 2] : false],
         );
     }
 
@@ -903,7 +1159,7 @@ class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         $connector = $this->connector($calls, [
-            'addTicket' => fn ($values) => $values['headline'] === '' ? ['msg' => 'notifications.ticket_save_error_no_headline', 'type' => 'error'] : 7,
+            'addTicket' => fn ($values): array|int => $values['headline'] === '' ? ['msg' => 'notifications.ticket_save_error_no_headline', 'type' => 'error'] : 7,
         ]);
 
         $fields = [['sourceField' => 'Title', 'leantimeField' => 'headline']];
@@ -922,7 +1178,7 @@ class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         $connector = $this->connector($calls, [
-            'addTicket' => function ($values) use (&$calls) {
+            'addTicket' => function ($values) use (&$calls): array|false|int {
                 $calls[] = ['add', $values];
 
                 return match ($values['headline']) {
@@ -960,7 +1216,7 @@ class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         $connector = $this->connector($calls, [
-            'updateTicket' => fn () => ['msg' => 'notifications.ticket_save_error_no_access', 'type' => 'error'],
+            'updateTicket' => fn (): array => ['msg' => 'notifications.ticket_save_error_no_access', 'type' => 'error'],
         ]);
 
         $result = $connector->importValues(
@@ -978,13 +1234,13 @@ class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $connector = $this->connector(
             $calls,
-            ['getStatusLabels' => fn () => []],
+            ['getStatusLabels' => fn (): array => []],
             [
-                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
-                'isUserAssignedToProject' => fn (int $userId, int $projectId) => $userId !== 2,
+                'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
+                'isUserAssignedToProject' => fn (int $userId, int $projectId): bool => $userId !== 2,
             ],
-            ['getUserByEmail' => fn ($email) => ['id' => $email === 'ben@example.com' ? 2 : 1]],
+            ['getUserByEmail' => fn ($email): array => ['id' => $email === 'ben@example.com' ? 2 : 1]],
         );
 
         $fields = [
@@ -1024,24 +1280,24 @@ class ConnectorTicketImportTest extends TestCase
             ['Title' => 'Three', 'Project' => 'Website', 'Assignee' => 'ben@example.com'],
         ];
         $run = function (bool $mayEditProjects) use ($fields, $values): array {
-            app()->instance(PermissionService::class, $this->make(PermissionService::class, ['currentUserCan' => fn () => $mayEditProjects]));
+            app()->instance(PermissionService::class, $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => $mayEditProjects]));
             $calls = [];
             $added = [];
             $connector = $this->connector(
                 $calls,
-                ['getStatusLabels' => fn () => []],
+                ['getStatusLabels' => fn (): array => []],
                 [
-                    'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                    'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+                    'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                    'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
                     // Ben isn't on the Website team.
-                    'isUserAssignedToProject' => fn (int $userId, int $projectId) => $userId !== 2,
-                    'addUserToProject' => function (int $userId, int $projectId) use (&$added) {
+                    'isUserAssignedToProject' => fn (int $userId, int $projectId): bool => $userId !== 2,
+                    'addUserToProject' => function (int $userId, int $projectId) use (&$added): true {
                         $added[] = [$userId, $projectId];
 
                         return true;
                     },
                 ],
-                ['getUserByEmail' => fn ($email) => ['id' => $email === 'ben@example.com' ? 2 : 1]],
+                ['getUserByEmail' => fn ($email): array => ['id' => $email === 'ben@example.com' ? 2 : 1]],
             );
             $flags = $connector->parseValues($fields, $values, 'tickets');
             $reviewed = $connector->reviewedValues();
@@ -1069,13 +1325,13 @@ class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $connector = $this->connector(
             $calls,
-            ['getStatusLabels' => fn () => []],
+            ['getStatusLabels' => fn (): array => []],
             [
-                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                'getProjectIdByName' => fn ($all, $name) => 9,
-                'isUserAssignedToProject' => fn () => true,
+                'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name): int => 9,
+                'isUserAssignedToProject' => fn (): bool => true,
             ],
-            ['getUserByEmail' => fn ($email) => ['id' => 1]],
+            ['getUserByEmail' => fn ($email): array => ['id' => 1]],
         );
 
         $fields = [
@@ -1104,13 +1360,13 @@ class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $connector = $this->connector(
             $calls,
-            ['getStatusLabels' => fn () => []],
+            ['getStatusLabels' => fn (): array => []],
             [
-                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                'getProjectIdByName' => fn ($all, $name) => 9,
-                'isUserAssignedToProject' => fn () => true,
+                'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name): int => 9,
+                'isUserAssignedToProject' => fn (): bool => true,
             ],
-            ['getUserByEmail' => fn ($email) => ['id' => 1]],
+            ['getUserByEmail' => fn ($email): array => ['id' => 1]],
         );
 
         // "0" is a column heading like any other, though PHP reads the string "0" as false.
@@ -1133,7 +1389,7 @@ class ConnectorTicketImportTest extends TestCase
     public function test_a_users_email_column_named_0_is_still_checked(): void
     {
         $calls = [];
-        $connector = $this->connector($calls, [], [], ['getUserByEmail' => fn () => false]);
+        $connector = $this->connector($calls, [], [], ['getUserByEmail' => fn (): bool => false]);
 
         $fields = [
             ['sourceField' => '0', 'leantimeField' => 'user'],
@@ -1155,18 +1411,18 @@ class ConnectorTicketImportTest extends TestCase
         $saves = [];
         $calls = [];
         $connector = $this->connector($calls, [], [], [
-            'getUser' => fn ($id) => ['id' => (int) $id, 'user' => 'old@example.com', 'firstname' => 'Old', 'role' => 20, 'status' => 'a'],
-            'editUser' => function ($values, $id) use (&$saves) {
+            'getUser' => fn ($id): array => ['id' => (int) $id, 'user' => 'old@example.com', 'firstname' => 'Old', 'role' => 20, 'status' => 'a'],
+            'editUser' => function ($values, $id) use (&$saves): bool {
                 $saves[] = ['edit', $values, $id];
 
                 return true;
             },
-            'createUserInvite' => function ($values) use (&$saves) {
+            'createUserInvite' => function ($values) use (&$saves): string {
                 $saves[] = ['invite', $values];
 
                 return '41';
             },
-            'addUser' => function ($values) use (&$saves) {
+            'addUser' => function ($values) use (&$saves): int {
                 $saves[] = ['add', $values];
                 if ($values['firstname'] === 'Broken') {
                     throw new \RuntimeException('The email is taken');
@@ -1217,21 +1473,21 @@ class ConnectorTicketImportTest extends TestCase
         $lookups = [];
         $connector = $this->connector(
             $calls,
-            ['getStatusLabels' => function (int $projectId) use (&$lookups) {
+            ['getStatusLabels' => function (int $projectId) use (&$lookups): array {
                 $lookups[] = 'statuses '.$projectId;
 
                 return [0 => ['name' => 'Done', 'statusType' => 'DONE']];
             }],
             [
-                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                'getProjectIdByName' => fn ($all, $name) => 9,
-                'isUserAssignedToProject' => function (int $userId, int $projectId) use (&$lookups) {
+                'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name): int => 9,
+                'isUserAssignedToProject' => function (int $userId, int $projectId) use (&$lookups): bool {
                     $lookups[] = 'team '.$userId;
 
                     return true;
                 },
             ],
-            ['getUserByEmail' => function ($email) use (&$lookups) {
+            ['getUserByEmail' => function ($email) use (&$lookups): array|false {
                 $lookups[] = 'user '.$email;
 
                 return $email === 'ada@example.com' ? ['id' => 1] : false;
@@ -1244,7 +1500,7 @@ class ConnectorTicketImportTest extends TestCase
             ['sourceField' => 'Assignee', 'leantimeField' => 'editorId'],
             ['sourceField' => 'Status', 'leantimeField' => 'status'],
         ];
-        $row = fn (string $title, string $email, string $status) => ['Title' => $title, 'Project' => 'Website', 'Assignee' => $email, 'Status' => $status];
+        $row = fn (string $title, string $email, string $status): array => ['Title' => $title, 'Project' => 'Website', 'Assignee' => $email, 'Status' => $status];
         $flags = $connector->parseValues($fields, [
             $row('One', 'ada@example.com', 'Done'),
             $row('Two', 'ada@example.com', 'Done'),
@@ -1278,6 +1534,34 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertNull(session('serImportToken'));
     }
 
+    /** A spreadsheet's date cell can arrive with a time; it is the person's day all the same. */
+    public function test_a_project_date_in_a_file_is_the_persons_day(): void
+    {
+        $calls = [];
+        $edited = [];
+        $connector = $this->connector($calls, [], [
+            'getProject' => fn (int $id) => ['id' => $id],
+            'editProject' => function ($values, $id) use (&$edited): void {
+                $edited[] = [$values['start'], $values['end']];
+            },
+        ]);
+        session(['usersettings.timezone' => 'America/Los_Angeles']);
+        app()->forgetInstance(DateTimeHelper::class);
+
+        try {
+            $connector->importValues(
+                [['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Start', 'leantimeField' => 'start'], ['sourceField' => 'End', 'leantimeField' => 'end']],
+                [['ID' => '3', 'Start' => '2026-12-01 00:00:00', 'End' => '2026-12-31']],
+                'projects'
+            );
+        } finally {
+            session()->forget('usersettings.timezone');
+            app()->forgetInstance(DateTimeHelper::class);
+        }
+
+        $this->assertSame([['2026-12-01 08:00:00', '2027-01-01 07:59:59']], $edited);
+    }
+
     public function test_an_id_that_matches_nothing_is_reported_instead_of_counted(): void
     {
         $calls = [];
@@ -1286,14 +1570,14 @@ class ConnectorTicketImportTest extends TestCase
             $calls,
             [],
             [
-                'getProject' => fn (int $id) => $id === 3 ? ['id' => 3] : false,
+                'getProject' => fn (int $id): array|bool => $id === 3 ? ['id' => 3] : false,
                 'editProject' => function ($values, $id) use (&$edited): void {
                     $edited[] = ['project', $id];
                 },
             ],
             [],
             [
-                'getSingleCanvasItem' => fn (int $id) => match ($id) {
+                'getSingleCanvasItem' => fn (int $id): array|false => match ($id) {
                     20 => ['canvasId' => 5, 'box' => 'goal'],
                     21 => ['canvasId' => 5, 'box' => 'idea'],
                     default => false,
@@ -1303,7 +1587,7 @@ class ConnectorTicketImportTest extends TestCase
                 },
             ],
             [
-                'getSingleCanvasItem' => fn (int $id) => $id === 30 ? ['canvasId' => 7] : false,
+                'getSingleCanvasItem' => fn (int $id): array|bool => $id === 30 ? ['canvasId' => 7] : false,
                 'editCanvasItem' => function ($values) use (&$edited): void {
                     $edited[] = ['idea', $values['itemId']];
                 },
@@ -1352,15 +1636,15 @@ class ConnectorTicketImportTest extends TestCase
         };
         $connector = $this->connector(
             $calls,
-            ['addTicket' => $record('ticket'), 'getTicket' => fn () => false],
-            ['addProject' => $record('project'), 'getProject' => fn () => false],
+            ['addTicket' => $record('ticket'), 'getTicket' => fn (): bool => false],
+            ['addProject' => $record('project'), 'getProject' => fn (): bool => false],
             [],
-            ['addCanvasItem' => $record('goal', '1'), 'getSingleCanvasItem' => fn () => false],
-            ['addCanvasItem' => $record('idea', '1'), 'getSingleCanvasItem' => fn () => false],
+            ['addCanvasItem' => $record('goal', '1'), 'getSingleCanvasItem' => fn (): bool => false],
+            ['addCanvasItem' => $record('idea', '1'), 'getSingleCanvasItem' => fn (): bool => false],
         );
         // Not blank, so meant to name an item, but no Id: each row fails instead of adding a copy.
         $mistyped = ['#12', '12a', 'abc'];
-        $rows = fn (string $idColumn, array $more) => array_map(fn ($id) => [$idColumn => $id] + $more, $mistyped);
+        $rows = fn (string $idColumn, array $more): array => array_map(fn ($id) => [$idColumn => $id] + $more, $mistyped);
 
         $results = [
             'tickets' => $connector->importValues([['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Title', 'leantimeField' => 'headline']], $rows('ID', ['Title' => 'T']), 'tickets'),
@@ -1373,7 +1657,7 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame([], $added, 'no mistyped Id adds an item');
         foreach ($results as $entity => $result) {
             $this->assertSame(0, $result->imported, $entity);
-            $this->assertSame(array_map(fn ($id) => 'notification.import_row_id_not_found|'.$id, $mistyped), array_column($result->failures, 'message'), $entity);
+            $this->assertSame(array_map(fn (string $id): string => 'notification.import_row_id_not_found|'.$id, $mistyped), array_column($result->failures, 'message'), $entity);
         }
 
         // A blank Id is a new item.
@@ -1381,11 +1665,24 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(['ticket'], $added);
     }
 
+    public function test_a_project_row_without_a_name_says_so_and_the_other_rows_are_imported(): void
+    {
+        $calls = [];
+        $connector = $this->connector($calls, [], [
+            'addProject' => fn (array $values) => $values['name'] !== '' ? 40 : throw new ValidationException([], 'no name'),
+        ]);
+
+        $result = $connector->importValues([['sourceField' => 'Name', 'leantimeField' => 'name']], [['Name' => ''], ['Name' => 'Garden']], 'projects');
+
+        $this->assertSame(1, $result->imported);
+        $this->assertSame([['row' => 2, 'message' => 'no name']], $result->failures, 'not that it may have been saved');
+    }
+
     public function test_a_to_do_or_milestone_id_must_name_one_of_its_kind(): void
     {
         $calls = [];
         $connector = $this->connector($calls, [
-            'getTicket' => fn ($id) => match ((int) $id) {
+            'getTicket' => fn ($id): TicketModel|false => match ((int) $id) {
                 12 => $this->ticket(12, 'task'),
                 40 => $this->ticket(40, 'milestone'),
                 default => false,   // doesn't exist, or the person can't see it
@@ -1415,7 +1712,7 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertSame(1, $milestones->imported);
         $this->assertSame([3], array_column($milestones->failures, 'row'), 'a to-do is never turned into a milestone');
 
-        $this->assertSame(['12', '40'], array_map(fn ($call) => (string) $call[1]['id'], $calls), 'only Ids of the right kind are updated');
+        $this->assertSame(['12', '40'], array_map(fn (array $call): string => (string) $call[1]['id'], $calls), 'only Ids of the right kind are updated');
     }
 
     public function test_an_update_that_keeps_an_assignee_who_left_the_team_is_not_flagged(): void
@@ -1423,17 +1720,17 @@ class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $connector = $this->connector(
             $calls,
-            ['getStatusLabels' => fn () => []],
+            ['getStatusLabels' => fn (): array => []],
             [
-                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
+                'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
                 // Ben (2) has left the team.
-                'isUserAssignedToProject' => fn (int $userId, int $projectId) => $userId !== 2,
+                'isUserAssignedToProject' => fn (int $userId, int $projectId): bool => $userId !== 2,
             ],
-            ['getUserByEmail' => fn ($email) => ['id' => $email === 'ben@example.com' ? 2 : 1]],
+            ['getUserByEmail' => fn ($email): array => ['id' => $email === 'ben@example.com' ? 2 : 1]],
             [],
             [],
-            ['getTicket' => function ($id) {
+            ['getTicket' => function ($id): TicketModel {
                 $ticket = new TicketModel;
                 $ticket->id = (int) $id;
                 $ticket->editorId = (int) $id === 12 ? 2 : 1;
@@ -1466,11 +1763,11 @@ class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $connector = $this->connector(
             $calls,
-            ['getStatusLabels' => fn () => []],
+            ['getStatusLabels' => fn (): array => []],
             [
-                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                'getProjectIdByName' => fn ($all, $name) => 9,
-                'isUserAssignedToProject' => fn () => true,
+                'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name): int => 9,
+                'isUserAssignedToProject' => fn (): bool => true,
             ],
         );
 
@@ -1506,11 +1803,11 @@ class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $connector = $this->connector(
             $calls,
-            ['getStatusLabels' => fn () => []],
+            ['getStatusLabels' => fn (): array => []],
             [
-                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                'getProjectIdByName' => fn ($all, $name) => 9,
-                'isUserAssignedToProject' => fn () => true,
+                'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name): int => 9,
+                'isUserAssignedToProject' => fn (): bool => true,
             ],
         );
 
@@ -1530,9 +1827,9 @@ class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
         $fields = [
             ['sourceField' => 'Title', 'leantimeField' => 'headline'],
@@ -1562,7 +1859,7 @@ class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         $connector = $this->connector($calls, [
-            'addTicket' => fn ($values) => $values['headline'] === '' ? ['msg' => 'notifications.ticket_save_error_no_headline', 'type' => 'error'] : 7,
+            'addTicket' => fn ($values): array|int => $values['headline'] === '' ? ['msg' => 'notifications.ticket_save_error_no_headline', 'type' => 'error'] : 7,
         ]);
 
         // Headings on row 4 and an empty row 6 that was skipped: the records are rows 5 and 7.
@@ -1583,9 +1880,9 @@ class ConnectorTicketImportTest extends TestCase
         session(['userdata.id' => 5]);
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $fields = [
@@ -1614,9 +1911,9 @@ class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $fields = [
@@ -1643,11 +1940,11 @@ class ConnectorTicketImportTest extends TestCase
         session(['userdata.id' => 5]);
         $calls = [];
         $connector = $this->connector($calls, [
-            'getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone'),
+            'getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, 'milestone'),
         ], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $fields = [
@@ -1675,11 +1972,11 @@ class ConnectorTicketImportTest extends TestCase
         session(['userdata.id' => 5]);
         $calls = [];
         $connector = $this->connector($calls, [
-            'getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone'),
+            'getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, 'milestone'),
         ], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
         $fields = [
             ['sourceField' => 'ID', 'leantimeField' => 'id'],
@@ -1703,12 +2000,12 @@ class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn (): bool => true,
         ], [
-            'getUserByEmail' => fn ($email) => $email === 'ada@example.com' ? ['id' => 1] : false,
-            'getAll' => fn () => [
+            'getUserByEmail' => fn ($email): array|bool => $email === 'ada@example.com' ? ['id' => 1] : false,
+            'getAll' => fn (): array => [
                 ['id' => 1, 'firstname' => 'Ada', 'lastname' => 'Lovelace'],
                 ['id' => 2, 'firstname' => 'Ben', 'lastname' => 'Ortiz'],
                 ['id' => 3, 'firstname' => 'Sam', 'lastname' => 'Lee'],
@@ -1745,10 +2042,10 @@ class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'getProject' => fn (int $id) => $id === 9 ? ['id' => 9, 'name' => 'Website'] : false,
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website'], ['id' => 11, 'name' => 'Launch']],
-            'getProjectIdByName' => fn ($all, $name) => $name === 'Launch' ? 11 : false,
-            'isUserAssignedToProject' => fn () => true,
+            'getProject' => fn (int $id): array|bool => $id === 9 ? ['id' => 9, 'name' => 'Website'] : false,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website'], ['id' => 11, 'name' => 'Launch']],
+            'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Launch' ? 11 : false,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $titleOnly = [['sourceField' => 'Title', 'leantimeField' => 'headline']];
@@ -1775,10 +2072,10 @@ class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         $connector = $this->connector($calls, [
-            'getPriorityLabels' => fn () => ['1' => 'Critical', '2' => 'High', '3' => 'Medium', '4' => 'Low', '5' => 'Lowest'],
+            'getPriorityLabels' => fn (): array => ['1' => 'Critical', '2' => 'High', '3' => 'Medium', '4' => 'Low', '5' => 'Lowest'],
         ], [
-            'getProject' => fn (int $id) => ['id' => 9, 'name' => 'Website'],
-            'isUserAssignedToProject' => fn () => true,
+            'getProject' => fn (int $id): array => ['id' => 9, 'name' => 'Website'],
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $fields = [
@@ -1807,8 +2104,8 @@ class ConnectorTicketImportTest extends TestCase
 
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'getProject' => fn (int $id) => ['id' => 9, 'name' => 'Website'],
-            'isUserAssignedToProject' => fn () => true,
+            'getProject' => fn (int $id): array => ['id' => 9, 'name' => 'Website'],
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
         $fields = [
             ['sourceField' => 'Title', 'leantimeField' => 'headline'],
@@ -1831,8 +2128,8 @@ class ConnectorTicketImportTest extends TestCase
 
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'getProject' => fn (int $id) => ['id' => 9, 'name' => 'Website'],
-            'isUserAssignedToProject' => fn () => true,
+            'getProject' => fn (int $id): array => ['id' => 9, 'name' => 'Website'],
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
         $fields = [
             ['sourceField' => 'Card Name', 'leantimeField' => 'headline'],
@@ -1847,11 +2144,11 @@ class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         $connector = $this->connector($calls, [
-            'getPriorityLabels' => fn () => ['1' => 'Critical', '2' => 'High', '3' => 'Medium', '4' => 'Low', '5' => 'Lowest'],
+            'getPriorityLabels' => fn (): array => ['1' => 'Critical', '2' => 'High', '3' => 'Medium', '4' => 'Low', '5' => 'Lowest'],
         ], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $flags = $connector->parseValues([
@@ -1865,7 +2162,7 @@ class ConnectorTicketImportTest extends TestCase
         ], 'tickets');
 
         // The project check runs first, but row 2's problems come before row 3's.
-        $this->assertSame([2, 2, 3], array_map(fn (string $flag) => (int) explode('|', $flag)[1], $flags));
+        $this->assertSame([2, 2, 3], array_map(fn (string $flag): int => (int) explode('|', $flag)[1], $flags));
         $this->assertStringStartsWith('notification.import_row_unknown_project|3|', $flags[2]);
     }
 
@@ -1875,9 +2172,9 @@ class ConnectorTicketImportTest extends TestCase
         // save refuses only a move into a strategy, so an old to-do there can still be updated.
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website', 'type' => 'project'], ['id' => 8, 'name' => 'Growth', 'type' => 'strategy']],
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website', 'type' => 'project'], ['id' => 8, 'name' => 'Growth', 'type' => 'strategy']],
             'getProjectIdByName' => fn ($all, $name) => ['Website' => 9, 'Growth' => 8][$name] ?? false,
-            'isUserAssignedToProject' => fn () => true,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $flags = $connector->parseValues([
@@ -1903,11 +2200,11 @@ class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         $connector = $this->connector($calls, [
-            'getPriorityLabels' => fn () => ['1' => 'Critical', '2' => 'High', '3' => 'Medium', '4' => 'Low', '5' => 'Lowest'],
+            'getPriorityLabels' => fn (): array => ['1' => 'Critical', '2' => 'High', '3' => 'Medium', '4' => 'Low', '5' => 'Lowest'],
         ], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $flags = $connector->parseValues([
@@ -1937,16 +2234,16 @@ class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $added = [];
         $connector = $this->connector($calls, [
-            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW']],
-            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$added) {
+            'getStatusLabels' => fn (): array => [3 => ['name' => 'New', 'statusType' => 'NEW']],
+            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$added): int {
                 $added[] = [$projectId, $name, $type];
 
                 return 40;
             },
         ], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => 9,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int => 9,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
         // The review writes the resolved status id into "status": a file column of that name too.
         $fields = [
@@ -1979,7 +2276,7 @@ class ConnectorTicketImportTest extends TestCase
 
                 return [3 => ['name' => 'New', 'statusType' => 'NEW']] + ($reads > 1 ? [9 => ['name' => 'Waiting', 'statusType' => 'INPROGRESS']] : []);
             },
-            'addStatusLabel' => function (): void {
+            'addStatusLabel' => function (): never {
                 throw new \Leantime\Core\Exceptions\ValidationException(['name' => ['taken']], 'This project already has a status called “Waiting”.');
             },
         ])->importValues(
@@ -1998,8 +2295,8 @@ class ConnectorTicketImportTest extends TestCase
         $added = [];
         $chosen = Connector::NEW_STATUS.'inprogress:kind:done';
         $this->connector($calls, [
-            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
-            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$added) {
+            'getStatusLabels' => fn (): array => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+            'addStatusLabel' => function (int $projectId, string $name, string $type) use (&$added): int {
                 $added[] = [$name, $type];
 
                 return 41;
@@ -2023,11 +2320,11 @@ class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $connector = $this->connector($calls, [
             // Leantime's default order: Blocked is the first in-progress status, Archived a done one.
-            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 1 => ['name' => 'Blocked', 'statusType' => 'INPROGRESS'], 4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'], -1 => ['name' => 'Archived', 'statusType' => 'DONE'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+            'getStatusLabels' => fn (): array => [3 => ['name' => 'New', 'statusType' => 'NEW'], 1 => ['name' => 'Blocked', 'statusType' => 'INPROGRESS'], 4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'], -1 => ['name' => 'Archived', 'statusType' => 'DONE'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
         ], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => 9,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int => 9,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $fields = [
@@ -2059,13 +2356,13 @@ class ConnectorTicketImportTest extends TestCase
             ['sourceField' => 'Status', 'leantimeField' => 'status'],
         ];
         $projects = [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => 9,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int => 9,
+            'isUserAssignedToProject' => fn (): true => true,
         ];
         $status = function (array $labels, array $row = [Connector::ARCHIVED => '1', 'Status' => '']) use ($fields, $projects): ?int {
             $calls = [];
-            $connector = $this->connector($calls, ['getStatusLabels' => fn () => $labels], $projects);
+            $connector = $this->connector($calls, ['getStatusLabels' => fn (): array => $labels], $projects);
             $flags = $connector->parseValues($fields, [['Summary' => 'A', 'Project' => 'Website'] + $row], 'tickets');
             $this->assertSame([], $flags, 'an archived row is no question');
 
@@ -2090,7 +2387,7 @@ class ConnectorTicketImportTest extends TestCase
         ];
         $calls = [];
         $connector = $this->connector($calls, [
-            'getStatusLabels' => fn () => [
+            'getStatusLabels' => fn (): array => [
                 3 => ['name' => 'status.new', 'statusType' => 'NEW'],
                 1 => ['name' => 'status.blocked', 'statusType' => 'INPROGRESS'],
                 4 => ['name' => 'status.in_progress', 'statusType' => 'INPROGRESS'],
@@ -2098,9 +2395,9 @@ class ConnectorTicketImportTest extends TestCase
                 0 => ['name' => 'status.done', 'statusType' => 'DONE'],
             ],
         ], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => 9,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int => 9,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $fields = [
@@ -2120,11 +2417,11 @@ class ConnectorTicketImportTest extends TestCase
         // A project whose statuses were renamed by hand in German.
         $this->texts = ['status.in_progress' => 'In Arbeit'];
         $connector = $this->connector($calls, [
-            'getStatusLabels' => fn () => [1 => ['name' => 'Blockiert', 'statusType' => 'INPROGRESS'], 7 => ['name' => 'In Arbeit', 'statusType' => 'INPROGRESS']],
+            'getStatusLabels' => fn (): array => [1 => ['name' => 'Blockiert', 'statusType' => 'INPROGRESS'], 7 => ['name' => 'In Arbeit', 'statusType' => 'INPROGRESS']],
         ], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => 9,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int => 9,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
         $connector->parseValues($fields, [['Summary' => 'B', 'Project' => 'Website', 'Status' => 'kind:inprogress']], 'tickets');
         $this->assertSame([7], array_column($connector->reviewedValues(), 'status'));
@@ -2134,11 +2431,11 @@ class ConnectorTicketImportTest extends TestCase
     {
         $calls = [];
         $connector = $this->connector($calls, [
-            'getEffortLabels' => fn () => ['0.5' => '< 2min', '1' => 'XS', '2' => 'S', '3' => 'M', '5' => 'L', '8' => 'XL', '13' => 'XXL'],
+            'getEffortLabels' => fn (): array => ['0.5' => '< 2min', '1' => 'XS', '2' => 'S', '3' => 'M', '5' => 'L', '8' => 'XL', '13' => 'XXL'],
         ], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => 9,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int => 9,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $fields = [
@@ -2164,9 +2461,9 @@ class ConnectorTicketImportTest extends TestCase
         $stored->description = '<p>Written in Leantime</p><p><strong>From the import file</strong></p><p><strong>Team:</strong> Old</p><p>Added after the import</p><p><strong>Decision:</strong> keep</p>';
         $calls = [];
         $connector = $this->connector($calls, ['getTicket' => fn ($id) => (int) $id === 12 ? $stored : false], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => 9,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int => 9,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $fields = [
@@ -2206,12 +2503,12 @@ class ConnectorTicketImportTest extends TestCase
         ];
         $connector->importValues($fields, [
             ['Title' => 'By name', 'Milestone' => 'Release 1', 'projectId' => 9],
-            ['Title' => 'By Id', 'Milestone' => '12', 'projectId' => 9],
+            ['Title' => 'By Id', 'Milestone' => '012', 'projectId' => 9],
         ], 'tickets');
 
         $this->assertSame(['By name', 'By Id'], array_column(array_column($calls, 1), 'headline'));
         $this->assertArrayNotHasKey('milestoneid', $calls[0][1]);
-        $this->assertSame('12', (string) $calls[1][1]['milestoneid']);
+        $this->assertSame(12, $calls[1][1]['milestoneid'], 'the Id as a number, also with zeros in front');
     }
 
     public function test_an_import_remembers_where_each_to_do_came_from_and_finds_them_again(): void
@@ -2220,17 +2517,17 @@ class ConnectorTicketImportTest extends TestCase
         $this->importedItems(['WEB-1' => 12, 'WEB-9' => 99]);
         $calls = [];
         $connector = $this->connector($calls, [
-            'addTicket' => function ($values) use (&$calls) {
+            'addTicket' => function ($values) use (&$calls): int {
                 $calls[] = ['add', $values];
 
                 return 31;
             },
             // 12 still exists; 99 was deleted since.
-            'getTicket' => fn ($id) => (int) $id === 12 ? $this->ticket(12, 'task') : false,
+            'getTicket' => fn ($id): TicketModel|bool => (int) $id === 12 ? $this->ticket(12, 'task') : false,
         ], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => 9,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int => 9,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         $this->assertSame(['WEB-1' => 12], $connector->importedBefore('jira', ['WEB-1' => null, 'WEB-2' => null, 'WEB-9' => null, '' => null]), 'a deleted to-do is imported as new again');
@@ -2268,9 +2565,9 @@ class ConnectorTicketImportTest extends TestCase
                 return 40 + count($calls);
             },
         ], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => 9,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int => 9,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
 
         // Two columns into one plugin field ("New custom field from this column"), one unmatched.
@@ -2317,9 +2614,9 @@ class ConnectorTicketImportTest extends TestCase
         });
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => 9,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int => 9,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
         $fields = [
             ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
@@ -2343,7 +2640,7 @@ class ConnectorTicketImportTest extends TestCase
             'WEB-3' => [['id' => 13, 'ref' => '10003'], ['id' => 14, 'ref' => '10003']],
         ]);
         $calls = [];
-        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'task')]);
+        $connector = $this->connector($calls, ['getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, 'task')]);
 
         $this->assertSame(['WEB-1' => 12], $connector->importedBefore('jira', ['WEB-1' => '10001', 'WEB-3' => '10003']));
         $this->assertSame([], $connector->importedBefore('jira', ['WEB-1' => '20001']), 'the same key from another Jira site');
@@ -2357,15 +2654,15 @@ class ConnectorTicketImportTest extends TestCase
         $connector = $this->connector(
             $calls,
             [
-                'getStatusLabels' => fn () => [],
+                'getStatusLabels' => fn (): array => [],
                 'getTicket' => function ($id) use (&$storedType) {
                     return $this->ticket((int) $id, $storedType);
                 },
             ],
             [
-                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
-                'isUserAssignedToProject' => fn () => true,
+                'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
+                'isUserAssignedToProject' => fn (): bool => true,
             ],
         );
 
@@ -2406,13 +2703,13 @@ class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $connector = $this->connector(
             $calls,
-            ['getStatusLabels' => fn () => []],
+            ['getStatusLabels' => fn (): array => []],
             [
-                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                'getProjectIdByName' => fn ($all, $name) => $name === 'Website' ? 9 : false,
-                'isUserAssignedToProject' => fn () => true,
+                'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name): int|bool => $name === 'Website' ? 9 : false,
+                'isUserAssignedToProject' => fn (): bool => true,
             ],
-            ['getUserByEmail' => fn ($email) => $email === 'ada@example.com' ? ['id' => 4] : false],
+            ['getUserByEmail' => fn ($email): array|bool => $email === 'ada@example.com' ? ['id' => 4] : false],
         );
 
         // A Leantime export names its columns editorId and projectId.
@@ -2433,11 +2730,11 @@ class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $connector = $this->connector(
             $calls,
-            ['getStatusLabels' => fn () => []],
+            ['getStatusLabels' => fn (): array => []],
             [
-                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                'getProjectIdByName' => fn ($all, $name) => 9,
-                'isUserAssignedToProject' => fn () => true,
+                'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name): int => 9,
+                'isUserAssignedToProject' => fn (): bool => true,
             ],
         );
 
@@ -2460,9 +2757,9 @@ class ConnectorTicketImportTest extends TestCase
             $calls,
             [],
             [
-                'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-                'getProjectIdByName' => fn ($all, $name) => 9,
-                'isUserAssignedToProject' => fn () => true,
+                'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+                'getProjectIdByName' => fn ($all, $name): int => 9,
+                'isUserAssignedToProject' => fn (): bool => true,
             ],
         );
 
@@ -2499,12 +2796,12 @@ class ConnectorTicketImportTest extends TestCase
             [],
             [],
             [
-                'getSingleCanvas' => function ($id) use (&$looked) {
+                'getSingleCanvas' => function ($id) use (&$looked): array {
                     $looked[] = $id;
 
                     return [['id' => 7]];
                 },
-                'getSingleCanvasItem' => fn (int $id) => $id === 30 ? ['canvasId' => 7] : false,
+                'getSingleCanvasItem' => fn (int $id): array|bool => $id === 30 ? ['canvasId' => 7] : false,
                 'editCanvasItem' => function ($values) use (&$edited): void {
                     $edited[] = $values['itemId'];
                 },
@@ -2536,7 +2833,7 @@ class ConnectorTicketImportTest extends TestCase
     public function test_an_update_without_a_type_keeps_its_type(): void
     {
         $calls = [];
-        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'story')]);
+        $connector = $this->connector($calls, ['getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, 'story')]);
 
         // No Type column.
         $connector->importValues(
@@ -2564,7 +2861,7 @@ class ConnectorTicketImportTest extends TestCase
     public function test_a_to_do_the_file_gives_no_parent_leaves_its_old_parent_on_an_update(): void
     {
         $calls = [];
-        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, (int) $id === 12 ? 'subtask' : 'story')]);
+        $connector = $this->connector($calls, ['getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, (int) $id === 12 ? 'subtask' : 'story')]);
 
         // Asana: no Type column; the review marks each row without a parent as a to-do.
         $connector->importValues(
@@ -2659,7 +2956,7 @@ class ConnectorTicketImportTest extends TestCase
     public function test_an_update_without_a_project_reads_its_status_in_the_project_it_is_in(): void
     {
         session(['userdata.id' => 5]);
-        $statusLabels = fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'], 0 => ['name' => 'Done', 'statusType' => 'DONE']];
+        $statusLabels = fn (): array => [3 => ['name' => 'New', 'statusType' => 'NEW'], 4 => ['name' => 'In Progress', 'statusType' => 'INPROGRESS'], 0 => ['name' => 'Done', 'statusType' => 'DONE']];
         $fields = [
             ['sourceField' => 'ID', 'leantimeField' => 'id'],
             ['sourceField' => 'Title', 'leantimeField' => 'headline'],
@@ -2672,7 +2969,7 @@ class ConnectorTicketImportTest extends TestCase
         ];
 
         $calls = [];
-        $connector = $this->connector($calls, ['getStatusLabels' => $statusLabels], ['isUserAssignedToProject' => fn () => true]);
+        $connector = $this->connector($calls, ['getStatusLabels' => $statusLabels], ['isUserAssignedToProject' => fn (): bool => true]);
         $flags = $connector->parseValues($fields, $rows, 'tickets');
 
         $this->assertSame([], $flags);
@@ -2684,7 +2981,7 @@ class ConnectorTicketImportTest extends TestCase
         $this->assertArrayNotHasKey('projectId', $calls[0][1], 'the to-do stays in its project');
 
         // A to-do in a project the person can't open: its statuses aren't read, as before.
-        $connector = $this->connector($calls, ['getStatusLabels' => $statusLabels], ['isUserAssignedToProject' => fn () => false]);
+        $connector = $this->connector($calls, ['getStatusLabels' => $statusLabels], ['isUserAssignedToProject' => fn (): bool => false]);
         $connector->parseValues($fields, [$rows[0]], 'tickets');
         $this->assertSame([null], array_column($connector->reviewedValues(), 'status'));
         $this->assertArrayNotHasKey(Connector::STORED_PROJECT, $connector->reviewedValues()[0]);
@@ -2696,11 +2993,11 @@ class ConnectorTicketImportTest extends TestCase
         $this->sprints([5 => 'Sprint 1']);
         $calls = [];
         $connector = $this->connector($calls, [], [
-            'isUserAssignedToProject' => fn (int $userId, int $projectId) => $userId !== 2,
-            'getProjectName' => fn ($id) => 'Website',
-        ], ['getUserByEmail' => fn ($email) => ['id' => $email === 'ben@example.com' ? 2 : 7]], [], [], [
+            'isUserAssignedToProject' => fn (int $userId, int $projectId): bool => $userId !== 2,
+            'getProjectName' => fn ($id): string => 'Website',
+        ], ['getUserByEmail' => fn ($email): array => ['id' => $email === 'ben@example.com' ? 2 : 7]], [], [], [
             // The to-do is assigned to someone else now.
-            'getTicket' => fn ($id) => $this->ticket((int) $id, 'task'),
+            'getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, 'task'),
         ]);
         $fields = [
             ['sourceField' => 'ID', 'leantimeField' => 'id'],
@@ -2752,7 +3049,7 @@ class ConnectorTicketImportTest extends TestCase
             'tickets'
         );
 
-        $this->assertSame([[12, 9]], array_map(fn ($item) => [$item['id'], $item['projectId']], array_values($result->skipped)), 'listed under its project, and counted in that project\'s summary');
+        $this->assertSame([[12, 9]], array_map(fn (array $item): array => [$item['id'], $item['projectId']], array_values($result->skipped)), 'listed under its project, and counted in that project\'s summary');
     }
 
     public function test_a_skipped_value_stays_in_the_description_gets_a_tag_and_an_update_keeps_its_own(): void
@@ -2796,7 +3093,7 @@ class ConnectorTicketImportTest extends TestCase
     public function test_an_epic_the_file_updates_keeps_its_milestone_dates_unless_it_has_its_own(): void
     {
         $calls = [];
-        $connector = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone')]);
+        $connector = $this->connector($calls, ['getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, 'milestone')]);
         $fields = [
             ['sourceField' => Connector::IMPORTED_ID, 'leantimeField' => 'id'],
             ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
@@ -2818,7 +3115,7 @@ class ConnectorTicketImportTest extends TestCase
     {
         $this->texts = ['text.import_kept_heading' => 'From the import file', 'label.import_tag_editorId' => 'person to check'];
         $calls = [];
-        $result = $this->connector($calls, ['getTicket' => fn ($id) => $this->ticket((int) $id, 'milestone')])->importValues(
+        $result = $this->connector($calls, ['getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, 'milestone')])->importValues(
             [['sourceField' => 'ID', 'leantimeField' => 'id'], ['sourceField' => 'Title', 'leantimeField' => 'headline'], ['sourceField' => 'Owner', 'leantimeField' => 'editorId']],
             [['ID' => '60', 'Title' => 'Launch', 'Owner' => '', 'projectId' => 9, 'editorId' => '', Connector::SKIPPED => 'Owner', Connector::SKIPPED_FROM => ['Owner' => 'Zed Nobody']]],
             'milestones'
@@ -2826,7 +3123,7 @@ class ConnectorTicketImportTest extends TestCase
 
         $this->assertSame('update', $calls[0][0]);
         $this->assertArrayNotHasKey('editorId', $calls[0][1], 'the milestone keeps its person');
-        $this->assertSame('person to check', $calls[0][1]['tags']);
+        $this->assertArrayNotHasKey('tags', $calls[0][1], 'a milestone\'s "tags" is its colour, so it gets no tag');
         $this->assertStringContainsString('<p><strong>Owner:</strong> Zed Nobody</p>', $calls[0][1]['description']);
         $this->assertCount(1, $result->skipped);
     }
@@ -2840,7 +3137,7 @@ class ConnectorTicketImportTest extends TestCase
             'milestones'
         );
 
-        $this->assertSame([['Launch', ['editorId']]], array_map(fn ($item) => [$item['headline'], $item['fields']], array_values($result->skipped)));
+        $this->assertSame([['Launch', ['editorId']]], array_map(fn (array $item): array => [$item['headline'], $item['fields']], array_values($result->skipped)));
     }
 
     public function test_the_items_an_earlier_import_made_are_read_in_one_lookup_and_only_where_the_person_can_open_them(): void
@@ -2854,12 +3151,12 @@ class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $connector = $this->connector($calls, [], [
             // Items in project 8 are where the person can't go.
-            'isUserAssignedToProject' => fn (int $userId, int $projectId) => $projectId !== 8,
+            'isUserAssignedToProject' => fn (int $userId, int $projectId): bool => $projectId !== 8,
         ], [], [], [], [
-            'getTicketsTypeAndProject' => function (array $ids) use (&$lookups) {
+            'getTicketsTypeAndProject' => function (array $ids) use (&$lookups): array {
                 $lookups[] = count($ids);
 
-                return array_map(fn (int $id) => ['type' => 'task', 'projectId' => $id === 1001 ? 8 : 9], array_combine($ids, $ids));
+                return array_map(fn (int $id): array => ['type' => 'task', 'projectId' => $id === 1001 ? 8 : 9], array_combine($ids, $ids));
             },
         ]);
 
@@ -2952,7 +3249,7 @@ class ConnectorTicketImportTest extends TestCase
             return 100 + count($calls);
         }], ticketRepoOverrides: [
             // The milestone an earlier import made (#60) is in project 10; parent #50 is in 9.
-            'getProjectIdsOfTickets' => fn (array $ids) => array_intersect_key([60 => 10, 50 => 9], array_flip(array_map(intval(...), $ids))),
+            'getProjectIdsOfTickets' => fn (array $ids): array => array_intersect_key([60 => 10, 50 => 9], array_flip(array_map(intval(...), $ids))),
         ]);
         $fields = [
             ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
@@ -2981,11 +3278,11 @@ class ConnectorTicketImportTest extends TestCase
         $calls = [];
         $connector = $this->connector($calls, [
             // An older status name was stored escaped.
-            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 7 => ['name' => 'R&amp;D Review', 'statusType' => 'INPROGRESS'], 8 => ['name' => 'Überprüfung', 'statusType' => 'INPROGRESS']],
+            'getStatusLabels' => fn (): array => [3 => ['name' => 'New', 'statusType' => 'NEW'], 7 => ['name' => 'R&amp;D Review', 'statusType' => 'INPROGRESS'], 8 => ['name' => 'Überprüfung', 'statusType' => 'INPROGRESS']],
         ], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => 9,
-            'isUserAssignedToProject' => fn () => true,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int => 9,
+            'isUserAssignedToProject' => fn (): bool => true,
         ]);
         $fields = [
             ['sourceField' => 'Summary', 'leantimeField' => 'headline'],
@@ -3010,8 +3307,8 @@ class ConnectorTicketImportTest extends TestCase
         $stored[13]->description = $old;
         $calls = [];
         $connector = $this->connector($calls, ['getTicket' => fn ($id) => $stored[(int) $id] ?? false], [
-            'getAllProjects' => fn () => [['id' => 9, 'name' => 'Website']],
-            'getProjectIdByName' => fn ($all, $name) => 9,
+            'getAllProjects' => fn (): array => [['id' => 9, 'name' => 'Website']],
+            'getProjectIdByName' => fn ($all, $name): int => 9,
         ]);
         $fields = [
             ['sourceField' => 'ID', 'leantimeField' => 'id'],
@@ -3036,8 +3333,8 @@ class ConnectorTicketImportTest extends TestCase
         $this->sprints([5 => 'Sprint 1']);
         $calls = [];
         $connector = $this->connector($calls, [
-            'getStatusLabels' => fn () => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
-        ], ['isUserAssignedToProject' => fn () => true]);
+            'getStatusLabels' => fn (): array => [3 => ['name' => 'New', 'statusType' => 'NEW'], 0 => ['name' => 'Done', 'statusType' => 'DONE']],
+        ], ['isUserAssignedToProject' => fn (): bool => true]);
         $fields = [
             ['sourceField' => 'ID', 'leantimeField' => 'id'],
             ['sourceField' => 'Title', 'leantimeField' => 'headline'],
@@ -3054,8 +3351,8 @@ class ConnectorTicketImportTest extends TestCase
 
         // A to-do in a project the person can't open: its statuses aren't read, as before.
         $connector = $this->connector($calls, [
-            'getStatusLabels' => fn () => [0 => ['name' => 'Done', 'statusType' => 'DONE']],
-        ], ['isUserAssignedToProject' => fn () => false]);
+            'getStatusLabels' => fn (): array => [0 => ['name' => 'Done', 'statusType' => 'DONE']],
+        ], ['isUserAssignedToProject' => fn (): bool => false]);
         $connector->parseValues($fields, [['ID' => '12', 'Title' => 'A', 'Status' => 'Done', 'Sprint' => '']], 'tickets');
         $this->assertNull($connector->reviewedValues()[0]['status']);
     }
@@ -3075,18 +3372,18 @@ class ConnectorTicketImportTest extends TestCase
             $calls = [];
 
             return $this->connector($calls, [
-                'getTicket' => fn ($id) => $this->ticket((int) $id, 'task'),
+                'getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, 'task'),
                 // Statuses are read per project (statusIdFor()): which project is what's checked.
-                'getStatusLabels' => function ($projectId) use (&$statusLookups) {
+                'getStatusLabels' => function ($projectId) use (&$statusLookups): array {
                     $statusLookups[] = $projectId;
 
                     return [7 => ['name' => 'Review', 'statusType' => 'INPROGRESS']];
                 },
             ], [
-                'isUserAssignedToProject' => fn (int $userId, int $projectId) => $userId === 5 ? $canOpen : false,
-                'getProjectName' => fn ($id) => 'Website',
-            ], ['getUserByEmail' => fn ($email) => ['id' => 2]], [], [], [
-                'getTicket' => fn ($id) => $this->ticket((int) $id, 'task'),
+                'isUserAssignedToProject' => fn (int $userId, int $projectId): bool => $userId === 5 ? $canOpen : false,
+                'getProjectName' => fn ($id): string => 'Website',
+            ], ['getUserByEmail' => fn ($email): array => ['id' => 2]], [], [], [
+                'getTicket' => fn ($id): TicketModel => $this->ticket((int) $id, 'task'),
             ]);
         };
 

@@ -15,7 +15,7 @@ use Unit\TestCase;
  *
  * Faked connection, no DB: zp_canvas_items serves one stored goal row and records updates.
  */
-class GoalcanvasEditKeepsColumnsTest extends TestCase
+final class GoalcanvasEditKeepsColumnsTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
@@ -47,7 +47,7 @@ class GoalcanvasEditKeepsColumnsTest extends TestCase
                 /** @var array<int, string> */
                 private array $columns = [];
 
-                public function __construct(private string $table, private array $storedRow, array &$updates, array &$history)
+                public function __construct(private readonly string $table, private readonly array $storedRow, array &$updates, array &$history)
                 {
                     $this->updates = &$updates;
                     $this->history = &$history;

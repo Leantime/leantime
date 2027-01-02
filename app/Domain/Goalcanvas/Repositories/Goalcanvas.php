@@ -355,7 +355,7 @@ class Goalcanvas extends Blueprints
             ->where('status', '<>', -1)   // ignore soft-deleted milestones
             ->whereNotNull('projectId')
             ->pluck('projectId', 'id')
-            ->map(static fn ($projectId) => (int) $projectId)
+            ->map(static fn ($projectId): int => (int) $projectId)
             ->all();
         if ($projectByMilestone === []) {
             return [];
@@ -442,7 +442,7 @@ class Goalcanvas extends Blueprints
             ->where('cb.type', 'goalcanvas')
             ->orderBy('ci.id')
             ->get()
-            ->map(static fn ($goal) => (array) $goal)
+            ->map(static fn ($goal): array => (array) $goal)
             ->filter(static fn (array $goal): bool => isset($linkedProjects[(int) $goal['id']][(int) $goal['projectId']]));
 
         return array_values($goals->all());
@@ -625,7 +625,7 @@ class Goalcanvas extends Blueprints
             ->where('entityBType', 'Ticket')
             ->where('relationship', EntityRelationshipEnum::TrackedBy->value)
             ->pluck('entityB')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->unique()
             ->values()
             ->all();
@@ -647,7 +647,7 @@ class Goalcanvas extends Blueprints
             ->where('entityBType', 'Ticket')
             ->where('relationship', EntityRelationshipEnum::TrackedBy->value)
             ->pluck('entityA')
-            ->map(fn ($id) => (int) $id)
+            ->map(fn ($id): int => (int) $id)
             ->unique()
             ->values()
             ->all();
@@ -764,7 +764,7 @@ class Goalcanvas extends Blueprints
 
         $results = $query->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     public function createGoal(array $values): false|string
@@ -870,7 +870,7 @@ class Goalcanvas extends Blueprints
             ->whereIn('zp_canvas_items.kpi', $ids)
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -938,7 +938,7 @@ class Goalcanvas extends Blueprints
             ->orderBy('board.id')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -995,7 +995,7 @@ class Goalcanvas extends Blueprints
             ->orderBy('zp_canvas.id')
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -1190,6 +1190,47 @@ class Goalcanvas extends Blueprints
     }
 
     /**
+     * The last value recorded on or before a day, for several goals in one query. Goals without a
+     * record by then are missing from the result.
+     *
+     * @param  int[]  $itemIds
+     * @return array<int, float> Value by goal id
+     */
+    public function getLastGoalValues(array $itemIds, \DateTimeInterface $asOf): array
+    {
+        if ($itemIds === []) {
+            return [];
+        }
+
+        $asOfUtc = (new \DateTimeImmutable('@'.$asOf->getTimestamp()))->format('Y-m-d H:i:s');
+        $itemIds = array_values(array_unique($itemIds));
+
+        $lastDates = $this->dbConnection->table('zp_goal_history')
+            ->select(['itemId'])
+            ->selectRaw('MAX('.$this->dbHelper->wrapColumn('dateRecorded').') AS '.$this->dbHelper->wrapColumn('maxDate'))
+            ->whereIn('itemId', $itemIds)
+            ->where('dateRecorded', '<=', $asOfUtc)
+            ->groupBy('itemId');
+
+        $rows = $this->dbConnection->table('zp_goal_history')
+            ->select(['zp_goal_history.itemId', 'zp_goal_history.value'])
+            ->joinSub($lastDates, 'latest', function ($join): void {
+                $join->on('zp_goal_history.itemId', '=', 'latest.itemId')
+                    ->on('zp_goal_history.dateRecorded', '=', 'latest.maxDate');
+            })
+            ->orderBy('zp_goal_history.id')
+            ->get();
+
+        // Two records in the same second: the last one written counts.
+        $values = [];
+        foreach ($rows as $row) {
+            $values[(int) $row->itemId] = (float) $row->value;
+        }
+
+        return $values;
+    }
+
+    /**
      * The recorded values of a set of goals at a series of dates. Returned as
      * `[goalId => [YYYY-MM-DD_HH:MM:SS => ?float]]`, one entry per requested
      * `(goalId, date)` pair. Null carries "no snapshot on or before that
@@ -1220,7 +1261,7 @@ class Goalcanvas extends Blueprints
             static fn (\DateTimeInterface $d) => (new \DateTimeImmutable('@'.$d->getTimestamp()))->setTimezone($utcTz),
             $dates
         );
-        usort($normalizedDates, static fn ($a, $b) => $a <=> $b);
+        usort($normalizedDates, static fn ($a, $b): int => $a <=> $b);
         $dateKeys = array_map(static fn ($d) => $d->format('Y-m-d H:i:s'), $normalizedDates);
         $latestDate = end($normalizedDates)->format('Y-m-d H:i:s');
 
@@ -1326,7 +1367,7 @@ class Goalcanvas extends Blueprints
             ->whereIn('zp_canvas_items.id', $itemIds)
             ->get();
 
-        $valid = array_map(static fn ($r) => (int) $r->id, $rows->all());
+        $valid = array_map(static fn ($r): int => (int) $r->id, $rows->all());
         sort($valid);
 
         return $valid;
@@ -1425,7 +1466,7 @@ class Goalcanvas extends Blueprints
             ->whereIn('ci.id', $itemIds)
             ->where('cb.type', $canvasType)
             ->pluck('cb.projectId', 'ci.id')
-            ->map(static fn ($projectId) => (int) $projectId)
+            ->map(static fn ($projectId): int => (int) $projectId)
             ->all();
     }
 
@@ -1533,7 +1574,7 @@ class Goalcanvas extends Blueprints
                 ];
             }
 
-            usort($chips, function ($a, $b) use ($rank) {
+            usort($chips, function (array $a, array $b) use ($rank): int {
                 $ra = $rank[$a['statusType']] ?? 1;
                 $rb = $rank[$b['statusType']] ?? 1;
                 if ($ra !== $rb) {
@@ -1580,7 +1621,7 @@ class Goalcanvas extends Blueprints
      * Per-milestone progress — the same storypoint-weighted "done" ratio the
      * single-milestone goal card used, batched across many milestone ids
      * (GROUP BY) so a goal shows N progress fills without N queries. Milestones
-     * with no child tickets resolve to 0.
+     * with no child tickets, or only "Not counted" ones, resolve to 0.
      *
      * @param  array<int, int>  $milestoneIds
      * @return array<int, int> milestoneId => percent (0-100)
@@ -1613,7 +1654,7 @@ class Goalcanvas extends Blueprints
         foreach ($milestonesByProject as $projectId => $projectMilestoneIds) {
             $statusGroups = $this->ticketRepository->getStatusListGroupedByType($projectId);
 
-            $rows = $this->dbConnection->table('zp_tickets')
+            $query = $this->dbConnection->table('zp_tickets')
                 ->select('milestoneid')
                 ->selectRaw('ROUND(
                     CASE WHEN COUNT('.$id.') > 0 THEN (
@@ -1623,10 +1664,10 @@ class Goalcanvas extends Blueprints
                 ) AS '.$this->dbHelper->wrapColumn('percentDone'))
                 ->whereIn('milestoneid', $projectMilestoneIds)
                 ->where('type', '<>', 'milestone')
-                ->groupBy('milestoneid')
-                ->get();
+                ->groupBy('milestoneid');
+            $this->ticketRepository->onlyCountedTickets($query, $projectId, 'status');
 
-            foreach ($rows as $r) {
+            foreach ($query->get() as $r) {
                 $progress[(int) $r->milestoneid] = (int) $r->percentDone;
             }
         }

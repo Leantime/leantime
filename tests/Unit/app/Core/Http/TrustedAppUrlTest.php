@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Links in emails must only use a trusted app URL: LEAN_APP_URL, else a URL recorded at install
  * or at the first owner/admin login. The request Host header is never trusted on its own.
  */
-class TrustedAppUrlTest extends TestCase
+final class TrustedAppUrlTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -34,7 +34,7 @@ class TrustedAppUrlTest extends TestCase
 
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn (string $key, mixed $default = false) => $this->settings[$key] ?? $default,
-            'addSettingIfAbsent' => function (string $key, mixed $value) {
+            'addSettingIfAbsent' => function (string $key, mixed $value): bool {
                 if (array_key_exists($key, $this->settings)) {
                     return false;
                 }
@@ -147,7 +147,7 @@ class TrustedAppUrlTest extends TestCase
         // Another request recorded a URL between our read and our insert.
         $settingsRepo = $this->make(SettingRepository::class, [
             'getSetting' => fn (string $key, mixed $default = false) => $this->settings[$key] ?? $default,
-            'addSettingIfAbsent' => function (string $key, mixed $value) {
+            'addSettingIfAbsent' => function (string $key, mixed $value): bool {
                 $this->settings[$key] = 'https://first.example.com';
 
                 return false;

@@ -22,7 +22,7 @@ class PermissionRegistry
     /** @var array<string, Permission>|null */
     private ?array $catalog = null;
 
-    public function __construct(private Container $container) {}
+    public function __construct(private readonly Container $container) {}
 
     /**
      * The full catalog keyed by permission key (e.g. 'tickets.create' => Permission).
@@ -73,7 +73,7 @@ class PermissionRegistry
     private function providerClasses(): array
     {
         if ((bool) config('debug') === false) {
-            return Cache::store('installation')->rememberForever(self::PROVIDER_CACHE_KEY, fn () => $this->scanProviderClasses());
+            return Cache::store('installation')->rememberForever(self::PROVIDER_CACHE_KEY, fn (): array => $this->scanProviderClasses());
         }
 
         return $this->scanProviderClasses();

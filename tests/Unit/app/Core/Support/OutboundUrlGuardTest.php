@@ -31,7 +31,7 @@ namespace Unit\app\Core\Support {
      * Hostnames are answered by a fake resolver (see the namespaced dns_get_record above), so
      * nothing here depends on live DNS or the network.
      */
-    class OutboundUrlGuardTest extends TestCase
+    final class OutboundUrlGuardTest extends TestCase
     {
         /**
          * Hostnames the fake resolver was asked about, in order.
@@ -68,11 +68,11 @@ namespace Unit\app\Core\Support {
                 $this->dnsLookups[] = $hostname;
 
                 if ($type === DNS_A) {
-                    return array_map(fn (string $ip) => ['host' => $hostname, 'type' => 'A', 'ip' => $ip], $records[$hostname]['A'] ?? []);
+                    return array_map(fn (string $ip): array => ['host' => $hostname, 'type' => 'A', 'ip' => $ip], $records[$hostname]['A'] ?? []);
                 }
 
                 if ($type === DNS_AAAA) {
-                    return array_map(fn (string $ip) => ['host' => $hostname, 'type' => 'AAAA', 'ipv6' => $ip], $records[$hostname]['AAAA'] ?? []);
+                    return array_map(fn (string $ip): array => ['host' => $hostname, 'type' => 'AAAA', 'ipv6' => $ip], $records[$hostname]['AAAA'] ?? []);
                 }
 
                 return [];

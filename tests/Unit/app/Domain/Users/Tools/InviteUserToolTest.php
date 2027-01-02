@@ -12,7 +12,7 @@ use Unit\TestCase;
  * inviteUser first tells the person what inviting means (another user counts against paid
  * plugins' per-user licences) and invites nobody; only a repeat call with confirm: true invites.
  */
-class InviteUserToolTest extends TestCase
+final class InviteUserToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -61,14 +61,14 @@ class InviteUserToolTest extends TestCase
     private function tool(string $result): InviteUserTool
     {
         $users = $this->make(Users::class, [
-            'activeUserCountForInvite' => fn () => 13,
-            'inviteUser' => function (array $values) use ($result) {
+            'activeUserCountForInvite' => fn (): int => 13,
+            'inviteUser' => function (array $values) use ($result): string {
                 $this->invited[] = $values;
 
                 return $result;
             },
         ]);
-        $language = $this->make(Language::class, ['__' => fn (string $key) => $key === 'notification.role_not_allowed' ? 'You cannot assign a role higher than your own.' : $key]);
+        $language = $this->make(Language::class, ['__' => fn (string $key): string => $key === 'notification.role_not_allowed' ? 'You cannot assign a role higher than your own.' : $key]);
 
         return new InviteUserTool($users, $language);
     }

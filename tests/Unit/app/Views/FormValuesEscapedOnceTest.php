@@ -19,7 +19,7 @@ use Unit\TestCase;
  * Form fields hold the stored text as typed. A value escaped twice comes back from the browser
  * with one layer still on, so every save added another ("&" became "&amp;", then "&amp;amp;").
  */
-class FormValuesEscapedOnceTest extends TestCase
+final class FormValuesEscapedOnceTest extends TestCase
 {
     use Stub;
 
@@ -274,10 +274,10 @@ class FormValuesEscapedOnceTest extends TestCase
                 'name' => htmlspecialchars(addslashes(self::TYPED)),
                 'language' => 'en-US', 'telemetryAllowedByConfig' => false, 'telemetryActive' => false,
                 'messageFrequency' => '', 'emojiSuggestions' => true, 'defaultClientId' => 0,
-                'newSettingsLayout' => false, 'idleTimeoutMinutes' => 0, 'helpGuideAllowedByConfig' => false,
+                'idleTimeoutMinutes' => 0, 'helpGuideAllowedByConfig' => false,
                 'logo' => '', 'primarycolor' => '', 'secondarycolor' => '',
             ],
-            'languageList' => [], 'clients' => null, 'idleTimeoutOptions' => [], 'notificationCategories' => [],
+            'languageList' => [], 'clients' => null, 'emailFrequencyChoices' => [], 'idleTimeoutOptions' => [], 'notificationCategories' => [],
             'defaultNotificationTypes' => [], 'defaultRelevance' => 'all', 'relevanceLevels' => [], 'apiKeys' => [],
             'pushRelayEnabled' => false, 'pushRelayContent' => 'full', 'pushDirectConfigured' => false,
             'pushRelayAvailable' => false, 'pluginSettings' => null,

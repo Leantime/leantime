@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Runs the real library in Node with a stub jQuery that records the HTML it is handed.
  * Skipped when Node isn't installed.
  */
-class GrowlLibraryTest extends TestCase
+final class GrowlLibraryTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const captured = [];
@@ -67,5 +67,18 @@ class GrowlLibraryTest extends TestCase
         $html = $this->render(['message' => 'Copied,<br/><a href="https://example.com/p/1">open it</a>', 'style' => 'success', 'html' => true]);
 
         $this->assertStringContainsString('<a href="https://example.com/p/1">open it</a>', $html);
+    }
+
+    /**
+     * The library removes a message when its fade-out ends. "div.growl.growl-default" sets opacity 1, so the
+     * fading classes need a rule that is as specific and comes later; without it the message never leaves.
+     */
+    public function test_every_style_can_fade_out(): void
+    {
+        $css = (string) file_get_contents(__DIR__.'/../../../public/assets/css/components/overwrites.css');
+
+        $this->assertSame(1, preg_match('/div\.growl\.growl-default,[^{}]*\{[^}]*opacity:\s*1;/', $css, $visible, PREG_OFFSET_CAPTURE));
+        $this->assertSame(1, preg_match('/div\.growl\.growl-incoming,\s*div\.growl\.growl-outgoing\s*\{\s*opacity:\s*0;/', $css, $fading, PREG_OFFSET_CAPTURE));
+        $this->assertGreaterThan($visible[0][1], $fading[0][1]);
     }
 }

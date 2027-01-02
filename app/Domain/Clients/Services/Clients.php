@@ -22,15 +22,15 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Clients extends BaseService
 {
-    private ProjectRepository $projectRepository;
+    private readonly ProjectRepository $projectRepository;
 
-    private ClientRepository $clientRepository;
+    private readonly ClientRepository $clientRepository;
 
-    private CommentService $commentService;
+    private readonly CommentService $commentService;
 
-    private FileService $fileService;
+    private readonly FileService $fileService;
 
-    private UserRepository $userRepository;
+    private readonly UserRepository $userRepository;
 
     private ProjectService $projectService;
 
@@ -268,6 +268,18 @@ class Clients extends BaseService
     }
 
     /**
+     * The projects that keep a client from being deleted, because they have to-dos or milestones.
+     *
+     * @param  int  $clientId  Client id
+     * @return array<int, array{id: int, name: string}> Empty when the client can be deleted
+     */
+    #[RequiresPermission(ClientsPermissions::VIEW, global: true)]
+    public function getProjectsBlockingDeletion(int $clientId): array
+    {
+        return $this->clientRepository->getProjectsWithTickets($clientId);
+    }
+
+    /**
      * Creates a new client after validating it and checking for duplicates.
      *
      * The name is required, and no other client may have the same name, ignoring case and spaces
@@ -363,5 +375,21 @@ class Clients extends BaseService
             'clientProjects' => $this->getClientProjects($id),
             'files' => $this->fileService->getFilesByModule('client', $id),
         ];
+    }
+
+    /**
+     * Where a client's website link goes. "acme.com" gets https:// in front, or it would open a page of this Leantime.
+     *
+     * @param  string|null  $website  What was typed in the URL field.
+     * @return string The web address, or '' when it isn't one.
+     */
+    public static function websiteLink(?string $website): string
+    {
+        $website = trim((string) $website);
+        if (preg_match('#^https?://#i', $website) === 1) {
+            return $website;
+        }
+
+        return preg_match('~^[\pL\pM\pN-]+(\.[\pL\pM\pN-]+)+(:\d+)?([/?\#]|$)~u', $website) === 1 ? 'https://'.$website : '';
     }
 }

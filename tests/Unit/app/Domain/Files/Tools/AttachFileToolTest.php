@@ -11,7 +11,7 @@ use Unit\TestCase;
  * attachFile maps to-do/project onto the Files modules and wraps attachFileContent() or
  * attachFileFromUrl(); size, types, rights and safe downloading are the service's.
  */
-class AttachFileToolTest extends TestCase
+final class AttachFileToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -50,7 +50,7 @@ class AttachFileToolTest extends TestCase
 
     public function test_the_services_reason_is_passed_on(): void
     {
-        $files = $this->make(Files::class, ['attachFileFromUrl' => fn () => 'That link can\'t be used: it has to be a public http or https address.']);
+        $files = $this->make(Files::class, ['attachFileFromUrl' => fn (): string => 'That link can\'t be used: it has to be a public http or https address.']);
 
         $response = (new AttachFileTool($files))->handle(new Request(['attachTo' => 'task', 'id' => 1, 'url' => 'http://10.0.0.1/x']));
 
@@ -60,8 +60,8 @@ class AttachFileToolTest extends TestCase
 
     private function files(): Files
     {
-        $record = function (string $method) {
-            return function (...$args) use ($method) {
+        $record = function (string $method): \Closure {
+            return function (...$args) use ($method): array {
                 $this->calls[] = [$method, $args];
 
                 return ['realName' => 'quote.pdf', 'fileId' => '77'];

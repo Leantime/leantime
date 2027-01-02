@@ -18,7 +18,7 @@ use Unit\TestCase;
  * registered (Claude, ChatGPT, loopback, opt-in extras, prefixes added by plugins), what dynamic
  * registration accepts, and the discovery documents MCP clients read first.
  */
-class OAuthServerTest extends TestCase
+final class OAuthServerTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -174,7 +174,7 @@ class OAuthServerTest extends TestCase
     {
         $logged = [];
         foreach (['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'] as $level) {
-            Log::shouldReceive($level)->andReturnUsing(function ($message, $context = []) use (&$logged) {
+            Log::shouldReceive($level)->andReturnUsing(function ($message, $context = []) use (&$logged): void {
                 $logged[] = $message.' '.json_encode($context, JSON_UNESCAPED_SLASHES);
             });
         }

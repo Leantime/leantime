@@ -8,11 +8,13 @@ use Leantime\Core\Events\EventDispatcher;
 use Leantime\Core\Language;
 use Leantime\Core\Modules\Module;
 use Leantime\Core\Modules\ModuleRegistry;
+use Leantime\Core\UI\SideApps\SideApp;
+use Leantime\Core\UI\SideApps\SideAppRegistry;
 
 class Registration
 {
     // Plugin Id: folder name of the plugin
-    private string $pluginId;
+    private readonly string $pluginId;
 
     private bool $distFolderRegistered = false;
 
@@ -27,13 +29,13 @@ class Registration
     {
 
         EventDispatcher::add_filter_listener('leantime.core.middleware.loadplugins.handle.pluginsEvents',
-            function (array $existing) use ($middleware) {
+            function (array $existing) use ($middleware): array {
                 return array_merge($existing, $middleware);
             }
         );
 
         EventDispatcher::add_filter_listener('leantime.core.http.httpkernel.*.plugins_middleware',
-            function (array $existing) use ($middleware) {
+            function (array $existing) use ($middleware): array {
                 return array_merge($existing, $middleware);
             }
         );
@@ -211,6 +213,31 @@ class Registration
         ));
     }
 
+    /**
+     * Add an app to the rail on the right edge of the screen, which only shows with LEAN_SIDE_APPS on. Its body is the htmx fragment at
+     * `endpoint` and opens in the panel next to the page content.
+     *
+     * `id` defaults to the plugin id; `title` may be a language key. See {@see SideApp} for what
+     * each key does. The panel is rebuilt on every page load: the fragment has to restore its own
+     * state each time it renders.
+     *
+     * @param  array{id?: string, title?: string, icon?: string, endpoint: string, order?: int, permission?: string|null, refreshOn?: array<int, string>, href?: string|null, visibleWhen?: (\Closure(): bool)|null}  $app
+     */
+    public function registerSideApp(array $app): void
+    {
+        app()->make(SideAppRegistry::class)->register(new SideApp(
+            id: $app['id'] ?? $this->pluginId,
+            title: $app['title'] ?? $this->pluginId,
+            icon: $app['icon'] ?? 'fa fa-puzzle-piece',
+            endpoint: $app['endpoint'],
+            order: $app['order'] ?? 100,
+            permission: $app['permission'] ?? null,
+            refreshOn: $app['refreshOn'] ?? [],
+            href: $app['href'] ?? null,
+            visibleWhen: $app['visibleWhen'] ?? null,
+        ));
+    }
+
     public function addMenuItem(array $item, string $section, array $location)
     {
 
@@ -246,7 +273,7 @@ class Registration
         );
 
         EventDispatcher::add_filter_listener('leantime.domain.menu.repositories.menu.getSectionMenuType.menuSections',
-            function ($routes) use ($section, $item) {
+            function ($routes) use ($section, $item): array {
 
                 $route = str_replace('/', '.', $item['href']);
 
@@ -297,7 +324,7 @@ class Registration
             if ($distPath !== '') {
                 EventDispatcher::add_filter_listener(
                     'leantime.core.support.mix.__construct.mix_manifest_directories',
-                    function (array $directories) use ($distPath) {
+                    function (array $directories) use ($distPath): array {
                         return array_merge($directories, [$distPath]);
                     }
                 );

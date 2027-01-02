@@ -10,7 +10,7 @@ use Unit\TestCase;
  * dark, how much on screen, text, background). Step numbers from older flows (in links and
  * half-finished sign-ups) must still land on a real screen.
  */
-class UserInviteStepsTest extends TestCase
+final class UserInviteStepsTest extends TestCase
 {
     /**
      * @dataProvider stepProvider
@@ -37,7 +37,7 @@ class UserInviteStepsTest extends TestCase
     {
         $this->assertSame(
             [2 => 'colorMode', 3 => 'theme', 4 => 'themeFont', 5 => 'colorScheme'],
-            array_map(fn ($s) => $s['choice'], UserInvite::SETUP_STEPS)
+            array_map(fn (array $s) => $s['choice'], UserInvite::SETUP_STEPS)
         );
         $this->assertSame(UserInvite::STEP_LAST, max(array_keys(UserInvite::SETUP_STEPS)));
     }

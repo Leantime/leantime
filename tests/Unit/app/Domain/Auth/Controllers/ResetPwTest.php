@@ -17,7 +17,7 @@ use Unit\TestCase;
  * already used shows the request form with a line saying why. Opening it never uses it up.
  * Pressing the button with an empty field says which one, instead of an error page.
  */
-class ResetPwTest extends TestCase
+final class ResetPwTest extends TestCase
 {
     /** @var list<array{0: string, 1: string}> */
     private array $notifications = [];
@@ -89,7 +89,7 @@ class ResetPwTest extends TestCase
         $tpl->method('setNotification')->willReturnCallback(function (string $message, string $type): void {
             $this->notifications[] = [$message, $type];
         });
-        $tpl->method('display')->willReturnCallback(function (string $template) {
+        $tpl->method('display')->willReturnCallback(function (string $template): Response {
             $this->shown[] = $template;
 
             return new Response('');

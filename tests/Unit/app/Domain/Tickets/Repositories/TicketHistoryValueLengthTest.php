@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Runs against a real in-memory SQLite database (which does not enforce the length, so the
  * test checks the written value itself).
  */
-class TicketHistoryValueLengthTest extends TestCase
+final class TicketHistoryValueLengthTest extends TestCase
 {
     private SQLiteConnection $connection;
 

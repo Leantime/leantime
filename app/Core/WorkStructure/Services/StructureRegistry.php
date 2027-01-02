@@ -32,7 +32,7 @@ class StructureRegistry
      * @param  WorkStructureRepository  $repo  WorkStructure repository
      */
     public function __construct(
-        private WorkStructureRepository $repo
+        private readonly WorkStructureRepository $repo
     ) {}
 
     /**
@@ -181,7 +181,7 @@ class StructureRegistry
             return false;
         }
 
-        return Cache::rememberForever(self::CACHE_PREFIX.'exists.'.$title, function () use ($title) {
+        return Cache::rememberForever(self::CACHE_PREFIX.'exists.'.$title, function () use ($title): bool {
             return $this->repo->structureExists($title);
         });
     }

@@ -43,7 +43,7 @@ class PluginCompatibility
         'leantime/customfields' => ['<1.6.0', '3.13.2'],
     ];
 
-    public function __construct(private AppSettings $appSettings) {}
+    public function __construct(private readonly AppSettings $appSettings) {}
 
     /**
      * The range a plugin declares in its composer.json, or null when it declares none.
@@ -89,7 +89,7 @@ class PluginCompatibility
         // The cap must hold for every alternative of an "a || b" range: AND binds tighter than OR.
         $alternatives = preg_split('/\s*\|\|?\s*/', $range);
 
-        return implode(' || ', array_map(fn (string $alternative) => $alternative.' <='.$lastLeantimeVersion, $alternatives));
+        return implode(' || ', array_map(fn (string $alternative): string => $alternative.' <='.$lastLeantimeVersion, $alternatives));
     }
 
     /**

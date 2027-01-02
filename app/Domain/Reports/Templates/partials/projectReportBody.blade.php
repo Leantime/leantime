@@ -19,6 +19,10 @@
 
     {{-- Header band: status, progress, timeline --}}
     @if ($summary !== null)
+        {{-- On paper: which project and which dates. On screen the menu and the period picker say so. --}}
+        <div class="visible-print">
+            <strong>{{ $summary->name }}</strong> · {{ $period->from->setToUserTimezone()->formatDateForUser() }} – {{ $period->to->setToUserTimezone()->formatDateForUser() }}
+        </div>
         {{-- The verdict pill moved to the pageheader (see project.blade.php), and
              the period label is gone: the picker pill in the nav band above
              already states the active range, so this was the same fact twice. --}}
@@ -31,12 +35,10 @@
                      buttons dropped mid-sentence, which read as the loudest thing
                      on the page while saying "there isn't enough data yet". Quiet
                      inline links instead. --}}
-                @if ($completionState === 'needs_more_data')
-                    · <a href="{{ BASE_URL }}/tickets/showAll" class="reportHint"><i class="fa fa-thumb-tack"></i> {{ __('label.complete_more_todos') }}</a>
-                @elseif ($completionState === 'complete')
+                @if ($completionState === 'complete')
                     · <a href="{{ BASE_URL }}/projects/showAll" class="reportHint"><i class="fa fa-suitcase"></i> {{ __('label.project_complete_onto_next') }}</a>
                 @elseif (!empty($summary->progress['estimatedCompletionDate']) && $summary->progress['estimatedCompletionDate'] !== false)
-                    · {{ __('label.estimated_completion') }} {{ $summary->progress['estimatedCompletionDate'] }}
+                    · {{ $summary->progress['estimatedCompletionDate'] }}
                 @endif
             </span>
         </div>

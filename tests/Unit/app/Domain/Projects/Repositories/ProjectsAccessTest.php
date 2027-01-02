@@ -25,7 +25,7 @@ use Unit\TestCase;
  * non-admin non-member (case b), and the client-scope must use the intended
  * key (case c).
  */
-class ProjectsAccessTest extends TestCase
+final class ProjectsAccessTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -91,7 +91,7 @@ class ProjectsAccessTest extends TestCase
         {
             public ?\Closure $accessClosure = null;
 
-            private object $test;
+            private readonly object $test;
 
             public function __construct(object $test)
             {
@@ -150,7 +150,7 @@ class ProjectsAccessTest extends TestCase
 
         $helperProp = new \ReflectionProperty(ProjectRepository::class, 'dbHelper');
         $helperProp->setValue($repo, $this->make(DatabaseHelper::class, [
-            'wrapColumn' => fn ($column) => '`'.$column.'`',
+            'wrapColumn' => fn ($column): string => '`'.$column.'`',
         ]));
 
         return $repo;
@@ -163,7 +163,7 @@ class ProjectsAccessTest extends TestCase
         $method = new \ReflectionMethod(ProjectRepository::class, 'accessibleProjectPredicate');
 
         $q = $this->clauseSpy();
-        $clientClause = fn ($q2) => null;
+        $clientClause = fn ($q2): null => null;
         $method->invoke($repo, $q, 42, $clientClause);
 
         // Exactly four access branches — a fifth would silently widen access.

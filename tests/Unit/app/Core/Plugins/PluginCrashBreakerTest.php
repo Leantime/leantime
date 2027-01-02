@@ -16,7 +16,7 @@ use Unit\TestCase;
  * A plugin that keeps failing requests is disabled after PluginCrashBreaker::THRESHOLD failures
  * in PluginCrashBreaker::WINDOW_SECONDS; expected errors (not found, 4xx) never count.
  */
-class PluginCrashBreakerTest extends TestCase
+final class PluginCrashBreakerTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -29,7 +29,7 @@ class PluginCrashBreakerTest extends TestCase
         Cache::flush();
         $this->disabled = [];
         app()->instance(PluginService::class, $this->makeEmpty(PluginService::class, [
-            'disableAfterFailures' => function (string $folder, string $error) {
+            'disableAfterFailures' => function (string $folder, string $error): bool {
                 $this->disabled[] = $folder;
 
                 return true;

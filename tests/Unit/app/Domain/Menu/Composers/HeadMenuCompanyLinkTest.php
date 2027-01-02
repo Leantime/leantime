@@ -11,7 +11,7 @@ use Leantime\Domain\Menu\Events\CompanyPagesFilter;
  * The header's Company link opens the first company page the user may open; plugins add their
  * company pages through CompanyPagesFilter.
  */
-class HeadMenuCompanyLinkTest extends \Unit\TestCase
+final class HeadMenuCompanyLinkTest extends \Unit\TestCase
 {
     private const DISPATCHER_STATE = ['filterRegistry', 'filterRegistryVersion', 'patternMatchCache', 'compiledPatternCache', 'available_hooks'];
 
@@ -51,7 +51,7 @@ class HeadMenuCompanyLinkTest extends \Unit\TestCase
     {
         EventDispatcher::add_filter_listener(
             CompanyPagesFilter::class,
-            fn (array $pages) => $pages + ['roles.manage' => '/customRoles/roles/'],
+            fn (array $pages): array => $pages + ['roles.manage' => '/customRoles/roles/'],
         );
 
         $this->assertSame('/customRoles/roles/', $this->companyLinkFor(['roles.manage']));
@@ -65,7 +65,7 @@ class HeadMenuCompanyLinkTest extends \Unit\TestCase
     {
         $permissions = $this->createMock(PermissionService::class);
         $permissions->method('currentUserCan')->willReturnCallback(
-            fn (string $permission) => in_array($permission, $grantedPermissions, true)
+            fn (string $permission): bool => in_array($permission, $grantedPermissions, true)
         );
 
         $headMenu = (new \ReflectionClass(HeadMenu::class))->newInstanceWithoutConstructor();

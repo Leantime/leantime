@@ -37,10 +37,10 @@ class Onboarding
      * init - initializes the service dependencies.
      */
     public function __construct(
-        private AuthService $authService,
-        private UserService $userService,
-        private SettingService $settingService,
-        private Theme $themeCore,
+        private readonly AuthService $authService,
+        private readonly UserService $userService,
+        private readonly SettingService $settingService,
+        private readonly Theme $themeCore,
         private LanguageCore $language
     ) {}
 
@@ -359,7 +359,6 @@ class Onboarding
             'theme' => $this->themeCore->setActive($value),
             'themeFont' => $this->themeCore->setFont($value),
             'colorScheme' => $this->themeCore->setColorScheme($value),
-            default => null,
         };
         $this->themeCore->clearCache();
 

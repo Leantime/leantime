@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
  * That crashed the callback with "Undefined array key code"; it must end on the login page
  * with the provider's message instead.
  */
-class CallbackTest extends \Unit\TestCase
+final class CallbackTest extends \Unit\TestCase
 {
     private OidcService $oidc;
 
@@ -50,7 +50,7 @@ class CallbackTest extends \Unit\TestCase
         $this->app->instance(IncomingRequest::class, $request);
 
         $language = $this->createMock(Language::class);
-        $language->method('__')->willReturnCallback(fn (string $key) => match ($key) {
+        $language->method('__')->willReturnCallback(fn (string $key): string => match ($key) {
             'oidc.error.providerError' => 'Provider refused (%s)',
             'oidc.error.missingCode' => 'No code came back',
             default => $key,

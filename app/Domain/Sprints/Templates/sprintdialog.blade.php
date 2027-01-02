@@ -36,7 +36,7 @@
             @php $lockedProject = $allAssignedprojects[0] ?? null; @endphp
             <input type="hidden" name="projectId" value="{{ $lockedProject['id'] ?? $currentProject }}" />
             <x-global::forms.select id="sprintProject" disabled>
-                <option selected>{{ $tpl->escape($lockedProject['name'] ?? '') }}</option>
+                <option selected>{{ $lockedProject['name'] ?? '' }}</option>
             </x-global::forms.select>
         @else
             <x-global::forms.select name="projectId" id="sprintProject">
@@ -45,7 +45,7 @@
                         @if ((isset($currentSprint) && ($currentSprint->projectId == $project['id'] || $currentProject == $project['id'])) || (! isset($currentSprint) && $currentProject == $project['id']))
                             selected
                         @endif
-                    >{{ $tpl->escape($project['name']) }}</option>
+                    >{{ $project['name'] }}</option>
                 @endforeach
             </x-global::forms.select>
         @endif
@@ -55,11 +55,11 @@
     <p>{!! __('label.sprint_dates') !!}</p>
 
     <x-global::forms.field for="sprintStart" :label="__('label.first_day')">
-        <input type="text" name="startDate" autocomplete="off" value="{{ $unreadableDates['startDate'] ?? format($currentSprint->startDate)->date() }}" placeholder="{{ __('language.dateformat') }}" id="sprintStart" />
+        <x-global::forms.date-picker name="startDate" id="sprintStart" range="from" rangeGroup="sprint" :value="$unreadableDates['startDate'] ?? format($currentSprint->startDate)->date()" />
     </x-global::forms.field>
 
     <x-global::forms.field for="sprintEnd" :label="__('label.last_day')">
-        <input type="text" name="endDate" autocomplete="off" value="{{ $unreadableDates['endDate'] ?? format($currentSprint->endDate)->date() }}" placeholder="{{ __('language.dateformat') }}" id="sprintEnd" />
+        <x-global::forms.date-picker name="endDate" id="sprintEnd" range="to" rangeGroup="sprint" :value="$unreadableDates['endDate'] ?? format($currentSprint->endDate)->date()" />
     </x-global::forms.field>
 
     <br />

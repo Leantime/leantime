@@ -25,8 +25,8 @@ class UserLocales
     private static array $iniFormats = [];
 
     public function __construct(
-        private SettingRepository $settings,
-        private Environment $config,
+        private readonly SettingRepository $settings,
+        private readonly Environment $config,
     ) {}
 
     public function forUser(int $userId): UserLocale

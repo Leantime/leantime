@@ -6,18 +6,17 @@
     $maxSize = \Leantime\Core\Files\FileManager::getMaximumFileUploadSize();
 @endphp
 
-<x-global::layout.page-header icon="fa-solid fa-circle-nodes">
+<x-global::layout.page-header icon="fa-solid fa-right-left">
     {{ __('headlines.integrations') }} / {{ $provider->name }}
 </x-global::layout.page-header>
 
 <div class="maincontent">
-    <x-global::layout.content-box>
+    <x-global::layout.content-box :resizable="false" :rightWidth="340">
         @include('connector::submodules.importProgress', ['currentStep' => 'connect'])
 
         {!! $tpl->displayNotification() !!}
 
-        <x-global::elements.section-header as="h4">{{ __('headlines.import_upload') }}</x-global::elements.section-header>
-        <p class="lt-lead">{{ __('text.import_upload_intro') }}</p>
+        <x-global::elements.section-header as="h2" :description="__('text.import_upload_checked')">{{ __('headlines.import_upload_add') }}</x-global::elements.section-header>
 
         {{-- The whole box takes a dropped file; the button opens the file picker. --}}
         <form id="upload-form">
@@ -32,19 +31,26 @@
             <div class="input-error" role="alert"></div>
         </form>
 
-        {{-- How to export from each tool Leantime recognises, then the guide for every other tool. --}}
-        <div class="lt-import-help">
-            @if (($tools ?? []) !== [])
-                <x-global::elements.section-header as="h5" :description="__('text.import_from_tool')">{{ __('headlines.import_from_tool') }}</x-global::elements.section-header>
-                @foreach ($tools as $slug => $tool)
+        <div class="lt-form-actions lt-form-actions--start">
+            <x-global::forms.button tag="a" link="{{ BASE_URL }}/connector/show" contentRole="tertiary">{{ __('buttons.cancel') }}</x-global::forms.button>
+        </div>
+
+        {{-- How to export from each tool Leantime recognises, then from any other one. --}}
+        <x-slot:right>
+            <x-global::elements.section-header as="h3" :description="__('text.import_pick_tool')">{{ __('headlines.import_where_file') }}</x-global::elements.section-header>
+            <div class="lt-import-tools">
+                @foreach ($tools ?? [] as $slug => $tool)
                     <x-global::elements.accordion size="sm" :title="$tool['name']" :open="$slug === ($fromTool ?? '')">
                         <p>{{ $tool['steps'] }}</p>
                         <p><a href="{{ \Leantime\Domain\CsvImport\Services\CsvImport::DOCS_URL }}#from-{{ $slug }}" target="_blank" rel="noopener">{{ sprintf(__('links.import_from_guide'), $tool['name']) }}</a></p>
                     </x-global::elements.accordion>
                 @endforeach
-            @endif
-            <p class="lt-cell-note">{{ __('text.import_export_help') }} <a href="{{ \Leantime\Domain\CsvImport\Services\CsvImport::DOCS_URL }}#export-from-your-old-tool" target="_blank" rel="noopener">{{ __('links.import_export_help') }}</a></p>
-        </div>
+                <x-global::elements.accordion size="sm" :title="__('label.import_other_tool')">
+                    <p>{{ __('text.import_other_tool') }}</p>
+                    <p><a href="{{ \Leantime\Domain\CsvImport\Services\CsvImport::DOCS_URL }}#export-from-your-old-tool" target="_blank" rel="noopener">{{ __('links.import_export_help') }}</a></p>
+                </x-global::elements.accordion>
+            </div>
+        </x-slot:right>
     </x-global::layout.content-box>
 </div>
 
@@ -72,6 +78,8 @@
             pretty: true,
             locale: { strings: { chooseFiles: {!! json_encode(' '.__('buttons.import_choose_file')) !!} } }
         });
+        // Uppy draws its own button; this gives it the look of ours.
+        document.querySelector('.file-upload-input button')?.classList.add('btn', 'btn-primary');
         uppy.use(Uppy.XHRUpload, {
             endpoint: '{{ BASE_URL }}/csvImport/upload',
             formData: true,

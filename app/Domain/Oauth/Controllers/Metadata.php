@@ -13,7 +13,7 @@ use Leantime\Domain\Oauth\Services\OAuthServer;
  */
 class Metadata
 {
-    public function __construct(private OAuthServer $oauthServer) {}
+    public function __construct(private readonly OAuthServer $oauthServer) {}
 
     /**
      * Protected resource metadata. The optional path names the endpoint (/mcp); without it the

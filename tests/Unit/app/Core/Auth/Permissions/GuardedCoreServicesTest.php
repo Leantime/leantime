@@ -13,7 +13,7 @@ use Unit\TestCase;
  * Real core services with core's real PermissionEnforcer: an outside call is checked against the
  * method's #[RequiresPermission] and the project it was given, the way JSON-RPC checked it.
  */
-class GuardedCoreServicesTest extends TestCase
+final class GuardedCoreServicesTest extends TestCase
 {
     /** @var list<array{0: string, 1: int|null}> Permission and project of each check. */
     private array $asked = [];
@@ -25,7 +25,7 @@ class GuardedCoreServicesTest extends TestCase
         session(['userdata.id' => 7]);
 
         $permissions = $this->createMock(PermissionService::class);
-        $permissions->method('currentUserCan')->willReturnCallback(function (string $permission, ?int $projectId = null) {
+        $permissions->method('currentUserCan')->willReturnCallback(function (string $permission, ?int $projectId = null): bool {
             $this->asked[] = [$permission, $projectId];
 
             return false;

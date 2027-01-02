@@ -15,6 +15,7 @@ use Leantime\Domain\Blueprints\Services\Blueprints as BlueprintsService;
 use Leantime\Domain\Blueprints\Services\TemplateRegistry;
 use Leantime\Domain\Comments\Repositories\Comments as CommentRepository;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Notifications\Models\Notification as NotificationModel;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Symfony\Component\HttpFoundation\Response;
@@ -30,9 +31,11 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EditCanvasComment
 {
-    private string $canvasSlug;
+    use SavesCommentEdits;
 
-    private ?CanvasTemplate $template;
+    private readonly string $canvasSlug;
+
+    private readonly ?CanvasTemplate $template;
 
     /**
      * __construct - resolve dependencies and determine the canvas slug from request.
@@ -46,12 +49,12 @@ class EditCanvasComment
      * @param  TemplateRegistry  $templateRegistry  Template registry
      */
     public function __construct(
-        private IncomingRequest $request,
+        private readonly IncomingRequest $request,
         private Template $tpl,
         private Language $language,
-        private CommentRepository $commentsRepo,
+        private readonly CommentRepository $commentsRepo,
         private ProjectService $projectService,
-        private BlueprintsService $blueprintsService,
+        private readonly BlueprintsService $blueprintsService,
         TemplateRegistry $templateRegistry,
     ) {
         $this->canvasSlug = strip_tags((string) ($request->route('canvasSlug') ?? ''));
@@ -309,6 +312,10 @@ class EditCanvasComment
                     $this->tpl->setNotification($this->language->__('notification.please_enter_title'), 'error');
                 }
             }
+        }
+
+        if ($this->saveCommentEdit($data)) {
+            return Frontcontroller::redirect(BASE_URL.$basePath.'/editCanvasComment/'.(int) ($data['id'] ?? 0));
         }
 
         if (isset($data['comment'])) {

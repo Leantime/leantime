@@ -38,7 +38,7 @@ use Unit\TestCase;
  * the reload afterwards opens the page for the project the to-do went to (?projectId=), so the
  * new to-do is on screen.
  */
-class QuickAddUsesPageProjectTest extends TestCase
+final class QuickAddUsesPageProjectTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -387,7 +387,7 @@ class QuickAddUsesPageProjectTest extends TestCase
         $service = new TicketsService(
             language: $this->language(),
             ticketRepository: $this->make(TicketRepository::class, [
-                'addTicket' => function ($values) {
+                'addTicket' => function ($values): int {
                     $this->adds[] = $values;
 
                     return 901;
@@ -397,8 +397,8 @@ class QuickAddUsesPageProjectTest extends TestCase
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(SettingRepository::class),
             projectService: $this->make(ProjectService::class, [
-                'isUserAssignedToProject' => fn () => true,
-                'notifyProjectUsers' => fn () => null,
+                'isUserAssignedToProject' => fn (): bool => true,
+                'notifyProjectUsers' => fn (): null => null,
             ] + $this->projectsCanHoldTodos()),
             timesheetService: $this->make(TimesheetService::class),
             sprintService: $this->make(SprintService::class),
@@ -440,6 +440,6 @@ class QuickAddUsesPageProjectTest extends TestCase
      */
     private function projectsCanHoldTodos(): array
     {
-        return method_exists(ProjectService::class, 'canHoldTodos') ? ['canHoldTodos' => fn () => true] : [];
+        return method_exists(ProjectService::class, 'canHoldTodos') ? ['canHoldTodos' => fn (): bool => true] : [];
     }
 }

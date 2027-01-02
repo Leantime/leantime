@@ -14,7 +14,7 @@ use Unit\TestCase;
  * GoalProgressUpdated fires when a goal's current value changes; targetReached only when this
  * update crossed the target (in the goal's direction).
  */
-class GoalProgressUpdatedTest extends TestCase
+final class GoalProgressUpdatedTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -52,16 +52,16 @@ class GoalProgressUpdatedTest extends TestCase
     private function serviceWithGoal(array $storedGoal): GoalcanvasService
     {
         $repo = $this->make(GoalcanvaRepository::class, [
-            'getCanvasItemProjectId' => fn (...$args) => 9,
-            'getSingleCanvasItem' => fn () => $storedGoal,
-            'patchCanvasItem' => fn () => true,
-            'editCanvasItem' => fn () => null,
+            'getCanvasItemProjectId' => fn (...$args): int => 9,
+            'getSingleCanvasItem' => fn (): array => $storedGoal,
+            'patchCanvasItem' => fn (): bool => true,
+            'editCanvasItem' => fn (): null => null,
         ]);
 
         $service = new GoalcanvasService($repo, $this->make(ProjectService::class), $this->allModulesOn());
         $service->setPermissionService($this->make(PermissionService::class, [
-            'authorize' => fn () => null,
-            'currentUserCan' => fn () => true,
+            'authorize' => fn (): null => null,
+            'currentUserCan' => fn (): bool => true,
         ]));
 
         return $service;

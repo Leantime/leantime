@@ -48,7 +48,7 @@ class Manage extends HtmxController
     }
 
     /**
-     * Installs a plugin and asks whether to turn it on: from the marketplace with a license key, or
+     * Installs a plugin, which is then off: from the marketplace with a license key, or
      * from a folder someone copied in.
      */
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
@@ -66,15 +66,41 @@ class Manage extends HtmxController
                 throw new \RuntimeException(__('notification.plugin_install_error'));
             }
         } catch (\Throwable $e) {
+            // Another request is at it: the page asks how that ended ({@see installed()}).
+            if ($identifier !== '' && $e->getMessage() === __('notification.plugin_update_busy')) {
+                return $this->tpl->emptyResponse(Response::HTTP_NO_CONTENT);
+            }
+
             $plugin = $folder !== '' ? $this->byHand($folder) : $this->pluginList->listing($identifier);
 
             return $this->availableRow($plugin, $this->problem($e));
         }
 
-        $plugin = $this->pluginList->find($id);
+        return $this->installedRow($this->pluginList->find($id));
+    }
 
-        // Installed again over a plugin that is on (from another window): nothing to ask.
-        return $plugin === null || $plugin->enabled ? $this->installedRow($plugin) : $this->questionRow($plugin, $folder !== '' ? '' : $identifier);
+    /**
+     * Whether a plugin was installed, for when the answer of {@see install()} got lost: its row as it is
+     * now, or nothing (204) while it is still being installed.
+     */
+    #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
+    public function installed(): Response
+    {
+        $identifier = (string) $this->incomingRequest->query->get('identifier', '');
+
+        if ($this->pluginService->isBeingInstalled($identifier)) {
+            return $this->tpl->emptyResponse(Response::HTTP_NO_CONTENT);
+        }
+
+        $folder = $this->pluginService->installedFolder($identifier);
+        $plugin = $folder === null ? null : collect($this->pluginList->installed())->firstWhere('foldername', $folder);
+        if ($plugin !== null) {
+            return $this->installedRow($plugin);
+        }
+
+        $listing = $this->pluginList->listing($identifier);
+
+        return $this->availableRow($listing, PluginProblem::notInstalled((string) $listing?->name));
     }
 
     /**
@@ -126,6 +152,11 @@ class Manage extends HtmxController
         $enabled = false;
         $problem = null;
 
+        // "Turn on all" on a page from before someone turned this one on and off again: it stays off.
+        if ($this->posted('onlyNeverTurnedOn') === '1' && $this->pluginService->neverTurnedOn([$id]) === []) {
+            return $this->installedRow($this->pluginList->find($id));
+        }
+
         try {
             $enabled = $id > 0 && $this->pluginService->enablePlugin($id);
             $problem = $enabled ? null : $this->pluginService->lastEnableProblem($id);
@@ -144,7 +175,7 @@ class Manage extends HtmxController
     }
 
     /**
-     * One installed plugin's row: after "Not now", and once a plugin is on.
+     * One installed plugin's row, once the plugin is on.
      */
     #[RequiresPermission(PluginsPermissions::MANAGE, global: true)]
     public function row(): Response
@@ -173,16 +204,6 @@ class Manage extends HtmxController
         return $this->tpl->displayPartial('plugins::partials.manage.availableRow');
     }
 
-    private function questionRow(InstalledPlugin $plugin, string $installedAs): Response
-    {
-        $this->tpl->assign('installedAs', $installedAs);
-        $this->tpl->assign('plugin', $plugin);
-        $this->tpl->assign('note', $this->pluginList->turnOnNote($plugin));
-        $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
-
-        return $this->tpl->displayPartial('plugins::partials.manage.questionRow');
-    }
-
     private function installedRow(?InstalledPlugin $plugin): Response
     {
         // Deleted in another window: the row goes away.
@@ -191,7 +212,6 @@ class Manage extends HtmxController
         }
 
         $this->tpl->assign('plugin', $plugin);
-        $this->tpl->assign('offerKey', (bool) $this->incomingRequest->input('offerKey', false));
         $this->tpl->assign('showPictures', $this->pluginService->showsStorePictures());
 
         return $this->tpl->displayPartial('plugins::partials.manage.installedRow');
@@ -200,7 +220,7 @@ class Manage extends HtmxController
     /** A plugin folder that isn't installed yet. */
     private function byHand(string $folder): ?InstalledPlugin
     {
-        return collect($this->pluginList->available()['byHand'])->first(fn (InstalledPlugin $plugin) => $plugin->foldername === $folder);
+        return collect($this->pluginList->available()['byHand'])->first(fn (InstalledPlugin $plugin): bool => $plugin->foldername === $folder);
     }
 
     /**

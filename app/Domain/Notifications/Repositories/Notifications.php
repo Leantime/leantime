@@ -53,7 +53,7 @@ class Notifications
             ->limit($limitEnd)
             ->get();
 
-        return array_map(fn ($item) => (array) $item, $results->toArray());
+        return array_map(fn ($item): array => (array) $item, $results->toArray());
     }
 
     /**
@@ -263,8 +263,8 @@ class Notifications
      */
     public function mentionedItems(string $module, array $userIds, array $moduleIds): array
     {
-        $userIds = array_values(array_unique(array_filter(array_map(intval(...), $userIds), fn (int $id) => $id > 0)));
-        $moduleIds = array_values(array_unique(array_filter(array_map(intval(...), $moduleIds), fn (int $id) => $id > 0)));
+        $userIds = array_values(array_unique(array_filter(array_map(intval(...), $userIds), fn (int $id): bool => $id > 0)));
+        $moduleIds = array_values(array_unique(array_filter(array_map(intval(...), $moduleIds), fn (int $id): bool => $id > 0)));
         if ($userIds === [] || $moduleIds === []) {
             return [];
         }

@@ -18,7 +18,7 @@ use Unit\TestCase;
  * The license key in the plugin details dialog: required unless one is stored, with a line about
  * where to find it, kept in the browser after an error and never sent back by the server.
  */
-class DetailsTest extends TestCase
+final class DetailsTest extends TestCase
 {
     use Stub;
 
@@ -60,7 +60,7 @@ class DetailsTest extends TestCase
         }
 
         $controller = (new \ReflectionClass(Details::class))->newInstanceWithoutConstructor();
-        $controller->tpl = $this->make(Template::class, ['assign' => function ($name, $value) {
+        $controller->tpl = $this->make(Template::class, ['assign' => function ($name, $value): void {
             $this->assigned[$name] = $value;
         }]);
         (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, IncomingRequest::create('/hx/plugins/details/install', 'POST', [
@@ -68,7 +68,7 @@ class DetailsTest extends TestCase
         ]));
         $controller->init($this->make(Plugins::class, [
             'pluginRepository' => $this->makeEmpty(PluginRepository::class, ['getAllPlugins' => fn () => $installed]),
-            'installMarketplacePlugin' => fn () => throw new \RuntimeException($message),
+            'installMarketplacePlugin' => fn (): never => throw new \RuntimeException($message),
             'marketplaceUrl' => 'https://store.example',
         ]));
 

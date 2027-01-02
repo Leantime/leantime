@@ -21,7 +21,7 @@ use Leantime\Domain\Ideas\Services\Ideas;
 class CreateIdeaBoardTool extends Tool
 {
     public function __construct(
-        private Ideas $ideasService,
+        private readonly Ideas $ideasService,
     ) {}
 
     /**
@@ -51,7 +51,7 @@ class CreateIdeaBoardTool extends Tool
 
     public function description(): string
     {
-        return 'Creates an idea board in a project and returns its id. A project can have several idea boards.';
+        return 'Creates an idea board in a project and returns its id. A project can have several idea boards, each with its own title.';
     }
 
     /**

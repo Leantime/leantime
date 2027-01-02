@@ -6,6 +6,7 @@ use Leantime\Core\Configuration\AppSettings;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Core\Middleware\Updated;
 use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Guards the stale-session redirect loop: the Updated middleware caches the
@@ -19,7 +20,7 @@ use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
  * middleware re-reads the real version from the database first — one extra
  * query, only on the would-redirect path.
  */
-class UpdatedTest extends \Unit\TestCase
+final class UpdatedTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -60,7 +61,7 @@ class UpdatedTest extends \Unit\TestCase
         $called = false;
         $response = (new Updated)->handle(
             IncomingRequest::create('/dashboard/home', 'GET'),
-            function () use (&$called) {
+            function () use (&$called): Response {
                 $called = true;
 
                 return new \Symfony\Component\HttpFoundation\Response('ok');

@@ -13,7 +13,7 @@ use Unit\TestCase;
  * page once. Windows, htmx and other background requests never switch. A failed switch never
  * redirects, so the reload can't loop.
  */
-class OpenForPageLoadTest extends TestCase
+final class OpenForPageLoadTest extends TestCase
 {
     /** The project open before. */
     private const OPEN_PROJECT = 5;
@@ -171,7 +171,7 @@ class OpenForPageLoadTest extends TestCase
             ->onlyMethods(['changeCurrentSessionProject'])
             ->getMock();
 
-        $service->method('changeCurrentSessionProject')->willReturnCallback(function ($projectId) {
+        $service->method('changeCurrentSessionProject')->willReturnCallback(function ($projectId): bool {
             $this->switched[] = (int) $projectId;
             if ($this->switchResult === 'ok') {
                 session(['currentProject' => (int) $projectId]);

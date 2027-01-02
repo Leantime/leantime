@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
  * #4090: a role an admin changes takes effect on the user's next request, not after their next
  * login. Covers the global role (user management) and the role inside a project.
  */
-class SessionRoleSyncTest extends \Unit\TestCase
+final class SessionRoleSyncTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -80,7 +80,7 @@ class SessionRoleSyncTest extends \Unit\TestCase
     private function nextRequest(int $roleKeyInDatabase, int $clientIdInDatabase = 1): void
     {
         $userRepo = $this->make(UserRepository::class, [
-            'getUser' => fn ($id) => [
+            'getUser' => fn ($id): array => [
                 'id' => (int) $id,
                 'password' => self::PASSWORD_HASH,
                 'status' => 'a',
@@ -93,7 +93,7 @@ class SessionRoleSyncTest extends \Unit\TestCase
         $request->setLaravelSession(app('session')->driver());
 
         $reachedApp = false;
-        (new AuthenticateSession($userRepo, $this->make(IdleTimeout::class, ['minutes' => 0])))->handle($request, function () use (&$reachedApp) {
+        (new AuthenticateSession($userRepo, $this->make(IdleTimeout::class, ['minutes' => 0])))->handle($request, function () use (&$reachedApp): Response {
             $reachedApp = true;
 
             return new Response('ok');

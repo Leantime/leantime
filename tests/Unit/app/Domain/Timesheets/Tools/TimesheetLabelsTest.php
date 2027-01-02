@@ -12,7 +12,7 @@ use Leantime\Domain\Timesheets\Tools\GetProjectTimesheetsTool;
 use Leantime\Domain\Timesheets\Tools\GetTimesheetSummaryTool;
 use Unit\TestCase;
 
-class TimesheetLabelsTest extends TestCase
+final class TimesheetLabelsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -24,8 +24,8 @@ class TimesheetLabelsTest extends TestCase
         CarbonImmutable::mixin(new CarbonMacros('UTC', 'en-US', 'Y-m-d', 'H:i'));
 
         $timesheets = $this->make(Timesheets::class, [
-            'getAll' => fn () => [['hours' => 2, 'firstname' => 'A', 'lastname' => 'B', 'userId' => 1, 'ticketId' => 7, 'headline' => 'Task', 'kind' => 'GENERAL_BILLABLE']],
-            'getLoggableHourTypes' => fn () => ['GENERAL_BILLABLE' => 'label.general_billable'],
+            'getAll' => fn (): array => [['hours' => 2, 'firstname' => 'A', 'lastname' => 'B', 'userId' => 1, 'ticketId' => 7, 'headline' => 'Task', 'kind' => 'GENERAL_BILLABLE']],
+            'getLoggableHourTypes' => fn (): array => ['GENERAL_BILLABLE' => 'label.general_billable'],
         ]);
         $dates = ['dateFrom' => '2026-11-01', 'dateTo' => '2026-11-30'];
 

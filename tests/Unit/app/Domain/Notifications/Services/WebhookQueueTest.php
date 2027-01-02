@@ -3,9 +3,11 @@
 namespace Unit\app\Domain\Notifications\Services;
 
 use Illuminate\Console\Scheduling\CallbackEvent;
+use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\SQLiteConnection;
 use Illuminate\Support\Facades\Log;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Db\Db as DbCore;
 use Leantime\Core\Events\EventDispatcher;
 use Leantime\Domain\Notifications\Jobs\DeliverPersonalWebhooks;
@@ -25,7 +27,7 @@ use Unit\TestCase;
  * Runs the real WebhookQueue over a faked zp_queue table and a recording job stub; the races
  * between two runs use the real repository over an in-memory SQLite zp_queue instead.
  */
-class WebhookQueueTest extends TestCase
+final class WebhookQueueTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -106,19 +108,19 @@ class WebhookQueueTest extends TestCase
             'listMessageInQueue' => function (Workers $channel, mixed $recipients = null, int $projectId = 0, ?int $limit = null) {
                 $this->listedChannels[] = $channel->value;
                 $this->requestedLimits[] = $limit;
-                $rows = array_values(array_filter($this->queueTable, fn (array $row) => $row['channel'] === $channel->value));
+                $rows = array_values(array_filter($this->queueTable, fn (array $row): bool => $row['channel'] === $channel->value));
 
                 if ($limit === null) {
-                    usort($rows, fn (array $a, array $b) => [$a['userId'], $a['projectId'], $a['thedate']] <=> [$b['userId'], $b['projectId'], $b['thedate']]);
+                    usort($rows, fn (array $a, array $b): int => [$a['userId'], $a['projectId'], $a['thedate']] <=> [$b['userId'], $b['projectId'], $b['thedate']]);
 
                     return $rows;
                 }
 
-                usort($rows, fn (array $a, array $b) => [$a['thedate'], $a['msghash']] <=> [$b['thedate'], $b['msghash']]);
+                usort($rows, fn (array $a, array $b): int => [$a['thedate'], $a['msghash']] <=> [$b['thedate'], $b['msghash']]);
 
                 return array_slice($rows, 0, $limit);
             },
-            'deleteMessageInQueue' => function (string|array $msghashes) {
+            'deleteMessageInQueue' => function (string|array $msghashes): bool {
                 $everyHashRemovedARow = true;
                 foreach ((array) $msghashes as $msghash) {
                     if (! isset($this->queueTable[$msghash])) {
@@ -132,7 +134,7 @@ class WebhookQueueTest extends TestCase
         ]);
 
         $job = $this->make(DeliverPersonalWebhooks::class, [
-            'handle' => function (mixed $payload) use ($failOnPayload) {
+            'handle' => function (mixed $payload) use ($failOnPayload): bool {
                 $this->handledPayloads[] = $payload;
                 if ($failOnPayload !== null && ($payload['n'] ?? null) === 1) {
                     throw $failOnPayload;
@@ -194,12 +196,12 @@ class WebhookQueueTest extends TestCase
     private function makeSqliteRunner(SQLiteConnection $connection, ?\Closure $duringDelivery = null): WebhookQueue
     {
         $queueRepo = new QueueRepository(
-            $this->make(DbCore::class, ['getConnection' => fn () => $connection]),
+            $this->make(DbCore::class, ['getConnection' => fn (): SQLiteConnection => $connection]),
             $this->make(UserRepo::class),
         );
 
         $job = $this->make(DeliverPersonalWebhooks::class, [
-            'handle' => function (mixed $payload) use ($duringDelivery) {
+            'handle' => function (mixed $payload) use ($duringDelivery): bool {
                 $this->handledPayloads[] = $payload;
                 if ($duringDelivery !== null) {
                     $duringDelivery();
@@ -210,6 +212,23 @@ class WebhookQueueTest extends TestCase
         ]);
 
         return new WebhookQueue($queueRepo, $job);
+    }
+
+    public function test_each_delivery_reads_the_recipients_access_again(): void
+    {
+        $forgets = 0;
+        app()->instance(PermissionService::class, $this->make(PermissionService::class, [
+            'forgetResolvedProjects' => function () use (&$forgets): void {
+                $forgets++;
+            },
+        ]));
+        $this->queueRow('a', '2026-09-30 10:00:00', ['n' => 1]);
+        $this->queueRow('b', '2026-09-30 10:00:01', ['n' => 2]);
+
+        $this->makeRunner()->processQueue();
+
+        $this->assertCount(2, $this->handledPayloads);
+        $this->assertSame(2, $forgets, 'A role changed after the first delivery counts for the second');
     }
 
     public function test_every_queued_row_runs_through_the_personal_webhook_job_and_leaves_the_queue(): void
@@ -366,7 +385,7 @@ class WebhookQueueTest extends TestCase
         $registerFile = realpath(APP_ROOT.'/app/Domain/Notifications/register.php');
         $cronListeners = array_filter(
             EventDispatcher::getEventRegistry()['leantime.core.console.consolekernel.schedule.cron'] ?? [],
-            fn (array $entry) => $entry['listener'] instanceof \Closure
+            fn (array $entry): bool => $entry['listener'] instanceof \Closure
                 && realpath((new \ReflectionFunction($entry['listener']))->getFileName()) === $registerFile
         );
         $this->assertCount(1, $cronListeners, 'Notifications/register.php schedules its jobs in one listener');
@@ -374,7 +393,7 @@ class WebhookQueueTest extends TestCase
         $schedule = new Schedule;
         (array_values($cronListeners)[0]['listener'])(['schedule' => $schedule]);
 
-        $events = array_values(array_filter($schedule->events(), fn ($event) => $event->description === 'queue:webhooks'));
+        $events = array_values(array_filter($schedule->events(), fn (Event $event): bool => $event->description === 'queue:webhooks'));
         $this->assertCount(1, $events);
         $event = $events[0];
         $this->assertInstanceOf(CallbackEvent::class, $event);

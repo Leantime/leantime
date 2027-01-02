@@ -11,7 +11,7 @@ use Unit\TestCase;
  * getCalendar lists at most MAX_EVENTS events, and says so when there are more, so the assistant
  * knows it hasn't seen the whole range.
  */
-class GetCalendarToolTest extends TestCase
+final class GetCalendarToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -52,13 +52,13 @@ class GetCalendarToolTest extends TestCase
 
     private function answer(string $class, int $events, int $external): string
     {
-        $event = fn (int $i) => [
+        $event = fn (int $i): array => [
             'id' => $i, 'title' => "Event {$i}", 'eventType' => 'calendar', 'allDay' => 'No', 'projectName' => '',
             'dateFrom' => '2026-12-14 15:00:00', 'dateTo' => '2026-12-14 16:00:00',
         ];
         $calendar = $this->make($class, [
-            'getCalendar' => fn () => $events > 0 ? array_map($event, range(1, $events)) : [],
-            'getExternalCalendarEvents' => fn () => $external > 0 ? array_map($event, range(1001, 1000 + $external)) : [],
+            'getCalendar' => fn (): array => $events > 0 ? array_map($event, range(1, $events)) : [],
+            'getExternalCalendarEvents' => fn (): array => $external > 0 ? array_map($event, range(1001, 1000 + $external)) : [],
         ]);
 
         return (string) (new GetCalendarTool($calendar))->handle(new Request(['from' => '2026-12-14', 'until' => '2026-12-20']))->content();

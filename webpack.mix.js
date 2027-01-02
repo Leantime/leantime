@@ -64,6 +64,7 @@ getFilesRecursive('app/Domain', '.js').forEach(file => {
         .combine([
         "./public/assets/js/app/app.js",
         "./public/assets/js/app/core/snippets.js",
+        "./public/assets/js/app/core/pagePlace.js",
         "./public/assets/js/app/core/modals.js",
         "./public/assets/js/app/core/tableHandling.js",
         "./public/assets/js/app/core/datePickers.js",
@@ -77,6 +78,7 @@ getFilesRecursive('app/Domain', '.js').forEach(file => {
         "./public/assets/js/app/core/boardFocus.js",
         "./public/assets/js/app/core/sectionTabs.js",
         "./public/assets/js/app/core/idleTimeout.js",
+        "./public/assets/js/app/core/sideApps.js",
 
         ...glob.sync("./app/Domain/**/*.js").map(f => `./${f}`)
     ], `public/dist/js/compiled-app.${version}.min.js`)

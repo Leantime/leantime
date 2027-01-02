@@ -60,13 +60,9 @@
                     <option class="fc-dayGridMonth-button fc-button fc-state-default fc-corner-right" value="dayGridMonth" {{ $myCalendarView == 'dayGridMonth' ? 'selected' : '' }}>{{ __('buttons.month') }}</option>
                     <option class="fc-multiMonthYear-button fc-button fc-state-default fc-corner-right" value="multiMonthYear" {{ $myCalendarView == 'multiMonthYear' ? 'selected' : '' }}>{{ __('label.year') }}</option>
                 </x-global::forms.select>
-                <button class="fc-today-button btn btn-default" type="button">{{ __('label.today_lowercase') }}</button>
-                <button class="fc-prev-button btn btn-default" type="button" aria-label="{{ __('datatables.previous') }}">
-                    <span class="fc-icon fc-icon-chevron-left" aria-hidden="true"></span>
-                </button>
-                <button class="fc-next-button btn btn-default" type="button" aria-label="{{ __('datatables.next') }}">
-                    <span class="fc-icon fc-icon-chevron-right" aria-hidden="true"></span>
-                </button>
+                <x-global::forms.button inputType="button" contentRole="default" class="fc-today-button">{{ __('label.today_lowercase') }}</x-global::forms.button>
+                <x-global::forms.button icon="fa fa-chevron-left" :ariaLabel="__('datatables.previous')" contentRole="default" class="fc-prev-button" />
+                <x-global::forms.button icon="fa fa-chevron-right" :ariaLabel="__('datatables.next')" contentRole="default" class="fc-next-button" />
                 <x-global::forms.button tag="a" link="#/calendar/export" contentRole="default">{{ __('links.export') }}</x-global::forms.button>
             </div>
         </div>
@@ -91,40 +87,7 @@
     });
     var eventSources = [];
 
-    var events = {events: [
-        @foreach ($calendar as $calendarEvent)
-        {
-            title: {!! json_encode($calendarEvent['title']) !!},
-
-            start: new Date({{ format($calendarEvent['dateFrom'])->jsTimestamp() }}),
-            @if (isset($calendarEvent['dateTo']))
-            end: new Date({{ format($calendarEvent['dateTo'])->jsTimestamp() }}),
-            @endif
-            @if (isset($calendarEvent['allDay']) && $calendarEvent['allDay'] === true)
-            allDay: true,
-            @else
-            allDay: false,
-            @endif
-            enitityId: {{ $calendarEvent['id'] }},
-            @if (isset($calendarEvent['eventType']) && $calendarEvent['eventType'] == 'calendar')
-            url: '{{ CURRENT_URL }}#/calendar/editEvent/{{ $calendarEvent['id'] }}',
-            backgroundColor: '{{ $calendarEvent['backgroundColor'] ?? 'var(--accent2)' }}',
-            borderColor: '{{ $calendarEvent['borderColor'] ?? 'var(--accent2)' }}',
-            enitityType: "event",
-            dateContext: '{{ $calendarEvent['dateContext'] ?? 'plan' }}',
-            @else
-            url: '{{ CURRENT_URL }}#/tickets/showTicket/{{ $calendarEvent['id'] }}?projectId={{ $calendarEvent['projectId'] }}',
-            backgroundColor: '{{ $calendarEvent['backgroundColor'] ?? 'var(--accent2)' }}',
-            borderColor: '{{ $calendarEvent['borderColor'] ?? 'var(--accent2)' }}',
-            enitityType: "ticket",
-            projectName: {!! json_encode($calendarEvent['projectName'] ?? '') !!},
-            dateContext: '{{ $calendarEvent['dateContext'] ?? 'edit' }}',
-            @endif
-        },
-        @endforeach
-    ]};
-
-    eventSources.push(events);
+    eventSources.push(leantime.calendarController.entrySource(@json($calendarEntries)));
 
     @foreach ($externalCalendars as $externalCalendar)
         @if (empty($externalCalendar['managedByPlugin']))
@@ -150,6 +113,7 @@
                 height: '100%',
                 stickyHeaderDates: true,
                 initialView: leantime.calendarController.viewForScreen('{{ $myCalendarView }}'),
+                initialDate: @json($openOn), // null is today
                 eventSources:eventSources,
                 eventDidMount: leantime.calendarController.setEventHoverTitle,
                 editable: true,
@@ -219,7 +183,7 @@
                             );
                         }
 
-                        leantime.rpc('Tickets.Tickets.patchTicket', { id: dataVal.id, values: dataVal })
+                        leantime.calendarController.savingEntry(leantime.rpc('Tickets.Tickets.patchTicket', { id: dataVal.id, values: dataVal }))
                             .catch(function (error) {
                                 jQuery.growl({ message: (error && error.message) ? error.message : leantime.i18n.__("short_notifications.not_saved"), style: "error" });
                                 event.revert();
@@ -228,13 +192,11 @@
 
                     }else if(event.event.extendedProps.enitityType == "event") {
 
-                        leantime.rpc('Calendar.Calendar.patch', {
+                        leantime.calendarController.savingEntry(leantime.rpc('Calendar.Calendar.patch', {
                             id: event.event.extendedProps.enitityId,
-                            params: {
-                                dateFrom: event.event.startStr,
-                                dateTo: event.event.endStr
-                            }
-                        }).then(function (success) {
+                            // Fills in the end FullCalendar leaves empty after a drag to or from the all-day row.
+                            params: leantime.calendarController.buildEventValues(event.event, leantime.i18n.__("usersettings.timezone"))
+                        })).then(function (success) {
                             // Denied/failed update resolves to false — undo the visual move.
                             if (! success) { event.revert(); }
                         }).catch(function (error) {
@@ -270,7 +232,7 @@
                             );
                         }
 
-                        leantime.rpc('Tickets.Tickets.patchTicket', { id: dataVal.id, values: dataVal })
+                        leantime.calendarController.savingEntry(leantime.rpc('Tickets.Tickets.patchTicket', { id: dataVal.id, values: dataVal }))
                             .catch(function (error) {
                                 jQuery.growl({ message: (error && error.message) ? error.message : leantime.i18n.__("short_notifications.not_saved"), style: "error" });
                                 event.revert();
@@ -280,13 +242,11 @@
 
                     }else if(event.event.extendedProps.enitityType == "event") {
 
-                        leantime.rpc('Calendar.Calendar.patch', {
+                        leantime.calendarController.savingEntry(leantime.rpc('Calendar.Calendar.patch', {
                             id: event.event.extendedProps.enitityId,
-                            params: {
-                                dateFrom: event.event.startStr,
-                                dateTo: event.event.endStr
-                            }
-                        }).then(function (success) {
+                            // Fills in the end FullCalendar leaves empty after a drag to or from the all-day row.
+                            params: leantime.calendarController.buildEventValues(event.event, leantime.i18n.__("usersettings.timezone"))
+                        })).then(function (success) {
                             // Denied/failed update resolves to false — undo the visual move.
                             if (! success) { event.revert(); }
                         }).catch(function (error) {

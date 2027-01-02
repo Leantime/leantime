@@ -17,7 +17,7 @@ use Unit\TestCase;
  * written, leaving the onboarding modal re-rendering forever with no way out. The flag
  * write is the invariant here; the first task is only a convenience.
  */
-class FirstTaskStepTest extends TestCase
+final class FirstTaskStepTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -44,7 +44,7 @@ class FirstTaskStepTest extends TestCase
     private function makeStep(?\Throwable $ticketFailure = null): FirstTaskStep
     {
         $settingsRepo = $this->make(SettingRepository::class, [
-            'saveSetting' => function ($key, $value) {
+            'saveSetting' => function ($key, $value): bool {
                 $this->savedSettings[] = [$key, $value];
 
                 return true;
@@ -52,7 +52,7 @@ class FirstTaskStepTest extends TestCase
         ]);
 
         $ticketService = $this->make(TicketService::class, [
-            'quickAddTicket' => function ($params) use ($ticketFailure) {
+            'quickAddTicket' => function ($params) use ($ticketFailure): int {
                 if ($ticketFailure !== null) {
                     throw $ticketFailure;
                 }

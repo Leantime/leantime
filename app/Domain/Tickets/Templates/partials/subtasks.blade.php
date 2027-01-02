@@ -1,131 +1,78 @@
+{{--
+    Subtasks as a section of the to-do window, loaded into #ticketSubtasks by Hxcontrollers\Subtasks.
+    A row opens the subtask, where its dates, hours and effort are changed.
+--}}
+@php
+    $statusTypes = array_map(fn ($label) => $label['statusType'] ?? '', $statusLabels);
+    $isDone = fn ($subtask) => ($statusTypes[$subtask['status']] ?? '') === 'DONE';
+    $ticketSubtasks = $ticketSubtasks ?: [];
+    $doneCount = count(array_filter($ticketSubtasks, $isDone));
+@endphp
+{!! $tpl->displayNotification() !!}
+<x-global::elements.card>
+    <x-slot:title><i class="fa fa-list-check" aria-hidden="true"></i> {{ __('subtitles.subtasks') }}</x-slot:title>
+    @if ($ticketSubtasks !== [])
+        <x-slot:header><x-global::elements.badge>{{ sprintf(__('setup.count'), $doneCount, count($ticketSubtasks)) }}</x-global::elements.badge></x-slot:header>
+        <ul class="lt-list">
+            @foreach ($ticketSubtasks as $subticket)
+                @php
+                    // A subtask can sit in another project than its parent (moving a parent leaves its
+                    // subtasks behind), so each row checks its own project, once per project.
+                    $subtaskProjectId = (int) $subticket['projectId'];
+                    $subtaskPermissions[$subtaskProjectId] ??= [
+                        'edit' => can('tickets.edit', $subtaskProjectId),
+                        'delete' => can('tickets.delete', $subtaskProjectId),
+                    ];
+                    $mayEdit = $subtaskPermissions[$subtaskProjectId]['edit'];
+                    $facts = array_filter([
+                        format($subticket['dateToFinish'])->date(),
+                        (float) ($subticket['planHours'] ?? 0) > 0 ? sprintf(__('todo_window.hours_planned'), round((float) $subticket['planHours'], 2)) : '',
+                    ]);
+                @endphp
+                <x-global::elements.list-item id="ticket_{{ $subticket['id'] }}" @class(['subtaskRowReadonly' => ! $mayEdit]) :data-lt-permitted="$mayEdit ? '' : null">
+                    <x-slot:leading>
+                        <x-global::forms.checkbox :id="'todo-subtask-'.$subticket['id']" :checked="$isDone($subticket)" :data-todo-subtask="$subticket['id']" :aria-label="sprintf(__('todo_window.done'), $subticket['headline'])" />
+                    </x-slot:leading>
+                    <x-slot:title><a href="#/tickets/showTicket/{{ $subticket['id'] }}">{{ $subticket['headline'] }}</a></x-slot:title>
+                    {{ implode(' · ', $facts) }}
+                    <x-slot:trailing>
+                        <x-tickets::chip-status :ticket-id="$subticket['id']" :status="$subticket['status']" :labels="$statusLabels" :float="false" data-lt-dropdown-float="" />
+                        @if ($subtaskPermissions[$subtaskProjectId]['delete'])
+                            <x-global::actions.dropdown floating keyboard>
+                                <li><a href="javascript:void(0);" class="delete" data-lt-permitted hx-delete="{{ BASE_URL }}/tickets/subtasks/delete?ticketId={{ $subticket['id'] }}&amp;parentTicket={{ $ticket->id }}" hx-target="closest #ticketSubtasks"><i class="fa fa-trash" aria-hidden="true"></i> {{ __('links.delete_todo') }}</a></li>
+                            </x-global::actions.dropdown>
+                        @endif
+                    </x-slot:trailing>
+                </x-global::elements.list-item>
+            @endforeach
+        </ul>
+    @endif
 
-<ul class="sortableTicketList" style="margin-bottom:120px;">
     @can('tickets.create', $ticket->projectId)
-    <li class="" data-lt-permitted>
-        <x-global::actions.add-toggle for="subticket_new" :label="__('label.addSubtask')" />
-        <x-global::actions.add-panel id="subticket_new">
-        <x-global::elements.card compact class="ticketBox">
-
-            <form method="post" class="form-group"
-                  hx-post="{{ BASE_URL }}/tickets/subtasks/save?ticketId={{ $ticket->id }}"
-                hx-indicator=".htmx-indicator-small"
-                hx-target="#ticketSubtasks">
-                <input type="hidden" value="new" name="subtaskId" />
-                <input type="hidden" value="1" name="subtaskSave" />
-                <input class="field-width-full" name="headline" type="text" title="{{ __("label.headline") }}" placeholder="{{ __("input.placeholders.what_are_you_working_on") }}" />
-                <input type="submit" value="{{ __("buttons.save") }}" name="quickadd"  />
-                <div class="htmx-indicator-small">
-                    <x-global::loader id="loadingthis" size="25px" />
-                </div>
-                <input type="hidden" name="dateToFinish" id="dateToFinish" value="" />
-                <input type="hidden" name="status" value="3" />
-                <input type="hidden" name="sprint" value="{{ session("currentSprint") }}" />
-                <x-global::forms.button inputType="button" data-lt-add-close contentRole="tertiary">
-                    {{ __("links.cancel") }}
-                </x-global::forms.button>
-            </form>
-
-            <div class="clearfix"></div>
-        </x-global::elements.card>
-        </x-global::actions.add-panel>
-    </li>
+        <div class="lt-todo-add-subtask" data-lt-permitted>
+            <x-global::actions.add-toggle for="subticket_new" :label="__('label.addSubtask')" />
+            <x-global::actions.add-panel id="subticket_new">
+                <form method="post" hx-post="{{ BASE_URL }}/tickets/subtasks/save?ticketId={{ $ticket->id }}" hx-target="closest #ticketSubtasks">
+                    <input type="hidden" name="subtaskId" value="new" />
+                    <input type="hidden" name="subtaskSave" value="1" />
+                    <input type="hidden" name="dateToFinish" value="" />
+                    <input type="hidden" name="status" value="3" />
+                    <input type="hidden" name="sprint" value="{{ session('currentSprint') }}" />
+                    <x-global::forms.text-input width="full" name="headline" :aria-label="__('label.headline')" :placeholder="__('input.placeholders.what_are_you_working_on')" />
+                    <div class="lt-todo-text-actions">
+                        <x-global::forms.button inputType="submit" contentRole="primary" name="quickadd" value="1">{{ __('buttons.save') }}</x-global::forms.button>
+                        <x-global::forms.button inputType="button" contentRole="default" data-lt-add-close>{{ __('links.cancel') }}</x-global::forms.button>
+                    </div>
+                </form>
+            </x-global::actions.add-panel>
+        </div>
+    @elsecan('tickets.view', $ticket->projectId)
+        @if ($ticketSubtasks === [])<span class="lt-list-item-meta">{{ __('text.no_subtasks') }}</span>@endif
     @endcan
-
-
-    @php
-
-        $sumPlanHours = 0;
-        $sumEstHours = 0;
-
-    @endphp
-
-
-    @foreach ($ticketSubtasks as $subticket)
-
-        @php
-            $sumPlanHours = $sumPlanHours + $subticket['planHours'];
-            $sumEstHours = $sumEstHours + $subticket['hourRemaining'];
-
-            if ($subticket['dateToFinish'] == "0000-00-00 00:00:00" || $subticket['dateToFinish'] == "1969-12-31 00:00:00") {
-                $date = $tpl->__("text.anytime");
-            } else {
-                $date = format($subticket['dateToFinish'])->date();
-            }
-
-        @endphp
-
-    @php
-        // A subtask can sit in another project than its parent (moving a parent leaves its
-        // subtasks behind), so each row checks its own project, once per project.
-        $subtaskProjectId = (int) $subticket['projectId'];
-        $subtaskPermissions[$subtaskProjectId] ??= [
-            'edit' => can('tickets.edit', $subtaskProjectId),
-            'delete' => can('tickets.delete', $subtaskProjectId),
-        ];
-    @endphp
-    <li class="ui-state-default @unless ($subtaskPermissions[$subtaskProjectId]['edit']) subtaskRowReadonly @endunless" id="ticket_{{ $subticket['id'] }}" @if ($subtaskPermissions[$subtaskProjectId]['edit']) data-lt-permitted @endif >
-        <x-global::elements.card compact class="ticketBox fixed priority-border-{{ $subticket['priority'] }}" data-val="{{ $subticket['id'] }}">
-
-            <div class="row">
-                <div class="col-md-12" style="padding:0 15px;">
-                    @if ($subtaskPermissions[$subtaskProjectId]['delete'])
-                        <x-global::actions.dropdown>
-                            <li><a href="javascript:void(0);" hx-delete="{{ BASE_URL }}/tickets/subtasks/delete?ticketId={{ $subticket["id"] }}&parentTicket={{ $ticket->id }}" hx-target="#ticketSubtasks" class="delete" data-lt-permitted><i class="fa fa-trash"></i> {{ __("links.delete_todo") }}</a></li>
-
-                        </x-global::actions.dropdown>
-                   @endif
-
-                    <a href="#/tickets/showTicket/{{ $subticket['id'] }}">{{ $subticket['headline'] }}</a>
-
-                </div>
-            </div>
-            <div class="row">
-                <div class="col-md-9" style="padding:0 15px;">
-                    <div class="row">
-                        <div class="col-md-4">
-                                {{ __("label.due") }}<input type="text" title="{{ __("label.due") }}" value="{{ $date }}" class="duedates secretInput quickDueDates" data-id="{{ $subticket['id'] }}" name="date" />
-                        </div>
-                        <div class="col-md-4">
-                                {{ __("label.planned_hours") }}<input type="text" value="{{ $subticket['planHours'] }}" name="planHours" data-label="planHours-{{ $subticket['id'] }}" class="small-input secretInput asyncInputUpdate" style="width:40px"/>
-                        </div>
-                        <div class="col-md-4">
-                                {{ __("label.estimated_hours_remaining") }}<input type="text" value="{{ $subticket['hourRemaining'] }}" name="hourRemaining" data-label="hourRemaining-{{ $subticket['id'] }}" class="small-input secretInput asyncInputUpdate" style="width:40px"/>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-3" style="padding-top:3px;" >
-                    <div class="right">
-                        <x-tickets::chip-effort :ticket-id="$subticket['id']" :storypoints="$subticket['storypoints']" :efforts="$efforts" />
-
-                            @php
-                                if (isset($statusLabels[$subticket['status']])) {
-                                    $class = $statusLabels[$subticket['status']]["class"];
-                                    $name = $statusLabels[$subticket['status']]["name"];
-                                } else {
-                                    $class = 'label-important';
-                                    $name = 'new';
-                                }
-                             @endphp
-                        <x-tickets::chip-status :ticket-id="$subticket['id']" :status="$subticket['status']" :labels="$statusLabels" />
-
-                    </div>
-                </div>
-
-            </div>
-        </x-global::elements.card>
-    </li>
-
-    @endforeach
-</ul>
+</x-global::elements.card>
 
 <script>
-    jQuery(document).ready(function(){
-        // Each row follows its own project: rows the user can edit are marked permitted (so the
-        // ticket modal's read-only pass leaves them), the others go read-only here.
-        leantime.ticketsController.initAsyncInputChange();
-        leantime.ticketsController.initDueDateTimePickers();
-        leantime.authController.makeInputReadonly(".subtaskRowReadonly");
-
+    jQuery(document).ready(function () {
+        leantime.authController.makeInputReadonly('.subtaskRowReadonly');
     });
-
 </script>

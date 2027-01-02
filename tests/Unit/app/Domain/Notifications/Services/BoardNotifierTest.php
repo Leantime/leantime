@@ -14,7 +14,7 @@ use Unit\TestCase;
  * "A new board was created": the project's team hears about it, the person who added the board
  * doesn't, the subject names the project, and the sentence ends after the quoted title.
  */
-class BoardNotifierTest extends TestCase
+final class BoardNotifierTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -47,7 +47,7 @@ class BoardNotifierTest extends TestCase
         return new BoardNotifier(
             $this->make(ProjectService::class, ['getUsersToNotify' => fn () => $toNotify]),
             $this->make(ProjectRepository::class, [
-                'getProject' => fn ($id) => (int) $id === 5 ? ['id' => 5, 'name' => 'Website <b>relaunch</b>'] : false,
+                'getProject' => fn ($id): array|bool => (int) $id === 5 ? ['id' => 5, 'name' => 'Website <b>relaunch</b>'] : false,
             ]),
             $this->make(QueueRepository::class, [
                 'queueMessageToUsers' => function (array $recipients, string $message, string $subject = '', int $projectId = 0): void {

@@ -15,7 +15,7 @@ use Unit\TestCase;
  * ImportReview::reviewRows() and importRows(): the one import entry point for the MCP tools and
  * JSON-RPC.
  */
-class ImportRowsTest extends TestCase
+final class ImportRowsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -27,14 +27,14 @@ class ImportRowsTest extends TestCase
 
         return $this->make(ImportReview::class, [
             'integrations' => $this->make(Integrations::class, [
-                'getAvailableEntities' => fn () => ['tickets' => ['name' => 'To-Dos']],
-                'getEntityFields' => fn () => ['headline' => ['name' => 'Title']],
+                'getAvailableEntities' => fn (): array => ['tickets' => ['name' => 'To-Dos']],
+                'getEntityFields' => fn (): array => ['headline' => ['name' => 'Title']],
             ]),
             'presets' => new Presets,
-            'permissions' => $this->make(PermissionService::class, ['currentUserCan' => fn () => $canImport]),
-            'recognise' => fn () => null,
-            'startingChoices' => fn () => [],
-            'review' => function (array $values) {
+            'permissions' => $this->make(PermissionService::class, ['currentUserCan' => fn (): bool => $canImport]),
+            'recognise' => fn (): null => null,
+            'startingChoices' => fn (): array => [],
+            'review' => function (array $values): array {
                 $this->reviews++;
 
                 return ['values' => $values, 'flags' => []];
@@ -66,12 +66,12 @@ class ImportRowsTest extends TestCase
     public function test_unknown_entities_columns_fields_and_too_many_rows_are_refused(): void
     {
         foreach ([
-            fn (ImportReview $s) => $s->reviewRows([['Title' => 'One']], 'invoices'),
-            fn (ImportReview $s) => $s->reviewRows([['Title' => 'One']], matches: ['Owner' => 'editorId']),
-            fn (ImportReview $s) => $s->reviewRows([['Title' => 'One']], matches: ['Title' => 'nonsense']),
-            fn (ImportReview $s) => $s->reviewRows([]),
-            fn (ImportReview $s) => $s->reviewRows(['not a row']),
-            fn (ImportReview $s) => $s->reviewRows(array_fill(0, ImportReview::MAX_ROWS + 1, ['Title' => 'One'])),
+            fn (ImportReview $s): array => $s->reviewRows([['Title' => 'One']], 'invoices'),
+            fn (ImportReview $s): array => $s->reviewRows([['Title' => 'One']], matches: ['Owner' => 'editorId']),
+            fn (ImportReview $s): array => $s->reviewRows([['Title' => 'One']], matches: ['Title' => 'nonsense']),
+            fn (ImportReview $s): array => $s->reviewRows([]),
+            fn (ImportReview $s): array => $s->reviewRows(['not a row']),
+            fn (ImportReview $s): array => $s->reviewRows(array_fill(0, ImportReview::MAX_ROWS + 1, ['Title' => 'One'])),
         ] as $index => $call) {
             try {
                 $call($this->service());

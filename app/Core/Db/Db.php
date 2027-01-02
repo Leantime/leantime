@@ -23,7 +23,7 @@ class Db
     /**
      * @var DatabaseManager Laravel's database manager
      */
-    private DatabaseManager $dbManager;
+    private readonly DatabaseManager $dbManager;
 
     /**
      * __construct - connect to database and select database

@@ -29,9 +29,9 @@
                     <div id="myProfile">
                         <div class="row">
                             <div class="col-md-8">
-                                <form action="" method="post">
+                                <form action="" method="post" data-lt-save-in-place>
                                     <x-global::elements.section-header><?php echo $tpl->__('label.profile_information'); ?></x-global::elements.section-header>
-                                    <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
+                                    <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                                     <div class="row-fluid">
                                         <x-global::forms.field for="firstname" :label="__('label.firstname')">
                                             <input type="text" class="input" name="firstname" id="firstname" {{ session("userdata.isExternalAuth") ? "disabled='disabled'" : '' }}
@@ -128,7 +128,7 @@
                             <strong> {{  __("text.account_managed_external_auth") }}</strong><br /><br />
                         @endif
                         <form method="post">
-                            <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
+                            <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <div class="row-fluid">
                                 <x-global::forms.field for="currentPassword" :label="__('label.old_password')">
                                     <input type='password' value="" name="currentPassword" class="input" {{ session("userdata.isExternalAuth") ? "disabled='disabled'" : '' }}
@@ -163,7 +163,7 @@
 
                     <div id="settings">
                         <form action="" method="post">
-                            <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
+                            <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <div class="row-fluid">
                                 <x-global::forms.field for="language" :label="__('label.language')">
                                     <x-global::forms.select enhanced name="language" id="language">
@@ -236,7 +236,7 @@
 
                     <div id="theme">
                         <form action="" method="post">
-                            <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
+                            <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <div class="row-fluid">
                                 <div class="form-group">
                                     <x-global::forms.label for="themeSelect">{{ __('label.optimal_stimulation') }}</x-global::forms.label>
@@ -318,8 +318,8 @@
                     </div>
 
                     <div id="notifications">
-                        <form action="" method="post">
-                            <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
+                        <form action="" method="post" data-lt-save-in-place>
+                            <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <div class="row-fluid">
                                 <div class="form-group">
                                     <x-global::forms.checkbox variant="toggle" name="notifications" value="on" id="notifications" :checked="$values['notifications'] == '1'">{{ __('label.receive_notifications') }}</x-global::forms.checkbox>
@@ -331,41 +331,10 @@
                                 </div>
                                 <x-global::forms.field for="messagesfrequency" :label="__('label.messages_frequency')">
                                     <x-global::forms.select enhanced name="messagesfrequency" class="input" id="messagesfrequency">
-                                        <option value="">--{{ __('label.choose_option') }}--</option>
-                                         <option value="60"
-                                                 @if ($values['messagesfrequency'] == "60" )
-                                             selected="selected"
-                                         @endif>{{ __('label.1min') }}</option>
-                                        <option value="300" @if ($values['messagesfrequency'] == "300" )
-                                            selected="selected"
-                                                            @endif>{{ __('label.5min') }}</option>
-                                        <option value="900" @if ($values['messagesfrequency'] == "900" )
-                                            selected="selected"
-                                                            @endif>{{ __('label.15min') }}</option>
-                                        <option value="1800" @if ($values['messagesfrequency'] == "1800" )
-                                            selected="selected"
-                                                             @endif>{{ __('label.30min') }}</option>
-                                        <option value="3600" @if ($values['messagesfrequency'] == "3600" )
-                                            selected="selected"
-                                                             @endif>{{ __('label.1h') }}</option>
-                                        <option value="10800" @if ($values['messagesfrequency'] == "10800" )
-                                            selected="selected"
-                                                              @endif>{{ __('label.3h') }}</option>
-                                        <option value="36000" @if ($values['messagesfrequency'] == "36000" )
-                                            selected="selected"
-                                                              @endif>{{ __('label.6h') }}</option>
-                                        <option value="43200" @if ($values['messagesfrequency'] == "43200" )
-                                            selected="selected"
-                                                              @endif>{{ __('label.12h') }}</option>
-                                        <option value="86400" @if ($values['messagesfrequency'] == "86400" )
-                                            selected="selected"
-                                                              @endif>{{ __('label.24h') }}</option>
-                                        <option value="172800" @if ($values['messagesfrequency'] == "172800" )
-                                            selected="selected"
-                                                               @endif>{{ __('label.48h') }}</option>
-                                        <option value="604800" @if ($values['messagesfrequency'] == "604800" )
-                                            selected="selected"
-                                                               @endif>{{ __('label.1w') }}</option>
+                                        <option value="">{{ sprintf(__('label.company_email_frequency'), \Leantime\Domain\Notifications\Models\EmailFrequency::label($emailFrequency['company'])) }}</option>
+                                        @foreach ($emailFrequency['choices'] as $seconds => $label)
+                                            <option value="{{ $seconds }}" @if ($emailFrequency['chosen'] === $seconds) selected="selected" @endif>{{ __($label) }}</option>
+                                        @endforeach
                                     </x-global::forms.select>
                                 </x-global::forms.field>
                             </div>
@@ -436,8 +405,8 @@
                     </div>
 
                     <div id="webhooks">
-                        <form action="" method="post">
-                            <input type="hidden" name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
+                        <form action="" method="post" data-lt-save-in-place>
+                            <input type="hidden" data-lt-form-token name="{{ session("formTokenName") }}" value="{{ session("formTokenValue") }}" />
                             <p>{{ __('label.webhook_notifications_description') }}</p>
                             <br />
                             <div class="form-group">

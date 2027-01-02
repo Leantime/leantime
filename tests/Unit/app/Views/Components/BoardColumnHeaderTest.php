@@ -16,7 +16,7 @@ use Unit\TestCase;
  * count by `.widgettitle .count` and the status colour comes from `title-border-{class}`, so those
  * classes are pinned here.
  */
-class BoardColumnHeaderTest extends TestCase
+final class BoardColumnHeaderTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string
@@ -29,7 +29,7 @@ class BoardColumnHeaderTest extends TestCase
         $compiler->anonymousComponentNamespace('global::components', 'global');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');

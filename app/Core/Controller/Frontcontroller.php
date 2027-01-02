@@ -32,7 +32,7 @@ class Frontcontroller
     /**
      * __construct - Set the rootpath of the server
      */
-    public function __construct(IncomingRequest $request, private PermissionEnforcer $permissionEnforcer)
+    public function __construct(IncomingRequest $request, private readonly PermissionEnforcer $permissionEnforcer)
     {
         $this->incomingRequest = $request;
         $this->config = app(Environment::class);

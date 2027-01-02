@@ -26,9 +26,9 @@ class BlueprintsProvider implements SearchProvider
     private const BOARD_HITS = 5;
 
     public function __construct(
-        private SearchRepository $searchRepository,
-        private TemplateRegistry $templateRegistry,
-        private PermissionService $permissions,
+        private readonly SearchRepository $searchRepository,
+        private readonly TemplateRegistry $templateRegistry,
+        private readonly PermissionService $permissions,
     ) {}
 
     public function key(): string
@@ -161,7 +161,7 @@ class BlueprintsProvider implements SearchProvider
      */
     private function canvasTypes(): array
     {
-        return array_map(fn (string $slug) => $slug.self::CANVAS_SUFFIX, $this->templateRegistry->slugs());
+        return array_map(fn (string $slug): string => $slug.self::CANVAS_SUFFIX, $this->templateRegistry->slugs());
     }
 
     private function slugFor(string $canvasType): string

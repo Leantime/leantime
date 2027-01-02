@@ -16,7 +16,7 @@ use Unit\TestCase;
  * (modal) loads in the background and must not switch the project of the page behind it, even
  * when its link carries ?projectId= (calendar entries link to to-dos that way).
  */
-class CurrentProjectTest extends TestCase
+final class CurrentProjectTest extends TestCase
 {
     private ProjectService&MockObject $projects;
 
@@ -38,7 +38,7 @@ class CurrentProjectTest extends TestCase
 
     private function handle(IncomingRequest $request): void
     {
-        (new CurrentProject)->handle($request, fn () => new Response('ok'));
+        (new CurrentProject)->handle($request, fn (): Response => new Response('ok'));
     }
 
     public function test_a_page_load_sets_the_current_project(): void

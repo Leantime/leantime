@@ -43,7 +43,7 @@ class TicketHistory extends BaseService
      * @param  LanguageCore  $language  The language service
      */
     public function __construct(
-        private TicketHistoryRepository $ticketHistoryRepo,
+        private readonly TicketHistoryRepository $ticketHistoryRepo,
         private TicketRepository $ticketRepository,
         private ProjectService $projectService,
         private LanguageCore $language,
@@ -99,7 +99,7 @@ class TicketHistory extends BaseService
         }
 
         $oldestRetainedRow = $rows[0];
-        $fields = array_map(fn (array $row) => (string) ($row['changeType'] ?? ''), $rows);
+        $fields = array_map(fn (array $row): string => (string) ($row['changeType'] ?? ''), $rows);
         // The project in effect at the start of the window decides which status labels apply.
         $fields[] = 'project';
         $fields = array_unique($fields);

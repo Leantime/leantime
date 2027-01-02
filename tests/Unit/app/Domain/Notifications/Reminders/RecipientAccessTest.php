@@ -12,7 +12,7 @@ use Unit\TestCase;
  * in the project: manager and above keep their company role, below that an assignable project
  * role wins (as for the "assigned to you" notification).
  */
-class RecipientAccessTest extends TestCase
+final class RecipientAccessTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
     use ReminderDatabase;
@@ -41,7 +41,7 @@ class RecipientAccessTest extends TestCase
                 },
             ]),
             $this->make(PermissionService::class, [
-                'roleHasPermission' => function (string $role, string $permission) {
+                'roleHasPermission' => function (string $role, string $permission): bool {
                     $this->asked[] = $role;
 
                     return $permission === 'tickets.view' && $role !== 'commenter';
@@ -103,7 +103,7 @@ class RecipientAccessTest extends TestCase
             $this->makeEmpty(\Leantime\Core\Http\TrustedAppUrl::class),
         );
         $made = 0;
-        app()->bind(RecipientAccess::class, function () use (&$made) {
+        app()->bind(RecipientAccess::class, function () use (&$made): RecipientAccess {
             $made++;
 
             return $this->access([1 => ['role' => '20', 'projectRole' => '']]);

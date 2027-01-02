@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Lock-screen wording for project notifications: the item as the title, who did what as
  * the body, instead of the email's subject and message.
  */
-class PushTextTest extends TestCase
+final class PushTextTest extends TestCase
 {
     private const STRINGS = [
         'notification.push_task_created' => '%s added this task',
@@ -35,16 +35,16 @@ class PushTextTest extends TestCase
     private function pushText(): PushText
     {
         $language = $this->createMock(LanguageCore::class);
-        $language->method('__')->willReturnCallback(fn (string $key) => self::STRINGS[$key] ?? $key);
+        $language->method('__')->willReturnCallback(fn (string $key): string => self::STRINGS[$key] ?? $key);
 
         $users = $this->createMock(UserRepository::class);
-        $users->method('getUser')->willReturnCallback(fn (int $id) => $id === 7 ? ['firstname' => 'Marcel'] : false);
+        $users->method('getUser')->willReturnCallback(fn (int $id): array|bool => $id === 7 ? ['firstname' => 'Marcel'] : false);
 
         $projects = $this->createMock(ProjectRepository::class);
-        $projects->method('getProject')->willReturnCallback(fn ($id) => (int) $id === 111 ? ['name' => 'Sales'] : false);
+        $projects->method('getProject')->willReturnCallback(fn ($id): array|bool => (int) $id === 111 ? ['name' => 'Sales'] : false);
 
         $tickets = $this->createMock(TicketRepository::class);
-        $tickets->method('getTicket')->willReturnCallback(function ($id) {
+        $tickets->method('getTicket')->willReturnCallback(function ($id): TicketModel|bool {
             if ((int) $id !== 2267) {
                 return false;
             }

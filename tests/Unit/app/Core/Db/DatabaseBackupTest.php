@@ -10,7 +10,7 @@ use Unit\TestCase;
  * A backup only counts when it is whole. A failed one says why and leaves no file behind, and an
  * earlier backup is never replaced. Runs a stand-in for the backup tool, a small shell script.
  */
-class DatabaseBackupTest extends TestCase
+final class DatabaseBackupTest extends TestCase
 {
     private string $folder;
 
@@ -54,7 +54,7 @@ class DatabaseBackupTest extends TestCase
 
         return new class($config, $this->tool, $connection, $oldTables) extends DatabaseBackup
         {
-            public function __construct(Environment $config, private string $tool, private array $connection, private bool $oldTables)
+            public function __construct(Environment $config, private readonly string $tool, private array $connection, private readonly bool $oldTables)
             {
                 parent::__construct($config);
             }

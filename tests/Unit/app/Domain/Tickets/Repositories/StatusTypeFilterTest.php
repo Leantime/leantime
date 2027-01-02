@@ -17,14 +17,14 @@ use Unit\TestCase;
  * because the same status id can mean "Done" in one project and "In Progress" in another.
  * Exercised against a real query builder (MySQL grammar) — no DB.
  */
-class StatusTypeFilterTest extends TestCase
+final class StatusTypeFilterTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
     private function applyFilter(array $projectIds, string $statusTypes): Builder
     {
         $connection = Mockery::mock(ConnectionInterface::class);
-        $query = (new Builder($connection, new MySqlGrammar(new MySqlConnection(fn () => null)), new Processor))->from('zp_tickets');
+        $query = (new Builder($connection, new MySqlGrammar(new MySqlConnection(fn (): null => null)), new Processor))->from('zp_tickets');
 
         $labelsByProject = [
             // Project 1: default seed.

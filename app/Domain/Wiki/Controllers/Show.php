@@ -8,6 +8,7 @@ use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\AuthorizationException;
 use Leantime\Domain\Comments\Services\Comments as CommentService;
+use Leantime\Domain\Comments\Support\SavesCommentEdits;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Tickets\Services\Tickets as TicketService;
 use Leantime\Domain\Wiki\Permissions\WikiPermissions;
@@ -16,6 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class Show extends Controller
 {
+    use SavesCommentEdits;
+
     private WikiService $wikiService;
 
     private CommentService $commentService;
@@ -211,7 +214,7 @@ class Show extends Controller
         }
 
         if ($currentArticle !== false) {
-            if (isset($_POST['comment'])) {
+            if (! $this->saveCommentEdit($_POST) && isset($_POST['comment'])) {
                 if ($this->commentService->addComment($_POST, 'article', $id, $currentArticle)) {
                     $this->tpl->setNotification(
                         $this->language->__('notifications.comment_create_success'),

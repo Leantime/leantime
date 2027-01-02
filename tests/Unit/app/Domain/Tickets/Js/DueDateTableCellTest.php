@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Runs the real controller in Node with stubs that record what it does. Skipped when Node
  * (or the luxon package the app ships) isn't installed.
  */
-class DueDateTableCellTest extends TestCase
+final class DueDateTableCellTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const calls = [];
@@ -35,7 +35,7 @@ class DueDateTableCellTest extends TestCase
         const table = { isTable: true };
         global.jQuery = function (target) {
             if (target === '.date-picker-form-control .reset-button') {
-                return { on: () => {} };
+                return { off: function () { return this; }, on: () => {} };
             }
             if (target === cell) {
                 return { closest: () => table };

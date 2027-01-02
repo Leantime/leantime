@@ -8,7 +8,7 @@ use Leantime\Core\Support\CarbonMacros;
 use Leantime\Core\Support\UserLocale;
 use Unit\TestCase;
 
-class CarbonMacrosTest extends TestCase
+final class CarbonMacrosTest extends TestCase
 {
     protected function setUp(): void
     {
@@ -16,7 +16,7 @@ class CarbonMacrosTest extends TestCase
 
         $languageMock = $this->createMock(Language::class);
         $languageMock->method('__')
-            ->willReturnCallback(function ($key) {
+            ->willReturnCallback(function (string $key): string {
                 return match ($key) {
                     'language.dateformat' => 'm/d/Y',
                     'language.timeformat' => 'h:i A',

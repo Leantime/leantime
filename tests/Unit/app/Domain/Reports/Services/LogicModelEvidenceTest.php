@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Reports\Services;
 
 use Carbon\CarbonImmutable;
+use Leantime\Core\Auth\Permissions\PermissionService;
 use Leantime\Core\Plugins\Plugins;
 use Leantime\Domain\Reports\Models\ReportPeriod;
 use Leantime\Domain\Reports\Services\LogicModelEvidence;
@@ -27,6 +28,7 @@ class LogicModelEvidenceTest extends TestCase
         $plugins = $this->createMock(Plugins::class);
         $plugins->method('getEnabledPluginPaths')->willReturn([]);
         app()->instance(Plugins::class, $plugins);
+        app()->instance(PermissionService::class, $this->createConfiguredMock(PermissionService::class, ['currentUserCan' => true]));
 
         $states = [
             1 => ['state' => 'done', 'percentDone' => 100.0, 'completedOn' => CarbonImmutable::parse('2026-11-05 12:00:00', 'UTC')],
@@ -97,15 +99,17 @@ class LogicModelEvidenceTest extends TestCase
         $this->assertNull($evidence['groups']['outputs']);
     }
 
-    public function test_the_milestone_decides_when_the_goal_measures_in_another_unit(): void
+    public function test_a_goal_in_another_unit_or_without_a_value_decides_too(): void
     {
-        $evidence = $this->evidenceFor(
-            outputs: [10 => ['100 meals', [...$this->milestoneLinks(1), $this->goalLink(7)]]],
-            goals: [7 => $this->goal('status_ontrack', ['metricType' => 'percent'])],
-        );
+        foreach ([['metricType' => 'percent'], ['currentValue' => null]] as $overrides) {
+            $evidence = $this->evidenceFor(
+                outputs: [10 => ['100 meals', [...$this->milestoneLinks(1), $this->goalLink(7)]]],
+                goals: [7 => $this->goal('status_ontrack', $overrides)],
+            );
 
-        $this->assertArrayNotHasKey(10, $evidence['goals']);
-        $this->assertSame('done', $evidence['milestones'][10]['state']);
+            $this->assertSame([7], array_column($evidence['goals'][10], 'id'));
+            $this->assertSame([], $evidence['milestones']);
+        }
     }
 
     public function test_a_group_with_only_open_milestones_has_no_evidence(): void
@@ -224,23 +228,43 @@ class LogicModelEvidenceTest extends TestCase
 
     public function test_the_header_counts_the_same_goals_as_the_rows(): void
     {
-        $percentAtRisk = ['id' => 8, 'metricType' => 'percent'];
         $logicModel = $this->logicModel(
             outputs: [
                 10 => ['A', $this->milestoneLinks(1)],
-                // The goal in percent doesn't fit an item without %, so the row is on track.
-                11 => ['B', [$this->goalLink(7), $this->goalLink(8)]],
-                // Only a goal that doesn't fit: the row is pending, so it isn't on track.
-                12 => ['C', [$this->goalLink(8)]],
+                11 => ['B', [$this->goalLink(7)]],
+                // A goal in another unit has its own line in the row, so the row is at risk.
+                12 => ['C', [$this->goalLink(7), $this->goalLink(8)]],
+                // Nobody recorded a value: the row is pending.
+                13 => ['D', [$this->goalLink(9)]],
             ],
-            goals: [7 => $this->goal('status_ontrack'), 8 => $this->goal('status_atrisk', $percentAtRisk)],
+            goals: [
+                7 => $this->goal('status_ontrack'),
+                8 => $this->goal('status_atrisk', ['id' => 8, 'metricType' => 'percent']),
+                9 => $this->goal('status_ontrack', ['id' => 9, 'currentValue' => null]),
+            ],
         );
         $service = app()->make(LogicModelEvidence::class);
 
         $this->assertSame(
-            ['verdict' => 'ontrack', 'onTrack' => 2, 'total' => 3],
-            $service->verdictWithMilestones('ontrack', $logicModel, $service->forLogicModel($logicModel))
+            ['verdict' => 'atrisk', 'onTrack' => 2, 'total' => 4],
+            $service->verdictWithMilestones('atrisk', $logicModel, $service->forLogicModel($logicModel))
         );
+        $text = $this->renderDeck($logicModel);
+        $this->assertStringContainsString('B 5 so far on track', $text);
+        $this->assertStringContainsString('C 5 so far at risk', $text);
+        $this->assertStringContainsString('D no value recorded pending', $text);
+    }
+
+    public function test_a_done_milestone_does_not_hide_a_goal_at_risk_that_has_no_sentence(): void
+    {
+        // A project right under the strategy has rows and a badge, but no sentence in the group.
+        $text = $this->renderDeck($this->logicModel(
+            outputs: [10 => ['Finished output', $this->milestoneLinks(1)], 11 => ['Goal output', [$this->goalLink(7)]]],
+            goals: [7 => $this->goal('status_atrisk', ['programType' => 'strategy'])],
+        ));
+
+        $this->assertStringContainsString('Producing · Outputs at risk', $text);
+        $this->assertStringContainsString('1 of 1 milestones done', $text);
     }
 
     public function test_the_page_shows_done_started_open_and_goal_rows_and_the_header_agrees(): void

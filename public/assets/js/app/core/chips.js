@@ -7,10 +7,16 @@
  * { adapter, type, field, entityId, value, label, element } for page-specific follow-ups (the kanban
  * moves the card, for example).
  *
+ * An adapter that only fills in a form that isn't saved yet resolves { quiet: true }: the chip shows the
+ * pick, without the "updated" message.
+ *
  * Markup contract (written by the component, read here):
  *   wrapper [data-lt-chip=adapter][data-chip-type][data-entity-id][data-field][data-canvas-type]
  *   toggle  .dropdown-toggle with .text (or [data-chip-label] / img[data-chip-image] in a custom toggle)
  *   option  a[data-value][data-label][data-class][data-color][data-text-color]
+ *   shared menu (a table with many rows): the menu is empty and names its choices,
+ *           .dropdown-menu[data-lt-chip-menu=name] -> template[data-lt-chip-choices=name]; it is filled
+ *           just before it opens
  */
 leantime.chipController = (function () {
 
@@ -124,7 +130,9 @@ leantime.chipController = (function () {
                 }
 
                 showPick(wrapper, option);
-                notify(leantime.i18n.__('short_notifications.' + chip.type + '_updated'), 'success');
+                if (!(result && result.quiet)) {
+                    notify(leantime.i18n.__('short_notifications.' + chip.type + '_updated'), 'success');
+                }
 
                 wrapper.dispatchEvent(new CustomEvent('lt:chip:changed', {
                     bubbles: true,
@@ -148,6 +156,38 @@ leantime.chipController = (function () {
             });
     };
 
+    // Puts the choices of a shared menu into a chip's own menu, once.
+    var fillMenu = function (menu) {
+        if (menu.children.length > 0) {
+            return;
+        }
+        var name = menu.getAttribute('data-lt-chip-menu');
+        var choices = Array.prototype.find.call(document.querySelectorAll('template[data-lt-chip-choices]'), function (template) {
+            return template.getAttribute('data-lt-chip-choices') === name;
+        });
+        if (choices) {
+            menu.appendChild(document.importNode(choices.content, true));
+        }
+    };
+
+    // For code that reads the choices of chips nobody has opened yet (the kanban recolors a moved
+    // card's milestone chip).
+    var fillMenusIn = function (element) {
+        element.querySelectorAll('.dropdown-menu[data-lt-chip-menu]').forEach(fillMenu);
+    };
+
+    // A chip with a shared menu gets its choices the first time it is used. Capture phase: before
+    // Bootstrap's own click and key handlers open the menu.
+    var fillOnUse = function (event) {
+        var toggle = event.target.closest ? event.target.closest('[data-lt-chip] > .dropdown-toggle') : null;
+        var menu = toggle && toggle.parentElement.querySelector('.dropdown-menu[data-lt-chip-menu]');
+        if (menu) {
+            fillMenu(menu);
+        }
+    };
+    document.addEventListener('click', fillOnUse, true);
+    document.addEventListener('keydown', fillOnUse, true);
+
     document.addEventListener('click', function (event) {
         var option = event.target.closest('[data-lt-chip] .dropdown-menu a[data-value]');
         if (!option) {
@@ -158,6 +198,9 @@ leantime.chipController = (function () {
     });
 
     return {
+        fillMenusIn: fillMenusIn,
+        // A pick from code. The option is any element with an option's data-value and data-label.
+        pick: pick,
         registerAdapter: registerAdapter
     };
 })();

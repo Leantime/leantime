@@ -22,7 +22,7 @@ use Leantime\Domain\Ideas\Services\Ideas;
 class GetIdeasTool extends Tool
 {
     public function __construct(
-        private Ideas $ideasService,
+        private readonly Ideas $ideasService,
     ) {}
 
     /**
@@ -65,7 +65,7 @@ class GetIdeasTool extends Tool
             return Response::text('There are no ideas on this board, or you can\'t see it.');
         }
 
-        return Response::text("## Ideas\n".implode('', array_map(fn (array $idea) => Str::toMarkdown([
+        return Response::text("## Ideas\n".implode('', array_map(fn (array $idea): string => Str::toMarkdown([
             'id' => (int) $idea['id'],
             'title' => Str::sanitizeForLLM((string) ($idea['description'] ?? ''), true),
             'stage' => $this->stage($idea),

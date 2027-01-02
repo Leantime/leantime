@@ -22,7 +22,7 @@ use Leantime\Domain\Comments\Services\Comments;
 class GetAllProjectCommentsTool extends Tool
 {
     public function __construct(
-        private Comments $commentsService,
+        private readonly Comments $commentsService,
     ) {}
 
     /**
@@ -79,7 +79,7 @@ class GetAllProjectCommentsTool extends Tool
                 'id' => $comment['id'],
                 'status' => $statusIndicator.($comment['status'] ?: 'None'),
                 'text' => PeopleText::wrap($comment['text']),
-                'date' => $comment['date'],
+                'date' => format($comment['date'])->isoDateTimeWithOffset(),
                 'author' => $comment['firstname'].' '.$comment['lastname'],
             ];
             $response .= Str::toMarkdown($result)."\n";

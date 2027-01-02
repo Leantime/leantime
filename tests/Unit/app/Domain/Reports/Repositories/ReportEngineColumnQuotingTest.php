@@ -11,7 +11,7 @@ use Unit\TestCase;
  * PostgreSQL lower-cases names that aren't quoted, so every camelCase name has to be quoted.
  * Checks the SQL built for PostgreSQL, in pretend mode: nothing runs.
  */
-class ReportEngineColumnQuotingTest extends TestCase
+final class ReportEngineColumnQuotingTest extends TestCase
 {
     public function test_names_are_quoted_for_postgresql(): void
     {
@@ -20,7 +20,7 @@ class ReportEngineColumnQuotingTest extends TestCase
         (new \ReflectionProperty(ReportEngine::class, 'connection'))->setValue($engine, $connection);
         (new \ReflectionProperty(ReportEngine::class, 'dbHelper'))->setValue($engine, new DatabaseHelper($connection));
 
-        $queries = $connection->pretend(function () use ($engine) {
+        $queries = $connection->pretend(function () use ($engine): void {
             $engine->getLatestStatusUpdateForProjects([1, 2]);
             $engine->getHoursLoggedForProjects([1, 2], '2026-12-01 00:00:00', '2026-12-31 23:59:59');
         });

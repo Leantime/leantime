@@ -16,7 +16,7 @@ use Unit\TestCase;
  * sidebars it must stay the plain box (every .maincontentinner style depends on that); with them it
  * renders grey sidebars and resize handles, starting at the user's saved width (clamped).
  */
-class ContentBoxTest extends TestCase
+final class ContentBoxTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string
@@ -29,7 +29,7 @@ class ContentBoxTest extends TestCase
         $compiler->anonymousComponentNamespace('global::components', 'global');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');

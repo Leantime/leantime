@@ -12,7 +12,7 @@ use Unit\TestCase;
  * getNextWork passes its filters to Tickets::getNextWork() and lists the result in order.
  * The order itself is the service's (TicketsApiContractTest).
  */
-class GetNextWorkToolTest extends TestCase
+final class GetNextWorkToolTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -20,7 +20,7 @@ class GetNextWorkToolTest extends TestCase
     {
         $call = null;
         $tickets = $this->make(Tickets::class, [
-            'getNextWork' => function (?int $projectId, ?string $tag, ?int $userId, int $limit) use (&$call) {
+            'getNextWork' => function (?int $projectId, ?string $tag, ?int $userId, int $limit) use (&$call): array {
                 $call = [$projectId, $tag, $userId, $limit];
 
                 return ['total' => 3, 'items' => [
@@ -44,10 +44,10 @@ class GetNextWorkToolTest extends TestCase
 
     public function test_no_matches_and_refusals_read_plainly(): void
     {
-        $empty = $this->make(Tickets::class, ['getNextWork' => fn () => ['total' => 0, 'items' => []]]);
+        $empty = $this->make(Tickets::class, ['getNextWork' => fn (): array => ['total' => 0, 'items' => []]]);
         $this->assertSame('No open to-dos match.', (string) (new GetNextWorkTool($empty))->handle(new Request([]))->content());
 
-        $denied = $this->make(Tickets::class, ['getNextWork' => fn () => throw new AuthorizationException]);
+        $denied = $this->make(Tickets::class, ['getNextWork' => fn (): never => throw new AuthorizationException]);
         $this->assertTrue((new GetNextWorkTool($denied))->handle(new Request(['projectId' => 7]))->isError());
     }
 }

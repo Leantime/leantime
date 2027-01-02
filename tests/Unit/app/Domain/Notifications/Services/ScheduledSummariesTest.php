@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Mondays from 08:00): the service itself knows nothing about days. The morning summary's own
  * behaviour is covered by ReminderDispatcherTest.
  */
-class ScheduledSummariesTest extends TestCase
+final class ScheduledSummariesTest extends TestCase
 {
     private WeeklyTestSummary $kind;
 
@@ -81,7 +81,7 @@ class ScheduledSummariesTest extends TestCase
         $summaries->queueDue($this->kind, $this->clockAt('2026-11-23 08:05:00'));
 
         Queue::assertPushed(SendScheduledSummary::class, 2);
-        $ids = Queue::pushed(SendScheduledSummary::class)->map(fn (SendScheduledSummary $job) => $job->uniqueId())->all();
+        $ids = Queue::pushed(SendScheduledSummary::class)->map(fn (SendScheduledSummary $job): string => $job->uniqueId())->all();
         $this->assertSame([WeeklyTestSummary::class.':1:2026-11-23 00:00:00', WeeklyTestSummary::class.':2:2026-11-23 00:00:00'], $ids);
     }
 
@@ -102,7 +102,7 @@ class ScheduledSummariesTest extends TestCase
     public function test_a_summary_whose_period_ended_while_it_was_built_is_not_sent(): void
     {
         // Building takes until Tuesday: last week's summary is stale by the time it would be written.
-        $this->kind->whileBuilding = fn () => $this->clockAt('2026-11-24 00:00:01');
+        $this->kind->whileBuilding = fn (): CarbonImmutable => $this->clockAt('2026-11-24 00:00:01');
 
         (new ScheduledSummaries)->queueDue($this->kind, $this->clockAt('2026-11-23 23:59:59'));
 
@@ -112,7 +112,7 @@ class ScheduledSummariesTest extends TestCase
 
     public function test_the_row_carries_the_time_it_was_written_not_when_building_started(): void
     {
-        $this->kind->whileBuilding = fn () => $this->clockAt('2026-11-23 08:00:40');
+        $this->kind->whileBuilding = fn (): CarbonImmutable => $this->clockAt('2026-11-23 08:00:40');
 
         (new ScheduledSummaries)->queueDue($this->kind, $this->clockAt('2026-11-23 08:00:00'));
 
@@ -174,7 +174,7 @@ class WeeklyTestSummary implements ScheduledSummary
     /**
      * @param  list<int>  $users
      */
-    public function __construct(private array $users) {}
+    public function __construct(private readonly array $users) {}
 
     public function startRun(CarbonImmutable $nowUtc): bool
     {

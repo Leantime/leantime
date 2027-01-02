@@ -15,7 +15,7 @@ use Unit\TestCase;
  * The "Coming up" panel: the signed-in person's whole summary list in a dialog, grouped like the
  * email, with plain "why" lines, a reminders menu on each to-do, and a footer about the summary.
  */
-class ComingUpPanelTest extends TestCase
+final class ComingUpPanelTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -103,11 +103,11 @@ class ComingUpPanelTest extends TestCase
             'assign' => function ($name, $value) use (&$assigned): void {
                 $assigned[$name] = $value;
             },
-            'displayPartial' => fn (string $template, int $responseCode = 200) => new Response($template, $responseCode),
+            'displayPartial' => fn (string $template, int $responseCode = 200): Response => new Response($template, $responseCode),
         ]);
         $reminders = $this->make(Reminders::class, [
-            'getSettings' => fn () => $settings + ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC', 'workspaceEnabled' => true],
-            'getSummary' => $summary ?? function (int $limit = 5) use (&$assigned) {
+            'getSettings' => fn (): array => $settings + ['summary' => true, 'summaryTime' => '08:00', 'taskPreset' => 'default', 'timezone' => 'UTC', 'workspaceEnabled' => true],
+            'getSummary' => $summary ?? function (int $limit = 5) use (&$assigned): array {
                 $assigned['__limit'] = $limit;
 
                 return $this->summary();
@@ -117,7 +117,7 @@ class ComingUpPanelTest extends TestCase
         $controller = (new \ReflectionClass(ComingUp::class))->newInstanceWithoutConstructor();
         (new \ReflectionProperty(ComingUp::class, 'tpl'))->setValue($controller, $tpl);
         $controller->init($reminders, new ComingUpList($this->language()), $this->make(\Leantime\Domain\Notifications\Services\ReminderSettings::class, [
-            'timeFormat' => fn (int $userId) => $timeFormat,
+            'timeFormat' => fn (int $userId): string => $timeFormat,
         ]));
         $assigned['__response'] = $controller->get([]);
 
@@ -148,7 +148,7 @@ class ComingUpPanelTest extends TestCase
     public function test_only_for_a_signed_in_person(): void
     {
         $this->expectException(AuthorizationException::class);
-        $this->openPanel([], function (): void {
+        $this->openPanel([], function (): never {
             throw new AuthorizationException;
         });
     }

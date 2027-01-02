@@ -12,7 +12,7 @@ use Unit\TestCase;
  * debug mode. The keys carry the Leantime version, so an upgrade that adds a domain (such as
  * Reminders) is found on the next request without a cache clear or a database update.
  */
-class DomainCacheKeyTest extends TestCase
+final class DomainCacheKeyTest extends TestCase
 {
     protected function tearDown(): void
     {
@@ -41,10 +41,10 @@ class DomainCacheKeyTest extends TestCase
         $store = Cache::store('array');
 
         $this->runningVersion('3.15.3');
-        $store->rememberForever(EventDispatcher::domainCacheKey('domainEvents'), fn () => ['/app/Domain/Tickets']);
+        $store->rememberForever(EventDispatcher::domainCacheKey('domainEvents'), fn (): array => ['/app/Domain/Tickets']);
 
         $this->runningVersion('3.16.0');
-        $modules = $store->rememberForever(EventDispatcher::domainCacheKey('domainEvents'), fn () => ['/app/Domain/Tickets', '/app/Domain/Reminders']);
+        $modules = $store->rememberForever(EventDispatcher::domainCacheKey('domainEvents'), fn (): array => ['/app/Domain/Tickets', '/app/Domain/Reminders']);
 
         $this->assertContains('/app/Domain/Reminders', $modules);
     }

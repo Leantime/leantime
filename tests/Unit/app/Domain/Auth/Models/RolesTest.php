@@ -15,7 +15,7 @@ use Leantime\Domain\Auth\Services\Auth;
  * every rank check uses the level, every check by role name treats it as its base role, and it
  * never passes as admin just because its key is a big number.
  */
-class RolesTest extends \Unit\TestCase
+final class RolesTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -71,7 +71,7 @@ class RolesTest extends \Unit\TestCase
     public function test_without_a_database_the_built_in_roles_are_used(): void
     {
         $this->app->instance(PermissionRepository::class, $this->make(PermissionRepository::class, [
-            'getAllRoles' => fn () => throw new \RuntimeException('no database'),
+            'getAllRoles' => fn (): never => throw new \RuntimeException('no database'),
         ]));
         Roles::flushCache();
 

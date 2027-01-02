@@ -30,10 +30,10 @@
             @if ($canAddMilestones ?? true)
             @can('goals.edit', $canvasItem['projectId'] ?? null)
                 @can('tickets.create', $canvasItem['projectId'] ?? null)
-                    <button type="button" class="gv-ms-act helperTooltip" onclick="leantime.goalCanvasController.toggleMilestoneSelectors('new');" data-tippy-content="{{ __('goalcanvas.ms_new') }}" title="{{ __('goalcanvas.ms_new') }}" aria-label="{{ __('goalcanvas.ms_new') }}"><i class="fa fa-plus" aria-hidden="true"></i></button>
+                    <x-global::forms.button icon="fa fa-plus" :ariaLabel="__('goalcanvas.ms_new')" contentRole="ghost" onclick="leantime.goalCanvasController.toggleMilestoneSelectors('new');" />
                 @endcan
                 @if (count($milestones) > 0)
-                    <button type="button" class="gv-ms-act helperTooltip" onclick="leantime.goalCanvasController.toggleMilestoneSelectors('existing');" data-tippy-content="{{ __('goalcanvas.ms_link') }}" title="{{ __('goalcanvas.ms_link') }}" aria-label="{{ __('goalcanvas.ms_link') }}"><i class="fa fa-link" aria-hidden="true"></i></button>
+                    <x-global::forms.button icon="fa fa-link" :ariaLabel="__('goalcanvas.ms_link')" contentRole="ghost" onclick="leantime.goalCanvasController.toggleMilestoneSelectors('existing');" />
                 @endif
             @endcan
             @endif
@@ -73,14 +73,12 @@
                     <span class="gv-msb-pct">{{ $msPct }}%</span>
 
                     @can('goals.edit', $canvasItem['projectId'] ?? null)
-                        <button type="button"
+                        <x-global::forms.button icon="fa fa-close" :ariaLabel="__('links.remove') . ': ' . $ms['headline']" contentRole="ghost"
                                 hx-post="{{ BASE_URL }}/goalcanvas/editCanvasItem/{{ $id }}"
-                                hx-vals='{"removeMilestone": {{ (int) $ms['id'] }}}'
-                                hx-headers='{"X-CSRF-TOKEN": "{{ csrf_token() }}"}'
+                                hx-vals="{{ json_encode(['removeMilestone' => (int) $ms['id']]) }}"
+                                hx-headers="{{ json_encode(['X-CSRF-TOKEN' => csrf_token()]) }}"
                                 hx-target="#goalMsSection"
-                                hx-swap="outerHTML"
-                                class="delete gv-ms-remove"
-                                aria-label="{{ __("links.remove") }}: {{ $ms['headline'] }}" title="{{ __("links.remove") }}"><i class="fa fa-close" aria-hidden="true"></i></button>
+                                hx-swap="outerHTML" />
                     @else
                         <span></span>
                     @endcan

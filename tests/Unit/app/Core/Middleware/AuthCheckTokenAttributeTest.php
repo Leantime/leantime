@@ -12,7 +12,7 @@ use Leantime\Core\Middleware\AuthenticateSession;
  * AuthCheck records whether an API request was authenticated by a validated token guard or by
  * the web session guard; AuthenticateSession only exempts the former from the password check.
  */
-class AuthCheckTokenAttributeTest extends \Unit\TestCase
+final class AuthCheckTokenAttributeTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -21,8 +21,8 @@ class AuthCheckTokenAttributeTest extends \Unit\TestCase
         session(['userdata' => ['id' => 7]]);
 
         $auth = $this->makeEmpty(AuthFactory::class, [
-            'guard' => fn ($name = null) => $this->makeEmpty(Guard::class, ['check' => fn () => $name === $passingGuard]),
-            'shouldUse' => fn () => null,
+            'guard' => fn ($name = null) => $this->makeEmpty(Guard::class, ['check' => fn (): bool => $name === $passingGuard]),
+            'shouldUse' => fn (): null => null,
         ]);
 
         $authCheck = $this->make(AuthCheck::class, ['auth' => $auth]);

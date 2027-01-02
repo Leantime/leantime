@@ -11,7 +11,7 @@ use Unit\TestCase;
  * The board's quick add form carries the board's project, so the save goes to that project even
  * when another tab switches projects before the form is sent.
  */
-class QuickAddFormProjectRenderTest extends TestCase
+final class QuickAddFormProjectRenderTest extends TestCase
 {
     protected function setUp(): void
     {

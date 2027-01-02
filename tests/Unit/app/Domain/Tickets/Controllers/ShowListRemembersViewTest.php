@@ -15,7 +15,7 @@ use Unit\TestCase;
  * so the menu still opens the table. Opening the list any other way, also from a saved link that
  * still has fromTable=1, remembers the list, as before.
  */
-class ShowListRemembersViewTest extends TestCase
+final class ShowListRemembersViewTest extends TestCase
 {
     protected function setUp(): void
     {

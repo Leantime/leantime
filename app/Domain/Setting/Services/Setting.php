@@ -12,6 +12,7 @@ use Leantime\Core\Exceptions\ValidationException;
 use Leantime\Core\Files\Contracts\FileManagerInterface;
 use Leantime\Domain\Clients\Repositories\Clients as ClientRepository;
 use Leantime\Domain\Ideas\Repositories\Ideas as IdeaRepository;
+use Leantime\Domain\Notifications\Models\EmailFrequency;
 use Leantime\Domain\Notifications\Models\Notification;
 use Leantime\Domain\Notifications\Services\PushRelay;
 use Leantime\Domain\Projects\Repositories\Projects as ProjectRepository;
@@ -37,26 +38,19 @@ class Setting extends BaseService
     /** The client a new project goes under when none is chosen (Company settings). Not set: no client. */
     public const SETTING_DEFAULT_CLIENT = 'companysettings.defaultClientId';
 
-    /**
-     * Temporary switch while the settings pages move to the new layout. Off unless stored as '1'. Company
-     * settings shows it once the first page uses it. Read it through usesNewSettingsLayout(); it goes
-     * away once every settings page has moved.
-     */
-    public const SETTING_NEW_SETTINGS_LAYOUT = 'companysettings.ui.newSettingsLayout';
+    private readonly FileManagerInterface $fileManager;
 
-    private FileManagerInterface $fileManager;
+    private readonly TicketRepository $ticketsRepo;
 
-    private TicketRepository $ticketsRepo;
-
-    private IdeaRepository $ideaRepo;
+    private readonly IdeaRepository $ideaRepo;
 
     public function __construct(
         public SettingRepository $settingsRepo,
         FileManagerInterface $fileManager,
         TicketRepository $ticketsRepo,
         IdeaRepository $ideaRepo,
-        private ProjectRepository $projectRepo,
-        private ClientRepository $clientRepo,
+        private readonly ProjectRepository $projectRepo,
+        private readonly ClientRepository $clientRepo,
     ) {
         $this->fileManager = $fileManager;
         $this->ticketsRepo = $ticketsRepo;
@@ -230,7 +224,7 @@ class Setting extends BaseService
      * for the given project.
      *
      * @param  string  $module  The label module (ticketlabels|idealabels).
-     * @param  int  $labelKey  The label key within the module's label set.
+     * @param  int|string  $labelKey  The label key: a status id for ticketlabels, the stage key (idea, research, ...) for idealabels.
      * @param  int  $projectId  The project the labels belong to.
      * @return string The current label name, or an empty string when not found.
      *
@@ -249,12 +243,10 @@ class Setting extends BaseService
         }
 
         if ($module === 'idealabels') {
-            $stateLabels = $this->ideaRepo->getCanvasLabels();
-            if (isset($stateLabels[$labelKey]['name'])) {
-                return $stateLabels[$labelKey]['name'];
-            }
+            // The named project's column names, not the ones of the project open in the app.
+            $names = $projectId > 0 ? $this->ideaRepo->getStageNames($projectId) : [];
 
-            return '';
+            return $names[$labelKey] ?? '';
         }
 
         return '';
@@ -277,7 +269,7 @@ class Setting extends BaseService
      * @return bool True when a label was renamed; false for an unknown module or idea label.
      *
      * @throws ValidationException When the name is empty or too long, or the project has no such status (or it is Archived).
-     * @throws NotFoundException When the project doesn't exist (to-do statuses).
+     * @throws NotFoundException When the project doesn't exist.
      *
      * @api
      */
@@ -338,21 +330,25 @@ class Setting extends BaseService
         }
 
         if ($module === 'idealabels') {
-            $stateLabels = $this->ideaRepo->getCanvasLabels();
+            // Admins pass the access check for any id, so make sure the project exists.
+            if ($projectId <= 0 || ! $this->projectRepo->getProject($projectId)) {
+                throw new NotFoundException("Project {$projectId} was not found.");
+            }
+
+            // The named project's column names, not the ones of the project open in the app:
+            // the other columns are saved back as that project shows them.
+            $newStateLabels = $this->ideaRepo->getStageNames($projectId);
 
             // Only rename a label that actually exists, mirroring the ticketlabels branch
             // above. Writing an unknown key persisted junk into the project setting, which is
             // how the board ended up permanently broken (#3685).
-            if (! isset($stateLabels[$labelKey])) {
+            if (! is_string($labelKey) || ! isset($newStateLabels[$labelKey])) {
                 return false;
             }
 
-            $newStateLabels = [];
-            foreach ($stateLabels as $key => $label) {
-                $newStateLabels[$key] = $label['name'];
-            }
             $newStateLabels[$labelKey] = $newLabel;
 
+            // The session keeps the open project's idea labels; read them again after a rename.
             session()->forget('projectsettings.idealabels');
             $this->settingsRepo->saveSetting(
                 'projectsettings.'.$projectId.'.idealabels',
@@ -400,7 +396,6 @@ class Setting extends BaseService
             'helpGuideAllowedByConfig' => (bool) env('LEAN_HELP_GUIDE_ENABLED', true),
             'helpGuide' => $this->settingsRepo->getSetting(self::SETTING_HELP_GUIDE) !== '0',
             'defaultClientId' => $this->getDefaultClientId(),
-            'newSettingsLayout' => $this->usesNewSettingsLayout(),
             'idleTimeoutMinutes' => (int) $this->settingsRepo->getSetting(IdleTimeout::SETTING),
         ];
 
@@ -432,7 +427,7 @@ class Setting extends BaseService
 
         $messageFrequency = $this->settingsRepo->getSetting('companysettings.messageFrequency');
         if ($messageFrequency !== false) {
-            $companySettings['messageFrequency'] = $messageFrequency;
+            $companySettings['messageFrequency'] = EmailFrequency::seconds($messageFrequency);
         }
 
         // Load default notification event types
@@ -460,17 +455,6 @@ class Setting extends BaseService
             'pushRelayEnabled' => $this->settingsRepo->getSetting(PushRelay::SETTING_ENABLED) === '1',
             'pushRelayContent' => self::pushContentLevel($this->settingsRepo->getSetting(PushRelay::SETTING_CONTENT)),
         ];
-    }
-
-    /**
-     * Whether settings pages show the new layout (a menu card beside the open section, settings in
-     * cards). The one check every settings page uses while the layout is being tried, e.g.
-     * `:layout="app(\Leantime\Domain\Setting\Services\Setting::class)->usesNewSettingsLayout() ? 'menu' : null"`.
-     * Off unless switched on.
-     */
-    public function usesNewSettingsLayout(): bool
-    {
-        return $this->settingsRepo->getSetting(self::SETTING_NEW_SETTINGS_LAYOUT) === '1';
     }
 
     /**
@@ -555,7 +539,7 @@ class Setting extends BaseService
      * @param  array<string, mixed>  $params  The submitted form parameters.
      * @return bool True when a settings block was persisted, false when nothing changed.
      *
-     * @throws ValidationException When emojiSuggestions or newSettingsLayout is sent but is not a boolean,
+     * @throws ValidationException When name is sent but empty, emojiSuggestions is sent but is not a boolean,
      *                             defaultClientId is sent but isn't 0 or the id of a client, or
      *                             idleTimeoutMinutes is sent but isn't 0 or an offered choice. Nothing is
      *                             saved then.
@@ -568,24 +552,17 @@ class Setting extends BaseService
     {
         $saved = false;
 
+        // The company name can't be emptied. Checked before anything is saved: the other main
+        // details are saved together with it, so an empty name would drop them without a word.
+        if (array_key_exists('name', $params) && trim((string) $params['name']) === '') {
+            $message = 'The company name is required.';
+
+            throw new ValidationException(['name' => [$message]], $message);
+        }
+
         // The default client for new projects: 0 or empty means none. Checked before anything is
         // saved, so a wrong id doesn't leave the form half saved.
         $defaultClientId = array_key_exists('defaultClientId', $params) ? $this->defaultClientIdFromInput($params['defaultClientId']) : null;
-
-        // The new settings layout switch: a boolean or nothing (a blank value is refused too). Checked before anything is saved, so a
-        // wrong value can neither turn it off nor leave the form half saved.
-        $newSettingsLayout = null;
-        if (array_key_exists('newSettingsLayout', $params)) {
-            $sent = $params['newSettingsLayout'];
-            $newSettingsLayout = $sent === null || (is_string($sent) && trim($sent) === '')
-                ? null
-                : filter_var($sent, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-            if ($newSettingsLayout === null) {
-                $message = 'newSettingsLayout must be a boolean: true, false, 1 or 0.';
-
-                throw new ValidationException(['newSettingsLayout' => [$message]], $message);
-            }
-        }
 
         // Minutes without activity until people are signed out. Written only when sent, so a caller
         // that doesn't know the setting can't switch it off.
@@ -614,13 +591,6 @@ class Setting extends BaseService
         $helpGuide = filter_var($params['helpGuide'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
         if (isset($params['helpGuide']) && $helpGuide !== null) {
             $this->settingsRepo->saveSetting(self::SETTING_HELP_GUIDE, $helpGuide ? '1' : '0');
-            $saved = true;
-        }
-
-        // Try the new settings layout (temporary). Written only when sent. The value was checked above,
-        // before anything was saved.
-        if ($newSettingsLayout !== null) {
-            $this->settingsRepo->saveSetting(self::SETTING_NEW_SETTINGS_LAYOUT, $newSettingsLayout ? '1' : '0');
             $saved = true;
         }
 
@@ -660,7 +630,7 @@ class Setting extends BaseService
         if (isset($params['name']) && $params['name'] != '' && isset($params['language']) && $params['language'] != '') {
             $this->settingsRepo->saveSetting('companysettings.sitename', htmlspecialchars(addslashes($params['name'])));
             $this->settingsRepo->saveSetting('companysettings.language', htmlentities(addslashes($params['language'])));
-            $this->settingsRepo->saveSetting('companysettings.messageFrequency', (int) $params['messageFrequency']);
+            $this->settingsRepo->saveSetting('companysettings.messageFrequency', EmailFrequency::seconds($params['messageFrequency'] ?? 0));
 
             // Clear the localization cache so middleware re-fetches on next request
             session()->forget('localization.cached');

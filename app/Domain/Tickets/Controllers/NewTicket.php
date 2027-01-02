@@ -7,7 +7,6 @@ use Leantime\Core\Auth\Permissions\RequiresPermission;
 use Leantime\Core\Controller\Controller;
 use Leantime\Core\Controller\Frontcontroller;
 use Leantime\Core\Exceptions\ValidationException;
-use Leantime\Core\Support\FromFormat;
 use Leantime\Domain\Projects\Services\Projects as ProjectService;
 use Leantime\Domain\Sprints\Services\Sprints as SprintService;
 use Leantime\Domain\Tickets\Models\Tickets as TicketModel;
@@ -48,11 +47,19 @@ class NewTicket extends Controller
     }
 
     /**
+     * The window for a new to-do. `milestone` preselects one of the project's milestones: a board that
+     * shows one milestone sends it, so the new to-do appears there.
+     *
+     * @param  array<string, mixed>  $params
+     *
      * @throws BindingResolutionException
      */
     #[RequiresPermission(TicketsPermissions::CREATE)]
-    public function get(): Response
+    public function get(array $params): Response
     {
+        $allProjectMilestones = $this->ticketService->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => session('currentProject')]);
+        $milestoneId = (int) ($params['milestone'] ?? 0);
+
         $ticket = app()->make(TicketModel::class, [
             'values' => [
                 'userLastname' => session('userdata.name'),
@@ -60,19 +67,21 @@ class NewTicket extends Controller
                 'projectId' => session('currentProject'),
                 'sprint' => session('currentSprint') ?? '',
                 'editorId' => session('userdata.id'),
+                'milestoneid' => collect($allProjectMilestones)->contains('id', $milestoneId) ? $milestoneId : '',
             ],
         ]);
 
         $ticket->date = dtHelper()->userNow();
 
         $this->tpl->assign('ticket', $ticket);
-        $this->tpl->assign('ticketParents', $this->ticketService->getAllPossibleParents($ticket));
+        $parents = $this->ticketService->getParentChoices($ticket, (int) session('currentProject'));
+        $this->tpl->assign('ticketParents', $parents['choices']);
+        $this->tpl->assign('moreTicketParents', $parents['more']);
         $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels());
         $this->tpl->assign('ticketTypes', $this->ticketService->getTicketTypes());
         $this->tpl->assign('efforts', $this->ticketService->getEffortLabels());
         $this->tpl->assign('priorities', $this->ticketService->getPriorityLabels());
 
-        $allProjectMilestones = $this->ticketService->getAllMilestones(['sprint' => '', 'type' => 'milestone', 'currentProject' => session('currentProject')]);
         $this->tpl->assign('milestones', $allProjectMilestones);
         $this->tpl->assign('sprints', $this->sprintService->getAllSprints(session('currentProject')));
 
@@ -100,10 +109,6 @@ class NewTicket extends Controller
     {
         if (isset($params['saveTicket']) || isset($params['saveAndCloseTicket'])) {
 
-            $params['timeToFinish'] = format(value: $params['timeToFinish'] ?? '', fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
-            $params['timeFrom'] = format(value: $params['timeFrom'] ?? '', fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
-            $params['timeTo'] = format(value: $params['timeTo'] ?? '', fromFormat: FromFormat::User24hTime)->userTime24toUserTime();
-
             // With no project picked, addTicket() falls back to the open project; a strategy or
             // program is refused there (#4015) and the form comes back with the message.
             $errorMessage = null;
@@ -129,7 +134,9 @@ class NewTicket extends Controller
                 $ticket->userLastname = session('userdata.name');
 
                 $this->tpl->assign('ticket', $ticket);
-                $this->tpl->assign('ticketParents', $this->ticketService->getAllPossibleParents($ticket));
+                $parents = $this->ticketService->getParentChoices($ticket, (int) session('currentProject'));
+                $this->tpl->assign('ticketParents', $parents['choices']);
+                $this->tpl->assign('moreTicketParents', $parents['more']);
                 $this->tpl->assign('statusLabels', $this->ticketService->getStatusLabels());
                 $this->tpl->assign('ticketTypes', $this->ticketService->getTicketTypes());
                 $this->tpl->assign('efforts', $this->ticketService->getEffortLabels());

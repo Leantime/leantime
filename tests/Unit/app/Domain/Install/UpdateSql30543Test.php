@@ -13,7 +13,7 @@ use Unit\TestCase;
  * MariaDB. These tests check which statements it runs. What the statements do to real tables and
  * long content is checked against a server in tests/Acceptance/Install/LongTextColumnsTest.php.
  */
-class UpdateSql30543Test extends TestCase
+final class UpdateSql30543Test extends TestCase
 {
     /**
      * @param  array<string, string>  $createTables  Table name => its SHOW CREATE TABLE text.

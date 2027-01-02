@@ -38,14 +38,10 @@
 
         <div class="tw-font-bold tw-mb-1 tw-mt-2">{{ __('label.kanban_sort') }}</div>
         @foreach ($kanbanSortOptions as $sortOption)
-            <span class="radio tw-block">
-                <input type="radio"
-                       name="sort"
-                       value="{{ $sortOption }}"
-                       id="kanbanSort-{{ $sortOption }}"
-                       @checked($kanbanSort === $sortOption) />
-                <x-global::forms.label for="kanbanSort-{{ $sortOption }}">{{ __('label.kanban_sort_'.$sortOption) }}</x-global::forms.label>
-            </span>
+            <div>
+                <x-global::forms.radio name="sort" :value="$sortOption" :id="'kanbanSort-'.$sortOption"
+                                       :checked="$kanbanSort === $sortOption">{{ __('label.kanban_sort_'.$sortOption) }}</x-global::forms.radio>
+            </div>
         @endforeach
     </form>
 </x-global::actions.dropdown>

@@ -16,7 +16,7 @@ use Unit\TestCase;
  * the project gave them. They are read for the project asked for, not the session's project,
  * because an assistant can work on any project the person can see.
  */
-class IdeaStageNamesTest extends TestCase
+final class IdeaStageNamesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -45,7 +45,7 @@ class IdeaStageNamesTest extends TestCase
     private function repository(): IdeasRepository
     {
         return new IdeasRepository(
-            $this->make(DbCore::class, ['getConnection' => fn () => $this->db]),
+            $this->make(DbCore::class, ['getConnection' => fn (): Connection => $this->db]),
             $this->make(LanguageCore::class, ['__' => fn (string $key) => self::DEFAULTS[$key] ?? $key]),
             $this->make(DatabaseHelper::class),
         );

@@ -14,7 +14,7 @@ use Unit\TestCase;
  * Unit tests for the Dashboard service logic extracted from the
  * Dashboard\Show controller.
  */
-class DashboardServiceTest extends TestCase
+final class DashboardServiceTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -30,8 +30,8 @@ class DashboardServiceTest extends TestCase
             $reactionsService ?? $this->make(ReactionService::class),
         );
         $service->setPermissionService($permissions ?? $this->make(PermissionService::class, [
-            'authorize' => fn () => null,
-            'currentUserCan' => fn () => true,
+            'authorize' => fn (): null => null,
+            'currentUserCan' => fn (): bool => true,
         ]));
 
         return $service;
@@ -39,28 +39,36 @@ class DashboardServiceTest extends TestCase
 
     public function test_get_project_comments_attaches_replies_per_comment(): void
     {
+        $queries = [];
         $commentService = $this->make(CommentService::class, [
-            'getComments' => fn () => [
+            'getComments' => fn (): array => [
                 ['id' => 1, 'text' => 'first'],
                 ['id' => 2, 'text' => 'second'],
+                ['id' => 3, 'text' => 'nobody answered'],
             ],
         ]);
         $commentRepository = $this->make(CommentRepository::class, [
-            'getReplies' => fn ($id) => [['id' => 100 + $id, 'commentParent' => $id]],
+            'getRepliesOf' => function (array $ids) use (&$queries): array {
+                $queries[] = $ids;
+
+                return [1 => [['id' => 101, 'commentParent' => 1]], 2 => [['id' => 102, 'commentParent' => 2]]];
+            },
         ]);
 
         $result = $this->makeService($commentService, $commentRepository)
             ->getProjectCommentsWithReplies(7);
 
-        $this->assertCount(2, $result);
+        $this->assertSame([[1, 2, 3]], $queries, 'All replies are read at once.');
+        $this->assertCount(3, $result);
         $this->assertSame([['id' => 101, 'commentParent' => 1]], $result[0]['replies']);
         $this->assertSame([['id' => 102, 'commentParent' => 2]], $result[1]['replies']);
+        $this->assertSame([], $result[2]['replies']);
     }
 
     public function test_get_project_comments_returns_empty_when_no_comments(): void
     {
         $commentService = $this->make(CommentService::class, [
-            'getComments' => fn () => false,
+            'getComments' => fn (): bool => false,
         ]);
 
         $result = $this->makeService($commentService)->getProjectCommentsWithReplies(7);
@@ -78,7 +86,7 @@ class DashboardServiceTest extends TestCase
     public function test_count_project_comments_casts_to_int(): void
     {
         $commentRepository = $this->make(CommentRepository::class, [
-            'countComments' => fn () => '5',
+            'countComments' => fn (): string => '5',
         ]);
 
         $result = $this->makeService(null, $commentRepository)->countProjectComments(3);
@@ -90,12 +98,12 @@ class DashboardServiceTest extends TestCase
     {
         $authorizedProject = null;
         $commentRepository = $this->make(CommentRepository::class, [
-            'countComments' => function (): void {
+            'countComments' => function (): never {
                 throw new \RuntimeException('must not count comments of a project the caller cannot view');
             },
         ]);
         $permissions = $this->make(PermissionService::class, [
-            'authorize' => function (string $key, ?int $projectId = null) use (&$authorizedProject): void {
+            'authorize' => function (string $key, ?int $projectId = null) use (&$authorizedProject): never {
                 $authorizedProject = $projectId;
 
                 throw new AuthorizationException;
@@ -120,7 +128,7 @@ class DashboardServiceTest extends TestCase
     public function test_user_has_favorited_project_true_when_reactions_present(): void
     {
         $reactionsService = $this->make(ReactionService::class, [
-            'getUserReactions' => fn () => [['reaction' => 'favorite']],
+            'getUserReactions' => fn (): array => [['reaction' => 'favorite']],
         ]);
 
         $result = $this->makeService(null, null, $reactionsService)
@@ -132,7 +140,7 @@ class DashboardServiceTest extends TestCase
     public function test_user_has_favorited_project_false_when_empty(): void
     {
         $reactionsService = $this->make(ReactionService::class, [
-            'getUserReactions' => fn () => [],
+            'getUserReactions' => fn (): array => [],
         ]);
 
         $result = $this->makeService(null, null, $reactionsService)
@@ -144,7 +152,7 @@ class DashboardServiceTest extends TestCase
     public function test_user_has_favorited_project_false_when_repo_returns_false(): void
     {
         $reactionsService = $this->make(ReactionService::class, [
-            'getUserReactions' => fn () => false,
+            'getUserReactions' => fn (): bool => false,
         ]);
 
         $result = $this->makeService(null, null, $reactionsService)

@@ -13,7 +13,7 @@ use Unit\TestCase;
  * Service methods called by an entry point (JSON-RPC, MCP) check their own #[RequiresPermission]:
  * the outermost call only, with the arguments it was given, and nothing outside a scope.
  */
-class GuardedServicesTest extends TestCase
+final class GuardedServicesTest extends TestCase
 {
     /** @var list<array{0: string, 1: string, 2: array<string, mixed>}> Checks the enforcer ran. */
     private array $checked = [];
@@ -30,7 +30,7 @@ class GuardedServicesTest extends TestCase
         GuardedTestService::$ran = [];
 
         $enforcer = $this->createMock(PermissionEnforcer::class);
-        $enforcer->method('enforce')->willReturnCallback(function ($class, string $method, array $params = []): void {
+        $enforcer->method('enforce')->willReturnCallback(function (object|string $class, string $method, array $params = []): void {
             $class = is_object($class) ? $class::class : $class;
             $this->checked[] = [$class, $method, $params];
 
@@ -109,7 +109,7 @@ class GuardedServicesTest extends TestCase
 
         GuardedServices::scope(
             fn () => app(GuardedTestService::class)->getThing(9),
-            fn (AuthorizationException $e) => new \DomainException('refused', previous: $e)
+            fn (AuthorizationException $e): \DomainException => new \DomainException('refused', previous: $e)
         );
     }
 
@@ -119,7 +119,7 @@ class GuardedServicesTest extends TestCase
 
         GuardedServices::scope(
             fn () => app(GuardedTestService::class)->refuses(),
-            fn (AuthorizationException $e) => new \DomainException('refused', previous: $e)
+            fn (AuthorizationException $e): \DomainException => new \DomainException('refused', previous: $e)
         );
     }
 
@@ -132,7 +132,7 @@ class GuardedServicesTest extends TestCase
 
         GuardedServices::scope(
             fn () => app(SelfCheckingTestService::class)->upload(),
-            fn (AuthorizationException $e) => new \DomainException('refused', previous: $e)
+            fn (AuthorizationException $e): \DomainException => new \DomainException('refused', previous: $e)
         );
     }
 

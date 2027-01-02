@@ -32,9 +32,9 @@ abstract class Repository
         {
             private ?PDOStatement $stmn = null;
 
-            private array $args;
+            private readonly array $args;
 
-            private Repository $caller_class;
+            private readonly Repository $caller_class;
 
             /**
              * @var \Closure|mixed|object|null
@@ -42,8 +42,6 @@ abstract class Repository
             private mixed $db;
 
             /**
-             * constructor
-             *
              * @param  array  $args  - usually the value of func_get_args(), gives events/filters values to work with
              * @param  Repository  $caller_class  - the class object that was called
              */

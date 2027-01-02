@@ -21,7 +21,7 @@ use Unit\TestCase;
  * A to-do without a milestone may store milestoneid as NULL or 0. Grouped by milestone, both
  * belong in the one "No Milestone" lane; a NULL one used to drop off the board, table and list.
  */
-class NoMilestoneLaneTest extends TestCase
+final class NoMilestoneLaneTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -56,7 +56,7 @@ class NoMilestoneLaneTest extends TestCase
     {
         return new Tickets(
             language: $this->make(Language::class),
-            ticketRepository: $this->make(TicketRepository::class, ['getAllBySearchCriteria' => fn () => $tickets]),
+            ticketRepository: $this->make(TicketRepository::class, ['getAllBySearchCriteria' => fn (): array => $tickets]),
             timesheetsRepo: $this->make(TimesheetRepository::class),
             settingsRepo: $this->make(Setting::class),
             projectService: $this->make(Projects::class),

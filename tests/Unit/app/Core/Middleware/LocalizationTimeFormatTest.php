@@ -18,7 +18,7 @@ use Unit\TestCase;
  * The middleware stored the language default in the session, and Language::__ prefers the
  * session value, so every later recompute read the old default back.
  */
-class LocalizationTimeFormatTest extends TestCase
+final class LocalizationTimeFormatTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -31,14 +31,14 @@ class LocalizationTimeFormatTest extends TestCase
     {
         $middleware = new Localization(
             $this->make(SettingRepository::class, [
-                'getSettingsForKeys' => fn () => $storedSettings,
-                'getSetting' => fn () => false,
+                'getSettingsForKeys' => fn (): array => $storedSettings,
+                'getSetting' => fn (): bool => false,
             ]),
             $this->make(Environment::class, ['defaultTimezone' => 'UTC', 'language' => 'fr-FR']),
             $language,
         );
 
-        $middleware->handle($this->make(IncomingRequest::class), fn () => new Response('ok'));
+        $middleware->handle($this->make(IncomingRequest::class), fn (): Response => new Response('ok'));
     }
 
     private function frenchLanguage(): Language

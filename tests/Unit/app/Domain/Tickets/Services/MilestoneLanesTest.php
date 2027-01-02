@@ -22,7 +22,7 @@ use Unit\TestCase;
  * Board lanes grouped by milestone are keyed by the milestone id, so two milestones with the same
  * name get their own lane id (fold state, counts, drag target), while lanes stay ordered by name.
  */
-class MilestoneLanesTest extends TestCase
+final class MilestoneLanesTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -48,7 +48,7 @@ class MilestoneLanesTest extends TestCase
 
         $this->assertSame(['100', '101'], array_column($groups, 'id'));
         $this->assertSame(['Recipe testing', 'Recipe testing'], array_column($groups, 'label'));
-        $this->assertSame([[1], [2]], array_map(fn ($group) => array_column($group['items'], 'id'), $groups));
+        $this->assertSame([[1], [2]], array_map(fn (array $group): array => array_column($group['items'], 'id'), $groups));
     }
 
     public function test_lane_id_matches_the_lane_value_so_a_dragged_card_gets_that_milestone(): void
@@ -98,7 +98,7 @@ class MilestoneLanesTest extends TestCase
 
     private function service(array $tickets): Tickets
     {
-        $tickets = array_map(fn (array $ticket) => $ticket + [
+        $tickets = array_map(fn (array $ticket): array => $ticket + [
             'milestoneHeadline' => self::MILESTONES[$ticket['milestoneid']] ?? '',
             'status' => 3,
         ], $tickets);

@@ -11,7 +11,7 @@ use Unit\TestCase;
  *
  * Runs the real controller in Node with stubs. Skipped when Node isn't installed.
  */
-class WidgetSwitchBusyTest extends TestCase
+final class WidgetSwitchBusyTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const scenario = process.argv[2];
@@ -45,6 +45,7 @@ class WidgetSwitchBusyTest extends TestCase
         global.leantime = { appUrl: '' };
         global.console.error = () => {};
         global.document = {
+            addEventListener: () => {},
             querySelector: () => ({ gridstack: grid }),
             querySelectorAll: () => [],
             getElementById: () => null,

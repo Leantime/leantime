@@ -14,7 +14,7 @@ use Unit\TestCase;
  * The page for plugins has one name, "Plugins", in the menu, the title and the messages that point
  * to it, in every language.
  */
-class PluginsPageNameTest extends TestCase
+final class PluginsPageNameTest extends TestCase
 {
     use Stub;
 
@@ -47,7 +47,7 @@ class PluginsPageNameTest extends TestCase
 
         $assigned = [];
         $controller = (new \ReflectionClass(Details::class))->newInstanceWithoutConstructor();
-        $controller->tpl = $this->make(Template::class, ['assign' => function ($name, $value) use (&$assigned) {
+        $controller->tpl = $this->make(Template::class, ['assign' => function ($name, $value) use (&$assigned): void {
             $assigned[$name] = $value;
         }]);
         (new \ReflectionProperty($controller, 'incomingRequest'))->setValue($controller, IncomingRequest::create('/hx/plugins/details/install', 'POST', [

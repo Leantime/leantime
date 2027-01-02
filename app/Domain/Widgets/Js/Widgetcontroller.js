@@ -217,11 +217,88 @@ leantime.widgetController = (function () {
             }
         });
 
-        jQuery(document).ready(function(){
-            jQuery("#gridBoard").css("opacity", 1);
-        });
+        // Hidden until every widget has its place.
+        var board = document.getElementById('gridBoard');
+        if (board) {
+            board.style.opacity = 1;
+        }
 
     };
+
+    // Loads the widgets' content: the named ones right now, the others on the page's ready event.
+    // A named widget can arrive before the deferred scripts (sections/header): its own script has to
+    // wait for the ready event. All widgets load with the page, also those further down, so nothing
+    // is still loading when the person scrolls there.
+    var loadContent = function (first) {
+        first.forEach(function (id) {
+            var content = document.getElementById(id);
+            if (content) {
+                htmx.process(content);
+                loadNow(content);
+            }
+        });
+
+        jQuery(document).ready(function () {
+            document.querySelectorAll('.grid-stack [hx-trigger="revealed"]').forEach(loadNow);
+        });
+    };
+
+    // htmx marks what it has shown with this attribute; such an element never loads a second time.
+    var loadNow = function (content) {
+        if (!content.hasAttribute('data-hx-revealed')) {
+            content.setAttribute('data-hx-revealed', 'true');
+            htmx.trigger(content, 'revealed');
+        }
+    };
+
+    /**
+     * Loads one widget's content again and swaps it in when it is there, so its old content stays in
+     * view until then.
+     *
+     * @param {HTMLElement} mount  The element the dashboard loads the widget into.
+     * @return {Promise<void>}
+     */
+    var refreshWidget = function (mount) {
+        // Not loaded yet (further down the page), or it holds an editor someone may be writing in.
+        if (mount.querySelector(':scope > .loading-text, .ProseMirror')) {
+            return Promise.resolve();
+        }
+
+        // My To-Dos and My Projects know how to refresh themselves (how many to-dos were loaded …).
+        var widget = mount.querySelector(':scope > [hx-get]') || mount;
+        // Taken at the last moment, so scrolling and typing while it loads count too.
+        var place = null;
+        var rememberPlace = function (event) {
+            if (event.detail.elt === widget) {
+                place = leantime.pagePlace.remember(mount);
+            }
+        };
+        mount.addEventListener('htmx:beforeSwap', rememberPlace);
+
+        return htmx.ajax('GET', widget.getAttribute('hx-get'), {
+            source: widget,
+            target: widget,
+            swap: widget.getAttribute('hx-swap') || 'innerHTML'
+        }).then(function () {
+            if (place) {
+                place.restoreFields(mount);
+                place.restoreView(mount);
+            }
+        }).finally(function () {
+            mount.removeEventListener('htmx:beforeSwap', rememberPlace);
+        });
+    };
+
+    // A dialog on My Work saved something (core/modals.js): only the widgets load again. The page
+    // around them, the grid and the scroll position stay as they are.
+    document.addEventListener('lt:ui:page.refreshing', function (event) {
+        var mounts = document.querySelectorAll('#gridBoard > .grid-stack .widgetContent > [hx-get]');
+        if (!event.cancelable || mounts.length === 0) {
+            return;
+        }
+        event.preventDefault();
+        event.detail.ownRefresh = Promise.all(Array.prototype.map.call(mounts, refreshWidget));
+    });
 
     var saveGrid = function() {
         if (!isNarrow()) {
@@ -345,6 +422,7 @@ leantime.widgetController = (function () {
         removeWidget: removeWidget,
         saveGrid: saveGrid,
         initGrid:initGrid,
+        loadContent: loadContent,
         toggleWidgetVisibility:toggleWidgetVisibility
     };
 })();

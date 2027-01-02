@@ -16,7 +16,7 @@ use Unit\TestCase;
  * callers yet, so their markup contracts are pinned here: escaped values, the item sub-component,
  * and the alert's tone, role and default icon.
  */
-class DetailsListAndAlertTest extends TestCase
+final class DetailsListAndAlertTest extends TestCase
 {
     /** Isolated Blade stack (see StatTileEscapingTest): the app's view factory needs a database. */
     private function render(string $template, array $data = []): string
@@ -29,7 +29,7 @@ class DetailsListAndAlertTest extends TestCase
         $compiler->anonymousComponentNamespace('global::components', 'global');
 
         $resolver = new EngineResolver;
-        $resolver->register('blade', fn () => new CompilerEngine($compiler, $files));
+        $resolver->register('blade', fn (): CompilerEngine => new CompilerEngine($compiler, $files));
 
         $finder = new FileViewFinder($files, [APP_ROOT.'/app/Views/Templates']);
         $finder->addNamespace('global', APP_ROOT.'/app/Views/Templates');

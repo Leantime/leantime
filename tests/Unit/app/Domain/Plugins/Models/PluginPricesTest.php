@@ -8,7 +8,7 @@ use Unit\TestCase;
 /**
  * The price for this team's size, and never a guess: a size the marketplace left out has no price here.
  */
-class PluginPricesTest extends TestCase
+final class PluginPricesTest extends TestCase
 {
     private const YEARLY = ['interval' => 1, 'period' => 'year'];
 

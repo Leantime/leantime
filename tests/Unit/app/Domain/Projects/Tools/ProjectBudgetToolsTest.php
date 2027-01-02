@@ -13,7 +13,7 @@ use Unit\TestCase;
  * addProject and editProject take the money budget, and editProject sends only the fields it is
  * given (Projects::editProject() keeps the stored value of every other field).
  */
-class ProjectBudgetToolsTest extends TestCase
+final class ProjectBudgetToolsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -25,7 +25,7 @@ class ProjectBudgetToolsTest extends TestCase
 
     private function modules(): Modulemanager
     {
-        return $this->make(Modulemanager::class, ['isModuleAvailable' => fn () => true]);
+        return $this->make(Modulemanager::class, ['isModuleAvailable' => fn (): bool => true]);
     }
 
     public function test_edit_sends_only_the_fields_given(): void
@@ -61,7 +61,7 @@ class ProjectBudgetToolsTest extends TestCase
     {
         $sent = null;
         $projects = $this->make(Projects::class, [
-            'addProject' => function ($values) use (&$sent) {
+            'addProject' => function ($values) use (&$sent): int {
                 $sent = $values;
 
                 return 21;

@@ -162,7 +162,7 @@ class TimesheetCest
         // Copenhagen, still Sunday in Los Angeles), so open the Copenhagen week that holds the first
         // entry instead of the current one. Los Angeles midnight is 08:00–10:00 in Copenhagen, so the
         // entry stays on the same weekday. (#4086)
-        $firstEntryWorkDate = $I->grabFromDatabase('zp_timesheets', 'workDate', ['id' => 1]);
+        $firstEntryWorkDate = $I->grabEntryFromDatabase('zp_timesheets', ['id' => 1])['workDate'];
         $entryWeekStartInCopenhagen = (new \DateTimeImmutable($firstEntryWorkDate, new \DateTimeZone('UTC')))
             ->setTimezone(new \DateTimeZone('Europe/Copenhagen'))
             ->modify('monday this week')
@@ -197,7 +197,7 @@ class TimesheetCest
         $I->clickWithRetry('#editTimesheet-1');
         $I->waitForElementVisible('#hours');
         $I->fillField('#hours', 2);
-        $I->clickWithRetry('.stdformbutton input[type=submit]');
+        $I->clickWithRetry('#editTimeForm .lt-detail-foot input[type=submit]');
         $I->waitForElement('.growl', 120);
 
         $I->seeInDatabase('zp_timesheets', [
@@ -226,14 +226,12 @@ class TimesheetCest
         // Look the to-do up by headline: its id depends on what earlier tests created.
         $ticketId = $I->grabFromDatabase('zp_tickets', 'id', ['headline' => 'Test Ticket']);
         $I->amOnPage('/#/tickets/showTicket/'.$ticketId);
-        // Select the Time Tracking tab by its link, not by jQuery UI's generated #ui-id-N:
-        // those numbers shift whenever another jQuery UI widget is created first.
-        $I->waitForElementVisible('.ticketTabs a[href="#timesheet"]');
-        $I->clickWithRetry('.ticketTabs a[href="#timesheet"]');
+        $I->waitForElementVisible('.nyroModalCont [data-todo-row="hours"] [data-todo-toggle-time]', 60);
+        $I->clickWithRetry('.nyroModalCont [data-todo-row="hours"] [data-todo-toggle-time]');
         $I->waitForElementVisible('#hours');
         $I->fillField('#hours', 4);
 
-        $I->clickWithRetry('.formModal input[type=submit][name=saveTimes]');
+        $I->clickWithRetry('#todo-time button[type=submit]');
         $I->wait(1);
 
         // Go and see if the total is correct.

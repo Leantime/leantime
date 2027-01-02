@@ -27,7 +27,7 @@
                 @endcan
                 <li class="border"></li>
                 @foreach ($allCanvas as $canvasRow)
-                    <li><a href='{{ BASE_URL }}/ideas/showBoards/{{ $canvasRow['id'] }}'>{{ $tpl->escape($canvasRow['title']) }}</a></li>
+                    <li><a href='{{ BASE_URL }}/ideas/showBoards/{{ $canvasRow['id'] }}'>{{ $canvasRow['title'] }}</a></li>
                 @endforeach
             </x-global::subjectSwitcher>
         </x-slot:switcher>
@@ -91,7 +91,7 @@
                                 @endcanany
 
                                 <h4><a href="#/ideas/ideaDialog/{{ $row['id'] }}"
-                                       data="item_{{ $row['id'] }}">{{ $tpl->escape($row['description']) }}</a></h4>
+                                       data="item_{{ $row['id'] }}">{{ $row['description'] }}</a></h4>
 
                                 <div class="mainIdeaContent">
                                     <div class="kanbanCardContent">
@@ -169,59 +169,11 @@
                 <h3>{!! __('headlines.have_an_idea') !!}</h3><br />
                 {!! __('subtitles.start_collecting_ideas') !!}<br/><br/>
                 @can('ideas.create')
-                <x-global::forms.button tag="a" link="javascript:void(0)"
-                   class="addCanvasLink" contentRole="primary">{!! __('links.icon.create_new_board') !!}</x-global::forms.button>
+                <x-global::forms.button tag="a" link="#/ideas/boardDialog" contentRole="primary">{!! __('links.icon.create_new_board') !!}</x-global::forms.button>
                 @endcan
             </div>
 
         @endif
-        <!-- Modals -->
-
-        <div class="modal fade bs-example-modal-lg" id="addCanvas">
-            <div class="modal-dialog modal-lg">
-                <div class="modal-content">
-                    <form action="" method="post">
-                        <div class="modal-header">
-                            <button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
-                            <h4 class="modal-title">{!! __('headlines.start_new_idea_board') !!}</h4>
-                        </div>
-                        <div class="modal-body">
-                            <x-global::forms.field for="newIdeaBoardTitle" :label="__('label.topic_idea_board')">
-                                <x-global::forms.text-input width="full" name="canvastitle" id="newIdeaBoardTitle" placeholder="{{ __('input.placeholders.name_for_idea_board') }}" />
-                            </x-global::forms.field>
-                        </div>
-                        <div class="modal-footer">
-                            <x-global::forms.button inputType="button" contentRole="tertiary"
-                                    data-dismiss="modal">{!! __('buttons.close') !!}</x-global::forms.button>
-                            <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.create_board')" name="newCanvas"/>
-                        </div>
-                    </form>
-                </div><!-- /.modal-content -->
-            </div><!-- /.modal-dialog -->
-        </div><!-- /.modal -->
-
-        <div class="modal fade bs-example-modal-lg" id="editCanvas">
-            <div class="modal-dialog modal-lg">
-                <div class="modal-content">
-                    <form action="" method="post">
-                        <div class="modal-header">
-                            <button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
-                            <h4 class="modal-title">{!! __('headlines.edit_board_name') !!}</h4>
-                        </div>
-                        <div class="modal-body">
-                            <x-global::forms.field for="editIdeaBoardTitle" :label="__('label.title_idea_board')">
-                                <x-global::forms.text-input width="full" name="canvastitle" id="editIdeaBoardTitle" value="{{ $canvasTitle }}" />
-                            </x-global::forms.field>
-                        </div>
-                        <div class="modal-footer">
-                            <x-global::forms.button inputType="button" contentRole="tertiary"
-                                    data-dismiss="modal">{!! __('buttons.close') !!}</x-global::forms.button>
-                            <x-global::forms.button tag="input" inputType="submit" contentRole="primary" :labelText="__('buttons.save')" name="editCanvas"/>
-                        </div>
-                    </form>
-                </div><!-- /.modal-content -->
-            </div><!-- /.modal-dialog -->
-        </div><!-- /.modal -->
 
         <div class="clearfix"></div>
 
@@ -235,7 +187,6 @@
     jQuery(document).ready(function () {
 
         leantime.ideasController.initMasonryWall();
-        leantime.ideasController.initBoardControlModal();
         leantime.ideasController.initWallImageModals();
 
         @cannot('ideas.edit')
@@ -245,14 +196,15 @@
         @if (isset($_GET['showIdeaModal']))
             @php
                 if ($_GET['showIdeaModal'] == '') {
-                    $modalUrl = '&type=idea';
+                    $modalUrl = '?type=idea';
                 } else {
                     $modalUrl = '/' . (int) $_GET['showIdeaModal'];
                 }
             @endphp
 
-        leantime.ideasController.openModalManually("{{ BASE_URL }}/ideas/ideaDialog{{ $modalUrl }}");
         window.history.pushState({}, document.title, '{{ BASE_URL }}/ideas/showBoards{{ ! empty($currentCanvas) ? '/'.(int) $currentCanvas : '' }}');
+        // The same dialog as a click on the item opens (core/modals.js).
+        window.location.hash = '#/ideas/ideaDialog{{ $modalUrl }}';
 
         @endif
     });

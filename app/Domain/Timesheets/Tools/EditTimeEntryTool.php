@@ -21,7 +21,7 @@ use Leantime\Domain\Timesheets\Services\Timesheets;
 class EditTimeEntryTool extends Tool
 {
     public function __construct(
-        private Timesheets $timesheetsService,
+        private readonly Timesheets $timesheetsService,
     ) {}
 
     /**
@@ -72,7 +72,7 @@ class EditTimeEntryTool extends Tool
 
         $params = array_filter(
             array_intersect_key($request->all(), array_flip(Timesheets::PATCHABLE_TIME_FIELDS)),
-            fn ($value) => $value !== null,
+            fn ($value): bool => $value !== null,
         );
         if ($params === []) {
             return Response::error('Give at least one of hours, date, kind or description.');

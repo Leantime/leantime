@@ -26,15 +26,15 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class DelCanvasItem
 {
-    private string $canvasSlug;
+    private readonly string $canvasSlug;
 
-    private ?CanvasTemplate $template;
+    private readonly ?CanvasTemplate $template;
 
     public function __construct(
-        private IncomingRequest $request,
+        private readonly IncomingRequest $request,
         private Template $tpl,
         private Language $language,
-        private BlueprintsService $blueprintsService,
+        private readonly BlueprintsService $blueprintsService,
         private PermissionService $permissionService,
         TemplateRegistry $templateRegistry,
     ) {

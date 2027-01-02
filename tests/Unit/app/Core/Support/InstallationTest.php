@@ -9,7 +9,7 @@ use Leantime\Domain\Setting\Repositories\Setting as SettingRepository;
  * Console runs never pass through the Installed middleware, so the installed check must not
  * depend on the session flag there; it asks the settings repository instead.
  */
-class InstallationTest extends \Unit\TestCase
+final class InstallationTest extends \Unit\TestCase
 {
     use \Codeception\Test\Feature\Stub;
 
@@ -32,7 +32,7 @@ class InstallationTest extends \Unit\TestCase
     public function test_console_run_without_usable_database_counts_as_not_installed(): void
     {
         app()->instance(SettingRepository::class, $this->makeEmpty(SettingRepository::class, [
-            'checkIfInstalled' => fn () => throw new \TypeError('no database configuration'),
+            'checkIfInstalled' => fn (): never => throw new \TypeError('no database configuration'),
         ]));
 
         $this->assertFalse(Installation::isInstalled());

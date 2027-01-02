@@ -4,6 +4,7 @@ namespace Unit\app\Core\WorkStructure\Services;
 
 use Illuminate\Database\SQLiteConnection;
 use Illuminate\Support\Facades\Schema;
+use Leantime\Core\WorkStructure\Models\StructureMapping;
 use Leantime\Core\WorkStructure\Repositories\WorkStructureRepository;
 use Leantime\Core\WorkStructure\Services\StructureRegistry;
 use Unit\TestCase;
@@ -12,7 +13,7 @@ use Unit\TestCase;
  * registerMappings() runs on every request (plugins declare their mappings at startup), so it has to
  * be cheap once the mappings are stored, and still add the ones that are missing.
  */
-class StructureRegistryMappingsTest extends TestCase
+final class StructureRegistryMappingsTest extends TestCase
 {
     private const MAPPINGS = [
         ['sourceTypeKey' => 'output', 'targetTypeKey' => 'milestone', 'mappingType' => 'generates'],
@@ -134,7 +135,7 @@ class StructureRegistryMappingsTest extends TestCase
     private function storedPairs(int $source, int $target): array
     {
         $pairs = array_map(
-            fn ($mapping) => [$mapping->sourceElementId, $mapping->targetElementId],
+            fn (StructureMapping $mapping): array => [$mapping->sourceElementId, $mapping->targetElementId],
             $this->repo->getMappings($source, $target)
         );
         sort($pairs);

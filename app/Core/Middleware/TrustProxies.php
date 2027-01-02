@@ -8,8 +8,6 @@ use Leantime\Core\Http\IncomingRequest;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Class TrustProxies
- *
  * The TrustProxies class is responsible for handling incoming requests and checking if they are from trusted proxies.
  */
 class TrustProxies
@@ -35,7 +33,7 @@ class TrustProxies
     /**
      * Whether the admin configured an explicit proxy list (which also acts as an access allowlist).
      */
-    private bool $restrictToTrustedProxies;
+    private readonly bool $restrictToTrustedProxies;
 
     /**
      * Constructor for the class.
@@ -63,7 +61,7 @@ class TrustProxies
 
         return array_values(array_filter(
             array_map(trim(...), explode(',', $configured)),
-            fn (string $proxy) => $proxy !== ''
+            fn (string $proxy): bool => $proxy !== ''
         ));
     }
 
