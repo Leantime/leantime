@@ -16,12 +16,21 @@
 @php
     $isNew = empty($currentMilestone->id);
     $canEdit = can($isNew ? 'tickets.create' : 'tickets.edit', $currentMilestone->projectId ?? null);
+
+    // The top of the window has the milestone's own color, so it can't be mistaken for a to-do. Only a hex
+    // color goes into the style; without one it is gray. The flag turns dark where white is hard to see.
+    $color = '#'.ltrim(trim((string) ($currentMilestone->tags ?? '')), '#');
+    $whiteContrast = \Leantime\Core\Support\ColorContrast::ratio($color, '#ffffff');
+    $colorStyle = $whiteContrast === null ? null
+        : '--lt-area-color: '.$color.'; --lt-area-on-color: '.($whiteContrast < 3 ? '#1a1a1a' : '#fff');
+    $percentDone = (int) ($percentDone ?? 0);
+    $percentLabel = sprintf(__('text.percent_complete'), $percentDone);
 @endphp
 
 {{-- The title and Save stand outside the form in the page, and belong to it by its id: the comments under the
      text have a form of their own, and forms can't be nested. --}}
 <div class="lt-detail-window" data-milestone-window>
-<x-global::actions.modal-header band>
+<x-global::actions.modal-header band class="lt-title-area--colored" :style="$colorStyle">
     @if ($canEdit)
         <x-slot:title><i class="fa fa-flag" aria-hidden="true"></i> {{ __('label.milestone') }}</x-slot:title>
     @else
@@ -37,10 +46,19 @@
         </x-slot:actions>
         @endcan
     @endif
-    @if ($canEdit)
+    @if ($canEdit || $percentDone > 0)
         <x-slot:below>
-            <x-global::forms.title-field name="headline" id="milestoneHeadline" form="milestoneForm" autocomplete="off"
-                :value="$currentMilestone->headline" :aria-label="__('label.milestone_title')" :placeholder="__('label.milestone_title')" />
+            @if ($canEdit)
+                <x-global::forms.title-field name="headline" id="milestoneHeadline" form="milestoneForm" autocomplete="off"
+                    :value="$currentMilestone->headline" :aria-label="__('label.milestone_title')" :placeholder="__('label.milestone_title')" />
+            @endif
+            {{-- As on the timeline: no bar until something is done. --}}
+            @if ($percentDone > 0)
+                <div class="lt-title-area-progress">
+                    <x-global::feedback.progress :value="$percentDone" color="var(--lt-area-color)" :label="$percentLabel" />
+                    <span aria-hidden="true">{{ $percentLabel }}</span>
+                </div>
+            @endif
         </x-slot:below>
     @endif
 </x-global::actions.modal-header>
@@ -148,6 +166,17 @@
         @endif
 
         leantime.ticketsController.initSimpleColorPicker();
+
+        // The top of the window follows the color while it is picked.
+        jQuery('#milestoneColor').on('change', function () {
+            var luminance = leantime.snippets.relativeLuminance(this.value);
+            if (luminance !== null) {
+                jQuery(this).closest('[data-milestone-window]').find('.lt-title-area--colored').css({
+                    '--lt-area-color': '#' + this.value.replace('#', ''),
+                    '--lt-area-on-color': 1.05 / (luminance + 0.05) < 3 ? '#1a1a1a' : '#fff'
+                });
+            }
+        });
 
         @cannot(empty($currentMilestone->id) ? 'tickets.create' : 'tickets.edit', $currentMilestone->projectId ?? null)
             leantime.authController.makeInputReadonly(".nyroModalCont");

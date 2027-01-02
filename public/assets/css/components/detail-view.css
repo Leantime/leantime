@@ -119,6 +119,11 @@
     justify-self: end;
 }
 
+/* Without a menu beside it, the close X still stands at the edge. */
+.nyroModalCont .lt-modal-header--band:not(:has(.lt-modal-actions, .lt-modal-meta)) .lt-modal-close {
+    grid-column: 2 / -1;
+}
+
 .lt-modal-header--band .lt-modal-close:hover {
     background: color-mix(in srgb, currentColor 20%, transparent);
 }
@@ -151,6 +156,58 @@
     color: var(--color-text-link, var(--primary-color));
     font-size: var(--font-size-l);
     line-height: 25px;
+}
+
+/* Colored: the area has the color of what the window is about (a milestone), as a light layer over the theme's own
+   background, so the text keeps the theme's color. --lt-area-color and --lt-area-on-color come with the element. */
+.lt-title-area--colored {
+    --lt-area-color: var(--grey);
+    --lt-area-on-color: #1a1a1a;
+}
+
+.lt-title-area--colored.lt-modal-header--band {
+    border-top: 8px solid var(--lt-area-color);
+    background: linear-gradient(color-mix(in srgb, var(--lt-area-color) 24%, transparent), color-mix(in srgb, var(--lt-area-color) 24%, transparent)), var(--secondary-background);
+}
+
+.lt-title-area--colored.lt-modal-header--band > .lt-modal-title:first-child,
+.lt-title-area--colored.lt-modal-header--band .lt-modal-eyebrow {
+    color: var(--primary-font-color);
+    font-size: var(--font-size-xl);
+    line-height: 30px;
+}
+
+.lt-title-area--colored.lt-modal-header--band :is(.lt-modal-title, .lt-modal-eyebrow) > i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    margin-inline: 0 8px;
+    border-radius: 8px;
+    background: var(--lt-area-color);
+    color: var(--lt-area-on-color);
+    font-size: var(--font-size-m);
+}
+
+.lt-title-area-progress {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--primary-font-color);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.lt-title-field + .lt-title-area-progress {
+    margin-top: 14px;
+}
+
+.lt-title-area-progress .progress {
+    flex: 1;
+    height: 10px;
+    background: color-mix(in srgb, var(--primary-font-color) 16%, var(--secondary-background));
+    box-shadow: none;
 }
 
 /* Everything written on the band has the band's own text color. */
