@@ -202,7 +202,7 @@ final class QueueRepositoryTest extends TestCase
             /** @var array<int, \Throwable> */
             public array $reported = [];
 
-            public function report(\Throwable $e)
+            public function report(\Throwable $e): void
             {
                 $this->reported[] = $e;
             }
@@ -217,7 +217,7 @@ final class QueueRepositoryTest extends TestCase
                 throw $e;
             }
 
-            public function renderForConsole($output, \Throwable $e) {}
+            public function renderForConsole($output, \Throwable $e): void {}
         };
         $this->app->instance(ExceptionHandler::class, $exceptionHandler);
         $logged = [];

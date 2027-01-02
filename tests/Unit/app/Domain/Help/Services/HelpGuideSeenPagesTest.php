@@ -10,7 +10,7 @@ use Unit\TestCase;
 /**
  * "Seen" is only saved for pages that core or a plugin declares.
  */
-class HelpGuideSeenPagesTest extends TestCase
+final class HelpGuideSeenPagesTest extends TestCase
 {
     /** @var array<string, mixed> */
     private array $dispatcherSnapshot = [];

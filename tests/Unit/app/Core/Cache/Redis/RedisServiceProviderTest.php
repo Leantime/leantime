@@ -11,7 +11,7 @@ use Unit\TestCase;
  * phpredis expects the TLS options in two shapes: under "stream" for one server, flat for a cluster.
  * In the wrong shape they are ignored and the connection fails or isn't checked against the right CA.
  */
-class RedisServiceProviderTest extends TestCase
+final class RedisServiceProviderTest extends TestCase
 {
     private const TLS = ['cafile' => '/certs/ca.crt', 'verify_peer' => true, 'verify_peer_name' => true];
 

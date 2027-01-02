@@ -12,7 +12,7 @@ use Codeception\Test\Unit;
  *
  * Runs the real script in Node with stubs. Skipped when Node isn't installed.
  */
-class DialogContentTest extends Unit
+final class DialogContentTest extends Unit
 {
     private const SHIM = <<<'JS'
         const log = [];

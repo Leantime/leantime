@@ -10,7 +10,7 @@ use Codeception\Test\Unit;
  *
  * Runs the real script in Node with stubs. Skipped when Node isn't installed.
  */
-class DialogRefreshTest extends Unit
+final class DialogRefreshTest extends Unit
 {
     private const SHIM = <<<'JS'
         let open = null;

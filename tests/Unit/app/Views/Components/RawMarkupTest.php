@@ -14,7 +14,7 @@ use Codeception\Test\Unit;
  *     {{-- raw-html: FullCalendar looks for this button --}}
  *     <button class="fc-next-button">
  */
-class RawMarkupTest extends Unit
+final class RawMarkupTest extends Unit
 {
     private const BASELINE = __DIR__.'/fixtures/raw-markup-baseline.json';
 

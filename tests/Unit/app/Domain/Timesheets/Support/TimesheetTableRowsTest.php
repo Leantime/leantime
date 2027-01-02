@@ -9,7 +9,7 @@ use Leantime\Domain\Timesheets\Support\TimesheetTableRows;
 use Unit\TestCase;
 
 /** The rows of All Timesheets hold the same values the page used to format one cell at a time. */
-class TimesheetTableRowsTest extends TestCase
+final class TimesheetTableRowsTest extends TestCase
 {
     private const KINDS = ['GENERAL_BILLABLE' => 'label.general_billable', 'TESTING' => 'label.testing'];
 

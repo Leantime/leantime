@@ -16,7 +16,7 @@ class TicketReactionsCest
 
     private int $replyCommentId = 0;
 
-    public function _before(AcceptanceTester $I, Login $loginPage)
+    public function _before(AcceptanceTester $I, Login $loginPage): void
     {
         $loginPage->login('test@leantime.io', 'Test123456!');
 
@@ -73,7 +73,7 @@ class TicketReactionsCest
 
     #[Group('ticket')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function directTicketLinkInitializesCommentReactionsOnce(AcceptanceTester $I)
+    public function directTicketLinkInitializesCommentReactionsOnce(AcceptanceTester $I): void
     {
         $I->wantTo('Open a to-do through its direct link and see each reaction widget load once');
 

@@ -10,7 +10,7 @@ use Unit\TestCase;
  * Where a bar sits on the project timeline. A to-do without planned dates used to be drawn two
  * days from now even when it had a due date.
  */
-class TimelineDatesTest extends TestCase
+final class TimelineDatesTest extends TestCase
 {
     private const LA = 'America/Los_Angeles'; // UTC-8 in December and January
 

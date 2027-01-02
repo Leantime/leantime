@@ -10,7 +10,7 @@ use Unit\TestCase;
 /**
  * The side calendar's data: personal events, dated To-Dos and subscribed calendars.
  */
-class FullCalendarSourcesTest extends TestCase
+final class FullCalendarSourcesTest extends TestCase
 {
     public function test_events_and_todos_open_their_own_dialog(): void
     {

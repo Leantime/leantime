@@ -11,7 +11,7 @@ final class EventsTest extends Unit
      * This test will check the dispatch_event method of the EventDispatcher class.
      * It will dispatch an event and assert if it is added to the available_hooks array.
      */
-    public function test_dispatch_event()
+    public function test_dispatch_event(): void
     {
         $eventName = 'test.event.name';
         $payload = ['testKey' => 'testValue'];
@@ -30,7 +30,7 @@ final class EventsTest extends Unit
     /**
      * This test will check the findEventListeners method of the EventDispatcher class.
      */
-    public function test_find_event_listeners()
+    public function test_find_event_listeners(): void
     {
         $eventName = 'test.event.name';
         $listenerName = 'test.listener';
@@ -48,7 +48,7 @@ final class EventsTest extends Unit
      * It will add new event listener and a new filter listener and check both listeners
      * are in the registry arrays.
      */
-    public function test_get_registries()
+    public function test_get_registries(): void
     {
         $eventName = 'event.test.name';
         $filterName = 'filter.test.name';

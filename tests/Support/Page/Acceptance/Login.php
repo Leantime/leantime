@@ -19,7 +19,7 @@ class Login
         $this->installPage = $installPage;
     }
 
-    public function login($username, $password)
+    public function login($username, $password): void
     {
         if ($this->loadSessionShapshot('leantime_session')) {
             return;

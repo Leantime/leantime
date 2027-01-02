@@ -12,7 +12,7 @@ use Unit\TestCase;
  * Runs the real controller in Node with stubs that record what it does. Skipped when Node isn't
  * installed.
  */
-class SubtaskLineTest extends TestCase
+final class SubtaskLineTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const calls = [];

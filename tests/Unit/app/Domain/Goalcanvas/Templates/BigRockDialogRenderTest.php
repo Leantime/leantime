@@ -10,7 +10,7 @@ use Unit\TestCase;
  * The goal board window turns Save on once the title has two characters. After a new board is saved the same
  * window is loaded once more only to close itself; its title field is gone by then, so the check must not run.
  */
-class BigRockDialogRenderTest extends TestCase
+final class BigRockDialogRenderTest extends TestCase
 {
     protected function setUp(): void
     {

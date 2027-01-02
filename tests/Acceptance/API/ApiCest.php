@@ -16,7 +16,7 @@ class ApiCest
 
     private Install $installPage;
 
-    public function _before(AcceptanceTester $I, Login $loginPage, Install $installPage)
+    public function _before(AcceptanceTester $I, Login $loginPage, Install $installPage): void
     {
         $this->loginPage = $loginPage;
         $this->installPage = $installPage;
@@ -33,7 +33,7 @@ class ApiCest
 
     #[Group('api')]
     #[Depends('Acceptance\LoginCest:loginSuccessfully')]
-    public function createAPIKey(AcceptanceTester $I)
+    public function createAPIKey(AcceptanceTester $I): void
     {
 
         $this->loginPage->login('test@leantime.io', 'test');
@@ -59,7 +59,7 @@ class ApiCest
 
     #[Group('api')]
     #[Depends('createAPIKey')]
-    public function testJsonRpcEndpoint(AcceptanceTester $I)
+    public function testJsonRpcEndpoint(AcceptanceTester $I): void
     {
 
         $I->haveHttpHeader('Content-Type', 'application/json');
@@ -83,7 +83,7 @@ class ApiCest
 
     #[Group('api')]
     #[Depends('createAPIKey')]
-    public function testJsonRpcEndpointStringId(AcceptanceTester $I)
+    public function testJsonRpcEndpointStringId(AcceptanceTester $I): void
     {
 
         $I->haveHttpHeader('Content-Type', 'application/json');
@@ -107,7 +107,7 @@ class ApiCest
 
     #[Group('api')]
     #[Depends('createAPIKey')]
-    public function testInvalidJsonRpcRequest(AcceptanceTester $I)
+    public function testInvalidJsonRpcRequest(AcceptanceTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->haveHttpHeader('x-api-key', $this->apiKey);
@@ -135,7 +135,7 @@ class ApiCest
 
     #[Group('api')]
     #[Depends('createAPIKey')]
-    public function testValidReturnId(AcceptanceTester $I)
+    public function testValidReturnId(AcceptanceTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->haveHttpHeader('x-api-key', $this->apiKey);
@@ -159,7 +159,7 @@ class ApiCest
 
     #[Group('api')]
     #[Depends('createAPIKey')]
-    public function testMissingApiKey(AcceptanceTester $I)
+    public function testMissingApiKey(AcceptanceTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
 

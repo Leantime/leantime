@@ -18,7 +18,7 @@ use Unit\TestCase;
  * Copy and Merge in the goal board menu open a dialog, and the dialog acts on the board it was opened
  * for: its id and project, not whichever project or board the session holds by the time it is saved.
  */
-class CopyAndMergeBoardTest extends TestCase
+final class CopyAndMergeBoardTest extends TestCase
 {
     private GoalcanvasService&MockObject $goals;
 

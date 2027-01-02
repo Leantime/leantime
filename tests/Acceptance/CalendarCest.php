@@ -19,14 +19,14 @@ use Tests\Support\Page\Acceptance\Login;
  */
 class CalendarCest
 {
-    public function _before(AcceptanceTester $I, Login $loginPage)
+    public function _before(AcceptanceTester $I, Login $loginPage): void
     {
         $loginPage->login('test@leantime.io', 'Test123456!');
     }
 
     #[Group('calendar')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function droppedEventKeepsTheCalendarWallClockTime(AcceptanceTester $I)
+    public function droppedEventKeepsTheCalendarWallClockTime(AcceptanceTester $I): void
     {
         $I->wantTo('Convert a calendar event to ticket dates in the calendar timezone, not the browser timezone');
 
@@ -55,7 +55,7 @@ class CalendarCest
 
     #[Group('calendar')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function droppedEventStaysOnTheCalendar(AcceptanceTester $I)
+    public function droppedEventStaysOnTheCalendar(AcceptanceTester $I): void
     {
         $I->wantTo('Keep a dropped to-do on the calendar and remove only the stale copy of the same ticket');
 
@@ -82,7 +82,7 @@ class CalendarCest
 
     #[Group('calendar')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function twoCalendarsOnAPageStayInStep(AcceptanceTester $I)
+    public function twoCalendarsOnAPageStayInStep(AcceptanceTester $I): void
     {
         $I->wantTo('Move entries with two calendars on the page: one save each, the due date and the planned time apart');
 
@@ -159,7 +159,7 @@ class CalendarCest
 
     #[Group('calendar')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function movedPersonalEventsKeepARealEnd(AcceptanceTester $I)
+    public function movedPersonalEventsKeepARealEnd(AcceptanceTester $I): void
     {
         $I->wantTo('Save a personal event moved between the hours and the all-day row with its dates in UTC');
 
@@ -185,7 +185,7 @@ class CalendarCest
 
     #[Group('calendar')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function weekViewIsAListOnPhones(AcceptanceTester $I)
+    public function weekViewIsAListOnPhones(AcceptanceTester $I): void
     {
         $I->wantTo('See a saved Week view as a list on a phone and as a grid on a bigger screen, on the same week');
 
@@ -228,7 +228,7 @@ class CalendarCest
 
     #[Group('calendar', 'ticket')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function droppedTicketIsStoredAtTheDroppedTime(AcceptanceTester $I)
+    public function droppedTicketIsStoredAtTheDroppedTime(AcceptanceTester $I): void
     {
         $I->wantTo('Store a ticket dropped on the calendar at the time it was dropped on');
 

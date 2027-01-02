@@ -15,7 +15,7 @@ use Tests\Support\Page\Acceptance\Login;
 class DialogEscapeCest
 {
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function escapeClosesADialogAfterThePageWasRefreshedInPlace(AcceptanceTester $I, Login $loginPage)
+    public function escapeClosesADialogAfterThePageWasRefreshedInPlace(AcceptanceTester $I, Login $loginPage): void
     {
         $I->wantTo('Close a dialog with Escape after the page behind it refreshed in place');
 
@@ -35,7 +35,7 @@ class DialogEscapeCest
     }
 
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function escapeClosesTheSlashMenuBeforeTheDialog(AcceptanceTester $I, Login $loginPage)
+    public function escapeClosesTheSlashMenuBeforeTheDialog(AcceptanceTester $I, Login $loginPage): void
     {
         $I->wantTo('Close the "/" menu with Escape and keep the to-do window and its text');
 

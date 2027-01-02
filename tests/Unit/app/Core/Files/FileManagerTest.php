@@ -89,7 +89,7 @@ final class FileManagerTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_upload_file_successfully()
+    public function test_upload_file_successfully(): void
     {
         // Mock session data
         session(['userdata.id' => 123]);
@@ -128,7 +128,7 @@ final class FileManagerTest extends TestCase
         $this->assertEquals('txt', $result['extension']);
     }
 
-    public function test_upload_file_with_invalid_file()
+    public function test_upload_file_with_invalid_file(): void
     {
         // Create a mock uploaded file that is invalid
         $file = $this->createMock(UploadedFile::class);
@@ -147,7 +147,7 @@ final class FileManagerTest extends TestCase
         $this->assertFalse($result);
     }
 
-    public function test_upload_file_with_file_too_large()
+    public function test_upload_file_with_file_too_large(): void
     {
         // Create a mock uploaded file that is too large
         $file = $this->createMock(UploadedFile::class);
@@ -167,7 +167,7 @@ final class FileManagerTest extends TestCase
         $this->assertFalse($result);
     }
 
-    public function test_get_file_successfully()
+    public function test_get_file_successfully(): void
     {
         // Setup filesystem manager to return our mocked storage
         $this->filesystemManager->method('getDefaultDriver')->willReturn('local');
@@ -225,7 +225,7 @@ final class FileManagerTest extends TestCase
         $this->assertSame('nosniff', $result->headers->get('X-Content-Type-Options'));
     }
 
-    public function test_get_file_not_found()
+    public function test_get_file_not_found(): void
     {
         // Setup filesystem manager to return our mocked storage
         $this->filesystemManager->method('getDefaultDriver')->willReturn('local');
@@ -241,7 +241,7 @@ final class FileManagerTest extends TestCase
         $this->assertFalse($result);
     }
 
-    public function test_get_file_url_local_storage()
+    public function test_get_file_url_local_storage(): void
     {
         // Setup filesystem manager to return our mocked storage
         $this->filesystemManager->method('getDefaultDriver')->willReturn('local');
@@ -265,7 +265,7 @@ final class FileManagerTest extends TestCase
         $this->assertEquals('http://example.com/files/test.txt', $result);
     }
 
-    public function test_get_file_url_s3_storage()
+    public function test_get_file_url_s3_storage(): void
     {
         // Configure environment to use S3
         $this->config->useS3 = true;
@@ -289,7 +289,7 @@ final class FileManagerTest extends TestCase
         $this->assertEquals('https://s3.example.com/files/test.txt?signature=abc123', $result);
     }
 
-    public function test_get_file_url_file_not_found()
+    public function test_get_file_url_file_not_found(): void
     {
         // Setup filesystem manager to return our mocked storage
         $this->filesystemManager->method('getDefaultDriver')->willReturn('local');
@@ -305,7 +305,7 @@ final class FileManagerTest extends TestCase
         $this->assertFalse($result);
     }
 
-    public function test_delete_file_successfully()
+    public function test_delete_file_successfully(): void
     {
         // Setup filesystem manager to return our mocked storage
         $this->filesystemManager->method('getDefaultDriver')->willReturn('local');
@@ -322,7 +322,7 @@ final class FileManagerTest extends TestCase
         $this->assertTrue($result);
     }
 
-    public function test_delete_file_not_found()
+    public function test_delete_file_not_found(): void
     {
         // Setup filesystem manager to return our mocked storage
         $this->filesystemManager->method('getDefaultDriver')->willReturn('local');
@@ -343,7 +343,7 @@ final class FileManagerTest extends TestCase
         $this->assertFalse($result);
     }
 
-    public function test_delete_file_with_empty_filename()
+    public function test_delete_file_with_empty_filename(): void
     {
         // Mock the Log facade
         Log::shouldReceive('warning')
@@ -357,7 +357,7 @@ final class FileManagerTest extends TestCase
         $this->assertFalse($result);
     }
 
-    public function test_get_maximum_file_upload_size()
+    public function test_get_maximum_file_upload_size(): void
     {
         // Test the static method
         $result = FileManager::getMaximumFileUploadSize();
@@ -404,7 +404,7 @@ final class FileManagerTest extends TestCase
         return (int) $iValue;
     }
 
-    public function test_sanitize_filename()
+    public function test_sanitize_filename(): void
     {
         // Use reflection to test private method
         $reflection = new \ReflectionClass(FileManager::class);
@@ -513,7 +513,7 @@ final class FileManagerTest extends TestCase
         $this->assertStringNotContainsString('/', explode('filename*=', $evil)[0]);
     }
 
-    public function test_get_avatar_with_cache_hit()
+    public function test_get_avatar_with_cache_hit(): void
     {
         // We already have a test file at userfiles/test/test.txt
         $testFile = base_path('userfiles/test/test.txt');

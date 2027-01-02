@@ -19,7 +19,7 @@ use Unit\TestCase;
  *
  * Runs the real queries against an in-memory SQLite database.
  */
-class NotCountedStatusTest extends TestCase
+final class NotCountedStatusTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 

@@ -9,7 +9,7 @@ use Leantime\Core\UI\SideApps\SideAppRegistry;
 /**
  * The right-hand rail's app registry: rail order, replacing an app, and which apps a user sees.
  */
-class SideAppRegistryTest extends \Unit\TestCase
+final class SideAppRegistryTest extends \Unit\TestCase
 {
     private function app(string $id, int $order = 100, ?string $permission = null): SideApp
     {

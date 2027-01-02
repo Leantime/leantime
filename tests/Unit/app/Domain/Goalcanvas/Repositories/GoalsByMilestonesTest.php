@@ -13,7 +13,7 @@ use Unit\TestCase;
  *
  * Runs against a real in-memory SQLite database.
  */
-class GoalsByMilestonesTest extends TestCase
+final class GoalsByMilestonesTest extends TestCase
 {
     private const GOAL_COLUMNS = [
         'id', 'description', 'title', 'assumptions', 'data', 'conclusion', 'box', 'author', 'created',

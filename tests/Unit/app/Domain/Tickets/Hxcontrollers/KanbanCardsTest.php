@@ -12,7 +12,7 @@ use Unit\TestCase;
 /**
  * The next cards of a long board column.
  */
-class KanbanCardsTest extends TestCase
+final class KanbanCardsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

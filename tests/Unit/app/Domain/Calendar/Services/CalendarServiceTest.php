@@ -65,7 +65,7 @@ final class CalendarServiceTest extends TestCase
 
     }
 
-    protected function _after()
+    protected function _after(): void
     {
         $this->calendar = null;
     }
@@ -75,7 +75,7 @@ final class CalendarServiceTest extends TestCase
     /**
      * Test GetMenuTypes method
      */
-    public function test_get_i_cal_url()
+    public function test_get_i_cal_url(): void
     {
 
         // Sha is generated from id -1 and sessionpassword 123abc
@@ -89,7 +89,7 @@ final class CalendarServiceTest extends TestCase
     /**
      * A token that does not split into exactly two hashes must throw.
      */
-    public function test_get_ical_by_request_token_rejects_malformed_token()
+    public function test_get_ical_by_request_token_rejects_malformed_token(): void
     {
         $this->expectException(MissingParameterException::class);
 
@@ -101,7 +101,7 @@ final class CalendarServiceTest extends TestCase
      * A token taken from the request id (no 3-part act) must parse into
      * userHash/calHash and route them to the repository correctly.
      */
-    public function test_get_ical_by_request_token_parses_id_token_and_routes_hashes()
+    public function test_get_ical_by_request_token_parses_id_token_and_routes_hashes(): void
     {
         $capturedUserHash = null;
         $capturedCalHash = null;
@@ -147,7 +147,7 @@ final class CalendarServiceTest extends TestCase
      * When the frontcontroller act value carries the token as its third
      * dot-separated segment it must take precedence over the id token.
      */
-    public function test_get_ical_by_request_token_prefers_act_segment()
+    public function test_get_ical_by_request_token_prefers_act_segment(): void
     {
         $capturedUserHash = null;
         $capturedCalHash = null;

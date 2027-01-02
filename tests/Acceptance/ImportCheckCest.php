@@ -16,14 +16,14 @@ use Tests\Support\Page\Acceptance\Login;
  */
 class ImportCheckCest
 {
-    public function _before(AcceptanceTester $I, Login $loginPage)
+    public function _before(AcceptanceTester $I, Login $loginPage): void
     {
         $loginPage->login('test@leantime.io', 'Test123456!');
     }
 
     #[Group('import')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function askSkipAndImport(AcceptanceTester $I)
+    public function askSkipAndImport(AcceptanceTester $I): void
     {
         $I->wantTo('Answer the import questions one at a time, skip one, and import');
 

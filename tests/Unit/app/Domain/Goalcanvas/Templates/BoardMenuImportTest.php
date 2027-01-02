@@ -10,7 +10,7 @@ use Unit\TestCase;
  * Goals come in through the Integrations page. The goal board's menu doesn't offer its own import:
  * that one had no dialog, and the board import can't read goal boards.
  */
-class BoardMenuImportTest extends TestCase
+final class BoardMenuImportTest extends TestCase
 {
     public function test_the_goal_board_menu_offers_no_import(): void
     {

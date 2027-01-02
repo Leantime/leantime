@@ -12,7 +12,7 @@ use Unit\TestCase;
  *
  * Runs against a real in-memory SQLite database.
  */
-class MakeRoomInKanbanColumnTest extends TestCase
+final class MakeRoomInKanbanColumnTest extends TestCase
 {
     private const PROJECT = 7;
 

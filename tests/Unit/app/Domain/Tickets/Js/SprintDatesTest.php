@@ -11,7 +11,7 @@ use Unit\TestCase;
  * Runs the real controller and date picker script in Node with stubs that record what they do.
  * Skipped when Node isn't installed.
  */
-class SprintDatesTest extends TestCase
+final class SprintDatesTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const set = [];

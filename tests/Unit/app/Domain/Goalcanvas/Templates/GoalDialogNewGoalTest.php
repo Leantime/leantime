@@ -13,7 +13,7 @@ use Unit\TestCase;
  * The progress readout is drawn from stored values, so a goal that isn't saved yet must not show one:
  * it contradicted the Start and Goal being typed. The new goal gets a plain Now field instead.
  */
-class GoalDialogNewGoalTest extends TestCase
+final class GoalDialogNewGoalTest extends TestCase
 {
     protected function setUp(): void
     {

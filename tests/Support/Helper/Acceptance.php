@@ -10,7 +10,7 @@ class Acceptance extends Module
 {
     protected Application $app;
 
-    public function _initialize()
+    public function _initialize(): void
     {
         $this->app = require dirname(__DIR__, 2).'/bootstrap.php';
 
@@ -24,7 +24,7 @@ class Acceptance extends Module
         return $this->app;
     }
 
-    public function setCSRFToken()
+    public function setCSRFToken(): void
     {
         $token = bin2hex(random_bytes(32));
         Session::put('_token', $token);

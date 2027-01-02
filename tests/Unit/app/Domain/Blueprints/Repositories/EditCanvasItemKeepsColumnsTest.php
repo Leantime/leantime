@@ -9,7 +9,7 @@ use Unit\TestCase;
 /**
  * A board item's window shows a few of the item's columns. Saving it must keep the others.
  */
-class EditCanvasItemKeepsColumnsTest extends TestCase
+final class EditCanvasItemKeepsColumnsTest extends TestCase
 {
     /** Every column a save can write, with a value that isn't its default. */
     private const STORED = [

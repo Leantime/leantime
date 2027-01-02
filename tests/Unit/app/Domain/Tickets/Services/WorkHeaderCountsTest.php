@@ -26,7 +26,7 @@ use Unit\TestCase;
  * in the last week. They are read for all to-dos at once and must match what looking up each
  * to-do on its own gave.
  */
-class WorkHeaderCountsTest extends TestCase
+final class WorkHeaderCountsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

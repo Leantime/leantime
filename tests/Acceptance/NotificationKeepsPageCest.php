@@ -13,14 +13,14 @@ use Tests\Support\Page\Acceptance\Login;
  */
 class NotificationKeepsPageCest
 {
-    public function _before(AcceptanceTester $I, Login $loginPage)
+    public function _before(AcceptanceTester $I, Login $loginPage): void
     {
         $loginPage->login('test@leantime.io', 'Test123456!');
     }
 
     #[Group('notifications')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function theWindowOpensOverThePage(AcceptanceTester $I)
+    public function theWindowOpensOverThePage(AcceptanceTester $I): void
     {
         $I->wantTo('Open my morning summary from the bell and stay on my page');
 

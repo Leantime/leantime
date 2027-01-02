@@ -11,7 +11,7 @@ use Codeception\Test\Unit;
  *
  * Runs the real script in Node with stubs. Skipped when Node isn't installed.
  */
-class SmallMenuEscapeTest extends Unit
+final class SmallMenuEscapeTest extends Unit
 {
     private const SHIM = <<<'JS'
         const [scriptPath, dialogOpen, openMenu, answer] = process.argv.slice(1);

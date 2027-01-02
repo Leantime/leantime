@@ -5,7 +5,7 @@ namespace Unit\app\Domain\Tickets\Support;
 use Leantime\Domain\Tickets\Support\KanbanCells;
 use Unit\TestCase;
 
-class KanbanCellsTest extends TestCase
+final class KanbanCellsTest extends TestCase
 {
     public function test_to_dos_go_to_their_lane_and_column_in_order(): void
     {

@@ -8,7 +8,7 @@ use Unit\TestCase;
  * The idea board dialog posts either "newCanvas" or "editCanvas", never both: the controller creates
  * a board whenever newCanvas is there, so renaming a board must not send it.
  */
-class BoardDialogTest extends TestCase
+final class BoardDialogTest extends TestCase
 {
     protected function setUp(): void
     {

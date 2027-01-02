@@ -11,7 +11,7 @@ use Codeception\Test\Unit;
  *
  * Runs the real script in Node with stubs. Skipped when Node isn't installed.
  */
-class ImagePreviewTest extends Unit
+final class ImagePreviewTest extends Unit
 {
     private const SHIM = <<<'JS'
         const listeners = {};
