@@ -238,4 +238,28 @@ final class ClientsServiceTest extends TestCase
 
         $service->createClient(['name' => 'Acme']);
     }
+
+    /** @dataProvider websites */
+    public function test_a_website_links_to_the_web_address(?string $typed, string $link): void
+    {
+        $this->assertSame($link, \Leantime\Domain\Clients\Services\Clients::websiteLink($typed));
+    }
+
+    /** @return array<int, array{string|null, string}> */
+    public static function websites(): array
+    {
+        return [
+            ['https://acme.com/about', 'https://acme.com/about'],
+            ['HTTP://acme.com', 'HTTP://acme.com'],
+            [' www.acme.com ', 'https://www.acme.com'],
+            ['acme.com:8080/a?b#c', 'https://acme.com:8080/a?b#c'],
+            ['müller.de', 'https://müller.de'],
+            ['भारत.भारत', 'https://भारत.भारत'],
+            ['', ''],
+            [null, ''],
+            ['none yet', ''],
+            ['mailto:info@acme.com', ''],
+            ['//acme.com', ''],
+        ];
+    }
 }

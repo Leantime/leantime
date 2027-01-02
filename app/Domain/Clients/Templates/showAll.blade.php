@@ -36,7 +36,13 @@
                     <td>
                         <a class="" href="{{ BASE_URL }}/clients/showClient/{{ $row['id'] }}"><i class='fa fa-plus'></i> {{ $row['name'] }}</a>
                     </td>
-                    <td><a href="{{ $row['internet'] }}" target="_blank">{{ $row['internet'] }}</a></td>
+                    <td>
+                        @if ($website = \Leantime\Domain\Clients\Services\Clients::websiteLink($row['internet']))
+                            <a href="{{ $website }}" target="_blank">{{ $row['internet'] }}</a>
+                        @else
+                            {{ $row['internet'] }}
+                        @endif
+                    </td>
                     <td>{{ $row['numberOfProjects'] }}</td>
                 </tr>
             @endforeach
