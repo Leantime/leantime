@@ -48,6 +48,7 @@ final class AccountCommentsTest extends TestCase
         $this->connection->statement('CREATE TABLE zp_projects (
             id INTEGER PRIMARY KEY, psettings TEXT, clientId INTEGER
         )');
+        $this->connection->statement('CREATE TABLE zp_user (id INTEGER PRIMARY KEY, firstname TEXT, lastname TEXT)');
         $this->connection->statement('CREATE TABLE zp_relationuserproject (userId INTEGER, projectId INTEGER)');
 
         $this->connection->table('zp_projects')->insert([
@@ -104,6 +105,18 @@ final class AccountCommentsTest extends TestCase
         $this->addComment(3, 'ticket', 7);
 
         $this->assertEquals([3 => self::MY_PROJECT], $this->visibleComments());
+    }
+
+    public function test_a_comment_names_its_author_and_stays_when_the_account_is_gone(): void
+    {
+        $this->addComment(8, 'leancanvasitem', 5);
+        $this->assertNull($this->comments->getAllAccountComments(null, null)[0]['firstname']);
+
+        $this->connection->table('zp_user')->insert(['id' => 1, 'firstname' => 'Ana', 'lastname' => 'Lee']);
+        $rows = $this->comments->getAllAccountComments(null, null);
+
+        $this->assertCount(1, $rows);
+        $this->assertSame(['Ana', 'Lee'], [$rows[0]['firstname'], $rows[0]['lastname']]);
     }
 
     public function test_project_comments_resolve_to_the_project_itself(): void

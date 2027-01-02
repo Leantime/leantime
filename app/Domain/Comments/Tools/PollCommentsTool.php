@@ -50,7 +50,7 @@ class PollCommentsTool extends Tool
 
     public function description(): string
     {
-        return 'Polls for all comments across the account.';
+        return 'Gets comments from across your projects, with who wrote each one and when.';
     }
 
     /**
@@ -88,6 +88,8 @@ class PollCommentsTool extends Tool
                 'status' => $comment['status'] ? $statusIndicator.$comment['status'] : 'None',
                 'text' => PeopleText::wrap($comment['text']),
                 'date' => format($comment['date'])->isoDateTimeWithOffset(),
+                'userId' => $comment['userId'],
+                'author' => Str::sanitizeForLLM(trim($comment['firstname'].' '.$comment['lastname']), true) ?: 'Unknown',
                 'projectId' => $comment['projectId'],
             ];
             $response .= Str::toMarkdown($result)."\n";
