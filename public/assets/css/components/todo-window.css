@@ -139,10 +139,6 @@
     outline: none;
 }
 
-.lt-todo-window .btn.lt-todo-link:hover {
-    text-decoration: underline;
-}
-
 .lt-todo-window .btn.lt-todo-link[hidden] {
     display: none;
 }
