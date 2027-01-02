@@ -23,7 +23,7 @@ final class LongSelectTest extends TestCase
             } }),
         };
         global.fetch = (url) => { asked.push(url.pathname + url.search); return new Promise((resolve) => answers.push((names) => resolve({ ok: true, text: () => Promise.resolve(names) }))); };
-        let config, data = [{ value: '', text: '' }, { value: '5', text: 'Picked', selected: true, display: false }, { value: '6', text: 'Other' }];
+        let config, data = [{ value: '', text: '' }, { value: '5', text: 'Picked', selected: true, display: false }, { id: 'known6', value: '6', text: 'Other' }];
         global.SlimSelect = function (given) { config = given; this.getData = () => data; this.setData = (next) => { data = next; }; this.render = { content: { search: { input: { value: '' } } } }; this.search = (term) => { this.shown = config.events.search(term); }; };
         require(process.argv[1]);
 
@@ -42,8 +42,12 @@ final class LongSelectTest extends TestCase
             const second = config.events.search('report');
             answers[1]('8,9'); answers[0]('7');
             seen.second = values(await second);
+            // 6 is in the list already: the found one is the same option, or picking it would be lost.
+            const found = config.events.search('other');
+            answers[2]('6,7');
+            seen.foundIds = (await found).map((option) => option.id ?? 'new');
             const narrowed = leantime.selectController.narrow(select, 'projectId', 13);
-            answers[2]('5,12');
+            answers[3]('5,12');
             await narrowed;
             seen.narrowed = values(data); seen.pickedIsShown = data[1].display;
 
@@ -53,9 +57,9 @@ final class LongSelectTest extends TestCase
             instance.render.content.search.input.value = 'plan';
             config.events.search('plan').then((options) => { old = values(options); });
             const again = leantime.selectController.narrow(select, 'projectId', 14);
-            answers[3]('77'); answers[4]('5,20');
+            answers[4]('77'); answers[5]('5,20');
             await again;
-            answers[5]('21');
+            answers[6]('21');
             seen.searchedAgain = values(await instance.shown); seen.old = old; seen.listAfterSearch = values(data);
             seen.first = first; seen.asked = asked;
             process.stdout.write(JSON.stringify(seen));
@@ -75,6 +79,7 @@ final class LongSelectTest extends TestCase
             'search' => true,
             'empty' => ['', '5', '6'],
             'second' => ['8', '9'],
+            'foundIds' => ['known6', 'new'],
             'narrowed' => ['', '5', '12'],
             'pickedIsShown' => true,
             'searchedAgain' => ['21'],
@@ -82,7 +87,7 @@ final class LongSelectTest extends TestCase
             'listAfterSearch' => ['', '5', '20'],
             'first' => 'never shown',
             'asked' => [
-                '/hx/list?without=1&term=re', '/hx/list?without=1&term=report', '/hx/list?without=1&projectId=13&term=',
+                '/hx/list?without=1&term=re', '/hx/list?without=1&term=report', '/hx/list?without=1&term=other', '/hx/list?without=1&projectId=13&term=',
                 '/hx/list?without=1&projectId=13&term=plan', '/hx/list?without=1&projectId=14&term=', '/hx/list?without=1&projectId=14&term=plan',
             ],
         ], json_decode($output, true), $output);
