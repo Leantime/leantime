@@ -14,6 +14,8 @@ services:
       - "44302:443"
     environment:
       LEAN_ENV: 'testing'
+      # Xdebug slows the tests down. To debug them: XDEBUG_MODE=debug make unit-test
+      XDEBUG_MODE: '${XDEBUG_MODE:-off}'
       LEAN_DB_HOST: 'leantime-db'
       LEAN_DB_DATABASE: 'leantime_test'
     env_file:
