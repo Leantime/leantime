@@ -28,8 +28,7 @@
     </script>
 
     <style>
-        /* ── Goal dialog v1 — tabbed (Goal / Progress / Milestones) so only one
-              zone shows at a time. Presentation only: fields keep name/id/class. ── */
+        /* ── Goal dialog. Presentation only: fields keep name/id/class. ── */
         /* System design tokens, not a private palette (alignment pass
            2026-08-03): ink/lines/accent/sizes derive from the theme, so the
            dialog matches the rest of the app in BOTH themes. */
@@ -99,7 +98,7 @@
         .gvDialog .gv-metric-bar input.gv-mb-input:hover{border-bottom-color:var(--gv-ink2)!important;}
         .gvDialog .gv-metric-bar input.gv-mb-input:focus{border-bottom:1px solid var(--gv-acc)!important;outline:none!important;box-shadow:none!important;}
 
-        /* Milestone bars on the Progress tab — read-only rows, quiet. */
+        /* Milestone bars — read-only rows, quiet. */
         .gv-ms-bars-head{margin:0 0 12px;}
         .gv-ms-bars{display:flex;flex-direction:column;gap:11px;}
         .gv-msb-row{display:grid;grid-template-columns:9px minmax(0,1fr) 130px 38px;align-items:center;gap:12px;}
@@ -110,7 +109,7 @@
         .gv-msb-fill{height:100%;border-radius:4px;opacity:.75;}
         .gv-msb-pct{font-size:var(--font-size-s);color:var(--gv-ink2);text-align:right;font-variant-numeric:tabular-nums;}
 
-        /* Milestones tab — MANAGEMENT list (RA line-item style). */
+        /* Milestones — MANAGEMENT list (RA line-item style). */
         .gv-ms-list{display:flex;flex-direction:column;}
         /* One merged row: dot | name | due | bar | % | unlink. The grid keeps the
            bar and percent columns aligned down the list (a flex row let them
@@ -206,7 +205,7 @@
                         <x-global::forms.label for="goalStartValue">{{ __('goalcanvas.v_start') }} <span class="gv-unit"></span></x-global::forms.label>
                         <x-global::forms.text-input width="full" type="number" step="0.01" name="startValue" id="goalStartValue" value="{{ $canvasItem['startValue'] }}" />
                     </div>
-                    {{-- New goals only: a saved goal's current value is updated on the Progress tab. --}}
+                    {{-- New goals only: a saved goal's current value is updated in Progress. --}}
                     @if ($id === '')
                         <div>
                             <x-global::forms.label for="goalCurrentValue">{{ __('goalcanvas.v_now') }} <span class="gv-unit"></span></x-global::forms.label>

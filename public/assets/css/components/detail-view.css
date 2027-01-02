@@ -524,6 +524,12 @@ body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=
     box-shadow: none;
 }
 
+/* Filled with its color, so its edge shows and has to end where the line does. */
+body .lt-detail-side .lt-list-item-trail input[type=text].simpleColorPicker.lt-detail-color {
+    margin-inline-end: 0;
+    text-align: center;
+}
+
 .lt-detail-form .lt-accordion-summary {
     color: var(--primary-color-text, var(--primary-color));
 }
