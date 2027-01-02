@@ -10,7 +10,7 @@ use Unit\TestCase;
  * The star of a project card. PostgreSQL reads "is it a favorite" as true or false and MySQL as 1 or
  * 0. What the star sends has to be valid JSON with both, or the click fails.
  */
-class ProjectCardStarTest extends TestCase
+final class ProjectCardStarTest extends TestCase
 {
     /**
      * @dataProvider values

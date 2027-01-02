@@ -16,7 +16,7 @@ use Unit\TestCase;
  * Saving a sprint with a date Leantime can't read: the window comes back with what was typed and
  * a message that names the field.
  */
-class EditSprintDatesTest extends TestCase
+final class EditSprintDatesTest extends TestCase
 {
     /** @var array<string, mixed> */
     private array $assigned = [];

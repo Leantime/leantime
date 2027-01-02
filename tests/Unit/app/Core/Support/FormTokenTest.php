@@ -9,7 +9,7 @@ use Unit\TestCase;
  * The hidden code of the account, user, API key and two-factor forms: it stays the same while the
  * session lives, and only the session's own code is accepted.
  */
-class FormTokenTest extends TestCase
+final class FormTokenTest extends TestCase
 {
     protected function setUp(): void
     {

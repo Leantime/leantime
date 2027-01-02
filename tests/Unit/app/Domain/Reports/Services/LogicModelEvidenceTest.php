@@ -16,7 +16,7 @@ use Unit\TestCase;
  *
  * Milestones used here: 1 and 2 are done, 3 is started (60%), 4 is open, 5 no longer exists.
  */
-class LogicModelEvidenceTest extends TestCase
+final class LogicModelEvidenceTest extends TestCase
 {
     /** @var list<int[]> The milestone ids of each lookup */
     private array $lookups = [];

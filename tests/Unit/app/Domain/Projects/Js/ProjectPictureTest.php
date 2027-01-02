@@ -11,7 +11,7 @@ use Unit\TestCase;
  * Runs the real controller in Node with stubs that behave like Croppie. Skipped when Node isn't
  * installed.
  */
-class ProjectPictureTest extends TestCase
+final class ProjectPictureTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const boxes = {};

@@ -12,7 +12,7 @@ use Leantime\Domain\Connector\Services\FullImportUploads;
 use Leantime\Domain\Connector\Support\FullExportFile;
 use Unit\TestCase;
 
-class FullImportUploadsTest extends TestCase
+final class FullImportUploadsTest extends TestCase
 {
     private string $folder;
 

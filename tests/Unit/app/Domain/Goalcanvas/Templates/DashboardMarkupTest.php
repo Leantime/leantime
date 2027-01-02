@@ -8,7 +8,7 @@ use Codeception\Test\Unit;
  * One closing div too many on the goals overview ended the page's row early: the left menu scrolled
  * away with the page and everything after the content landed below it.
  */
-class DashboardMarkupTest extends Unit
+final class DashboardMarkupTest extends Unit
 {
     public function test_the_goals_overview_closes_exactly_the_divs_it_opens(): void
     {

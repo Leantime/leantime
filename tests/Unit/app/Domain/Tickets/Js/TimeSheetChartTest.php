@@ -11,7 +11,7 @@ use Unit\TestCase;
  * Runs the real controller in Node with stubs that record what it does. Skipped when Node isn't
  * installed.
  */
-class TimeSheetChartTest extends TestCase
+final class TimeSheetChartTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const drawn = [];

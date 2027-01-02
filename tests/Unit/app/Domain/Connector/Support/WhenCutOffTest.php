@@ -6,7 +6,7 @@ namespace Tests\Unit\app\Domain\Connector\Support;
 
 use Unit\TestCase;
 
-class WhenCutOffTest extends TestCase
+final class WhenCutOffTest extends TestCase
 {
     /** @dataProvider endings */
     public function test_it_cleans_up_only_when_php_was_stopped(string $code, bool $cleaned): void

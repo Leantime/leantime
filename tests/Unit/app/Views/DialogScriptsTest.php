@@ -15,7 +15,7 @@ use Unit\TestCase;
  * Dialogs are rendered with the bare layout (layouts/blank). A dialog that hands its script over
  * with @push('scripts') needs that layout to print it: once, after the form it works on.
  */
-class DialogScriptsTest extends TestCase
+final class DialogScriptsTest extends TestCase
 {
     private const LAYOUT = 'global::layouts.blank';
 

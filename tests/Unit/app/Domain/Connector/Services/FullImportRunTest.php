@@ -23,7 +23,7 @@ use Leantime\Domain\Install\Services\SchemaBuilder;
 use Leantime\Domain\Setting\Services\SettingCache;
 use Unit\TestCase;
 
-class FullImportRunTest extends TestCase
+final class FullImportRunTest extends TestCase
 {
     private Connection $db;
 

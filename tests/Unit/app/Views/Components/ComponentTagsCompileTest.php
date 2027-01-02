@@ -12,7 +12,7 @@ use Unit\TestCase;
  *     hx-vals='{"id": {{ $row['id'] }}}'                    not read as a component
  *     hx-vals="{{ json_encode(['id' => $row['id']]) }}"     read
  */
-class ComponentTagsCompileTest extends TestCase
+final class ComponentTagsCompileTest extends TestCase
 {
     public function test_every_component_tag_compiles(): void
     {

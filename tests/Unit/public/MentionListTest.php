@@ -12,7 +12,7 @@ use Unit\TestCase;
  * suggestion plugin does: every answer is handed over with the props of the newest letter.
  * Skipped when Node isn't installed.
  */
-class MentionListTest extends TestCase
+final class MentionListTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const Module = require('module');

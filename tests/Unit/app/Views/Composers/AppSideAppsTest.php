@@ -18,7 +18,7 @@ use Unit\TestCase;
 /**
  * What the layout gets for the app rail: the apps a person may see, the one they left open and its width.
  */
-class AppSideAppsTest extends TestCase
+final class AppSideAppsTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

@@ -12,7 +12,7 @@ use Unit\TestCase;
 /**
  * The calendar in the side panel: needs the calendar permission, shows the signed-in user's entries.
  */
-class SideAppTest extends TestCase
+final class SideAppTest extends TestCase
 {
     use \Codeception\Test\Feature\Stub;
 

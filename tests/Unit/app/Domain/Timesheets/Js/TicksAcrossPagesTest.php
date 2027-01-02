@@ -11,7 +11,7 @@ use Unit\TestCase;
  * Runs the real controller in Node with a small stand-in for jQuery and the table. Skipped when
  * Node isn't installed.
  */
-class TicksAcrossPagesTest extends TestCase
+final class TicksAcrossPagesTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const box = (name, value, checked, isConnected) => ({ name, value, checked, isConnected });

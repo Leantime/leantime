@@ -18,7 +18,7 @@ use Unit\TestCase;
  * per page (in the 'chip-menus' stack) and core/chips.js fills a menu when it opens. Chips
  * without a name (board cards, lists, the to-do window) keep their choices inside.
  */
-class SharedChipMenuTest extends TestCase
+final class SharedChipMenuTest extends TestCase
 {
     private const LABELS = [
         3 => ['name' => 'New', 'class' => 'label-info'],

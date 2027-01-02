@@ -11,7 +11,7 @@ use Codeception\Test\Unit;
  *
  * Runs the real script in Node with stubs. Skipped when Node isn't installed.
  */
-class TodoListCalendarDragTest extends Unit
+final class TodoListCalendarDragTest extends Unit
 {
     private const SHIM = <<<'JS'
         // The dashboard's calendar and the side panel's, next to each other.

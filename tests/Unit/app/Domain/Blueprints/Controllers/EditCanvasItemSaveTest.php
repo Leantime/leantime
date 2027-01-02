@@ -20,7 +20,7 @@ use Unit\TestCase;
  * item's comments right after the save only takes a number: the change was stored, but the
  * person got an error and the project never heard about it.
  */
-class EditCanvasItemSaveTest extends TestCase
+final class EditCanvasItemSaveTest extends TestCase
 {
     public function test_saving_an_existing_item_reopens_it_and_notifies_its_project(): void
     {

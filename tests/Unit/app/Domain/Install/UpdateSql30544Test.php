@@ -11,7 +11,7 @@ use Unit\TestCase;
  * update_sql_30544 adds the push columns to zp_access_tokens on installs created with 3.9.0 to
  * 3.12.0, which started past update_sql_30504 with a table that didn't have them.
  */
-class UpdateSql30544Test extends TestCase
+final class UpdateSql30544Test extends TestCase
 {
     private const PUSH_COLUMNS = ['push_token', 'push_platform', 'push_provider', 'push_token_updated_at', 'push_invalidated_at'];
 

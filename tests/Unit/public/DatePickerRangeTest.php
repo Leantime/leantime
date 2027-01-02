@@ -11,7 +11,7 @@ use Codeception\Test\Unit;
  *
  * Runs the real script in Node with a picker stub. Skipped when Node isn't installed.
  */
-class DatePickerRangeTest extends Unit
+final class DatePickerRangeTest extends Unit
 {
     private const SHIM = <<<'JS'
         const calls = [];

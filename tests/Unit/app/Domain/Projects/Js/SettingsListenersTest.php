@@ -10,7 +10,7 @@ use Unit\TestCase;
  *
  * Runs the real controller in Node with stubs. Skipped when Node isn't installed.
  */
-class SettingsListenersTest extends TestCase
+final class SettingsListenersTest extends TestCase
 {
     private const SHIM = <<<'JS'
         const calls = [];

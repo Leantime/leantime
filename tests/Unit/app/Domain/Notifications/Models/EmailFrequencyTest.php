@@ -5,7 +5,7 @@ namespace Unit\app\Domain\Notifications\Models;
 use Leantime\Domain\Notifications\Models\EmailFrequency;
 use Unit\TestCase;
 
-class EmailFrequencyTest extends TestCase
+final class EmailFrequencyTest extends TestCase
 {
     /** The label says "6 hours", so the number has to be 6 hours in seconds; and so on. */
     public function test_every_choice_is_the_number_its_label_says(): void
