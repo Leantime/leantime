@@ -345,6 +345,12 @@ div.growl div.growl-closer {
 
 }
 
+/* A message is removed once it has faded out, so no style may keep it visible while it does. */
+div.growl.growl-incoming,
+div.growl.growl-outgoing {
+    opacity:0;
+}
+
 div.growl growl-close {
     color:var(--primary-font-color);
     font-size: var(--base-font-size);
