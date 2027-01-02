@@ -59,10 +59,10 @@
                 <x-slot:title><i class="fa fa-leaf" aria-hidden="true"></i> {{ __('tabs.ticketDetails') }}</x-slot:title>
                 <ul class="lt-list">
                     <x-global::settings.row icon="fa fa-calendar" :title="__('label.project_start')" for="projectStart">
-                        <x-global::forms.date-picker name="start" id="projectStart" :value="format($project['start'])->date()" />
+                        <x-global::forms.date-picker name="start" id="projectStart" range="from" rangeGroup="project" :value="format($project['start'])->date()" />
                     </x-global::settings.row>
                     <x-global::settings.row icon="fa fa-calendar-check" :title="__('label.project_end')" for="projectEnd">
-                        <x-global::forms.date-picker name="end" id="projectEnd" :value="format($project['end'])->date()" />
+                        <x-global::forms.date-picker name="end" id="projectEnd" range="to" rangeGroup="project" :value="format($project['end'])->date()" />
                     </x-global::settings.row>
                     <x-global::settings.row icon="fa fa-clock" tone="accent" :title="__('label.hourly_budget')" for="hourBudget">
                         <x-global::forms.text-input name="hourBudget" id="hourBudget" value="{{ $project['hourBudget'] }}" />

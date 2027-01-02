@@ -52,6 +52,11 @@ final class ProjectSettingsFormsTest extends TestCase
         foreach (['name', 'details', 'clientId', 'projectState', 'hourBudget', 'dollarBudget', 'globalProjectUserAccess', 'type', 'start', 'end', 'save'] as $name) {
             $this->assertContains($name, $fields);
         }
+        foreach (['start' => 'from', 'end' => 'to'] as $name => $role) {
+            $date = $this->page->query('//*[@name="'.$name.'"]')->item(0);
+            $this->assertSame($role, $date->getAttribute('data-lt-date-role'), 'the end cannot be before the start');
+            $this->assertNotSame('', $date->getAttribute('data-lt-date-range'));
+        }
     }
 
     public function test_the_browser_asks_for_a_title(): void
