@@ -52,29 +52,13 @@ class Calendar extends BaseService
      */
     public const SHOW_PLANNED_DAYS_SETTING = 'calendar.showPlannedDays';
 
-    private readonly CalendarRepository $calendarRepo;
-
-    private LanguageCore $language;
-
-    private Setting $settingsRepo;
-
-    private readonly Environment $config;
-
-    private readonly OutboundHttpClient $outboundHttpClient;
-
     public function __construct(
-        CalendarRepository $calendarRepo,
-        LanguageCore $language,
-        Setting $settingsRepo,
-        Environment $config,
-        OutboundHttpClient $outboundHttpClient,
-    ) {
-        $this->calendarRepo = $calendarRepo;
-        $this->language = $language;
-        $this->settingsRepo = $settingsRepo;
-        $this->config = $config;
-        $this->outboundHttpClient = $outboundHttpClient;
-    }
+        private readonly CalendarRepository $calendarRepo,
+        private LanguageCore $language,
+        private Setting $settingsRepo,
+        private readonly Environment $config,
+        private readonly OutboundHttpClient $outboundHttpClient,
+    ) {}
 
     /**
      * Deletes a Google Calendar.

@@ -80,15 +80,10 @@ class Push
 
     private const ANDROID_CHANNEL_QUIET = 'leantime-quiet';
 
-    private readonly Client $httpClient;
-
-    private readonly PushRelay $relay;
-
-    public function __construct(Client $httpClient, PushRelay $relay)
-    {
-        $this->httpClient = $httpClient;
-        $this->relay = $relay;
-    }
+    public function __construct(
+        private readonly Client $httpClient,
+        private readonly PushRelay $relay,
+    ) {}
 
     /**
      * Which path delivers push on this instance:

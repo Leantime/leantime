@@ -20,12 +20,6 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Notifications
 {
-    private readonly NotificationRepository $notificationsRepo;
-
-    private readonly UserRepository $userRepository;
-
-    private LanguageCore $language;
-
     /**
      * __construct - get database connection
      *
@@ -33,14 +27,10 @@ class Notifications
      * @api
      */
     public function __construct(
-        NotificationRepository $notificationsRepo,
-        UserRepository $userRepository,
-        LanguageCore $language
-    ) {
-        $this->notificationsRepo = $notificationsRepo;
-        $this->userRepository = $userRepository;
-        $this->language = $language;
-    }
+        private readonly NotificationRepository $notificationsRepo,
+        private readonly UserRepository $userRepository,
+        private LanguageCore $language,
+    ) {}
 
     /**
      * The bell's list: the person's notifications, newest first, with today's summary (morning

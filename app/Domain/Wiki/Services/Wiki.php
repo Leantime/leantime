@@ -25,21 +25,11 @@ class Wiki extends BaseService
     /** The fields editArticle() changes. */
     public const EDITABLE_FIELDS = ['title', 'description', 'tags', 'status', 'parent'];
 
-    private WikiRepository $wikiRepository;
-
-    private Language $language;
-
-    private AuditRepository $auditRepo;
-
     public function __construct(
-        WikiRepository $wikiRepository,
-        Language $language,
-        AuditRepository $auditRepo
-    ) {
-        $this->wikiRepository = $wikiRepository;
-        $this->language = $language;
-        $this->auditRepo = $auditRepo;
-    }
+        private WikiRepository $wikiRepository,
+        private Language $language,
+        private AuditRepository $auditRepo,
+    ) {}
 
     /**
      * Get an article by ID and project.

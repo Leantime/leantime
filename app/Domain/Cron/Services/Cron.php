@@ -18,12 +18,9 @@ class Cron
     /** Bound in the container while a page visit, not a scheduler, runs the jobs. */
     public const STARTED_BY_PAGE = 'cron.startedByPage';
 
-    private readonly Environment $environment;
-
-    public function __construct(Environment $environment)
-    {
-        $this->environment = $environment;
-    }
+    public function __construct(
+        private readonly Environment $environment,
+    ) {}
 
     /**
      * Runs the scheduled tasks (poor man's cron) after the HTTP response has been sent.

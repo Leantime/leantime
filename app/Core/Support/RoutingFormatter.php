@@ -7,12 +7,8 @@ namespace Leantime\Core\Support;
  */
 class RoutingFormatter extends AbstractEntityFormatter
 {
-    protected array $conversationHistory;
-
-    public function __construct(array $conversationHistory = [])
+    public function __construct(protected array $conversationHistory = [])
     {
-        $this->conversationHistory = $conversationHistory;
-
         // Set field priority for conversation history formatting
         $this->fieldPriority = $this->getPriorityFields();
 

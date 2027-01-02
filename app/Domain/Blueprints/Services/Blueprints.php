@@ -47,14 +47,6 @@ class Blueprints extends BaseService
     /** Most items addBlueprintItems() takes in one call. */
     public const MAX_ITEMS_PER_CALL = 50;
 
-    private readonly BlueprintsRepository $blueprintsRepo;
-
-    private readonly TemplateRegistry $templateRegistry;
-
-    private LanguageCore $language;
-
-    private readonly ContentTemplateRegistry $contentTemplates;
-
     /**
      * @param  BlueprintsRepository  $blueprintsRepo  Blueprints repository
      * @param  TemplateRegistry  $templateRegistry  Canvas template registry
@@ -63,17 +55,12 @@ class Blueprints extends BaseService
      * @param  ProjectModules  $projectModules  Per-project module switches (Blueprints can be off in a project)
      */
     public function __construct(
-        BlueprintsRepository $blueprintsRepo,
-        TemplateRegistry $templateRegistry,
-        LanguageCore $language,
-        ContentTemplateRegistry $contentTemplates,
+        private readonly BlueprintsRepository $blueprintsRepo,
+        private readonly TemplateRegistry $templateRegistry,
+        private LanguageCore $language,
+        private readonly ContentTemplateRegistry $contentTemplates,
         private ProjectModules $projectModules,
-    ) {
-        $this->blueprintsRepo = $blueprintsRepo;
-        $this->templateRegistry = $templateRegistry;
-        $this->language = $language;
-        $this->contentTemplates = $contentTemplates;
-    }
+    ) {}
 
     // ---------------------------------------------------------------------------------------
     // Secured by-id board/item CRUD chokepoint.

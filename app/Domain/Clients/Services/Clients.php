@@ -22,33 +22,14 @@ use Leantime\Domain\Users\Repositories\Users as UserRepository;
  */
 class Clients extends BaseService
 {
-    private readonly ProjectRepository $projectRepository;
-
-    private readonly ClientRepository $clientRepository;
-
-    private readonly CommentService $commentService;
-
-    private readonly FileService $fileService;
-
-    private readonly UserRepository $userRepository;
-
-    private ProjectService $projectService;
-
     public function __construct(
-        ProjectRepository $projectRepository,
-        ClientRepository $clientRepository,
-        CommentService $commentService,
-        FileService $fileService,
-        UserRepository $userRepository,
-        ProjectService $projectService,
-    ) {
-        $this->projectRepository = $projectRepository;
-        $this->clientRepository = $clientRepository;
-        $this->commentService = $commentService;
-        $this->fileService = $fileService;
-        $this->userRepository = $userRepository;
-        $this->projectService = $projectService;
-    }
+        private readonly ProjectRepository $projectRepository,
+        private readonly ClientRepository $clientRepository,
+        private readonly CommentService $commentService,
+        private readonly FileService $fileService,
+        private readonly UserRepository $userRepository,
+        private ProjectService $projectService,
+    ) {}
 
     /**
      * Gets clients accessible by a specific user based on their project assignments.

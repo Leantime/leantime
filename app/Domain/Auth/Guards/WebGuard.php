@@ -13,12 +13,9 @@ class WebGuard implements Guard
 
     protected $user;
 
-    protected AuthService $authService;
-
-    public function __construct(UserProvider $provider, AuthService $authService)
+    public function __construct(UserProvider $provider, protected AuthService $authService)
     {
         $this->provider = $provider;
-        $this->authService = $authService;
     }
 
     public function check()

@@ -37,8 +37,6 @@ class News
     /** Longer than a download can take (see download()). */
     private const LOCK_SECONDS = 10;
 
-    private readonly Setting $settingService;
-
     /**
      * __construct - get database connection
      *
@@ -46,10 +44,8 @@ class News
      * @api
      */
     public function __construct(
-        Setting $settingService
-    ) {
-        $this->settingService = $settingService;
-    }
+        private readonly Setting $settingService,
+    ) {}
 
     /**
      * The feed for the news panel. Remembers the newest item as seen by this person.

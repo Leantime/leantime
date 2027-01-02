@@ -12,21 +12,11 @@ use Leantime\Domain\Tickets\Repositories\Tickets as TicketRepository;
  */
 class Tags
 {
-    private readonly ProjectRepository $projectRepository;
-
-    private readonly CanvaRepository $canvasRepository;
-
-    private TicketRepository $ticketRepository;
-
     public function __construct(
-        ProjectRepository $projectRepository,
-        CanvaRepository $canvasRepository,
-        TicketRepository $ticketRepository
-    ) {
-        $this->projectRepository = $projectRepository;
-        $this->canvasRepository = $canvasRepository;
-        $this->ticketRepository = $ticketRepository;
-    }
+        private readonly ProjectRepository $projectRepository,
+        private readonly CanvaRepository $canvasRepository,
+        private TicketRepository $ticketRepository,
+    ) {}
 
     /**
      * Returns the tag autocomplete suggestions for a project, filtered by $term.
