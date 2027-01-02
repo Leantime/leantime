@@ -65,14 +65,14 @@ class ArticleContent extends HtmxController
         // Create article model with updated fields
         $article = new Article;
         $article->id = $articleId;
-        $article->title = $title !== null ? $title : $existingArticle->title;
-        $article->description = $content !== null ? $content : $existingArticle->description;
+        $article->title = $title ?? $existingArticle->title;
+        $article->description = $content ?? $existingArticle->description;
         $article->canvasId = $existingArticle->canvasId;
-        $article->tags = $tags !== null ? $tags : $existingArticle->tags;
-        $article->data = $icon !== null ? $icon : $existingArticle->data;
-        $article->status = $status !== null ? $status : $existingArticle->status;
+        $article->tags = $tags ?? $existingArticle->tags;
+        $article->data = $icon ?? $existingArticle->data;
+        $article->status = $status ?? $existingArticle->status;
         $article->milestoneId = $milestoneId !== null ? (int) ($milestoneId !== '' ? $milestoneId : 0) : $existingArticle->milestoneId;
-        $article->parent = $parent !== null ? $parent : $existingArticle->parent;
+        $article->parent = $parent ?? $existingArticle->parent;
         $article->sortindex = $existingArticle->sortindex;
 
         if ($this->wikiService->updateArticle($article, $existingArticle)) {

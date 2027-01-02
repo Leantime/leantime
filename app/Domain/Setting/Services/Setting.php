@@ -235,11 +235,8 @@ class Setting extends BaseService
     {
         if ($module === 'ticketlabels') {
             $stateLabels = $this->ticketsRepo->getStateLabels($projectId);
-            if (isset($stateLabels[$labelKey]['name'])) {
-                return $stateLabels[$labelKey]['name'];
-            }
 
-            return '';
+            return $stateLabels[$labelKey]['name'] ?? '';
         }
 
         if ($module === 'idealabels') {
