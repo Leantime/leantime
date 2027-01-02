@@ -294,6 +294,7 @@ leantime.snippets = (function () {
         toggleTheme:toggleTheme,
         toggleFont:toggleFont,
         toggleColors:toggleColors,
+        relativeLuminance:relativeLuminance,
         toggleBg:toggleBg
     };
 

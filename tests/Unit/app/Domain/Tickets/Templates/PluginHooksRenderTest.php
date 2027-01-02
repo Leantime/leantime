@@ -92,6 +92,22 @@ final class PluginHooksRenderTest extends TestCase
         ])->render();
     }
 
+    /** The name and Save stand outside the milestone's form on the page: without its id they would save nothing. */
+    public function test_a_milestones_name_and_save_belong_to_its_form(): void
+    {
+        $html = $this->renderMilestone($this->tpl(), 135);
+
+        $this->assertMatchesRegularExpression('/<input(?=[^>]*name="headline")(?=[^>]*form="milestoneForm")/', $html);
+        $this->assertMatchesRegularExpression('/<input(?=[^>]*type="submit")(?=[^>]*form="milestoneForm")/', $html);
+
+        $start = strpos($html, 'id="milestoneForm"');
+        $form = substr($html, $start, strpos($html, '</form>', $start) - $start);
+        $this->assertStringNotContainsString('<form', $form);
+        foreach (['outcomeImpact', 'status', 'editorId', 'editFrom', 'editTo', 'projectId', 'dependentMilestone', 'tags'] as $name) {
+            $this->assertStringContainsString('name="'.$name.'"', $form);
+        }
+    }
+
     public function test_a_saved_milestone_has_one_place_between_its_form_and_its_comments(): void
     {
         $tpl = $this->tpl();

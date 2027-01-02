@@ -758,6 +758,7 @@ leantime.ticketsController = (function () {
                     onChangeColor: function (color) {
                         jQuery(this).css('background', color);
                         jQuery(this).css('color', "#fff");
+                        jQuery(this).trigger('change');
                     }
                 }
             );

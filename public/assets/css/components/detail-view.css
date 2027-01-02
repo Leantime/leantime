@@ -7,6 +7,7 @@
  *                     lt-editor-box--read plain text
  *   lt-detail-body    the two columns; lt-detail-side is the right one
  *   lt-detail-foot    a window's Save under them, always in view
+ *   lt-detail-form    a form whose parts stand in those columns; lt-detail-window is the window around it
  */
 
 /* ── Title area ────────────────────────────────────────────────────────────────────────────────────────── */
@@ -118,6 +119,11 @@
     justify-self: end;
 }
 
+/* Without a menu beside it, the close X still stands at the edge. */
+.nyroModalCont .lt-modal-header--band:not(:has(.lt-modal-actions, .lt-modal-meta)) .lt-modal-close {
+    grid-column: 2 / -1;
+}
+
 .lt-modal-header--band .lt-modal-close:hover {
     background: color-mix(in srgb, currentColor 20%, transparent);
 }
@@ -150,6 +156,57 @@
     color: var(--color-text-link, var(--primary-color));
     font-size: var(--font-size-l);
     line-height: 25px;
+}
+
+/* Colored: the area has the color of what the window is about (a milestone), as a light layer over the theme's own
+   background, so the text keeps the theme's color. --lt-area-color and --lt-area-on-color come with the element. */
+.lt-title-area--colored {
+    --lt-area-color: var(--grey);
+    --lt-area-on-color: #1a1a1a;
+}
+
+.lt-title-area--colored.lt-modal-header--band {
+    background: linear-gradient(color-mix(in srgb, var(--lt-area-color) 24%, transparent), color-mix(in srgb, var(--lt-area-color) 24%, transparent)), var(--secondary-background);
+}
+
+.lt-title-area--colored.lt-modal-header--band > .lt-modal-title:first-child,
+.lt-title-area--colored.lt-modal-header--band .lt-modal-eyebrow {
+    color: var(--primary-font-color);
+    font-size: var(--font-size-xl);
+    line-height: 30px;
+}
+
+.lt-title-area--colored.lt-modal-header--band :is(.lt-modal-title, .lt-modal-eyebrow) > i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    margin-inline: 0 8px;
+    border-radius: 8px;
+    background: var(--lt-area-color);
+    color: var(--lt-area-on-color);
+    font-size: var(--font-size-m);
+}
+
+.lt-title-area-progress {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--primary-font-color);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.lt-title-field + .lt-title-area-progress {
+    margin-top: 14px;
+}
+
+.lt-title-area-progress .progress {
+    flex: 1;
+    height: 10px;
+    background: color-mix(in srgb, var(--primary-font-color) 16%, var(--secondary-background));
+    box-shadow: none;
 }
 
 /* Everything written on the band has the band's own text color. */
@@ -467,6 +524,98 @@ body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=
     border-color: var(--accent1);
 }
 
+/* ── A form in the left column, with its details on the right ───────────────────────────────────────────── */
+/* The form has no box of its own, so its parts stand in the two columns. lt-detail-window: the window around it. */
+.lt-detail-form {
+    display: contents;
+}
+
+.lt-detail-form > * {
+    grid-column: 1;
+    min-width: 0;
+}
+
+.lt-detail-form > .lt-detail-side {
+    grid-column: 2;
+    grid-row: 1 / span 6;
+    align-self: stretch;
+    padding-inline-start: 22px;
+    border-inline-start: 1px solid var(--main-border-color);
+}
+
+.lt-detail-form > :not(.lt-detail-side, :first-child, input[type=hidden]) {
+    margin-top: 24px;
+}
+
+.lt-detail-form > input[type=hidden] + :not(input, .lt-detail-side) {
+    margin-top: 0;
+}
+
+.lt-detail-body:has(> .lt-detail-form) {
+    grid-template-rows: auto auto auto auto auto 1fr;
+}
+
+.lt-detail-body > .lt-detail-plugins:not(:has(*)),
+.lt-detail-side > .lt-detail-plugins:not(:has(*)) {
+    display: none;
+}
+
+.lt-detail-form .lt-card-title > label {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+}
+
+.nyroModalCont .lt-detail-form .lt-detail-text {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    min-height: 130px;
+    margin: 0;
+    padding: 12px;
+    border-color: color-mix(in srgb, var(--primary-font-color) 60%, transparent);
+    border-radius: var(--box-radius);
+    box-shadow: none;
+}
+
+/* Filled with its color, so its edge shows and has to end where the line does. */
+body .lt-detail-side .lt-list-item-trail input[type=text].simpleColorPicker.lt-detail-color {
+    margin-inline-end: 0;
+    text-align: center;
+}
+
+/* The open list is as wide as its field, so a short value needs room for the longer choices. */
+.lt-detail-form .lt-detail-side .lt-list-item-trail .ss-main {
+    min-width: min(200px, 100%);
+}
+
+.lt-detail-form .lt-accordion-summary {
+    color: var(--primary-color-text, var(--primary-color));
+}
+
+.nyroModalCont:has(.lt-detail-window) {
+    --lt-detail-width: min(940px, calc(100vw - 32px));
+    box-sizing: border-box;
+    width: var(--lt-detail-width) !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    left: calc((100vw - var(--lt-detail-width)) / 2) !important;
+    top: 40px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: calc(100vh - 80px) !important;
+    overflow-y: auto !important;
+}
+
+.nyroModalCont:has(.lt-detail-window) > :is(.nyroModalLink, .nyroModalForm) {
+    width: auto !important;
+    min-width: 0;
+    height: auto !important;
+    min-height: 0;
+}
+
 /* ── Save, always in view ──────────────────────────────────────────────────────────────────────────────── */
 .lt-detail-foot {
     position: sticky;
@@ -506,6 +655,13 @@ body .lt-detail-side :is(.lt-list-item-trail, .lt-detail-fields) input:is([type=
         padding: 12px 14px;
     }
 
+    .nyroModalCont:has(.lt-detail-window) {
+        --lt-detail-width: calc(100vw - 16px);
+        top: 50px !important;
+        max-height: calc(100vh - 66px) !important;
+    }
+
+    .lt-detail-form > .lt-detail-side,
     .lt-detail-body > .lt-detail-side {
         grid-column: 1;
         grid-row: auto;
