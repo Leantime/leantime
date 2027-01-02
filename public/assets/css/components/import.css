@@ -214,3 +214,7 @@
 .lt-way-action {
     margin-top: auto;
 }
+
+.lt-export-window {
+    width: min(440px, calc(100vw - 80px));
+}
