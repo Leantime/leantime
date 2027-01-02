@@ -1817,6 +1817,57 @@ final class ProjectsServiceTest extends TestCase
         $this->assertSame(999, (int) $added[103][0]);
     }
 
+    /** A copied goal adds up into the copy of its parent goal, and never into a goal outside the project. */
+    public function test_duplicate_project_keeps_copied_goals_out_of_the_originals_parent_goals(): void
+    {
+        session(['userdata.role' => 'admin', 'userdata.id' => 1]);
+
+        $items = [
+            ['id' => 20, 'box' => 'goal', 'milestoneId' => '', 'kpi' => 999],
+            ['id' => 21, 'box' => 'goal', 'milestoneId' => '', 'kpi' => 20],
+        ];
+        $nextCopyId = 100;
+        $added = [];
+        $patches = [];
+        $goals = $this->make(\Leantime\Domain\Goalcanvas\Repositories\Goalcanvas::class, [
+            'getAllCanvas' => fn (): array => [['id' => 1, 'title' => 'Goals']],
+            'addCanvas' => fn (): string => '7',
+            'getCanvasItemsById' => fn (): array => $items,
+            'addCanvasItem' => function (array $values) use (&$nextCopyId, &$added): string {
+                $added[$nextCopyId] = $values['kpi'];
+
+                return (string) $nextCopyId++;
+            },
+            'patchCanvasItem' => function (int $id, array $values) use (&$patches): bool {
+                $patches[$id] = $values;
+
+                return true;
+            },
+        ]);
+        app()->instance(\Leantime\Domain\Goalcanvas\Repositories\Goalcanvas::class, $goals);
+        foreach ([\Leantime\Domain\Wiki\Repositories\Wiki::class, \Leantime\Domain\Ideas\Repositories\Ideas::class, \Leantime\Domain\Blueprints\Repositories\Blueprints::class] as $emptyRepository) {
+            app()->instance($emptyRepository, $this->make($emptyRepository, ['getAllCanvas' => fn (): array => []]));
+        }
+
+        $projectRepo = $this->make(ProjectRepository::class, [
+            'getProject' => fn ($id): array => ['id' => $id, 'details' => '', 'state' => 0, 'hourBudget' => 0, 'dollarBudget' => 0, 'psettings' => 'restricted'],
+            'addProject' => fn (): int => 50,
+            'getModuleOverrides' => fn (): array => [],
+            'updateModuleOverrides' => fn (): bool => true,
+        ]);
+        $service = $this->makeService(
+            projectRepo: $projectRepo,
+            ticketRepo: $this->make(TicketRepository::class, ['getAllByProjectId' => fn (): array => []]),
+            settingsRepo: $this->make(SettingRepository::class, ['getSetting' => fn (): bool => false]),
+        );
+
+        $service->duplicateProject(5, 3, 'Copy', '', false);
+
+        // Copies: 20 → 100 (its parent is another project's goal), 21 → 101.
+        $this->assertSame([100 => '', 101 => ''], $added);
+        $this->assertSame([101 => ['kpi' => 100]], $patches);
+    }
+
     /**
      * Future To-Dos anchor the copy to their earliest work start or due date.
      * The gaps are calendar days, including across months and daylight saving changes.
