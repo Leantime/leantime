@@ -77,14 +77,14 @@ final class MenuRepositoryTest extends TestCase
 
     }
 
-    protected function _after()
+    protected function _after(): void
     {
         $this->menu = null;
     }
 
     // Write tests below
 
-    public function test_get_default_menu_structure()
+    public function test_get_default_menu_structure(): void
     {
         $expected = $this->menu::DEFAULT_MENU;
         $defaultStructure = $this->menu->getMenuStructure();
@@ -95,7 +95,7 @@ final class MenuRepositoryTest extends TestCase
         $this->assertEquals($this->menu->menuStructures[$expected], $defaultStructure, 'Default menu structure does not match the expected structure');
     }
 
-    public function test_items_of_modules_switched_off_in_the_current_project_are_hidden()
+    public function test_items_of_modules_switched_off_in_the_current_project_are_hidden(): void
     {
         session(['currentProject' => 7]);
         $this->moduleOverrides[7] = ['wiki' => false];
@@ -106,7 +106,7 @@ final class MenuRepositoryTest extends TestCase
         $this->assertArrayHasKey(70, $menuStructure[40]['submenu'], 'Files should stay');
     }
 
-    public function test_a_submenu_whose_items_are_all_switched_off_is_hidden()
+    public function test_a_submenu_whose_items_are_all_switched_off_is_hidden(): void
     {
         session(['currentProject' => 7]);
         $this->moduleOverrides[7] = ['ideas' => false, 'blueprints' => false];
@@ -117,7 +117,7 @@ final class MenuRepositoryTest extends TestCase
         $this->assertArrayHasKey(10, $menuStructure);
     }
 
-    public function test_module_switches_do_not_apply_to_other_projects_or_the_personal_menu()
+    public function test_module_switches_do_not_apply_to_other_projects_or_the_personal_menu(): void
     {
         session(['currentProject' => 8]);
         $this->moduleOverrides[7] = ['wiki' => false];
@@ -130,14 +130,14 @@ final class MenuRepositoryTest extends TestCase
         $this->assertArrayHasKey(15, $this->menu->getMenuStructure('personal'));
     }
 
-    public function test_get_invalid_menu_structure()
+    public function test_get_invalid_menu_structure(): void
     {
         $expected = [];
         $invalidMenuStructure = $this->menu->getMenuStructure('invalid');
         $this->assertEquals($expected, $invalidMenuStructure, 'Invalid menu structure does not match the expected structure');
     }
 
-    public function test_get_filtered_menu_structure()
+    public function test_get_filtered_menu_structure(): void
     {
 
         \Leantime\Core\Events\EventDispatcher::add_filter_listener('leantime.domain.menu.repositories.menu.getMenuStructure.menuStructures.company', function ($menu) {
@@ -157,7 +157,7 @@ final class MenuRepositoryTest extends TestCase
 
     }
 
-    public function test_inject_new_project_menu_type()
+    public function test_inject_new_project_menu_type(): void
     {
 
         \Leantime\Core\Events\EventDispatcher::add_filter_listener('leantime.domain.menu.repositories.menu.getMenuStructure.menuStructures', function ($menuStructure) {

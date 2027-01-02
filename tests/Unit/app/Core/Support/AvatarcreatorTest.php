@@ -37,7 +37,7 @@ final class AvatarcreatorTest extends TestCase
         );
     }
 
-    public function test_set_background_color()
+    public function test_set_background_color(): void
     {
         $this->avatarGenerator->expects($this->once())
             ->method('background')
@@ -46,13 +46,13 @@ final class AvatarcreatorTest extends TestCase
         $this->avatarCreator->setBackground('#ffffff');
     }
 
-    public function test_set_file_prefix()
+    public function test_set_file_prefix(): void
     {
         $this->avatarCreator->setFilePrefix('test-prefix');
         $this->assertEquals('test-prefix', $this->avatarCreator->getFilePrefix());
     }
 
-    public function test_set_initials_with_valid_name()
+    public function test_set_initials_with_valid_name(): void
     {
         $this->initials->expects($this->once())
             ->method('name')
@@ -65,7 +65,7 @@ final class AvatarcreatorTest extends TestCase
         $this->avatarCreator->setInitials('John Doe');
     }
 
-    public function test_set_initials_with_empty_name()
+    public function test_set_initials_with_empty_name(): void
     {
         $this->initials->expects($this->once())
             ->method('name')
@@ -74,7 +74,7 @@ final class AvatarcreatorTest extends TestCase
         $this->avatarCreator->setInitials('');
     }
 
-    public function test_get_initials()
+    public function test_get_initials(): void
     {
         $this->initials->expects($this->once())
             ->method('getInitials')
@@ -83,7 +83,7 @@ final class AvatarcreatorTest extends TestCase
         $this->assertEquals('JD', $this->avatarCreator->getInitials());
     }
 
-    public function test_get_avatar_with_cache_hit()
+    public function test_get_avatar_with_cache_hit(): void
     {
         $this->initials->method('getInitials')->willReturn('JD');
 
@@ -101,7 +101,7 @@ final class AvatarcreatorTest extends TestCase
         unlink($testFile);
     }
 
-    public function test_get_avatar_with_cache_miss()
+    public function test_get_avatar_with_cache_miss(): void
     {
         $this->initials->method('getInitials')->willReturn('JD');
         $this->avatarGenerator->method('generateSvg')
@@ -115,7 +115,7 @@ final class AvatarcreatorTest extends TestCase
         $this->assertFileExists($testFile);
     }
 
-    public function test_get_avatar_with_special_characters()
+    public function test_get_avatar_with_special_characters(): void
     {
         $this->initials->method('getInitials')->willReturn('JD');
         $this->avatarGenerator->method('generateSvg')
@@ -129,7 +129,7 @@ final class AvatarcreatorTest extends TestCase
         $this->assertFileExists($testFile);
     }
 
-    public function test_get_avatar_with_non_latin_characters()
+    public function test_get_avatar_with_non_latin_characters(): void
     {
         $this->initials->method('getInitials')->willReturn('李王');
         $this->avatarGenerator->method('generateSvg')

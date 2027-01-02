@@ -22,7 +22,7 @@ final class ApplicationUrlTest extends \Unit\TestCase
 
     }
 
-    protected function bootstrapApplication()
+    protected function bootstrapApplication(): void
     {
 
         $this->app = new Application(APP_ROOT);

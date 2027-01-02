@@ -99,7 +99,7 @@ final class TicketsServiceTest extends TestCase
         );
     }
 
-    protected function _after()
+    protected function _after(): void
     {
         // Clear any frozen Carbon "now" so a test that freezes it (e.g. the
         // board-summary due-this-week test) can't leak into later tests.
@@ -110,7 +110,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * Test that timeFrom is unset when editFrom parsing fails
      */
-    public function test_prepare_ticket_dates_removes_time_from_on_parse_error()
+    public function test_prepare_ticket_dates_removes_time_from_on_parse_error(): void
     {
         $values = [
             'editFrom' => 'Invalid DateTime',
@@ -130,7 +130,7 @@ final class TicketsServiceTest extends TestCase
      * Test that timeTo is unset when editTo parsing fails
      * This is the primary bug from issue #3139
      */
-    public function test_prepare_ticket_dates_removes_time_to_on_parse_error()
+    public function test_prepare_ticket_dates_removes_time_to_on_parse_error(): void
     {
         $values = [
             'editTo' => 'Invalid DateTime',
@@ -147,7 +147,7 @@ final class TicketsServiceTest extends TestCase
      * getBoardSummary should count total/unassigned/due-this-week and surface the
      * most recent modified date, working off the grouped ticket set as-is.
      */
-    public function test_get_board_summary_computes_counts_and_last_updated()
+    public function test_get_board_summary_computes_counts_and_last_updated(): void
     {
         // Freeze "now" to a fixed instant (noon, well clear of a midnight/week
         // boundary) so $dueToday and getBoardSummary's weekStart/weekEnd are
@@ -202,7 +202,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * An empty board yields zeroed counts and a null last-updated.
      */
-    public function test_get_board_summary_handles_empty_board()
+    public function test_get_board_summary_handles_empty_board(): void
     {
         $summary = $this->ticketsService->getBoardSummary(['all' => ['items' => []]]);
 
@@ -218,7 +218,7 @@ final class TicketsServiceTest extends TestCase
      * Regression: the guard originally only filtered 0000-00-00, so a
      * 1969-12-31 stamp threw InvalidDateException and broke the header.
      */
-    public function test_get_board_summary_skips_sentinel_dates_without_throwing()
+    public function test_get_board_summary_skips_sentinel_dates_without_throwing(): void
     {
         $mk = function (?string $due, ?string $modified): \stdClass {
             $ticket = new \stdClass;
@@ -253,7 +253,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * Test that timeToFinish is unset when dateToFinish parsing fails
      */
-    public function test_prepare_ticket_dates_removes_time_to_finish_on_parse_error()
+    public function test_prepare_ticket_dates_removes_time_to_finish_on_parse_error(): void
     {
         $values = [
             'dateToFinish' => 'Invalid DateTime',
@@ -269,7 +269,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * Test that valid dates work correctly and time fields are removed
      */
-    public function test_prepare_ticket_dates_successfully_parses_valid_dates()
+    public function test_prepare_ticket_dates_successfully_parses_valid_dates(): void
     {
         $values = [
             'editFrom' => '2025-11-30',
@@ -292,7 +292,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * normalizeRoadmapParams defaults the type to milestone when not provided.
      */
-    public function test_normalize_roadmap_params_defaults_type_to_milestone()
+    public function test_normalize_roadmap_params_defaults_type_to_milestone(): void
     {
         $result = $this->ticketsService->normalizeRoadmapParams([]);
 
@@ -303,7 +303,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * normalizeRoadmapParams keeps an explicitly provided type.
      */
-    public function test_normalize_roadmap_params_keeps_provided_type()
+    public function test_normalize_roadmap_params_keeps_provided_type(): void
     {
         $result = $this->ticketsService->normalizeRoadmapParams(['type' => 'task']);
 
@@ -313,7 +313,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * normalizeRoadmapParams clears type and excludeType when showing tasks.
      */
-    public function test_normalize_roadmap_params_clears_filters_when_showing_tasks()
+    public function test_normalize_roadmap_params_clears_filters_when_showing_tasks(): void
     {
         $result = $this->ticketsService->normalizeRoadmapParams(['showTasks' => 'true']);
 
@@ -324,7 +324,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * getMilestonesOverviewSearchCriteria defaults the status to not_done when none provided.
      */
-    public function test_overview_search_criteria_defaults_status_to_not_done()
+    public function test_overview_search_criteria_defaults_status_to_not_done(): void
     {
         $result = $this->ticketsService->getMilestonesOverviewSearchCriteria([]);
 
@@ -334,7 +334,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * getMilestonesOverviewSearchCriteria respects an explicitly selected status.
      */
-    public function test_overview_search_criteria_respects_selected_status()
+    public function test_overview_search_criteria_respects_selected_status(): void
     {
         $result = $this->ticketsService->getMilestonesOverviewSearchCriteria(['status' => '3']);
 
@@ -344,7 +344,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * getNewMilestone returns a default milestone with status 3 and a one-week edit window.
      */
-    public function test_get_new_milestone_has_default_status_and_one_week_window()
+    public function test_get_new_milestone_has_default_status_and_one_week_window(): void
     {
         $milestone = $this->ticketsService->getNewMilestone();
 
@@ -360,7 +360,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * getClientNameById returns an empty string when no client id is given.
      */
-    public function test_get_client_name_by_id_returns_empty_for_zero_id()
+    public function test_get_client_name_by_id_returns_empty_for_zero_id(): void
     {
         $this->assertSame('', $this->ticketsService->getClientNameById(0));
     }
@@ -368,7 +368,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * getClientNameById resolves the name from the clients service.
      */
-    public function test_get_client_name_by_id_resolves_name()
+    public function test_get_client_name_by_id_resolves_name(): void
     {
         $service = $this->buildServiceWithClientService(
             $this->make(ClientService::class, [
@@ -382,7 +382,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * getClientNameById returns an empty string when the client is not found.
      */
-    public function test_get_client_name_by_id_returns_empty_when_not_found()
+    public function test_get_client_name_by_id_returns_empty_when_not_found(): void
     {
         $service = $this->buildServiceWithClientService(
             $this->make(ClientService::class, [
@@ -1154,7 +1154,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * enrichGroupedTicketsWithCollaborators adds metadata to 'items' groups (list/kanban views).
      */
-    public function test_enrich_grouped_tickets_with_collaborators_items_key()
+    public function test_enrich_grouped_tickets_with_collaborators_items_key(): void
     {
         $service = $this->buildServiceWithTicketRepository($this->make(TicketRepository::class, [
             'getCollaboratorsByTicketIds' => fn ($ids): array => [
@@ -1189,7 +1189,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * enrichGroupedTicketsWithCollaborators supports the 'tickets' key (ToDoWidget views).
      */
-    public function test_enrich_grouped_tickets_with_collaborators_tickets_key()
+    public function test_enrich_grouped_tickets_with_collaborators_tickets_key(): void
     {
         $service = $this->buildServiceWithTicketRepository($this->make(TicketRepository::class, [
             'getCollaboratorsByTicketIds' => fn ($ids): array => [
@@ -1219,7 +1219,7 @@ final class TicketsServiceTest extends TestCase
     /**
      * enrichGroupedTicketsWithCollaborators reports overflow when more than 2 collaborators exist.
      */
-    public function test_enrich_grouped_tickets_collaborator_overflow()
+    public function test_enrich_grouped_tickets_collaborator_overflow(): void
     {
         $service = $this->buildServiceWithTicketRepository($this->make(TicketRepository::class, [
             'getCollaboratorsByTicketIds' => fn ($ids): array => [
@@ -1248,7 +1248,7 @@ final class TicketsServiceTest extends TestCase
      * getAllMilestones() accepts a projects-only criteria array (program/cross-project boards):
      * it must query the repository and must not warn on the absent 'currentProject' key.
      */
-    public function test_get_all_milestones_scopes_by_projects_without_current_project()
+    public function test_get_all_milestones_scopes_by_projects_without_current_project(): void
     {
         $captured = null;
         $service = $this->buildServiceWithTicketRepository($this->make(TicketRepository::class, [
@@ -1272,7 +1272,7 @@ final class TicketsServiceTest extends TestCase
      * getAllMilestones() returns an empty array and does NOT query the repository when the
      * criteria are not project-scoped (neither a currentProject id nor a projects set).
      */
-    public function test_get_all_milestones_unscoped_returns_empty_and_skips_repository()
+    public function test_get_all_milestones_unscoped_returns_empty_and_skips_repository(): void
     {
         $called = false;
         $service = $this->buildServiceWithTicketRepository($this->make(TicketRepository::class, [

@@ -10,14 +10,14 @@ use Tests\Support\Page\Acceptance\Login;
 
 class TicketsCest
 {
-    public function _before(AcceptanceTester $I, Login $loginPage)
+    public function _before(AcceptanceTester $I, Login $loginPage): void
     {
         $loginPage->login('test@leantime.io', 'Test123456!');
     }
 
     #[Group('timesheet', 'ticket')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function createTicket(AcceptanceTester $I)
+    public function createTicket(AcceptanceTester $I): void
     {
         $I->wantTo('Create a ticket');
 
@@ -51,7 +51,7 @@ class TicketsCest
 
     #[Group('ticket')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function reminderMenuOnFirstKanbanColumnIsClickable(AcceptanceTester $I)
+    public function reminderMenuOnFirstKanbanColumnIsClickable(AcceptanceTester $I): void
     {
         $I->wantTo('Pick a reminder from a card in the first Kanban column');
 
@@ -151,7 +151,7 @@ class TicketsCest
 
     #[Group('ticket')]
     #[Depends('createTicket')]
-    public function editTicket(AcceptanceTester $I)
+    public function editTicket(AcceptanceTester $I): void
     {
         $I->wantTo('Edit a ticket');
 

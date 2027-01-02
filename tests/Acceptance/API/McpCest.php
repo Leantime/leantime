@@ -56,14 +56,14 @@ class McpCest
         'searchLeantimeDocumentation',
     ];
 
-    public function _before(AcceptanceTester $I, Install $installPage)
+    public function _before(AcceptanceTester $I, Install $installPage): void
     {
         // Fresh install — same fixture as ApiCest/BearerApiCest.
         $installPage->install('test@leantime.io', 'Test123456!', 'John', 'Smith', 'Smith & Co');
     }
 
     #[Group('mcp')]
-    public function mcpEndpointRequiresAuth(AcceptanceTester $I, Scenario $scenario)
+    public function mcpEndpointRequiresAuth(AcceptanceTester $I, Scenario $scenario): void
     {
         $this->enableMcpPluginOrSkip($I, $scenario);
 
@@ -73,7 +73,7 @@ class McpCest
     }
 
     #[Group('mcp')]
-    public function mcpHandshakeNegotiatesProtocolVersions(AcceptanceTester $I, Scenario $scenario)
+    public function mcpHandshakeNegotiatesProtocolVersions(AcceptanceTester $I, Scenario $scenario): void
     {
         $this->enableMcpPluginOrSkip($I, $scenario);
         $this->mintBearerToken($I);
@@ -89,7 +89,7 @@ class McpCest
     }
 
     #[Group('mcp')]
-    public function mcpDiscoveryAdvertisesTheCurrentProtocol(AcceptanceTester $I, Scenario $scenario)
+    public function mcpDiscoveryAdvertisesTheCurrentProtocol(AcceptanceTester $I, Scenario $scenario): void
     {
         $this->enableMcpPluginOrSkip($I, $scenario);
         $this->mintBearerToken($I);
@@ -101,7 +101,7 @@ class McpCest
     }
 
     #[Group('mcp')]
-    public function mcpListsAllRegisteredTools(AcceptanceTester $I, Scenario $scenario)
+    public function mcpListsAllRegisteredTools(AcceptanceTester $I, Scenario $scenario): void
     {
         $this->enableMcpPluginOrSkip($I, $scenario);
         $this->mintBearerToken($I);
@@ -124,7 +124,7 @@ class McpCest
     }
 
     #[Group('mcp')]
-    public function mcpToolCallLifecycle(AcceptanceTester $I, Scenario $scenario)
+    public function mcpToolCallLifecycle(AcceptanceTester $I, Scenario $scenario): void
     {
         $this->enableMcpPluginOrSkip($I, $scenario);
         $this->mintBearerToken($I);
@@ -155,7 +155,7 @@ class McpCest
     }
 
     #[Group('mcp')]
-    public function mcpTaskTagsAndRequiredArguments(AcceptanceTester $I, Scenario $scenario)
+    public function mcpTaskTagsAndRequiredArguments(AcceptanceTester $I, Scenario $scenario): void
     {
         $this->enableMcpPluginOrSkip($I, $scenario);
         $this->mintBearerToken($I);
@@ -200,7 +200,7 @@ class McpCest
     }
 
     #[Group('mcp')]
-    public function mcpRejectsUnknownTool(AcceptanceTester $I, Scenario $scenario)
+    public function mcpRejectsUnknownTool(AcceptanceTester $I, Scenario $scenario): void
     {
         $this->enableMcpPluginOrSkip($I, $scenario);
         $this->mintBearerToken($I);
@@ -211,7 +211,7 @@ class McpCest
     }
 
     #[Group('mcp')]
-    public function mcpCallsToolsWithTheCurrentProtocol(AcceptanceTester $I, Scenario $scenario)
+    public function mcpCallsToolsWithTheCurrentProtocol(AcceptanceTester $I, Scenario $scenario): void
     {
         $this->enableMcpPluginOrSkip($I, $scenario);
         $this->mintBearerToken($I);

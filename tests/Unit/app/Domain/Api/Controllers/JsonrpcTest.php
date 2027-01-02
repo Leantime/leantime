@@ -47,7 +47,7 @@ final class JsonrpcTest extends \Unit\TestCase
         return json_decode($response->getContent(), true);
     }
 
-    public function test_method_string_parsing()
+    public function test_method_string_parsing(): void
     {
         $params = [
             'method' => 'leantime.rpc.Comments.pollComments',
@@ -63,7 +63,7 @@ final class JsonrpcTest extends \Unit\TestCase
         $this->assertEquals('2.0', $body['jsonrpc']);
     }
 
-    public function test_invalid_method_string()
+    public function test_invalid_method_string(): void
     {
         $params = [
             'method' => 'invalid.method.string',
@@ -78,7 +78,7 @@ final class JsonrpcTest extends \Unit\TestCase
         $this->assertEquals(-32602, $body['error']['code']);
     }
 
-    public function test_missing_json_rpc_version()
+    public function test_missing_json_rpc_version(): void
     {
         $params = [
             'method' => 'leantime.rpc.Comments.pollComments',
@@ -104,7 +104,7 @@ final class JsonrpcTest extends \Unit\TestCase
         $this->assertSame(-32700, $body['error']['code']);
     }
 
-    public function test_batch_request()
+    public function test_batch_request(): void
     {
         $params = [
             [
@@ -134,7 +134,7 @@ final class JsonrpcTest extends \Unit\TestCase
      * Driven end-to-end through the controller by rebinding the (@api) Comments service to a
      * stub that throws.
      */
-    public function test_service_throwing_unknown_error_is_generic_and_not_leaked()
+    public function test_service_throwing_unknown_error_is_generic_and_not_leaked(): void
     {
         $secret = 'super-secret-internal-detail';
 
@@ -171,7 +171,7 @@ final class JsonrpcTest extends \Unit\TestCase
      * A typed Leantime exception thrown by a service maps to ITS JSON-RPC code (here -32001 for
      * AuthorizationException), not the generic -32000, with the request id preserved.
      */
-    public function test_service_throwing_typed_exception_maps_to_its_rpc_code()
+    public function test_service_throwing_typed_exception_maps_to_its_rpc_code(): void
     {
         $this->app->bind(
             \Leantime\Domain\Comments\Services\Comments::class,
@@ -245,7 +245,7 @@ final class JsonrpcTest extends \Unit\TestCase
      * A notification (no id) whose service call fails must NOT be responded to — the controller
      * returns an empty 200 instead of a JSON-RPC error envelope (JSON-RPC 2.0).
      */
-    public function test_notification_service_failure_returns_empty_200()
+    public function test_notification_service_failure_returns_empty_200(): void
     {
         $this->app->bind(
             \Leantime\Domain\Comments\Services\Comments::class,

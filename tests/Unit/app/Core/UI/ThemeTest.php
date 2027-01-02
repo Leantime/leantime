@@ -62,7 +62,7 @@ final class ThemeTest extends \Unit\TestCase
 
     }
 
-    protected function _after()
+    protected function _after(): void
     {
         $this->theme = null;
     }
@@ -72,7 +72,7 @@ final class ThemeTest extends \Unit\TestCase
     /**
      * Test GetMenuTypes method
      */
-    public function test_get_default_color_scheme_with_color_env_set()
+    public function test_get_default_color_scheme_with_color_env_set(): void
     {
 
         // Load class to be tested
@@ -92,7 +92,7 @@ final class ThemeTest extends \Unit\TestCase
     /**
      * Test GetMenuTypes method
      */
-    public function test_get_default_color_scheme_without_env()
+    public function test_get_default_color_scheme_without_env(): void
     {
 
         $configMock = $this->make(Environment::class, []);

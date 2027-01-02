@@ -32,14 +32,14 @@ class BearerApiCest
 {
     private string $bearerToken;
 
-    public function _before(AcceptanceTester $I, Install $installPage)
+    public function _before(AcceptanceTester $I, Install $installPage): void
     {
         // Fresh install — same fixture as ApiCest so this Cest can run standalone or alongside it.
         $installPage->install('test@leantime.io', 'Test123456!', 'John', 'Smith', 'Smith & Co');
     }
 
     #[Group('bearer-api')]
-    public function bearerAuthHonorsGatedReads(AcceptanceTester $I)
+    public function bearerAuthHonorsGatedReads(AcceptanceTester $I): void
     {
         // 1) No bearer → 401. Done first, before any Authorization header is set (Codeception
         //    headers are sticky across requests within a test).
@@ -116,7 +116,7 @@ class BearerApiCest
     }
 
     #[Group('bearer-api')]
-    public function nonManagerBearerHonorsProjectScopedReads(AcceptanceTester $I)
+    public function nonManagerBearerHonorsProjectScopedReads(AcceptanceTester $I): void
     {
         // A non-manager (editor, role 20) assigned to a project. Unlike the owner, this role does
         // NOT short-circuit effectiveRoleForProject() — it exercises getProjectRole() +

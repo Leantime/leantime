@@ -20,7 +20,7 @@ class WidgetRefreshCest
 
     private int $ticketId = 0;
 
-    public function _before(AcceptanceTester $I, Login $loginPage)
+    public function _before(AcceptanceTester $I, Login $loginPage): void
     {
         $loginPage->login('test@leantime.io', 'Test123456!');
 
@@ -40,7 +40,7 @@ class WidgetRefreshCest
 
     #[Group('ticket')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function startingAndStoppingATimerRunsWithoutAScriptError(AcceptanceTester $I)
+    public function startingAndStoppingATimerRunsWithoutAScriptError(AcceptanceTester $I): void
     {
         $I->wantTo('Start and stop the timer on a To-Do without a script error');
 
@@ -65,7 +65,7 @@ class WidgetRefreshCest
 
     #[Group('ticket')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function aToDoAddedDuringARefreshIsShown(AcceptanceTester $I)
+    public function aToDoAddedDuringARefreshIsShown(AcceptanceTester $I): void
     {
         $I->wantTo('Add a To-Do on My Work while the widget refreshes and see it in the list');
 
@@ -95,7 +95,7 @@ class WidgetRefreshCest
 
     #[Group('ticket')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function twoQuickTicksInTheProjectChecklistBothStay(AcceptanceTester $I)
+    public function twoQuickTicksInTheProjectChecklistBothStay(AcceptanceTester $I): void
     {
         $I->wantTo('Tick two steps of the project checklist in a row and see both ticked');
 

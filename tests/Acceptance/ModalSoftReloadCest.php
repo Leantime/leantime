@@ -18,7 +18,7 @@ class ModalSoftReloadCest
 {
     private int $ticketId = 0;
 
-    public function _before(AcceptanceTester $I, Login $loginPage)
+    public function _before(AcceptanceTester $I, Login $loginPage): void
     {
         $loginPage->login('test@leantime.io', 'Test123456!');
 
@@ -41,7 +41,7 @@ class ModalSoftReloadCest
 
     #[Group('ticket')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function closingAnUnchangedModalDoesNotReload(AcceptanceTester $I)
+    public function closingAnUnchangedModalDoesNotReload(AcceptanceTester $I): void
     {
         $I->wantTo('Close a To-Do modal without changes and stay on the same page instance');
 
@@ -56,7 +56,7 @@ class ModalSoftReloadCest
 
     #[Group('ticket')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function savingInAModalRefreshesTheBoardInPlace(AcceptanceTester $I)
+    public function savingInAModalRefreshesTheBoardInPlace(AcceptanceTester $I): void
     {
         $I->wantTo('Save a To-Do in its modal and see the board updated without a full page reload');
 
@@ -78,7 +78,7 @@ class ModalSoftReloadCest
 
     #[Group('ticket')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function addingAToDoOnTheBoardKeepsThePageAndTextInAnotherColumn(AcceptanceTester $I)
+    public function addingAToDoOnTheBoardKeepsThePageAndTextInAnotherColumn(AcceptanceTester $I): void
     {
         $I->wantTo('Add a To-Do on the board without a page load, with text in another column kept');
 
@@ -99,7 +99,7 @@ class ModalSoftReloadCest
 
     #[Group('ticket')]
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function addingAToDoInTheListKeepsTheOpenToDoWorking(AcceptanceTester $I)
+    public function addingAToDoInTheListKeepsTheOpenToDoWorking(AcceptanceTester $I): void
     {
         $I->wantTo('Add a To-Do in the list and go on working in the To-Do that is open beside it');
 
@@ -124,7 +124,7 @@ class ModalSoftReloadCest
     }
 
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function savingOneSectionOfTheProfileKeepsTheOpenTabAndUnsavedText(AcceptanceTester $I)
+    public function savingOneSectionOfTheProfileKeepsTheOpenTabAndUnsavedText(AcceptanceTester $I): void
     {
         $I->wantTo('Save my notification settings without a page load, with typed text in another tab kept');
 
@@ -140,7 +140,7 @@ class ModalSoftReloadCest
     }
 
     #[Depends('Acceptance\InstallCest:createDBSuccessfully')]
-    public function twoSectionsSavedRightAfterEachOtherAreBothSaved(AcceptanceTester $I)
+    public function twoSectionsSavedRightAfterEachOtherAreBothSaved(AcceptanceTester $I): void
     {
         $I->wantTo('Save my profile and my notification settings before the first save is answered');
 

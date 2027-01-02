@@ -12,7 +12,7 @@ class Unit extends Module
      */
     protected $app;
 
-    public function _initialize()
+    public function _initialize(): void
     {
         $this->app = bootstrap_minimal_app();
     }
