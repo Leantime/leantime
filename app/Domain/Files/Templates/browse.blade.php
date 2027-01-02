@@ -26,7 +26,10 @@
             <div class="extra" style="margin-top:5px;"></div>
             <div class="fileUploadDrop">
                 <p><i>{!! __('text.drop_files') !!}</i></p>
-                <div class="file-upload-input" style="margin:auto;  display:inline-block"></div>
+                <div class="file-upload-input" style="margin:auto;  display:inline-block">
+                    {{-- The uploader puts its own button here. This one keeps its place until then. --}}
+                    <div class="uppy-FileInput-container"><span class="uppy-FileInput-btn tw-inline-block"> Browse</span></div>
+                </div>
                 <a href="javascript:void(0);" id="webcamClick">{!! __('label.webcam') !!}</a>
                 <a href="javascript:void(0);" id="screencaptureLink">{!! __('label.screen_recording') !!}</a>
             </div>
@@ -44,6 +47,10 @@
         <x-global::layout.content-box>
 
         <div class='mediamgr'>
+
+            @if (count($files) === 0)
+                <x-global::elements.empty-state icon="fa fa-file" :title="__('text.no_files')" id="noFilesYet" />
+            @endif
 
             <div class="mediamgr_content">
 
@@ -174,6 +181,7 @@
 
     uppy.use(Uppy.DropTarget, { target: '#fileManager' });
 
+    document.querySelector('.file-upload-input').replaceChildren();
     uppy.use(Uppy.FileInput, {
             target: '.file-upload-input',
         pretty: true,
@@ -235,6 +243,7 @@
                         '</div>'+
                         '</li>';
 
+                 jQuery("#noFilesYet").remove();
                  jQuery("#medialist").append(html);
         }
 
