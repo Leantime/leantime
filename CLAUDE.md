@@ -641,6 +641,8 @@ fetch(url, { credentials: "include", headers: { 'X-Requested-With': 'XMLHttpRequ
 - Z-index: `--zlayer-1` through `--zlayer-9`
 - Glass: `--glass-blur`, `--glass-background`, `--glass-border`
 
+**Links are not underlined**, also not on hover. Don't add `text-decoration: underline` or `tw-underline` to a link.
+
 ### Theme System
 Themes in `public/theme/{name}/` with `theme.ini`, `css/light.css`, `css/dark.css`.
 Two built-in themes: **default** ("More") and **minimal** ("Less"), both with light/dark mode.
