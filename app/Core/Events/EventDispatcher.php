@@ -149,7 +149,7 @@ class EventDispatcher implements Dispatcher
         }
 
         $matchedEvents = self::findEventListeners($filtername, self::$filterRegistry);
-        if (count($matchedEvents) == 0) {
+        if (count($matchedEvents) === 0) {
             return $payload;
         }
 
@@ -189,7 +189,7 @@ class EventDispatcher implements Dispatcher
         }
 
         $matchedEvents = self::findEventListeners($event, self::$eventRegistry);
-        if (count($matchedEvents) == 0) {
+        if (count($matchedEvents) === 0) {
             return;
         }
 
@@ -250,7 +250,7 @@ class EventDispatcher implements Dispatcher
 
         foreach ($legacyHooks as $legacyName) {
             $matched = self::findEventListeners($legacyName, self::$eventRegistry);
-            if (count($matched) == 0) {
+            if (count($matched) === 0) {
                 continue;
             }
 
@@ -301,7 +301,7 @@ class EventDispatcher implements Dispatcher
 
         foreach ($legacyHooks as $legacyName) {
             $matched = self::findEventListeners($legacyName, self::$filterRegistry);
-            if (count($matched) == 0) {
+            if (count($matched) === 0) {
                 continue;
             }
 

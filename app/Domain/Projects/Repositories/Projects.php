@@ -524,7 +524,7 @@ class Projects implements StoresProjectModules
             });
 
         // All Projects this user has access to
-        if ($accessStatus == 'all') {
+        if ($accessStatus === 'all') {
             $query->where(function ($q) use ($userId): void {
                 // Client-shared case here matches the requesting user's own client.
                 $this->accessibleProjectPredicate($q, $userId, function ($q2): void {
@@ -532,7 +532,7 @@ class Projects implements StoresProjectModules
                         ->whereColumn('project.clientId', 'requestingUser.clientId');
                 });
             });
-        } elseif ($accessStatus == 'clients') {
+        } elseif ($accessStatus === 'clients') {
             $query->where(function ($q) use ($userId): void {
                 $q->where('relation.userId', $userId)
                     ->orWhere(function ($q2): void {
@@ -544,12 +544,12 @@ class Projects implements StoresProjectModules
             $query->where('relation.userId', $userId);
         }
 
-        if ($projectStatus == 'open') {
+        if ($projectStatus === 'open') {
             $query->where(function ($q): void {
                 $q->where('project.state', '<>', -1)
                     ->orWhereNull('project.state');
             });
-        } elseif ($projectStatus == 'closed') {
+        } elseif ($projectStatus === 'closed') {
             $query->where('project.state', -1);
         }
 
@@ -557,12 +557,12 @@ class Projects implements StoresProjectModules
             $query->where('project.clientId', $clientId);
         }
 
-        if ($projectTypes != 'all' && $projectTypes != 'project') {
+        if ($projectTypes !== 'all' && $projectTypes !== 'project') {
             $types = explode(',', $projectTypes);
             $query->whereIn('project.type', $types);
         }
 
-        if ($projectTypes == 'project') {
+        if ($projectTypes === 'project') {
             $query->where(function ($q): void {
                 $q->where('project.type', 'project')
                     ->orWhereNull('project.type');
@@ -643,12 +643,12 @@ class Projects implements StoresProjectModules
                     ->orWhereNull('project.active');
             });
 
-        if ($status == 'open') {
+        if ($status === 'open') {
             $query->where(function ($q): void {
                 $q->where('project.state', '<>', -1)
                     ->orWhereNull('project.state');
             });
-        } elseif ($status == 'closed') {
+        } elseif ($status === 'closed') {
             $query->where('project.state', -1);
         }
 

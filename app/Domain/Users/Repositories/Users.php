@@ -383,7 +383,7 @@ class Users
             ->selectRaw('COUNT(username) AS '.$this->dbHelper->wrapColumn('numUser'))
             ->where('username', $username);
 
-        if ($userId != '') {
+        if ($userId !== '') {
             $query->where('id', '!=', $userId);
         }
 

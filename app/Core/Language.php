@@ -317,7 +317,7 @@ class Language
      */
     protected function includeOverrides(array $language, string $filepath, bool $foreignLanguage = false): array
     {
-        if ($foreignLanguage && $this->language == 'en-US') {
+        if ($foreignLanguage && $this->language === 'en-US') {
             return $language;
         }
 

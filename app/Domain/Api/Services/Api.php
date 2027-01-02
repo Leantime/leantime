@@ -71,7 +71,7 @@ class Api
     {
         $apiKeyParts = explode('_', $apiKey);
 
-        if (count($apiKeyParts) != 3) {
+        if (count($apiKeyParts) !== 3) {
             return false;
         }
 

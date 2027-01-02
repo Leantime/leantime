@@ -40,7 +40,7 @@ class CarbonMacros
         public string $dbTimezone = 'UTC'
     ) {
 
-        if ($userLanguage == 'nl_NL') {
+        if ($userLanguage === 'nl_NL') {
             $language = app()->make(Language::class);
             $translator = \Carbon\Translator::get('nl_NL');
             $translator->setTranslations([

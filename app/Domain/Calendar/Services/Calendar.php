@@ -1439,7 +1439,7 @@ class Calendar extends BaseService
             throw new \Exception('Error loading iCal feed: '.$e->getMessage());
         }
 
-        if ($response->getStatusCode() == 200) {
+        if ($response->getStatusCode() === 200) {
             return (string) $response->getBody();
         }
 

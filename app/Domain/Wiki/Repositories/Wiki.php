@@ -96,7 +96,7 @@ class Wiki extends Blueprints
 
         if ($id > 0) {
             $query->where('zp_canvas_items.id', $id);
-        } elseif ($id == -1) {
+        } elseif ($id === -1) {
             $query->where('featured', 1);
         }
 

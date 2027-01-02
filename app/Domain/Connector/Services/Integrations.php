@@ -197,7 +197,7 @@ class Integrations
     #[RequiresPermission(ConnectorPermissions::MANAGE, global: true)]
     public function resolveProviderFields(IntegrationModel $currentIntegration, object $provider): array
     {
-        if (isset($currentIntegration->fields) && $currentIntegration->fields != '') {
+        if (isset($currentIntegration->fields) && $currentIntegration->fields !== '') {
             // Stored as a JSON list (headings may contain commas), or comma-separated by older uploads.
             $decoded = json_decode((string) $currentIntegration->fields, true);
             if (is_array($decoded)) {

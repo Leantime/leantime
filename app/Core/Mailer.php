@@ -388,14 +388,14 @@ class Mailer
 
         $filteredValue = null;
         foreach ($hooks as $hook) {
-            if ($type == 'filter') {
+            if ($type === 'filter') {
                 $filteredValue = self::dispatch_filter($hook, $payload, $additional_params);
-            } elseif ($type == 'event') {
+            } elseif ($type === 'event') {
                 self::dispatch_event($hook, $payload);
             }
         }
 
-        if ($type == 'filter') {
+        if ($type === 'filter') {
             return $filteredValue;
         }
 
@@ -441,7 +441,7 @@ class Mailer
             // Logo is URL
             $inlineLogoContent = $this->logo;
         } else {
-            if (file_exists(ROOT.''.$this->logo) && $this->logo != '' && is_file(ROOT.''.$this->logo)) {
+            if (file_exists(ROOT.''.$this->logo) && $this->logo !== '' && is_file(ROOT.''.$this->logo)) {
                 // Logo comes from local file system
                 $this->mailAgent->addEmbeddedImage(ROOT.''.$this->logo, 'companylogo');
             } else {

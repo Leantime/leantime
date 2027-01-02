@@ -805,7 +805,7 @@ class Timesheets extends BaseService
                 $ticketId = self::newEntryTicketId($postData);
                 $kind = $postData['kindId'];
 
-                if ($ticketId == 0 && $hours > 0) {
+                if ($ticketId === 0 && $hours > 0) {
                     $problems[] = __('notifications.task_id_required_new_entries');
 
                     break;

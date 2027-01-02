@@ -973,7 +973,7 @@ class Auth implements Authenticatable
             return false;
         }
 
-        if ($role == '' || Roles::getRoleLevel($role) === false) {
+        if ($role === '' || Roles::getRoleLevel($role) === false) {
             Log::warning('Check for invalid role detected: '.$role);
 
             return false;
@@ -1070,7 +1070,7 @@ class Auth implements Authenticatable
 
     private function logFailedLogin(string $user): void
     {
-        $user = $user == '' ? 'unknown' : $user;
+        $user = $user === '' ? 'unknown' : $user;
         $date = new \DateTime;
         $date = $date->format('y:m:d h:i:s');
 

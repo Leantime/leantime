@@ -53,7 +53,7 @@ class Messengers
         $this->projectName = $projectName ?? 'a Leantime project';
 
         $messengersToSend = [];
-        if (is_string($messengers) && $messengers == 'all') {
+        if (is_string($messengers) && $messengers === 'all') {
             $messengersToSend = $this->supportedMessengers;
         } elseif (is_array($messengers)) {
             foreach ($messengers as $messenger) {

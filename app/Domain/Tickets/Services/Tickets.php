@@ -1337,7 +1337,7 @@ class Tickets extends BaseService
 
         $tickets = $this->ticketRepository->countTicketGroups($userId, $project, $types);
 
-        if ($status != '') {
+        if ($status !== '') {
             $ticketCounter = 0;
             $projectStatusLabels = [];
             // Each row counts the to-dos of one project with one status.
@@ -1345,7 +1345,7 @@ class Tickets extends BaseService
                 $projectStatusLabels[$ticket['projectId']] ??= $this->ticketRepository->getStateLabels($ticket['projectId']);
 
                 if (
-                    $status == 'not_done' &&
+                    $status === 'not_done' &&
                     (int) $ticket['status'] !== self::ARCHIVED_STATUS &&
                     (
                         ! isset($projectStatusLabels[$ticket['projectId']][$ticket['status']]) ||
@@ -1643,7 +1643,7 @@ class Tickets extends BaseService
                             // Rendered raw ({!! !!}) in the kanban swimlane header, so escape the
                             // user-controlled sprint name to prevent stored XSS.
                             $label = htmlspecialchars((string) $ticket['sprintName'], ENT_QUOTES, 'UTF-8');
-                            if ($label == '') {
+                            if ($label === '') {
                                 $label = 'Not assigned to a sprint';
                             }
                             break;

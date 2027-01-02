@@ -526,7 +526,7 @@ class FileReader
             // A whole number written as 123.0 or 1.23E2 (by programs other than Excel) is that
             // whole number, so a format of zeros pads it too. Within 15 digits, where a float is exact.
             if (self::zeroPattern($format) > 0 && preg_match('/^-?\d+$/', $raw) !== 1
-                && (float) $raw == floor((float) $raw) && abs((float) $raw) < 1e15) {
+                && (float) $raw === floor((float) $raw) && abs((float) $raw) < 1e15) {
                 $raw = (string) (int) (float) $raw;
             }
             // A whole number shown as a number keeps its digits: through a float, an id past
@@ -643,7 +643,7 @@ class FileReader
      */
     private static function numberText(float $number): string
     {
-        if ($number == floor($number) && abs($number) < PHP_INT_MAX) {
+        if ($number === floor($number) && abs($number) < PHP_INT_MAX) {
             return (string) (int) $number;
         }
 

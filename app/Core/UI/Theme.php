@@ -397,7 +397,7 @@ class Theme
     {
         if (Auth::isLoggedIn()) {
             $this->settingsRepo->saveSetting('usersettings.'.session('userdata.id').'.backgroundType', $type);
-            if ($type == 'gradient') {
+            if ($type === 'gradient') {
                 $this->settingsRepo->deleteSetting('usersettings.'.session('userdata.id').'.backgroundImage');
             }
         }
@@ -583,7 +583,7 @@ class Theme
     public function setActive(string $id): void
     {
 
-        if ($id == '') {
+        if ($id === '') {
             $id = static::DEFAULT;
         }
 
@@ -617,7 +617,7 @@ class Theme
      */
     public function setColorMode(string $colorMode): void
     {
-        if ($colorMode == '') {
+        if ($colorMode === '') {
             $colorMode = 'light';
         }
 
@@ -657,7 +657,7 @@ class Theme
     public function setFont(string $font): void
     {
 
-        if ($font == '') {
+        if ($font === '') {
             $font = 'roboto';
         }
 
@@ -686,7 +686,7 @@ class Theme
     public function setColorScheme(string $colorScheme): void
     {
 
-        if ($colorScheme == '') {
+        if ($colorScheme === '') {
             $colorScheme = 'themeDefault';
         }
 
@@ -726,7 +726,7 @@ class Theme
         }
 
         while (false !== ($themeDir = readdir($handle))) {
-            if ($themeDir == '.' || $themeDir == '..') {
+            if ($themeDir === '.' || $themeDir === '..') {
                 continue;
             }
 
@@ -855,7 +855,7 @@ class Theme
      */
     private function getAssetPath(string $fileName, string $assetType): string|bool
     {
-        if ($fileName == '' || ($assetType != 'css' && $assetType != 'js')) {
+        if ($fileName === '' || ($assetType !== 'css' && $assetType !== 'js')) {
             return false;
         }
 
@@ -990,9 +990,9 @@ class Theme
     public function setAccentColors(string $colorScheme)
     {
 
-        if ($colorScheme == 'themeDefault') {
+        if ($colorScheme === 'themeDefault') {
             $this->setThemeDefaultColors();
-        } elseif ($colorScheme == 'companyColors') {
+        } elseif ($colorScheme === 'companyColors') {
             $this->setCompanyColors();
         } else {
             $this->setSchemeColors($colorScheme);

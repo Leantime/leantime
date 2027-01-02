@@ -82,7 +82,7 @@ class Db
         $bindingStatement = '';
         for ($i = 0; $i < $count; $i++) {
             $bindingStatement .= ':'.$name.$i;
-            if ($i != $count - 1) {
+            if ($i !== $count - 1) {
                 $bindingStatement .= ',';
             }
         }

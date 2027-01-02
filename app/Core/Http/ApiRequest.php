@@ -40,7 +40,7 @@ class ApiRequest extends IncomingRequest
         // fallback
         $allheaders = getallheaders();
         foreach ($allheaders as $name => $value) {
-            if (strtolower($name) == 'authorization') {
+            if (strtolower($name) === 'authorization') {
                 return trim($value);
             }
         }

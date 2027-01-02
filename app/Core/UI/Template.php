@@ -516,7 +516,7 @@ class Template
      */
     public function getTemplatePath(string $namespace, string $path): string
     {
-        if ($namespace == '' || $path == '') {
+        if ($namespace === '' || $path === '') {
             throw new Exception('Both namespace and path must be provided');
         }
 
@@ -1100,7 +1100,7 @@ class Template
             return null;
         }
 
-        if ($type == 'filter') {
+        if ($type === 'filter') {
             return self::dispatchFilter($hookName, $payload, $available_params, $context ?? $this->hookContext);
         }
 

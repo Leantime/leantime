@@ -169,7 +169,7 @@ class Menu
      */
     public function getProjectSelectorSettingsLink(string $menuType): array
     {
-        if ($menuType == 'project' || $menuType == 'default') {
+        if ($menuType === 'project' || $menuType === 'default') {
             return [
                 'label' => __('menu.project_settings'),
                 'module' => 'projects',

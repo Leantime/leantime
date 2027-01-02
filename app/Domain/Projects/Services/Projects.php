@@ -339,7 +339,7 @@ class Projects extends BaseService implements ChecksProjectAccess
 
         // Only users that actually want to be notified and are active
         foreach ($users as $user) {
-            if ($user['notifications'] != 0 && strtolower($user['status']) == 'a') {
+            if ($user['notifications'] != 0 && strtolower($user['status']) === 'a') {
                 $to[] = $user['id'];
             }
         }
@@ -589,7 +589,7 @@ class Projects extends BaseService implements ChecksProjectAccess
             }
         }
 
-        if ($contentToCheck != '') {
+        if ($contentToCheck !== '') {
             $this->notificationService->processMentions(
                 $contentToCheck,
                 $notification->module,
@@ -3109,7 +3109,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         // Set the Percentage done of the progress Bar
         $numberDone = count(array_filter(data_get($progressSteps, '*.stepType'), fn ($status): bool => $status == 'complete'));
         $stepsTotal = count($progressSteps);
-        $percentDone = $numberDone == $stepsTotal ? 100 : $numberDone / $stepsTotal * 100 + $halfStep;
+        $percentDone = $numberDone === $stepsTotal ? 100 : $numberDone / $stepsTotal * 100 + $halfStep;
 
         return [
             $progressSteps,
@@ -3849,7 +3849,7 @@ class Projects extends BaseService implements ChecksProjectAccess
         $filteredProjects = [];
         foreach ($projects as $key => $project) {
 
-            if (Str::contains($projects[$key]['name'], $term, ignoreCase: true) || $term == '') {
+            if (Str::contains($projects[$key]['name'], $term, ignoreCase: true) || $term === '') {
                 $projects[$key] = $this->prepareDatesForApiResponse($project);
                 $filteredProjects[] = $projects[$key];
             }

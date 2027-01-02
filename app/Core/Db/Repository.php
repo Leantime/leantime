@@ -197,7 +197,7 @@ abstract class Repository
 
         unset($params['act'], $params['id']);
 
-        if ($this->entity == '') {
+        if ($this->entity === '') {
             report('Patch not implemented for this entity');
 
             return false;
@@ -240,7 +240,7 @@ abstract class Repository
     public function insert(object $objectToInsert): false|int
     {
 
-        if ($this->entity == '') {
+        if ($this->entity === '') {
             report('Insert not implemented for this entity');
 
             return false;
@@ -300,7 +300,7 @@ abstract class Repository
      */
     public function get(int $id): mixed
     {
-        if ($this->entity == '' || $this->model == '') {
+        if ($this->entity === '' || $this->model === '') {
             report('Get not implemented for this entity');
 
             return false;
@@ -349,7 +349,7 @@ abstract class Repository
     protected function getFieldAttribute(object|string $class, string $property, bool $includeId = false): array|false
     {
         // Don't create or update id attributes
-        if ($includeId === false && $property == 'id') {
+        if ($includeId === false && $property === 'id') {
             return false;
         }
 
