@@ -293,13 +293,18 @@ leantime.calendarController = (function () {
     };
 
     // The event's hover text: its title, after its project when it has one ("Food Pantry: Order
-    // supplies"). The cards show only the title; the project is on hover only.
+    // supplies"). The cards show only the title; the project is on hover only. So is the time a to-do is
+    // due, which the month views leave out.
     var setEventHoverTitle = function (info) {
         if (!info || !info.el || !info.event || !info.event.title) {
             return;
         }
         var projectName = info.event.extendedProps.projectName;
-        info.el.setAttribute('title', projectName ? projectName + ': ' + info.event.title : info.event.title);
+        var hoverTitle = projectName ? projectName + ': ' + info.event.title : info.event.title;
+        if (info.event.extendedProps.dateContext === 'due' && info.timeText) {
+            hoverTitle += ', ' + info.timeText;
+        }
+        info.el.setAttribute('title', hoverTitle);
     };
 
     // The view to show for a picked view. On phones a week of seven time columns is too narrow to read
@@ -348,8 +353,10 @@ leantime.calendarController = (function () {
         widthFollowers.push({ calendar: calendar, pickedView: pickedView });
     };
 
-    // Stacks the title under the time instead of FullCalendar's default single-line dot+time+title,
-    // which left ~0px for the title in this widget's narrow columns. Builds DOM nodes with textContent
+    // An entry of a month view. A to-do shows its name alone, and a flag in its status color when it's the
+    // due date; the full title and the time are in the hover text. Everything else shows time and title.
+    // On My Work the title is stacked under the time, instead of FullCalendar's default single-line
+    // dot+time+title, which left ~0px for it in narrow columns (calendar.css). Builds DOM nodes with textContent
     // only, never HTML, so a title can't be parsed as markup. Reuses FullCalendar's own
     // fc-daygrid-event-dot/fc-event-time/fc-event-title classes for the existing color/theme CSS.
     var monthEventContent = function (info) {
@@ -361,11 +368,21 @@ leantime.calendarController = (function () {
         var wrapper = document.createElement('div');
         wrapper.className = 'dashboard-month-event';
 
-        var dot = document.createElement('span');
-        dot.className = 'fc-daygrid-event-dot';
-        wrapper.appendChild(dot);
+        var headline = info.event.extendedProps.headline;
+        var isDue = Boolean(headline) && info.event.extendedProps.dateContext === 'due';
 
-        if (info.timeText) {
+        var mark = document.createElement('span');
+        if (isDue) {
+            mark.className = 'fa fa-flag lt-due-flag';
+            mark.style.color = info.borderColor;
+            mark.setAttribute('aria-hidden', 'true');
+        } else {
+            mark.className = 'fc-daygrid-event-dot';
+            mark.style.borderColor = info.borderColor;
+        }
+        wrapper.appendChild(mark);
+
+        if (info.timeText && !isDue) {
             var time = document.createElement('span');
             time.className = 'fc-event-time';
             time.textContent = info.timeText;
@@ -374,7 +391,7 @@ leantime.calendarController = (function () {
 
         var title = document.createElement('span');
         title.className = 'fc-event-title';
-        title.textContent = info.event.title || '';
+        title.textContent = headline || info.event.title || '';
         wrapper.appendChild(title);
 
         return {domNodes: [wrapper]};
@@ -826,6 +843,7 @@ leantime.calendarController = (function () {
         buildTicketDateValues: buildTicketDateValues,
         buildEventValues: buildEventValues,
         planningOptions: planningOptions,
+        monthEventContent: monthEventContent,
         addPageCalendar: addPageCalendar,
         entrySource: entrySource,
         savingEntry: savingEntry,

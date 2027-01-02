@@ -131,11 +131,13 @@
                     },
                     dayGridMonth: {
                         dayHeaderFormat: { weekday: 'short' },
+                        eventContent: leantime.calendarController.monthEventContent,
                     },
                     multiMonthYear: {
                         showNonCurrentDates: true,
                         multiMonthTitleFormat: { month: 'long', year: 'numeric' },
                         dayHeaderFormat: { weekday: 'short' },
+                        eventContent: leantime.calendarController.monthEventContent,
                     },
                     multiMonthOneMonth: {
                         type: 'multiMonth',

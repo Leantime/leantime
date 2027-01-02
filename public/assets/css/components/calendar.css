@@ -463,6 +463,31 @@
     box-shadow: var(--regular-shadow);
 }
 
+/* An entry of a month view (calendarController.js, monthEventContent): one line on the Calendar page. */
+.dashboard-month-event {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+}
+
+.dashboard-month-event .fc-event-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* A bar has its own color: no dot. */
+.fc-daygrid-block-event .dashboard-month-event .fc-daygrid-event-dot {
+    display: none;
+}
+
+.dashboard-month-event .lt-due-flag {
+    flex: none;
+    margin-inline: 4px;
+    font-size: 10px;
+}
+
 /* dayGridMonth (unlike multiMonth) honors dayMaxEvents/dayMaxEventRows; min-height gives
    each day row room for a couple of stacked time+title events before "+N more" kicks in. */
 .minCalendarWrapper .fc-daygrid-day {
