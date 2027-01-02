@@ -49,14 +49,14 @@ class Export extends Controller
         } elseif (session()->exists(self::SESSION_KEY)) {
             $canvasId = (int) session(self::SESSION_KEY);
         } else {
-            return new Response('', 204);
+            return new Response('', Response::HTTP_NO_CONTENT);
         }
 
         // getSingleCanvas authorizes VIEW against the board's real project and returns false for
         // a missing/foreign/unauthorized board (export is reachable by arbitrary board id).
         $canvas = $this->goalService->getSingleCanvas($canvasId);
         if (! $canvas) {
-            return new Response('Canvas not found', 404);
+            return new Response('Canvas not found', Response::HTTP_NOT_FOUND);
         }
 
         $records = $this->goalService->getCanvasItemsById($canvasId);

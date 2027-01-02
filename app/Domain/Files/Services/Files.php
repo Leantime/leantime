@@ -629,7 +629,7 @@ class Files extends BaseService
         $fileRecord = $this->fileRepository->getFileByEncName($encName);
 
         if ($fileRecord === false) {
-            return new Response('File not found', 404);
+            return new Response('File not found', Response::HTTP_NOT_FOUND);
         }
 
         // Use DB values instead of user-supplied params to prevent parameter tampering
@@ -646,7 +646,7 @@ class Files extends BaseService
                 'module' => $module,
             ]);
 
-            return new Response('', 403);
+            return new Response('', Response::HTTP_FORBIDDEN);
         }
 
         // Construct the file name from trusted DB values
@@ -655,7 +655,7 @@ class Files extends BaseService
         $response = $this->fileManager->getFile($fileName, $realName);
 
         if ($response === false) {
-            return new Response('File not found', 404);
+            return new Response('File not found', Response::HTTP_NOT_FOUND);
         }
 
         return $response;

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException as LaravelValidationException;
 use Leantime\Domain\Plugins\Services\Plugins as PluginService;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
@@ -123,7 +124,7 @@ class PluginCrashBreaker
 
         // A response thrown on purpose (an auth redirect, an abort with a page): only a 5xx counts.
         if ($error instanceof HttpResponseException) {
-            return $error->getResponse()->getStatusCode() >= 500;
+            return $error->getResponse()->getStatusCode() >= Response::HTTP_INTERNAL_SERVER_ERROR;
         }
 
         return ! ($error instanceof LaravelValidationException

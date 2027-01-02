@@ -124,12 +124,12 @@ class HeaderTestController extends HtmxController
         $this->setHTMXEvent('lt:projects:favorite.added');
         $this->headers['HX-Refresh'] = 'true';
 
-        return new Response('', 200, ['HX-Trigger' => 'lt:chip:changed']);
+        return new Response('', Response::HTTP_OK, ['HX-Trigger' => 'lt:chip:changed']);
     }
 
     public function multipleTriggerValues(): Response
     {
-        $response = new Response('', 200);
+        $response = new Response('', Response::HTTP_OK);
         $response->headers->set('HX-Trigger', ['lt:chip:changed', 'lt:ui:notify']);
 
         return $response;
@@ -137,7 +137,7 @@ class HeaderTestController extends HtmxController
 
     public function jsonTrigger(): Response
     {
-        return new Response('', 200, ['HX-Trigger' => '{"showMessage":"hi"}']);
+        return new Response('', Response::HTTP_OK, ['HX-Trigger' => '{"showMessage":"hi"}']);
     }
 
     public function fragmentKey(): string

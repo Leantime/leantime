@@ -62,7 +62,7 @@ final class CalendarToggleDoneTest extends TestCase
         $response = $this->controllerFor('GET', $savedStates)->toggleDone();
 
         $this->assertInstanceOf(Response::class, $response);
-        $this->assertSame(405, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $response->getStatusCode());
         $this->assertCount(0, $savedStates);
     }
 

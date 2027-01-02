@@ -13,6 +13,7 @@ use Leantime\Core\Language;
 use Leantime\Core\UI\Template;
 use Leantime\Domain\Plugins\Services\Plugins;
 use Leantime\Domain\Status\Controllers\Index;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Unit tests for the public /status discovery endpoint.
@@ -69,7 +70,7 @@ final class IndexTest extends \Unit\TestCase
         $response = $this->makeController(['oidcEnable' => false, 'useLdap' => false, 'sitename' => 'Acme'])->get([]);
         $body = $this->bodyOf($response);
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame(['password'], $body['authMethods']);
         $this->assertArrayNotHasKey('oidcLoginUrl', $body);
         $this->assertSame('Acme', $body['instanceName']);

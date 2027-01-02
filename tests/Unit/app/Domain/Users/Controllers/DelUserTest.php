@@ -126,7 +126,7 @@ final class DelUserTest extends TestCase
 
         $response = $this->controller($userService)->get(['id' => '999']);
 
-        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
         $this->assertSame([['errors.error404', 404]], $this->displayed);
     }
 
@@ -138,7 +138,7 @@ final class DelUserTest extends TestCase
 
         $response = $this->controller($userService)->get(['id' => '0']);
 
-        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
     }
 
     public function test_posting_for_an_unknown_user_deletes_nothing(): void
@@ -152,7 +152,7 @@ final class DelUserTest extends TestCase
 
         $response = $this->controller($userService)->post(['id' => '999']);
 
-        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
     }
 
     /**

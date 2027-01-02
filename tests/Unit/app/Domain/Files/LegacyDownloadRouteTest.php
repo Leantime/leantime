@@ -3,6 +3,7 @@
 namespace Unit\app\Domain\Files;
 
 use Leantime\Core\Http\IncomingRequest;
+use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
 
 /**
@@ -41,7 +42,7 @@ final class LegacyDownloadRouteTest extends TestCase
             'http://not-the-app-url.test/download.php?module=x&encName=y&ext=png&realName=z'
         );
 
-        $this->assertSame(301, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_MOVED_PERMANENTLY, $response->getStatusCode());
         $this->assertSame(
             BASE_URL.'/files/get?encName=y&ext=png&module=x&realName=z',
             $response->headers->get('Location')
@@ -55,7 +56,7 @@ final class LegacyDownloadRouteTest extends TestCase
     {
         $response = $this->runLegacyDownloadRoute('http://not-the-app-url.test/download.php');
 
-        $this->assertSame(301, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_MOVED_PERMANENTLY, $response->getStatusCode());
         $this->assertSame(BASE_URL.'/files/get', $response->headers->get('Location'));
     }
 }

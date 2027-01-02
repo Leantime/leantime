@@ -7,6 +7,7 @@ use Illuminate\Database\DatabaseManager;
 use Leantime\Core\Http\HttpKernel;
 use Leantime\Core\Http\IncomingRequest;
 use Leantime\Domain\Status\Controllers\Health;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * GET /health (#865): 200 {"status":"ok"} when the db answers, 503 {"status":"error"} when it
@@ -36,7 +37,7 @@ final class HealthTest extends \Unit\TestCase
     {
         $response = $this->healthWithDb(null)->get();
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame(['status' => 'ok'], json_decode($response->getContent(), true));
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
     }
@@ -45,7 +46,7 @@ final class HealthTest extends \Unit\TestCase
     {
         $response = $this->healthWithDb(new \PDOException('SQLSTATE[HY000] [2002] secret-db-host refused'))->get();
 
-        $this->assertSame(503, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
         $this->assertSame(['status' => 'error'], json_decode($response->getContent(), true));
         $this->assertStringNotContainsString('secret-db-host', $response->getContent());
     }

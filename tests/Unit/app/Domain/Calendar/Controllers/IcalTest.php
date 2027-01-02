@@ -10,6 +10,7 @@ use Leantime\Domain\Calendar\Services\Calendar as CalendarService;
 use Mockery;
 use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
 use Spatie\IcalendarGenerator\Components\Calendar as IcalCalendar;
+use Symfony\Component\HttpFoundation\Response;
 use Unit\TestCase;
 
 /**
@@ -38,7 +39,7 @@ final class IcalTest extends TestCase
 
         $response = $this->controllerWith($calendarService)->get(['act' => 'calendar.ical.cal_user']);
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertStringStartsWith('text/calendar', $response->headers->get('Content-Type'));
         $this->assertStringContainsString('BEGIN:VCALENDAR', $response->getContent());
     }
@@ -54,7 +55,7 @@ final class IcalTest extends TestCase
 
         $response = $this->controllerWith($calendarService)->get(['act' => 'calendar.ical.wrong_user']);
 
-        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
         $this->assertFalse($response->isRedirection());
     }
 
@@ -81,7 +82,7 @@ final class IcalTest extends TestCase
 
         $response = $this->controllerWith($calendarService)->get(['act' => 'calendar.ical.stale_secret']);
 
-        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
         $this->assertFalse($response->isRedirection());
     }
 }

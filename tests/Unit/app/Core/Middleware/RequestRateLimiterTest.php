@@ -197,6 +197,6 @@ final class RequestRateLimiterTest extends \Unit\TestCase
         $middleware = new TrustProxies($this->make(Environment::class, ['get' => fn ($key, $default = null): string => '']));
         $request = IncomingRequest::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '8.8.8.8']);
 
-        $this->assertSame(200, $middleware->handle($request, fn (): Response => new Response('ok'))->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $middleware->handle($request, fn (): Response => new Response('ok'))->getStatusCode());
     }
 }

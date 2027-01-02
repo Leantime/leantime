@@ -141,7 +141,7 @@ class AuthCheck
         if (! $authenticated && ! $response) {
             if ($request instanceof ApiRequest) {
                 $this->hitFailedAuthLimiter($request);
-                $response = new Response(json_encode(['error' => 'Invalid API Key']), 401);
+                $response = new Response(json_encode(['error' => 'Invalid API Key']), Response::HTTP_UNAUTHORIZED);
             } else {
                 $this->rememberOAuthAuthorizeRequest($request);
                 $response = $this->redirectWithOrigin($loginRedirect, $request->getRequestUri(), $request) ?: $next($request);
@@ -252,7 +252,7 @@ class AuthCheck
         // Bearer token, is not a credential-guessing attempt; reject it without counting against
         // the per-IP failed-auth budget. Any attempted token is always counted.
         if ($sessionAwaitingTwoFA && ! $this->presentedApiCredential($request)) {
-            return new Response(json_encode(['error' => 'Two-factor authentication required']), 401);
+            return new Response(json_encode(['error' => 'Two-factor authentication required']), Response::HTTP_UNAUTHORIZED);
         }
 
         $this->hitFailedAuthLimiter($request);
@@ -268,7 +268,7 @@ class AuthCheck
      */
     protected function unauthorizedResponse(IncomingRequest $request, ?string $protectedResourcePath, bool $invalidToken): Response
     {
-        $response = new Response(json_encode(['error' => 'Unauthorized']), 401, ['Content-Type' => 'application/json']);
+        $response = new Response(json_encode(['error' => 'Unauthorized']), Response::HTTP_UNAUTHORIZED, ['Content-Type' => 'application/json']);
 
         if ($protectedResourcePath === null) {
             return $response;

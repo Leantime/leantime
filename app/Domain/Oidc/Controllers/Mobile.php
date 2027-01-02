@@ -85,14 +85,14 @@ class Mobile extends Controller
         // instance reveals nothing. This is the enforcement boundary: even a direct
         // caller that never touched /status is refused here.
         if (! $this->plugins->isEnabled('AdvancedAuth')) {
-            return new JsonResponse(['error' => 'not_found'], 404);
+            return new JsonResponse(['error' => 'not_found'], Response::HTTP_NOT_FOUND);
         }
 
         // Frontcontroller resolves methods by URL segment regardless of verb;
         // enforce POST here so `?code=...&code_verifier=...` on a GET is
         // rejected before we touch the code store.
         if ($this->request->getMethod() !== 'POST') {
-            return new JsonResponse(['error' => 'method_not_allowed'], 405, ['Allow' => 'POST']);
+            return new JsonResponse(['error' => 'method_not_allowed'], Response::HTTP_METHOD_NOT_ALLOWED, ['Allow' => 'POST']);
         }
 
         // Per-IP throttle: this endpoint is public (allow-listed in AuthCheck) and
@@ -102,7 +102,7 @@ class Mobile extends Controller
         if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_ATTEMPTS_PER_MINUTE)) {
             return new JsonResponse(
                 ['error' => 'too_many_requests'],
-                429,
+                Response::HTTP_TOO_MANY_REQUESTS,
                 ['Retry-After' => (string) RateLimiter::availableIn($throttleKey)]
             );
         }
@@ -113,7 +113,7 @@ class Mobile extends Controller
         // the URL is ignored; $params (the merged bag) is intentionally not used.
         $code = $this->bodyParam('code');
         if ($code === '') {
-            return new JsonResponse(['error' => 'missing_code'], 400);
+            return new JsonResponse(['error' => 'missing_code'], Response::HTTP_BAD_REQUEST);
         }
 
         // Peek (non-destructive) so a bad verifier from a scheme-hijacker
@@ -123,7 +123,7 @@ class Mobile extends Controller
         if ($data === null) {
             // Unknown, expired, or already-used code — all indistinguishable to
             // the caller on purpose.
-            return new JsonResponse(['error' => 'invalid_code'], 401);
+            return new JsonResponse(['error' => 'invalid_code'], Response::HTTP_UNAUTHORIZED);
         }
 
         // PKCE: the code was bound to a code_challenge at login. Require the
@@ -131,7 +131,7 @@ class Mobile extends Controller
         // is useless without the secret the app kept and never put in a URL.
         $verifier = $this->bodyParam('code_verifier');
         if (! $this->pkceMatches($data['challenge'] ?? null, $verifier)) {
-            return new JsonResponse(['error' => 'invalid_verifier'], 401);
+            return new JsonResponse(['error' => 'invalid_verifier'], Response::HTTP_UNAUTHORIZED);
         }
 
         // The code came from a completed OIDC auth (+ verified PKCE), so minting
@@ -143,7 +143,7 @@ class Mobile extends Controller
         $userId = (int) $data['userId'];
         $user = $this->userRepo->getUser($userId);
         if (! is_array($user) || $user === []) {
-            return new JsonResponse(['error' => 'invalid_user'], 401);
+            return new JsonResponse(['error' => 'invalid_user'], Response::HTTP_UNAUTHORIZED);
         }
 
         // Leantime's own second factor, for a code that wasn't marked as satisfied
@@ -159,7 +159,7 @@ class Mobile extends Controller
                 // proved the caller is the app that started the sign-in.
                 $this->codes->extendForSecondFactor($code);
 
-                return new JsonResponse(['error' => 'two_factor_required'], 401);
+                return new JsonResponse(['error' => 'two_factor_required'], Response::HTTP_UNAUTHORIZED);
             }
 
             // Verified and settled under the code's lock in one step (see
@@ -172,13 +172,13 @@ class Mobile extends Controller
             $outcome = $this->codes->checkSecondFactor($code, fn (): bool => $this->secondFactor->verify($secret, $twofaCode));
 
             if ($outcome === OidcMobileCode::SECOND_FACTOR_WRONG) {
-                return new JsonResponse(['error' => 'two_factor_invalid'], 401);
+                return new JsonResponse(['error' => 'two_factor_invalid'], Response::HTTP_UNAUTHORIZED);
             }
 
             if ($outcome !== OidcMobileCode::SECOND_FACTOR_OK) {
                 // Burned (limit reached, expired) or refused (a concurrent exchange
                 // for the same code is in flight): the app starts the sign-in over.
-                return new JsonResponse(['error' => 'invalid_code'], 401);
+                return new JsonResponse(['error' => 'invalid_code'], Response::HTTP_UNAUTHORIZED);
             }
 
             $consumed = true;
@@ -189,7 +189,7 @@ class Mobile extends Controller
         // already consumed it, so only the winner of that race mints (no
         // double-mint from one single-use code).
         if (! ($consumed ?? false) && ! $this->codes->consumeCode($code)) {
-            return new JsonResponse(['error' => 'invalid_code'], 401);
+            return new JsonResponse(['error' => 'invalid_code'], Response::HTTP_UNAUTHORIZED);
         }
 
         // Mint a 'mobile-sso' bearer with an explicit TTL (see TOKEN_TTL_DAYS) so

@@ -15,6 +15,7 @@ use Leantime\Domain\Oidc\Controllers\Mobile;
 use Leantime\Domain\Oidc\Services\OidcMobileCode;
 use Leantime\Domain\Plugins\Services\Plugins;
 use Leantime\Domain\Users\Repositories\Users as UserRepository;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Unit tests for the mobile SSO exchange endpoint.
@@ -99,7 +100,7 @@ final class MobileTest extends \Unit\TestCase
         $controller = $this->makeController('GET', ['code' => 'x', 'code_verifier' => 'y']);
         $response = $controller->exchange([]);
 
-        $this->assertSame(405, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $response->getStatusCode());
         $this->assertSame('POST', $response->headers->get('Allow'));
         $this->assertSame('method_not_allowed', $this->bodyOf($response)['error']);
     }
@@ -111,7 +112,7 @@ final class MobileTest extends \Unit\TestCase
         $controller = $this->makeController();
         $response = $controller->exchange([]);
 
-        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
         $this->assertSame('missing_code', $this->bodyOf($response)['error']);
     }
 
@@ -124,7 +125,7 @@ final class MobileTest extends \Unit\TestCase
         $controller = $this->makeController('POST', ['code' => 'bad', 'code_verifier' => 'v']);
         $response = $controller->exchange([]);
 
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
         $this->assertSame('invalid_code', $this->bodyOf($response)['error']);
     }
 
@@ -143,7 +144,7 @@ final class MobileTest extends \Unit\TestCase
         $controller = $this->makeController('POST', ['code' => 'good', 'code_verifier' => 'wrong-verifier']);
         $response = $controller->exchange([]);
 
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
         $this->assertSame('invalid_verifier', $this->bodyOf($response)['error']);
     }
 
@@ -161,7 +162,7 @@ final class MobileTest extends \Unit\TestCase
         $controller = $this->makeController('POST', ['code' => 'good', 'code_verifier' => $verifier]);
         $response = $controller->exchange([]);
 
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
         $this->assertSame('invalid_user', $this->bodyOf($response)['error']);
     }
 
@@ -186,7 +187,7 @@ final class MobileTest extends \Unit\TestCase
         $controller = $this->makeController('POST', ['code' => 'good', 'code_verifier' => $verifier]);
         $response = $controller->exchange([]);
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $body = $this->bodyOf($response);
         $this->assertSame('the-token', $body['token']);
         // Only safe identity fields — never password / 2FA state.
@@ -205,7 +206,7 @@ final class MobileTest extends \Unit\TestCase
         $controller = new Mobile($request, $this->createMock(Template::class), $this->createMock(Language::class));
         $response = $controller->exchange([]);
 
-        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
         $this->assertSame('missing_code', $this->bodyOf($response)['error']);
     }
 
@@ -222,7 +223,7 @@ final class MobileTest extends \Unit\TestCase
         $controller = $this->makeController('POST', ['code' => 'x', 'code_verifier' => 'y']);
         $response = $controller->exchange([]);
 
-        $this->assertSame(429, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_TOO_MANY_REQUESTS, $response->getStatusCode());
         $this->assertSame('too_many_requests', $this->bodyOf($response)['error']);
         $this->assertNotNull($response->headers->get('Retry-After'));
     }
@@ -245,7 +246,7 @@ final class MobileTest extends \Unit\TestCase
         $controller = $this->makeController('POST', ['code' => 'good', 'code_verifier' => $verifier]);
         $response = $controller->exchange([]);
 
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
         $this->assertSame('invalid_code', $this->bodyOf($response)['error']);
     }
 
@@ -282,7 +283,7 @@ final class MobileTest extends \Unit\TestCase
 
         $response = $this->makeController('POST', ['code' => 'good', 'code_verifier' => self::VERIFIER])->exchange([]);
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame('the-token', $this->bodyOf($response)['token']);
     }
 
@@ -296,7 +297,7 @@ final class MobileTest extends \Unit\TestCase
 
         $response = $this->makeController('POST', ['code' => 'good', 'code_verifier' => self::VERIFIER])->exchange([]);
 
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
         $this->assertSame('two_factor_required', $this->bodyOf($response)['error']);
     }
 
@@ -337,7 +338,7 @@ final class MobileTest extends \Unit\TestCase
 
         $response = $this->makeController('POST', ['code' => 'good', 'code_verifier' => self::VERIFIER, 'twofaCode' => '000000'])->exchange([]);
 
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
         $this->assertSame('two_factor_invalid', $this->bodyOf($response)['error']);
     }
 
@@ -352,7 +353,7 @@ final class MobileTest extends \Unit\TestCase
 
         $response = $this->makeController('POST', ['code' => 'good', 'code_verifier' => self::VERIFIER, 'twofaCode' => '000000'])->exchange([]);
 
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
         $this->assertSame('invalid_code', $this->bodyOf($response)['error'], 'the app has to start the sign-in over');
     }
 
@@ -370,7 +371,7 @@ final class MobileTest extends \Unit\TestCase
 
         $response = $this->makeController('POST', ['code' => 'good', 'code_verifier' => self::VERIFIER, 'twofaCode' => '123456'])->exchange([]);
 
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
         $this->assertSame('invalid_code', $this->bodyOf($response)['error']);
     }
 
@@ -385,7 +386,7 @@ final class MobileTest extends \Unit\TestCase
 
         $response = $this->makeController('POST', ['code' => 'good', 'code_verifier' => self::VERIFIER, 'twofaCode' => '123456'])->exchange([]);
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $body = $this->bodyOf($response);
         $this->assertSame('the-token', $body['token']);
         $this->assertSame(['id', 'firstname', 'lastname', 'username'], array_keys($body['user']), 'never the 2FA seed');
@@ -416,6 +417,6 @@ final class MobileTest extends \Unit\TestCase
 
         $response = $this->makeController('POST', ['code' => 'good', 'code_verifier' => self::VERIFIER, 'twofaCode' => '999999'])->exchange([]);
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
     }
 }

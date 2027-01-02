@@ -68,6 +68,6 @@ final class DelCanvasItemTest extends TestCase
     {
         $response = $this->controller([], [9])->get(['id' => 5]);
 
-        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
     }
 }

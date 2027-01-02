@@ -50,7 +50,7 @@ class Export
     public function get(?string $canvasSlug = null, ?string $id = null): Response
     {
         if ($this->template === null) {
-            return new Response('Unknown canvas type', 404);
+            return new Response('Unknown canvas type', Response::HTTP_NOT_FOUND);
         }
 
         // Resolve the board id from the route/query, falling back to the session.
@@ -60,12 +60,12 @@ class Export
         } elseif (session()->exists($sessionKey)) {
             $canvasId = (int) session($sessionKey);
         } else {
-            return new Response('', 204);
+            return new Response('', Response::HTTP_NO_CONTENT);
         }
 
         $exportData = $this->exportService->exportToXml($canvasId, $this->canvasSlug);
         if ($exportData === null) {
-            return new Response('Canvas not found', 404);
+            return new Response('Canvas not found', Response::HTTP_NOT_FOUND);
         }
 
         clearstatcache();

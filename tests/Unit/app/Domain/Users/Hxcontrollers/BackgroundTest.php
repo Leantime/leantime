@@ -77,7 +77,7 @@ final class BackgroundTest extends TestCase
         $response = $this->controllerFor('GET', $parameters, $changes)->{$action}();
 
         $this->assertInstanceOf(Response::class, $response);
-        $this->assertSame(405, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $response->getStatusCode());
         $this->assertCount(0, $changes);
     }
 

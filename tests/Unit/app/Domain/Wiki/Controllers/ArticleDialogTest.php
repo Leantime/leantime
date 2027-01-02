@@ -149,7 +149,7 @@ final class ArticleDialogTest extends TestCase
     {
         $response = $this->controller(fn (int $id): Article|bool => $id === 42 ? $this->article() : false)->get(['id' => '42']);
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame(self::ARTICLE_WIKI, $this->lookups['headlinesWiki']);
         $this->assertSame(self::ARTICLE_PROJECT, $this->lookups['milestonesProject']);
     }
@@ -169,7 +169,7 @@ final class ArticleDialogTest extends TestCase
         $enforcer = new PermissionEnforcer(app(PermissionService::class));
 
         $enforcer->enforce($controller, 'get');
-        $this->assertSame(200, $controller->get(['id' => '42'])->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $controller->get(['id' => '42'])->getStatusCode());
 
         $_GET['id'] = '42';
         $enforcer->enforce($controller, 'post');

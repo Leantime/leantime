@@ -43,7 +43,7 @@ final class ExportTest extends TestCase
 
         $response = $this->controller($export)->post(['comments' => '1']);
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $response->getStatusCode());
         $this->assertSame('application/zip', $response->headers->get('Content-Type'));
         $this->assertSame('6', $response->headers->get('Content-Length'));
         $this->assertSame('attachment; filename=leantime-export-2026-12-27.zip', $response->headers->get('Content-Disposition'));
@@ -94,7 +94,7 @@ final class ExportTest extends TestCase
         $export = $this->createMock(DataExport::class);
         $export->expects($this->once())->method('create')->with(['todos'])->willReturn(['name' => 'export.csv', 'type' => 'text/csv', 'file' => tmpfile()]);
 
-        $this->assertSame(200, $this->controller($export)->post($params)->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $this->controller($export)->post($params)->getStatusCode());
     }
 
     /** @return array<string, array{array<string, mixed>}> */

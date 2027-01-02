@@ -36,7 +36,7 @@ class Get extends Controller
         $encName = preg_replace('/[^a-zA-Z0-9]+/', '', $rawEncName);
 
         if (empty($encName)) {
-            return new Response('Bad request', 400);
+            return new Response('Bad request', Response::HTTP_BAD_REQUEST);
         }
 
         return $this->filesService->getFileForUser($encName, (int) session('userdata.id'));

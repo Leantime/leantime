@@ -33,7 +33,7 @@ class ExternalCal extends Controller
             (int) session('userdata.id')
         );
 
-        return new Response($content, 200, [
+        return new Response($content, Response::HTTP_OK, [
             'Content-Type' => 'text/calendar; charset=utf-8',
         ]);
     }

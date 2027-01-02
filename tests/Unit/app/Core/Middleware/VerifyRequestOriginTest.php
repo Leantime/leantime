@@ -46,7 +46,7 @@ final class VerifyRequestOriginTest extends TestCase
 
         $response = $middleware->handle($request, fn (): Response => new Response('next'));
 
-        return $response->getStatusCode() === 200 && $response->getContent() === 'next';
+        return $response->getStatusCode() === Response::HTTP_OK && $response->getContent() === 'next';
     }
 
     public function test_cross_site_post_is_rejected(): void
@@ -55,7 +55,7 @@ final class VerifyRequestOriginTest extends TestCase
 
         $response = $this->middleware()->handle($request, fn (): Response => new Response('next'));
 
-        $this->assertSame(403, $response->getStatusCode());
+        $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
     }
 
     public function test_cross_site_login_post_is_rejected(): void
