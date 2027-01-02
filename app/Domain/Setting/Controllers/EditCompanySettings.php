@@ -73,7 +73,7 @@ class EditCompanySettings extends Controller
 
             $this->settingsSvc->resetLogo();
 
-            return Frontcontroller::redirect(BASE_URL.'/setting/editCompanySettings#look');
+            return Frontcontroller::redirect(BASE_URL.'/setting/editCompanySettings#details');
         }
 
         $companySettingsView = $this->settingsSvc->getCompanySettings($this->theme->getLogoUrl());

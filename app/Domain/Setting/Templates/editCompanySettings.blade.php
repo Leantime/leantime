@@ -151,6 +151,9 @@
                                                     </p>
                                                 @endif
                                                 <div class="form-group">
+                                                    @if ($pushRelayAvailable)
+                                                        <input type="hidden" name="pushRelayEnabled" value="0" />
+                                                    @endif
                                                     <x-global::forms.checkbox variant="toggle" name="pushRelayEnabled" value="1"
                                                         :checked="(bool) $pushRelayEnabled"
                                                         :disabled="! $pushRelayAvailable"
