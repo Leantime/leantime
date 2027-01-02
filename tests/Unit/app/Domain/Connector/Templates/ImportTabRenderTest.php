@@ -53,4 +53,11 @@ final class ImportTabRenderTest extends TestCase
         $this->assertStringContainsString('https://example.test/start', $html);
         $this->assertStringNotContainsString('/connector/integration?provider=some_tool', $html);
     }
+
+    public function test_each_tool_opens_the_upload_page_with_its_steps(): void
+    {
+        $html = view('connector::partials.import', ['tools' => ['jira' => ['name' => 'Jira', 'steps' => ['Export.'], 'along' => '']], 'providers' => [], 'showFullImport' => false])->render();
+
+        $this->assertMatchesRegularExpression('~<a[^>]+/csvImport/upload\?from=jira"[^>]*>\s*Jira~', $html);
+    }
 }

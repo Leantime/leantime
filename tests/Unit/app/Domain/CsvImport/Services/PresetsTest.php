@@ -392,14 +392,14 @@ final class PresetsTest extends TestCase
                 ];
             }
         };
-        $steps = ['text.import_from_acme-new' => 'Acme steps', 'text.import_from_trello' => 'Trello JSON steps', 'text.import_from_trello-csv' => 'Trello CSV steps', 'text.import_from_monday' => 'monday steps', 'text.import_from_jira' => 'Jira steps'];
+        $steps = ['text.import_from_acme-new' => 'Acme steps', 'text.import_from_trello' => 'Trello JSON steps', 'text.import_from_trello-csv' => 'Trello CSV steps', 'text.import_from_monday' => 'monday steps', 'text.import_from_jira' => 'Search.|Export.', 'text.import_along_jira' => 'Epics come along.'];
         $language = $this->make(Language::class, ['__' => fn (string $key, string $default = '') => $steps[$key] ?? ($default !== '' ? $default : $key)]);
 
         $this->assertSame([
-            'acme' => ['name' => 'Acme', 'steps' => 'Acme steps'],
-            'jira' => ['name' => 'Jira', 'steps' => 'Jira steps'],
-            'mondaycom' => ['name' => 'monday.com', 'steps' => 'monday steps'],
-            'trello' => ['name' => 'Trello', 'steps' => 'Trello JSON steps'],
+            'acme' => ['name' => 'Acme', 'steps' => ['Acme steps'], 'along' => ''],
+            'jira' => ['name' => 'Jira', 'steps' => ['Search.', 'Export.'], 'along' => 'Epics come along.'],
+            'mondaycom' => ['name' => 'monday.com', 'steps' => ['monday steps'], 'along' => ''],
+            'trello' => ['name' => 'Trello', 'steps' => ['Trello JSON steps'], 'along' => ''],
         ], $presets->tools($language), 'one per tool, the preset named like it first; a tool without steps is left out; sorted by name');
     }
 

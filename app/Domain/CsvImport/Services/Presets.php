@@ -67,13 +67,14 @@ class Presets
     /**
      * The tools Leantime recognises exports of, for the upload page's "Moving from another tool?"
      * help: one per tool name, with how to export there (the language key
-     * text.import_from_{preset id}). When a tool has several presets, the one whose id is the
+     * text.import_from_{preset id}, a | between two steps) and what comes along (text.import_along_{preset id},
+     * may be left out). When a tool has several presets, the one whose id is the
      * tool's wins (Trello's board export before its CSV). A tool without steps is left out, so a
      * plugin's preset shows once it adds its own. Sorted by name.
      *
      * @param  Language  $language  To read each tool's steps.
-     * @return array<string, array{name: string, steps: string}> Keyed by the tool's slug ("mondaycom"),
-     *                                                           which ?from= and the docs' anchors use.
+     * @return array<string, array{name: string, steps: list<string>, along: string}> Keyed by the tool's slug ("mondaycom"),
+     *                                                                                which ?from= and the docs' anchors use.
      */
     public function tools(Language $language): array
     {
@@ -87,7 +88,11 @@ class Presets
                 continue;
             }
             if (! isset($tools[$slug]) || (string) $id === $slug) {
-                $tools[$slug] = ['name' => $name, 'steps' => $steps];
+                $tools[$slug] = [
+                    'name' => $name,
+                    'steps' => array_map('trim', explode('|', $steps)),
+                    'along' => str_replace(self::NO_STEPS, '', $language->__('text.import_along_'.$id, self::NO_STEPS)),
+                ];
             }
         }
         uasort($tools, fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
